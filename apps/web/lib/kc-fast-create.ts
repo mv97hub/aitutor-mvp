@@ -1,9 +1,14 @@
 /**
- * Fast Create All walks the selected course's empty components.
- * An empty component has no blocks, or only the course's default topic and goal
- * blocks. A core truth, another block type, or a filled acceptance criterion or
- * teaching note means the component is already started. The cycle selects one,
- * sends Create Draft, pushes the reply, then marks it complete when the gaps are empty.
+ * Fast Create All walks components that still need a draft.
+ * The course's default topic and goal stubs still run when an outline is already set.
+ * A missing outline (empty or whitespace, the same check as gaps_for "no outline")
+ * also runs, but only while the blocks are an incomplete skeleton: a blank core
+ * truth and no blocks, or topic_goal blocks whose acceptance criteria and teaching
+ * notes are blank. A blank outline does not select blocks that are already filled,
+ * so the push does not replace them or clear marked_complete.
+ * A core truth, another block type, or a filled acceptance criterion or teaching
+ * note means the component is already started. The cycle selects one, sends
+ * Create Draft, pushes the reply, then marks it complete when the gaps are empty.
  */
 
 export const CREATE_DRAFT_MESSAGE = "Create Draft";
@@ -47,6 +52,7 @@ type FastComponent = {
   blocks?: unknown[] | null;
   topics?: { topic?: unknown; goal?: unknown }[] | null;
   core_truth?: string | null;
+  outline?: string | null;
 };
 
 function filledText(value: unknown): string {
@@ -78,22 +84,49 @@ function isBlankCatalogValue(value: unknown): boolean {
   return false;
 }
 
+function blockData(block: unknown): Record<string, unknown> | null {
+  if (!block || typeof block !== "object") return null;
+  const record = block as { type?: unknown; data?: unknown };
+  if (record.type !== "topic_goal") return null;
+  if (!record.data || typeof record.data !== "object") return {};
+  return record.data as Record<string, unknown>;
+}
+
+/** A topic_goal block whose acceptance criteria and teaching notes are still blank. */
+function isTopicGoalStub(block: unknown): boolean {
+  const data = blockData(block);
+  if (!data) return false;
+  return isBlankCatalogValue(data.acceptance_criteria) && isBlankCatalogValue(data.teaching_notes);
+}
+
 /** A course push stores each topic and goal on a topic_goal block and leaves the other catalog fields empty. */
 function isDefaultTopicBlock(block: unknown, pairs: Set<string>): boolean {
-  if (!block || typeof block !== "object") return false;
-  const record = block as { type?: unknown; data?: unknown };
-  if (record.type !== "topic_goal") return false;
-  const data = record.data && typeof record.data === "object" ? (record.data as Record<string, unknown>) : {};
-  const topic = filledText(data.topic);
-  const goal = filledText(data.goal);
-  if (!pairs.has(pairKey(topic, goal))) return false;
-  return isBlankCatalogValue(data.acceptance_criteria) && isBlankCatalogValue(data.teaching_notes);
+  const data = blockData(block);
+  if (!data || !isTopicGoalStub(block)) return false;
+  return pairs.has(pairKey(filledText(data.topic), filledText(data.goal)));
+}
+
+/**
+ * Blank core truth, and either no blocks or only topic/goal stubs.
+ * Same shape as an unfinished course skeleton, whether or not the pairs match.
+ */
+function isIncompleteSkeleton(item: FastComponent): boolean {
+  if (filledText(item.core_truth)) return false;
+  const blocks = item.blocks;
+  if (!Array.isArray(blocks) || blocks.length === 0) return true;
+  return blocks.every((block) => isTopicGoalStub(block));
+}
+
+/** gaps_for reports "no outline" when the stored outline is empty or whitespace. */
+function missingOutline(value: unknown): boolean {
+  return filledText(value) === "";
 }
 
 export function emptyComponentIds(components: FastComponent[]): string[] {
   return components
     .filter((item) => {
-      if (filledText(item.core_truth)) return false;
+      if (!isIncompleteSkeleton(item)) return false;
+      if (missingOutline(item.outline)) return true;
       const blocks = item.blocks;
       if (!Array.isArray(blocks) || blocks.length === 0) return true;
       const pairs = storedPairKeys(item.topics);
