@@ -438,6 +438,11 @@ export function ParentBuilder({
                 onBack={() => go("build")}
                 beginModelWork={beginModelWork}
                 endModelWork={endModelWork}
+                onAllowType={(type) => {
+                  const current = draftRef.current.activities;
+                  if (current.includes(type)) return;
+                  patch({ activities: [...current, type] });
+                }}
               />
             ) : null}
           </div>

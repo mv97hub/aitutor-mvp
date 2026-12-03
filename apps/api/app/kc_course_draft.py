@@ -862,3 +862,228 @@ def set_lesson_type(db: Session, node: KcNode, archetype: str) -> dict:
         "archetype": spec["archetype"],
         "claims": spec["claims"],
     }
+
+
+def _course_nodes(db: Session, goal: KcGoal) -> list[KcNode]:
+    return load_targets(db, goal)
+
+
+def _node_on_course(nodes: list[KcNode], node_id: str) -> KcNode:
+    wanted = str(node_id or "").strip()
+    for node in nodes:
+        if str(node.id) == wanted:
+            return node
+    raise _fail(404, "That lesson is not on this course.")
+
+
+def _switched_off(goal: KcGoal, blocks: object) -> list[str]:
+    allowed = {str(item) for item in (goal.allowed_block_types or [])}
+    if not allowed:
+        return []
+    found: list[str] = []
+    if not isinstance(blocks, list):
+        return found
+    for block in blocks:
+        if not isinstance(block, dict):
+            continue
+        kind = str(block.get("type") or "").strip()
+        if kind and kind not in allowed and kind not in found:
+            found.append(kind)
+    return found
+
+
+def _block_copy(blocks: object) -> list:
+    import copy
+
+    return copy.deepcopy(blocks) if isinstance(blocks, list) else []
+
+
+def refine_state(goal: KcGoal) -> dict:
+    """Which lessons can be undone. The saved activities stay off this response."""
+    drafting = _drafting(goal)
+    undo = drafting.get("refine_undo") if isinstance(drafting.get("refine_undo"), dict) else {}
+    return {"undo": [key for key, value in undo.items() if isinstance(value, list)]}
+
+
+def _remember_refine(goal: KcGoal, node: KcNode) -> None:
+    drafting = _drafting(goal)
+    undo = dict(drafting.get("refine_undo") or {})
+    undo[str(node.id)] = _block_copy(node.blocks)
+    drafting["refine_undo"] = undo
+    goal.drafting = _keep_parent_shell(goal, drafting)
+
+
+def preview_refine(db: Session, goal: KcGoal, scope: str, node_id: str, message: str, proposal: object) -> dict:
+    """Show a refine proposal. This does not change any lesson."""
+    if scope not in ("lesson", "course"):
+        raise _fail(422, "Choose this lesson or every lesson.")
+    if not isinstance(proposal, dict):
+        raise _fail(422, "The model reply could not be read.")
+    nodes = _course_nodes(db, goal)
+    by_code = {node.code: node for node in nodes}
+    summary = str(proposal.get("summary") or proposal.get("discussion") or message or "").strip()
+    lessons: list[dict] = []
+    if scope == "lesson":
+        node = _node_on_course(nodes, node_id)
+        blocks = proposal.get("blocks")
+        if not isinstance(blocks, list) or not blocks:
+            raise _fail(422, "The new lesson needs its activities.")
+        lessons.append(
+            {
+                "id": str(node.id),
+                "code": node.code,
+                "title": node.title,
+                "change": summary,
+                "blocks": _block_copy(blocks),
+                "switched_off": _switched_off(goal, blocks),
+            }
+        )
+    else:
+        rows = proposal.get("lessons")
+        if not isinstance(rows, list) or not rows:
+            raise _fail(422, "Say what would change in each lesson.")
+        for row in rows:
+            if not isinstance(row, dict):
+                continue
+            node = by_code.get(str(row.get("code") or "").strip())
+            if node is None:
+                raise _fail(422, "That lesson is not on this course.")
+            raw_blocks = row.get("blocks")
+            blocks = _block_copy(raw_blocks) if isinstance(raw_blocks, list) and raw_blocks else None
+            lessons.append(
+                {
+                    "id": str(node.id),
+                    "code": node.code,
+                    "title": node.title,
+                    "change": str(row.get("change") or "").strip(),
+                    "blocks": blocks,
+                    "switched_off": _switched_off(goal, blocks or []),
+                }
+            )
+        if not lessons:
+            raise _fail(422, "Say what would change in each lesson.")
+    return {"scope": scope, "summary": summary, "lessons": lessons}
+
+
+def apply_refine(db: Session, node: KcNode, blocks: object) -> dict:
+    """Store a refined lesson and keep every activity, including a second of the same type."""
+    goal, _ordered = course_of_node(db, node)
+    _remember_refine(goal, node)
+    db.flush()
+    saved = save_lesson_activities(db, node, blocks)
+    saved["undo"] = True
+    return saved
+
+
+def undo_refine(db: Session, node: KcNode) -> dict:
+    """Put back the activities from before the last refine of this lesson."""
+    goal, _ordered = course_of_node(db, node)
+    drafting = _drafting(goal)
+    undo = dict(drafting.get("refine_undo") or {})
+    previous = undo.get(str(node.id))
+    if not isinstance(previous, list):
+        raise _fail(422, "There is nothing to undo on this lesson.")
+    saved = save_lesson_activities(db, node, previous)
+    undo.pop(str(node.id), None)
+    drafting = _drafting(goal)
+    drafting["refine_undo"] = undo
+    goal.drafting = _keep_parent_shell(goal, drafting)
+    db.flush()
+    saved["undo"] = False
+    return saved
+
+
+def allow_activity_type(db: Session, goal: KcGoal, kind: str) -> dict:
+    """Switch on one activity type for this course."""
+    from app.models import ALL_BLOCK_TYPES
+
+    chosen = str(kind or "").strip()
+    if chosen not in ALL_BLOCK_TYPES:
+        raise _fail(422, "That activity type is not one this course can use.")
+    current = [str(item) for item in (goal.allowed_block_types or []) if str(item) in ALL_BLOCK_TYPES]
+    if chosen not in current:
+        current.append(chosen)
+    goal.allowed_block_types = current
+    db.flush()
+    return {"allowed_block_types": current}
+
+
+def refine_prompt(db: Session, goal: KcGoal, scope: str, node_id: str, message: str, model: str) -> dict:
+    """The prompt for a refine proposal. No lesson is written."""
+    text = " ".join(str(message or "").split())
+    if not text:
+        raise _fail(422, "Say what should change.")
+    if scope not in ("lesson", "course"):
+        raise _fail(422, "Choose this lesson or every lesson.")
+    chosen = _model(model)
+    nodes = _course_nodes(db, goal)
+    if not nodes:
+        raise _fail(422, "Write the lessons before asking for a change.")
+    open_node = _node_on_course(nodes, node_id) if str(node_id or "").strip() else nodes[0]
+    if scope == "lesson":
+        from app.kc import creator_prompt_for
+
+        bundle = creator_prompt_for(db, open_node, text, chosen, list(goal.allowed_block_types or []))
+        system = str(bundle.get("system_prompt") or "")
+        system = system.replace(
+            "Return an ordered blocks[] array of 1 to 6 blocks using only the allowed block types, "
+            "the outline in the outline field, the core_truth, misconceptions, prerequisites, and encompasses.",
+            "Return an ordered blocks[] array of 1 to 8 blocks using only the allowed block types. "
+            "Keep every activity the message adds, including a second activity of the same type. "
+            "Also return the outline, the core truth, misconceptions, prerequisites, and encompasses.",
+        )
+        system += (
+            "\nThis is a revision of the activities already on the lesson. "
+            "Revise only what the message asks for. Return the full activity list. "
+            "If the message adds two questions, return both. Do not keep only one activity of a type. "
+            "A lesson can have at most eight activities."
+        )
+        bundle["system_prompt"] = system
+        bundle["user_prompt"] = text
+        return bundle
+    from app.kc_model import _block_item_schema
+
+    codes = [node.code for node in nodes]
+    block_items = _block_item_schema(list(goal.allowed_block_types or []))
+    lines = [
+        "You plan a change to the activities in a course. Nothing is saved yet.",
+        f"Course: {goal.title}.",
+        f"The open lesson is {open_node.code} ({open_node.title}). Write its full new blocks.",
+        "For every other lesson that should change, write one sentence in change and an empty blocks array.",
+        "Leave a lesson out when it should stay as it is.",
+        "A lesson can have at most eight activities. Two questions of the same type both stay.",
+        "The parent's request:",
+        text,
+        "Lessons:",
+    ]
+    for node in nodes:
+        kinds = ", ".join(
+            str(block.get("type")) for block in (node.blocks or []) if isinstance(block, dict)
+        ) or "none"
+        lines.append(f"- {node.code}: {node.title}. Activities: {kinds}.")
+    return {
+        "model": chosen,
+        "system_prompt": "\n".join(lines),
+        "user_prompt": text,
+        "schema": {
+            "type": "object",
+            "additionalProperties": False,
+            "properties": {
+                "summary": {"type": "string"},
+                "lessons": {
+                    "type": "array",
+                    "items": {
+                        "type": "object",
+                        "additionalProperties": False,
+                        "properties": {
+                            "code": {"type": "string", "enum": codes},
+                            "change": {"type": "string"},
+                            "blocks": {"type": "array", "items": block_items},
+                        },
+                        "required": ["code", "change", "blocks"],
+                    },
+                },
+            },
+            "required": ["summary", "lessons"],
+        },
+    }

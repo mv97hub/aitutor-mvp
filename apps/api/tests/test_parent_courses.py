@@ -1041,3 +1041,135 @@ def test_a_hand_added_activity_is_tagged_and_capped_at_eight() -> None:
     finally:
         _drop_courses(course_id)
         _drop_parents(parent_id)
+
+
+def _spec() -> dict:
+    return {
+        "claims": [
+            {"id": "c1", "statement": "Name the color of the river."},
+            {"id": "c2", "statement": "Use the color on a new example."},
+        ],
+        "target_level": 1,
+        "skills": ["explaining"],
+    }
+
+
+def _explanation(block_id: str, words: str) -> dict:
+    return {
+        "id": block_id,
+        "type": "explanation",
+        "data": {"block_title": "The color", "topics": [{"id": "t1", "title": "Color", "explanation": words}]},
+    }
+
+
+def _question(block_id: str, stem: str) -> dict:
+    return {
+        "id": block_id,
+        "type": "mcq",
+        "data": {
+            "mode": "static",
+            "question_stem": stem,
+            "choices": [
+                {"id": "a", "text": "Blue.", "is_correct": True},
+                {"id": "b", "text": "Red.", "is_correct": False},
+            ],
+            "correct_explanation": "The river is blue.",
+        },
+    }
+
+
+def test_a_refine_keeps_two_questions_and_undo_restores_the_lesson() -> None:
+    parent_id = _parent()
+    course_id = ""
+    try:
+        course_id = _draft(parent_id, "ZZ refine")["id"]
+        shaped = client.patch(
+            f"/parents/{parent_id}/courses/{course_id}",
+            json=_shell(
+                course_id,
+                title="ZZ refine",
+                step="review",
+                allowed_block_types=["explanation", "mcq", "topic_goal"],
+            ),
+        )
+        assert shaped.status_code == 200, shaped.text
+        pushed = client.post(
+            f"/kc/courses/{course_id}/push",
+            json={
+                "components": [
+                    {"code": "zz-river", "title": "The river", "mastery_spec": {**_spec(), "archetype": "factual_terminological"}},
+                    {"code": "zz-sea", "title": "The sea", "mastery_spec": {**_spec(), "archetype": "factual_terminological"}},
+                ]
+            },
+        )
+        assert pushed.status_code == 200, pushed.text
+        by_title = {item["title"]: item["id"] for item in pushed.json()["components"]}
+        river = by_title["The river"]
+        sea = by_title["The sea"]
+        for node_id, words in ((river, "The river is blue."), (sea, "The sea is wide.")):
+            saved = client.put(
+                f"/kc/nodes/{node_id}/activities",
+                json={"blocks": [_explanation("blk_color", words)]},
+            )
+            assert saved.status_code == 200, saved.text
+
+        proposal = {
+            "summary": "Add two questions at the end.",
+            "blocks": [
+                _explanation("blk_color", "The river is blue."),
+                _question("blk_q1", "Which color is the river?"),
+                _question("blk_q2", "Where does the color show?"),
+            ],
+        }
+        preview = client.post(
+            f"/kc/courses/{course_id}/refine/preview",
+            json={"scope": "lesson", "node_id": river, "message": "Add two questions.", "proposal": proposal},
+        )
+        assert preview.status_code == 200, preview.text
+        assert [block["type"] for block in preview.json()["lessons"][0]["blocks"]] == ["explanation", "mcq", "mcq"]
+        asked = client.post(
+            f"/kc/courses/{course_id}/refine/prompt",
+            json={"scope": "lesson", "node_id": river, "message": "Add two multiple choice questions.", "model": "gpt-4.1"},
+        )
+        assert asked.status_code == 200, asked.text
+        lesson_prompt = asked.json()["system_prompt"]
+        assert "1 to 8" in lesson_prompt
+        assert "second activity of the same type" in lesson_prompt
+        assert "1 to 6" not in lesson_prompt
+        every = client.post(
+            f"/kc/courses/{course_id}/refine/prompt",
+            json={"scope": "course", "node_id": river, "message": "Add two multiple choice questions.", "model": "gpt-4.1"},
+        )
+        assert every.status_code == 200, every.text
+        block_schema = every.json()["schema"]["properties"]["lessons"]["items"]["properties"]["blocks"]
+        assert block_schema["type"] == "array"
+        assert "items" in block_schema
+        assert client.get(f"/kc/nodes/{river}").json()["blocks"][0]["id"] == "blk_color"
+        assert len(client.get(f"/kc/nodes/{river}").json()["blocks"]) == 1
+        assert len(client.get(f"/kc/nodes/{sea}").json()["blocks"]) == 1
+
+        applied = client.post(f"/kc/nodes/{river}/refine", json={"blocks": proposal["blocks"]})
+        assert applied.status_code == 200, applied.text
+        assert applied.json()["count"] == 3
+        stored = client.get(f"/kc/nodes/{river}").json()["blocks"]
+        assert [block["type"] for block in stored] == ["explanation", "mcq", "mcq"]
+        assert [block["data"]["question_stem"] for block in stored if block["type"] == "mcq"] == [
+            "Which color is the river?",
+            "Where does the color show?",
+        ]
+        assert stored[1]["claim_ids"] == ["c1"]
+        assert stored[2]["claim_ids"] == ["c1"]
+        untouched = client.get(f"/kc/nodes/{sea}").json()["blocks"]
+        assert len(untouched) == 1
+        assert untouched[0]["data"]["topics"][0]["explanation"] == "The sea is wide."
+
+        undone = client.post(f"/kc/nodes/{river}/refine/undo")
+        assert undone.status_code == 200, undone.text
+        restored = client.get(f"/kc/nodes/{river}").json()["blocks"]
+        assert len(restored) == 1
+        assert restored[0]["id"] == "blk_color"
+        assert restored[0]["data"]["topics"][0]["explanation"] == "The river is blue."
+        assert client.get(f"/kc/courses/{course_id}/refine").json()["undo"] == []
+    finally:
+        _drop_courses(course_id)
+        _drop_parents(parent_id)

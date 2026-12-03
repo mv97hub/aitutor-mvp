@@ -38,6 +38,8 @@ type Body = {
   proposal?: unknown;
   outline_only?: boolean;
   node_id?: string;
+  scope?: string;
+  message?: string;
 };
 
 function failure(message: string, status: number) {
@@ -236,6 +238,61 @@ export async function POST(request: Request) {
           () => undefined,
         );
         return Response.json(stored);
+      } catch (error) {
+        return failure(parentModelFailure(providerErrorKind(error), error), 422);
+      }
+    }
+    if (body.action === "refine") {
+      const nodeId = String(body.node_id || "");
+      const scope = body.scope === "course" ? "course" : "lesson";
+      if (scope === "lesson" && !COURSE_ID.test(nodeId)) return failure("Choose a lesson first.", 400);
+      let model;
+      try {
+        model = checkedStageModel(String(body.model || ""));
+      } catch (error) {
+        return failure(parentModelFailure(providerErrorKind(error), error), 400);
+      }
+      if (missingKeyMessage(model)) {
+        return failure(parentModelFailure("key", new Error("missing api key")), 422);
+      }
+      try {
+        const bundle = await api<StageBundle>(`/kc/courses/${courseId}/refine/prompt`, {
+          method: "POST",
+          body: JSON.stringify({
+            scope,
+            node_id: nodeId,
+            message: String(body.message || ""),
+            model,
+          }),
+        });
+        const preview = await runModelAttempt(
+          {
+            generate: (note) =>
+              generateStageObject(
+                model,
+                {
+                  instructions: bundle.system_prompt,
+                  prompt: note ? `${bundle.user_prompt}\n\n${note}` : bundle.user_prompt,
+                  schema: bundle.schema,
+                  maxOutputTokens: LESSON_TOKEN_LIMIT,
+                  onPartial: () => undefined,
+                },
+                request.signal,
+              ),
+            accept: (result) =>
+              api(`/kc/courses/${courseId}/refine/preview`, {
+                method: "POST",
+                body: JSON.stringify({
+                  scope,
+                  node_id: nodeId,
+                  message: String(body.message || ""),
+                  proposal: result,
+                }),
+              }),
+          },
+          () => undefined,
+        );
+        return Response.json(preview);
       } catch (error) {
         return failure(parentModelFailure(providerErrorKind(error), error), 422);
       }
