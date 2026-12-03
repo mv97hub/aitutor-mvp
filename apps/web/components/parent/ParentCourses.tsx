@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 
 import { ParentFrame } from "@/components/parent/ParentFrame";
@@ -8,6 +9,7 @@ import { api } from "@/lib/api";
 import {
   PARENT_COURSE_AGES,
   PARENT_COURSE_TITLE_MAX,
+  parentBuilder,
   parentCourseAges,
   parentCourseLine,
   parentDraftNote,
@@ -70,12 +72,10 @@ export function ParentCourses({
         method: "POST",
         body: JSON.stringify({ title: cleaned, audience: ages }),
       });
-      setCourses((current) => [made, ...current.filter((course) => course.id !== made.id)]);
-      setNotice(`Saved "${made.title}" as a draft.`);
       setAdding(false);
       setTitle("");
       setAgesChoice(null);
-      draftsRef.current?.focus();
+      router.push(parentBuilder(parent.id, made.id));
       router.refresh();
     } catch (err) {
       setProblem(err instanceof Error ? err.message : "The draft could not be saved.");
@@ -131,8 +131,8 @@ export function ParentCourses({
           <div className="parent-courses-start-text">
             <h2>Build a course</h2>
             <p>
-              Give the course a name and it is saved as a draft. The steps that plan the outline and write the lessons
-              are not in this version yet.
+              Name the course, say what your child should learn, and choose how deep it goes. Planning the outline
+              comes in a later version.
             </p>
           </div>
           {adding ? (
@@ -201,8 +201,7 @@ export function ParentCourses({
                     </div>
                     <p className="learn-quiet">{parentCourseLine(course)}</p>
                     {note ? <p className="learn-quiet">{note}</p> : null}
-                    {course.can_delete ? (
-                      confirming ? (
+                    {course.can_delete && confirming ? (
                         <div className="parent-course-confirm" role="group" aria-label={`Delete ${course.title}`}>
                           <p>Delete this draft? It cannot be brought back.</p>
                           <div className="parent-courses-actions">
@@ -227,18 +226,22 @@ export function ParentCourses({
                         </div>
                       ) : (
                         <div className="parent-courses-actions">
-                          <button
-                            className="learn-btn"
-                            type="button"
-                            disabled={deletingId !== null}
-                            aria-label={`Delete draft: ${course.title}`}
-                            onClick={() => setConfirmId(course.id)}
-                          >
-                            Delete draft
-                          </button>
+                          <Link className="learn-btn primary" href={parentBuilder(parent.id, course.id)}>
+                            Continue
+                          </Link>
+                          {course.can_delete ? (
+                            <button
+                              className="learn-btn"
+                              type="button"
+                              disabled={deletingId !== null}
+                              aria-label={`Delete draft: ${course.title}`}
+                              onClick={() => setConfirmId(course.id)}
+                            >
+                              Delete draft
+                            </button>
+                          ) : null}
                         </div>
-                      )
-                    ) : null}
+                      )}
                   </li>
                 );
               })}

@@ -69,6 +69,10 @@ export function parentCourses(parentId: string): string {
   return `/parent/${parentId}/courses`;
 }
 
+export function parentBuilder(parentId: string, courseId: string): string {
+  return `/parent/${parentId}/courses/${courseId}`;
+}
+
 /** Chats and Progress follow the child. Dashboard, Courses, and Settings stay put. */
 export function parentChildHref(section: ParentSection, parentId: string, studentId: string): string | null {
   if (section === "chats") return parentChats(parentId, studentId);

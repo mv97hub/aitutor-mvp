@@ -21,11 +21,15 @@ from app.parent_copilot import (
     revoke_teacher_share_token,
 )
 from app.parent_courses import (
+    ParentBuilderIn,
+    ParentBuilderOut,
     ParentCourseCreate,
     ParentCourseOut,
     create_parent_course,
     delete_parent_draft,
     list_parent_courses,
+    parent_builder,
+    save_parent_builder,
 )
 from app.parents import (
     ParentChatDetail,
@@ -98,6 +102,18 @@ def post_parent_course(
 def delete_parent_course(parent_id: uuid.UUID, course_id: uuid.UUID, db: Session = Depends(get_db)) -> dict:
     delete_parent_draft(db, parent_id, course_id)
     return {"deleted": True}
+
+
+@router.get("/parents/{parent_id}/courses/{course_id}", response_model=ParentBuilderOut)
+def get_parent_builder(parent_id: uuid.UUID, course_id: uuid.UUID, db: Session = Depends(get_db)) -> ParentBuilderOut:
+    return parent_builder(db, parent_id, course_id)
+
+
+@router.patch("/parents/{parent_id}/courses/{course_id}", response_model=ParentBuilderOut)
+def patch_parent_builder(
+    parent_id: uuid.UUID, course_id: uuid.UUID, body: ParentBuilderIn, db: Session = Depends(get_db)
+) -> ParentBuilderOut:
+    return save_parent_builder(db, parent_id, course_id, body)
 
 
 @router.get(
