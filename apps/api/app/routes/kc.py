@@ -69,9 +69,15 @@ from app.kc_course_draft import (
     save_statements,
     build_state,
     keep_stage_part,
+    allow_activity_type,
+    apply_refine,
+    preview_refine,
+    refine_prompt,
+    refine_state,
     save_lesson_activities,
     set_lesson_type,
     store_lesson,
+    undo_refine,
     store_stage,
     stage_prompt,
 )
@@ -576,6 +582,58 @@ def put_node_activities(node_id: uuid.UUID, body: ActivitiesIn, db: Session = De
 @router.post("/kc/nodes/{node_id}/lesson-type")
 def post_node_lesson_type(node_id: uuid.UUID, body: LessonTypeIn, db: Session = Depends(get_db)) -> dict:
     return set_lesson_type(db, _node_or_404(db, node_id), body.archetype)
+
+
+class RefinePromptIn(BaseModel):
+    scope: str = "lesson"
+    node_id: str = ""
+    message: str = ""
+    model: str = ""
+
+
+class RefinePreviewIn(BaseModel):
+    scope: str = "lesson"
+    node_id: str = ""
+    message: str = ""
+    proposal: dict
+
+
+class RefineApplyIn(BaseModel):
+    blocks: list
+
+
+class AllowTypeIn(BaseModel):
+    type: str = ""
+
+
+@router.get("/kc/courses/{course_id}/refine")
+def get_course_refine(course_id: uuid.UUID, db: Session = Depends(get_db)) -> dict:
+    return refine_state(_course_or_404(db, course_id))
+
+
+@router.post("/kc/courses/{course_id}/refine/prompt")
+def post_course_refine_prompt(course_id: uuid.UUID, body: RefinePromptIn, db: Session = Depends(get_db)) -> dict:
+    return refine_prompt(db, _course_or_404(db, course_id), body.scope, body.node_id, body.message, body.model)
+
+
+@router.post("/kc/courses/{course_id}/refine/preview")
+def post_course_refine_preview(course_id: uuid.UUID, body: RefinePreviewIn, db: Session = Depends(get_db)) -> dict:
+    return preview_refine(db, _course_or_404(db, course_id), body.scope, body.node_id, body.message, body.proposal)
+
+
+@router.post("/kc/courses/{course_id}/refine/allow")
+def post_course_refine_allow(course_id: uuid.UUID, body: AllowTypeIn, db: Session = Depends(get_db)) -> dict:
+    return allow_activity_type(db, _course_or_404(db, course_id), body.type)
+
+
+@router.post("/kc/nodes/{node_id}/refine")
+def post_node_refine(node_id: uuid.UUID, body: RefineApplyIn, db: Session = Depends(get_db)) -> dict:
+    return apply_refine(db, _node_or_404(db, node_id), body.blocks)
+
+
+@router.post("/kc/nodes/{node_id}/refine/undo")
+def post_node_refine_undo(node_id: uuid.UUID, db: Session = Depends(get_db)) -> dict:
+    return undo_refine(db, _node_or_404(db, node_id))
 
 
 @router.post("/kc/nodes/{node_id}/push")

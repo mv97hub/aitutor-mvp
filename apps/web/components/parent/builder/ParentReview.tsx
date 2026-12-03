@@ -4,8 +4,11 @@ import { useEffect, useRef, useState } from "react";
 
 import { api } from "@/lib/api";
 import type { KcPipeline } from "@/lib/kc";
+import { stageRunner } from "@/lib/kc-pipeline";
 import { parentModelFailure, providerErrorKind } from "@/lib/kc-stage";
+import { writeLessons } from "@/lib/parent-activities";
 import { holdModelSave, releaseModelSave } from "@/lib/parent-describe";
+import { REFINE_SHORTCUTS, tickedLessons, type RefineScope } from "@/lib/parent-refine";
 import {
   ACTIVITY_CAP,
   ACTIVITY_NAMES,
@@ -32,6 +35,17 @@ type Lesson = {
 
 type CourseBody = { allowed_block_types?: string[]; components?: Lesson[] };
 
+type ProposalLesson = {
+  id: string;
+  code: string;
+  title: string;
+  change: string;
+  blocks: Activity[] | null;
+  switched_off: string[];
+};
+
+type Proposal = { scope: RefineScope; summary: string; lessons: ProposalLesson[] };
+
 export function ParentReview({
   courseId,
   model,
@@ -39,6 +53,7 @@ export function ParentReview({
   onBack,
   beginModelWork,
   endModelWork,
+  onAllowType,
 }: {
   courseId: string;
   model: string | null;
@@ -46,6 +61,7 @@ export function ParentReview({
   onBack: () => void;
   beginModelWork: () => Promise<void>;
   endModelWork: () => void;
+  onAllowType?: (type: string) => void;
 }) {
   const [lessons, setLessons] = useState<Lesson[]>([]);
   const [allowed, setAllowed] = useState<string[]>([]);
@@ -55,18 +71,28 @@ export function ParentReview({
   const [error, setError] = useState("");
   const [note, setNote] = useState("");
   const [busy, setBusy] = useState(false);
+  const [refineText, setRefineText] = useState("");
+  const [refineScope, setRefineScope] = useState<RefineScope>("lesson");
+  const [proposal, setProposal] = useState<Proposal | null>(null);
+  const [ticks, setTicks] = useState<Record<string, boolean>>({});
+  const [undoIds, setUndoIds] = useState<string[]>([]);
+  const [refining, setRefining] = useState(false);
+  const [refineError, setRefineError] = useState("");
+  const refineAlert = useRef<HTMLDivElement>(null);
   const saved = useRef<Record<string, Activity[]>>({});
   const timer = useRef<number | null>(null);
 
   async function load() {
-    const [course, pipeline] = await Promise.all([
+    const [course, pipeline, undo] = await Promise.all([
       api<CourseBody>(`/kc/courses/${courseId}`),
       api<KcPipeline>(`/kc/courses/${courseId}/pipeline`),
+      api<{ undo: string[] }>(`/kc/courses/${courseId}/refine`).catch(() => ({ undo: [] as string[] })),
     ]);
     const rows = course.components ?? [];
     setLessons(rows);
     setAllowed(course.allowed_block_types ?? []);
     setChecks(reviewChecks(pipeline.review?.checks));
+    setUndoIds(undo.undo ?? []);
     setOpenId((current) => (current && rows.some((item) => item.id === current) ? current : rows[0]?.id ?? ""));
     saved.current = Object.fromEntries(rows.map((item) => [item.id, item.blocks ?? []]));
   }
@@ -173,6 +199,140 @@ export function ParentReview({
     }
   }
 
+  async function propose() {
+    if (!open || !refineText.trim()) return;
+    if (!model) {
+      setRefineError("This model could not be used. Please tell the person who runs this site.");
+      return;
+    }
+    setRefining(true);
+    setRefineError("");
+    setProposal(null);
+    holdModelSave(courseId);
+    try {
+      await beginModelWork();
+      const response = await fetch("/api/kc/course-draft", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          action: "refine",
+          course_id: courseId,
+          node_id: open.id,
+          model,
+          scope: refineScope,
+          message: refineText.trim(),
+        }),
+      });
+      const body = (await response.json()) as Proposal & { error?: string };
+      if (!response.ok || body.error || !body.lessons) throw new Error(body.error || "That change could not be read.");
+      setProposal(body);
+      setTicks(Object.fromEntries(body.lessons.map((lesson) => [lesson.id, true])));
+    } catch (err) {
+      setRefineError(parentModelFailure(providerErrorKind(err), err));
+    } finally {
+      releaseModelSave(courseId);
+      endModelWork();
+      setRefining(false);
+    }
+  }
+
+  async function applyProposal() {
+    if (!proposal) return;
+    const chosen = tickedLessons(proposal.lessons, ticks);
+    if (!chosen.length) return;
+    if (!model) {
+      setRefineError("This model could not be used. Please tell the person who runs this site.");
+      return;
+    }
+    setRefining(true);
+    setRefineError("");
+    holdModelSave(courseId);
+    try {
+      await beginModelWork();
+      const result = await writeLessons(chosen, async (lesson) => {
+        let next = lesson.blocks;
+        if (!next) {
+          const response = await fetch("/api/kc/course-draft", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              action: "refine",
+              course_id: courseId,
+              node_id: lesson.id,
+              model,
+              scope: "lesson",
+              message: lesson.change || refineText.trim(),
+            }),
+          });
+          const body = (await response.json()) as Proposal & { error?: string };
+          if (!response.ok || body.error) throw new Error(body.error || "This lesson could not be written.");
+          next = body.lessons?.[0]?.blocks ?? null;
+        }
+        if (!next?.length) throw new Error("The new lesson needs its activities.");
+        await api(`/kc/nodes/${lesson.id}/refine`, { method: "POST", body: JSON.stringify({ blocks: next }) });
+      }, 2);
+      if (result.failed.length) {
+        const reason = result.failed[0]?.error;
+        setRefineError(parentModelFailure(providerErrorKind(reason), reason));
+      } else {
+        setProposal(null);
+        try {
+          const runner = stageRunner(courseId, model, () => 0);
+          await runner({ stage: "review", unit: null }, () => undefined);
+        } catch (err) {
+          setRefineError(parentModelFailure(providerErrorKind(err), err));
+        }
+      }
+      await load();
+    } catch (err) {
+      setRefineError(parentModelFailure(providerErrorKind(err), err));
+    } finally {
+      releaseModelSave(courseId);
+      endModelWork();
+      setRefining(false);
+    }
+  }
+
+  async function undoLesson(lessonId: string) {
+    setRefining(true);
+    setRefineError("");
+    try {
+      await api(`/kc/nodes/${lessonId}/refine/undo`, { method: "POST" });
+      await load();
+    } catch (err) {
+      setRefineError(parentModelFailure(providerErrorKind(err), err));
+    } finally {
+      setRefining(false);
+    }
+  }
+
+  async function allow(type: string) {
+    try {
+      await api(`/kc/courses/${courseId}/refine/allow`, { method: "POST", body: JSON.stringify({ type }) });
+      onAllowType?.(type);
+      setProposal((current) =>
+        current
+          ? {
+              ...current,
+              lessons: current.lessons.map((lesson) => ({
+                ...lesson,
+                switched_off: lesson.switched_off.filter((item) => item !== type),
+              })),
+            }
+          : current,
+      );
+    } catch (err) {
+      setRefineError(parentModelFailure(providerErrorKind(err), err));
+    }
+  }
+
+  useEffect(() => {
+    if (refineError) refineAlert.current?.scrollIntoView({ block: "nearest" });
+  }, [refineError]);
+
+  const chosen = proposal ? tickedLessons(proposal.lessons, ticks) : [];
+  const heldTypes = [...new Set(chosen.flatMap((lesson) => lesson.switched_off))];
+
   return (
     <div className="parent-review">
       <section className="parent-review-checks" aria-label="Course checks">
@@ -212,7 +372,14 @@ export function ParentReview({
 
       {open ? (
         <section className="parent-review-lesson" aria-label={open.title || "Lesson"}>
-          <h2>{open.title || "Lesson"}</h2>
+          <div className="parent-review-activity-head">
+            <h2>{open.title || "Lesson"}</h2>
+            {undoIds.includes(open.id) ? (
+              <button className="learn-btn" type="button" disabled={!editable || refining} onClick={() => void undoLesson(open.id)}>
+                Undo
+              </button>
+            ) : null}
+          </div>
           <label className="parent-review-type">
             <span>Lesson type</span>
             <select
@@ -326,6 +493,110 @@ export function ParentReview({
               ))}
             </ol>
           </section>
+        </section>
+      ) : null}
+
+      {open ? (
+        <section className="parent-review-refine" aria-label="Refine with AI">
+          <h2>Refine with AI</h2>
+          <fieldset className="parent-review-scope">
+            <legend>Which lessons</legend>
+            <label>
+              <input
+                type="radio"
+                name="refine-scope"
+                value="lesson"
+                checked={refineScope === "lesson"}
+                onChange={() => setRefineScope("lesson")}
+              />
+              This lesson
+            </label>
+            <label>
+              <input
+                type="radio"
+                name="refine-scope"
+                value="course"
+                checked={refineScope === "course"}
+                onChange={() => setRefineScope("course")}
+              />
+              Every lesson
+            </label>
+          </fieldset>
+          <div className="parent-review-shortcuts">
+            {REFINE_SHORTCUTS.map((shortcut) => (
+              <button key={shortcut.id} className="learn-btn" type="button" onClick={() => setRefineText(shortcut.text)}>
+                {shortcut.label}
+              </button>
+            ))}
+          </div>
+          <label>
+            <span className="parent-review-caption">What should change</span>
+            <textarea
+              aria-label="What should change"
+              value={refineText}
+              rows={3}
+              disabled={!editable || refining}
+              onChange={(event) => setRefineText(event.target.value)}
+            />
+          </label>
+          <button className="learn-btn primary" type="button" disabled={!editable || refining || !refineText.trim()} onClick={() => void propose()}>
+            Show what would change
+          </button>
+          {refining && proposal ? <p className="learn-quiet">Rewriting {chosen.length} lessons.</p> : null}
+          {refineError ? (
+            <div className="banner" role="alert" ref={refineAlert}>
+              <p>{refineError}</p>
+            </div>
+          ) : null}
+          {proposal ? (
+            <div className="parent-review-proposal">
+              {proposal.summary ? <p>{proposal.summary}</p> : null}
+              <ul>
+                {proposal.lessons.map((lesson) => (
+                  <li key={lesson.id}>
+                    <label>
+                      <input
+                        type="checkbox"
+                        checked={ticks[lesson.id] !== false}
+                        onChange={(event) => setTicks((current) => ({ ...current, [lesson.id]: event.target.checked }))}
+                      />
+                      <span>
+                        {lesson.title}: {lesson.change || "This lesson would change."}
+                      </span>
+                    </label>
+                    {lesson.blocks ? (
+                      <p className="learn-quiet">
+                        New activities: {lesson.blocks.map((block) => activityName(block.type)).join(", ")}
+                      </p>
+                    ) : (
+                      <p className="learn-quiet">Written in full when you apply.</p>
+                    )}
+                  </li>
+                ))}
+              </ul>
+              {heldTypes.map((type) => (
+                <button key={type} className="learn-btn" type="button" onClick={() => void allow(type)}>
+                  Switch on {activityName(type)}
+                </button>
+              ))}
+              <div className="parent-describe-actions">
+                <button className="learn-btn primary" type="button" disabled={refining || chosen.length === 0 || heldTypes.length > 0} onClick={() => void applyProposal()}>
+                  Apply
+                </button>
+                <button
+                  className="learn-btn"
+                  type="button"
+                  disabled={refining}
+                  onClick={() => {
+                    setProposal(null);
+                    setRefineError("");
+                  }}
+                >
+                  Decline
+                </button>
+              </div>
+            </div>
+          ) : null}
         </section>
       ) : null}
 
