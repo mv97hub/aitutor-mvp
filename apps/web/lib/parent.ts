@@ -46,7 +46,7 @@ export function knownId(value: string | null | undefined): string | null {
   return knownStudentId(value);
 }
 
-export type ParentSection = "home" | "chats" | "progress" | "settings";
+export type ParentSection = "home" | "chats" | "progress" | "courses" | "settings";
 
 export function parentHome(parentId: string): string {
   return `/parent/${parentId}`;
@@ -65,11 +65,101 @@ export function parentProgress(parentId: string, studentId: string, courseId?: s
   return courseId ? `${base}?course=${encodeURIComponent(courseId)}` : base;
 }
 
-/** Chats and Progress follow the child. Dashboard and Settings stay put. */
+export function parentCourses(parentId: string): string {
+  return `/parent/${parentId}/courses`;
+}
+
+/** Chats and Progress follow the child. Dashboard, Courses, and Settings stay put. */
 export function parentChildHref(section: ParentSection, parentId: string, studentId: string): string | null {
   if (section === "chats") return parentChats(parentId, studentId);
   if (section === "progress") return parentProgress(parentId, studentId);
   return null;
+}
+
+export type ParentTab = { id: ParentSection; href: string | null; label: string };
+
+/** The parent bar, in order. Chats and Progress have no link until a child is chosen. */
+export function parentTabs(parentId: string, studentId?: string | null): ParentTab[] {
+  const childId = studentId?.trim() || "";
+  return [
+    { id: "home", href: parentHome(parentId), label: "Dashboard" },
+    { id: "chats", href: childId ? parentChats(parentId, childId) : null, label: "Chats" },
+    { id: "progress", href: childId ? parentProgress(parentId, childId) : null, label: "Progress" },
+    { id: "courses", href: parentCourses(parentId), label: "Courses" },
+    { id: "settings", href: parentSettings(parentId), label: "Settings" },
+  ];
+}
+
+/** A course this parent started from the Courses tab. A draft is not on any child's list. */
+export type ParentCourse = {
+  id: string;
+  title: string;
+  description: string;
+  audience: string;
+  lesson_count: number;
+  status: "draft" | "published";
+  published_at: string | null;
+  created_at: string;
+  updated_at: string;
+  can_delete: boolean;
+  delete_blocked: string;
+};
+
+export const PARENT_COURSE_AGES = ["6-8", "9-11", "12-14", "15-17"] as const;
+export const DEFAULT_PARENT_COURSE_AGES = "9-11";
+export const PARENT_COURSE_TITLE_MAX = 240;
+
+/** The age band for a new course: the child's own band when it is one the course creator accepts. */
+export function parentCourseAges(ageBand: string | null | undefined): string {
+  const cleaned = (ageBand ?? "").trim();
+  return (PARENT_COURSE_AGES as readonly string[]).includes(cleaned) ? cleaned : DEFAULT_PARENT_COURSE_AGES;
+}
+
+export function splitParentCourses(courses: readonly ParentCourse[]): {
+  drafts: ParentCourse[];
+  published: ParentCourse[];
+} {
+  return {
+    drafts: courses.filter((course) => course.status !== "published"),
+    published: courses.filter((course) => course.status === "published"),
+  };
+}
+
+export function lessonCountLabel(count: number): string {
+  if (!Number.isFinite(count) || count <= 0) return "No lessons yet";
+  return count === 1 ? "1 lesson" : `${Math.round(count)} lessons`;
+}
+
+/** The API's household zone. The product has no per-parent zone yet, and one zone keeps the server and browser text the same. */
+const PARENT_COURSE_ZONE = "America/New_York";
+
+/** A short day such as "Dec 3". Empty when the date cannot be read. */
+export function parentCourseDay(iso: string | null | undefined): string {
+  if (!iso) return "";
+  const moment = new Date(iso);
+  if (Number.isNaN(moment.getTime())) return "";
+  return new Intl.DateTimeFormat("en-US", { month: "short", day: "numeric", timeZone: PARENT_COURSE_ZONE }).format(
+    moment,
+  );
+}
+
+/** The one-line summary under a course name. */
+export function parentCourseLine(course: ParentCourse): string {
+  const published = course.status === "published";
+  const day = parentCourseDay(published ? course.published_at : course.updated_at);
+  const parts = [lessonCountLabel(course.lesson_count), `ages ${course.audience}`];
+  if (day) parts.push(`${published ? "published" : "saved"} ${day}`);
+  return parts.join(" · ");
+}
+
+/** Why a draft has no Delete button, in words a parent can act on. Empty when it can be deleted. */
+export function parentDraftNote(course: ParentCourse): string {
+  if (course.status === "published" || course.can_delete) return "";
+  if (course.published_at) {
+    const day = parentCourseDay(course.published_at);
+    return `Published${day ? ` ${day}` : " before"}. A later edit took it off the children's list until it is published again.`;
+  }
+  return course.delete_blocked;
 }
 
 export type ParentWeekCounts = {

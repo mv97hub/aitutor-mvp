@@ -1033,6 +1033,11 @@ def _ids_on_other_courses(db: Session, goal_id: uuid.UUID) -> set[uuid.UUID]:
 def delete_kc_course(db: Session, goal: KcGoal, password: str) -> None:
     """Delete one KC course and the components that belong only to it."""
     _check_delete_password(password)
+    remove_kc_course(db, goal)
+
+
+def remove_kc_course(db: Session, goal: KcGoal) -> None:
+    """Remove the course row and its own components. The caller decides who may do this."""
     targets = load_targets(db, goal)
     patches = load_patches(db, targets)
     keep = _ids_on_other_courses(db, goal.id)
@@ -1302,6 +1307,8 @@ def mark_ready(db: Session, goal: KcGoal) -> KcGoal:
         raise HTTPException(status_code=422, detail=problems)
     goal.ready = True
     goal.updated_at = _now()
+    if goal.published_at is None:
+        goal.published_at = goal.updated_at
     db.flush()
     return goal
 

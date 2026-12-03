@@ -20,6 +20,13 @@ from app.parent_copilot import (
     list_teacher_share_tokens,
     revoke_teacher_share_token,
 )
+from app.parent_courses import (
+    ParentCourseCreate,
+    ParentCourseOut,
+    create_parent_course,
+    delete_parent_draft,
+    list_parent_courses,
+)
 from app.parents import (
     ParentChatDetail,
     ParentChatSummary,
@@ -73,6 +80,24 @@ def put_parent_students(
     parent_id: uuid.UUID, body: ParentStudentsIn, db: Session = Depends(get_db)
 ) -> list[StudentOut]:
     return set_linked_students(db, parent_id, body.student_ids)
+
+
+@router.get("/parents/{parent_id}/courses", response_model=list[ParentCourseOut])
+def get_parent_courses(parent_id: uuid.UUID, db: Session = Depends(get_db)) -> list[ParentCourseOut]:
+    return list_parent_courses(db, parent_id)
+
+
+@router.post("/parents/{parent_id}/courses", response_model=ParentCourseOut)
+def post_parent_course(
+    parent_id: uuid.UUID, body: ParentCourseCreate, db: Session = Depends(get_db)
+) -> ParentCourseOut:
+    return create_parent_course(db, parent_id, body)
+
+
+@router.delete("/parents/{parent_id}/courses/{course_id}")
+def delete_parent_course(parent_id: uuid.UUID, course_id: uuid.UUID, db: Session = Depends(get_db)) -> dict:
+    delete_parent_draft(db, parent_id, course_id)
+    return {"deleted": True}
 
 
 @router.get(

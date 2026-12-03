@@ -1,0 +1,396 @@
+"""The parent Courses tab: list, create, and delete a draft. No model is called."""
+
+import uuid
+
+from fastapi.testclient import TestClient
+from sqlalchemy import delete, select
+
+from app.database import SessionLocal
+from app.main import app
+from app.models import KcGoal, KcNode, Parent, Student
+from app.parent_courses import CHILD_STARTED, NOT_OWNER, WAS_PUBLISHED
+from app.seed import seed
+from app.studio import DELETE_PASSWORD
+
+client = TestClient(app)
+
+
+def _parent() -> str:
+    created = client.post("/parents", json={"name": f"ZZ Course Parent {uuid.uuid4().hex[:6]}"})
+    assert created.status_code == 200, created.text
+    return created.json()["id"]
+
+
+def _drop_parents(*ids: str) -> None:
+    db = SessionLocal()
+    try:
+        db.execute(delete(Parent).where(Parent.id.in_([uuid.UUID(item) for item in ids])))
+        db.commit()
+    finally:
+        db.close()
+
+
+def _drop_courses(*ids: str) -> None:
+    for course_id in ids:
+        client.post(f"/kc/courses/{course_id}/delete", json={"password": DELETE_PASSWORD})
+
+
+def _goal(course_id: str) -> KcGoal | None:
+    db = SessionLocal()
+    try:
+        return db.get(KcGoal, uuid.UUID(course_id))
+    finally:
+        db.close()
+
+
+def _student_id() -> str:
+    db = SessionLocal()
+    try:
+        seed(db)
+        row = db.scalar(select(Student).where(Student.is_test.is_(False)).order_by(Student.slug))
+        assert row is not None
+        return str(row.id)
+    finally:
+        db.close()
+
+
+def _draft(parent_id: str, title: str | None = None, **extra: object) -> dict:
+    created = client.post(
+        f"/parents/{parent_id}/courses",
+        json={"title": title or f"ZZ parent draft {uuid.uuid4().hex[:6]}", **extra},
+    )
+    assert created.status_code == 200, created.text
+    return created.json()
+
+
+def _add_lesson(course_id: str) -> str:
+    """One lesson with every field the ready check asks for."""
+    code = f"zz-pc-{uuid.uuid4().hex[:8]}"
+    pushed = client.post(
+        f"/kc/courses/{course_id}/push",
+        json={"components": [{"code": code, "title": "Parent lesson"}]},
+    )
+    assert pushed.status_code == 200, pushed.text
+    node_id = pushed.json()["components"][0]["id"]
+    saved = client.put(
+        f"/kc/nodes/{node_id}",
+        json={
+            "title": "Parent lesson",
+            "outline": "How the fact works.",
+            "core_truth": "The river is blue.",
+            "rubric": ["Names the color."],
+            "misconceptions": [],
+            "prerequisite_codes": [],
+            "encompasses_codes": [],
+            "blocks": [
+                {
+                    "id": "blk-1",
+                    "type": "topic_goal",
+                    "data": {"topic": "Parent lesson", "goal": "Explain the color."},
+                }
+            ],
+        },
+    )
+    assert saved.status_code == 200, saved.text
+    return node_id
+
+
+def _publish(course_id: str) -> str:
+    node_id = _add_lesson(course_id)
+    ready = client.post(f"/kc/courses/{course_id}/ready")
+    assert ready.status_code == 200, ready.text
+    return node_id
+
+
+def _listed(parent_id: str) -> list[dict]:
+    listed = client.get(f"/parents/{parent_id}/courses")
+    assert listed.status_code == 200, listed.text
+    return listed.json()
+
+
+def test_upgrade_head_adds_the_two_course_columns() -> None:
+    from pathlib import Path
+
+    from alembic.config import Config
+    from alembic.script import ScriptDirectory
+    from sqlalchemy import inspect
+
+    from app.database import engine
+
+    ini = Path(__file__).resolve().parents[1] / "alembic.ini"
+    script = ScriptDirectory.from_config(Config(str(ini)))
+    head = script.get_current_head()
+    assert head is not None
+    assert "052_kc_goals_parent_courses" in {rev.revision for rev in script.iterate_revisions(head, "base")}
+    schema = inspect(engine)
+    columns = {column["name"]: column for column in schema.get_columns("kc_goals")}
+    assert columns["created_by_parent_id"]["nullable"] is True
+    assert columns["published_at"]["nullable"] is True
+    owner_keys = [
+        key for key in schema.get_foreign_keys("kc_goals") if key["constrained_columns"] == ["created_by_parent_id"]
+    ]
+    assert [key["referred_table"] for key in owner_keys] == ["parents"]
+    assert owner_keys[0]["options"].get("ondelete") == "SET NULL"
+
+
+def test_create_starts_an_empty_draft_owned_by_the_parent() -> None:
+    parent_id = _parent()
+    other_id = _parent()
+    course_id = ""
+    try:
+        made = _draft(parent_id, "  ZZ   Fractions for Maya  ", audience="6-8", description="Add two fractions.")
+        course_id = made["id"]
+        assert made["title"] == "ZZ Fractions for Maya"
+        assert made["description"] == "Add two fractions."
+        assert made["audience"] == "6-8"
+        assert made["status"] == "draft"
+        assert made["lesson_count"] == 0
+        assert made["published_at"] is None
+        assert made["can_delete"] is True
+        assert made["delete_blocked"] == ""
+
+        goal = _goal(course_id)
+        assert goal is not None
+        assert str(goal.created_by_parent_id) == parent_id
+        assert goal.catalog_tier == "custom"
+        assert goal.ready is False
+        assert goal.kind == "mastery"
+
+        assert [item["id"] for item in _listed(parent_id)] == [course_id]
+        assert _listed(other_id) == []
+        # A draft is not on any child's list, and the admin creator still lists it.
+        assert course_id not in {item["id"] for item in client.get("/kc/tutor/courses").json()}
+        assert course_id in {item["id"] for item in client.get("/kc/courses").json()}
+    finally:
+        _drop_courses(course_id)
+        _drop_parents(parent_id, other_id)
+
+
+def test_create_uses_the_default_ages_and_refuses_bad_input() -> None:
+    parent_id = _parent()
+    course_id = ""
+    try:
+        made = _draft(parent_id)
+        course_id = made["id"]
+        assert made["audience"] == "9-11"
+
+        assert client.post(f"/parents/{parent_id}/courses", json={"title": "   "}).status_code == 422
+        assert client.post(f"/parents/{parent_id}/courses", json={"title": ""}).status_code == 422
+        assert client.post(f"/parents/{parent_id}/courses", json={}).status_code == 422
+        assert client.post(f"/parents/{parent_id}/courses", json={"title": "x" * 241}).status_code == 422
+        bad_ages = client.post(f"/parents/{parent_id}/courses", json={"title": "ZZ ages", "audience": "3-5"})
+        assert bad_ages.status_code == 422
+        assert bad_ages.json()["detail"] == "Ages are 6-8, 9-11, 12-14, or 15-17."
+        assert [item["id"] for item in _listed(parent_id)] == [course_id]
+
+        missing = str(uuid.uuid4())
+        assert client.post(f"/parents/{missing}/courses", json={"title": "ZZ nobody"}).status_code == 404
+        assert client.get(f"/parents/{missing}/courses").status_code == 404
+    finally:
+        _drop_courses(course_id)
+        _drop_parents(parent_id)
+
+
+def test_two_drafts_may_share_a_title() -> None:
+    parent_id = _parent()
+    ids: list[str] = []
+    try:
+        title = f"ZZ same title {uuid.uuid4().hex[:6]}"
+        ids = [_draft(parent_id, title)["id"], _draft(parent_id, title)["id"]]
+        assert ids[0] != ids[1]
+        codes = {_goal(course_id).code for course_id in ids}  # type: ignore[union-attr]
+        assert len(codes) == 2
+    finally:
+        _drop_courses(*ids)
+        _drop_parents(parent_id)
+
+
+def test_list_puts_drafts_first_then_published_by_title() -> None:
+    parent_id = _parent()
+    ids: list[str] = []
+    try:
+        tag = uuid.uuid4().hex[:6]
+        older = _draft(parent_id, f"ZZ older draft {tag}")
+        newer = _draft(parent_id, f"ZZ newer draft {tag}")
+        zebra = _draft(parent_id, f"ZZ zebra {tag}")
+        apple = _draft(parent_id, f"ZZ apple {tag}")
+        ids = [older["id"], newer["id"], zebra["id"], apple["id"]]
+        _publish(zebra["id"])
+        _publish(apple["id"])
+        # A lesson added to the older draft is a newer save, so it moves to the top.
+        _add_lesson(older["id"])
+
+        rows = _listed(parent_id)
+        assert [item["id"] for item in rows] == [older["id"], newer["id"], apple["id"], zebra["id"]]
+        assert [item["status"] for item in rows] == ["draft", "draft", "published", "published"]
+        assert rows[0]["lesson_count"] == 1
+        assert rows[1]["lesson_count"] == 0
+        assert rows[2]["published_at"] is not None
+        assert rows[2]["can_delete"] is False
+        assert rows[2]["delete_blocked"] == WAS_PUBLISHED
+        assert rows[0]["can_delete"] is True
+    finally:
+        _drop_courses(*ids)
+        _drop_parents(parent_id)
+
+
+def test_delete_removes_the_draft_and_its_own_lessons() -> None:
+    parent_id = _parent()
+    course_id = ""
+    try:
+        course_id = _draft(parent_id)["id"]
+        node_id = _add_lesson(course_id)
+
+        gone = client.delete(f"/parents/{parent_id}/courses/{course_id}")
+        assert gone.status_code == 200, gone.text
+        assert gone.json() == {"deleted": True}
+        assert _listed(parent_id) == []
+        assert client.get(f"/kc/courses/{course_id}").status_code == 404
+        db = SessionLocal()
+        try:
+            assert db.get(KcNode, uuid.UUID(node_id)) is None
+        finally:
+            db.close()
+        assert client.delete(f"/parents/{parent_id}/courses/{course_id}").status_code == 404
+    finally:
+        _drop_courses(course_id)
+        _drop_parents(parent_id)
+
+
+def test_delete_is_refused_for_a_course_the_parent_did_not_make() -> None:
+    parent_id = _parent()
+    other_id = _parent()
+    ids: list[str] = []
+    try:
+        theirs = _draft(other_id)["id"]
+        admin_made = client.post(
+            "/kc/courses",
+            json={"title": f"ZZ admin course {uuid.uuid4().hex[:6]}", "audience": "9-11", "kind": "mastery"},
+        )
+        assert admin_made.status_code == 200, admin_made.text
+        ids = [theirs, admin_made.json()["id"]]
+
+        for course_id in ids:
+            refused = client.delete(f"/parents/{parent_id}/courses/{course_id}")
+            assert refused.status_code == 403, refused.text
+            assert refused.json()["detail"] == NOT_OWNER
+            assert _goal(course_id) is not None
+        assert client.delete(f"/parents/{uuid.uuid4()}/courses/{theirs}").status_code == 404
+    finally:
+        _drop_courses(*ids)
+        _drop_parents(parent_id, other_id)
+
+
+def test_delete_is_refused_once_the_course_was_published() -> None:
+    parent_id = _parent()
+    course_id = ""
+    try:
+        course_id = _draft(parent_id)["id"]
+        node_id = _publish(course_id)
+        first = _goal(course_id)
+        assert first is not None and first.ready is True and first.published_at is not None
+
+        live = client.delete(f"/parents/{parent_id}/courses/{course_id}")
+        assert live.status_code == 409, live.text
+        assert live.json()["detail"] == WAS_PUBLISHED
+
+        # An edit takes the course off the child list. It still counts as published.
+        edited = client.put(
+            f"/kc/nodes/{node_id}",
+            json={
+                "title": "Parent lesson, edited",
+                "outline": "How the fact works.",
+                "core_truth": "The river is blue.",
+                "rubric": ["Names the color."],
+                "misconceptions": [],
+                "prerequisite_codes": [],
+                "encompasses_codes": [],
+                "blocks": [
+                    {"id": "blk-1", "type": "topic_goal", "data": {"topic": "Parent lesson", "goal": "Explain it."}}
+                ],
+            },
+        )
+        assert edited.status_code == 200, edited.text
+        hidden = _goal(course_id)
+        assert hidden is not None and hidden.ready is False
+        assert hidden.published_at == first.published_at
+        row = _listed(parent_id)[0]
+        assert row["status"] == "draft"
+        assert row["published_at"] is not None
+        assert row["can_delete"] is False
+
+        after_edit = client.delete(f"/parents/{parent_id}/courses/{course_id}")
+        assert after_edit.status_code == 409, after_edit.text
+        assert after_edit.json()["detail"] == WAS_PUBLISHED
+
+        # Publishing again keeps the first date.
+        assert client.post(f"/kc/courses/{course_id}/ready").status_code == 200
+        again = _goal(course_id)
+        assert again is not None and again.published_at == first.published_at
+    finally:
+        _drop_courses(course_id)
+        _drop_parents(parent_id)
+
+
+def test_delete_is_refused_once_a_child_has_started() -> None:
+    parent_id = _parent()
+    course_id = ""
+    try:
+        course_id = _draft(parent_id)["id"]
+        node_id = _publish(course_id)
+        opened = client.post(
+            "/kc/tutor/sessions",
+            json={"student_id": _student_id(), "course_id": course_id, "kc_id": node_id},
+        )
+        assert opened.status_code == 200, opened.text
+        # Clear the publish marks, so the started rule is the only one left to refuse.
+        db = SessionLocal()
+        try:
+            goal = db.get(KcGoal, uuid.UUID(course_id))
+            assert goal is not None
+            goal.ready = False
+            goal.published_at = None
+            db.commit()
+        finally:
+            db.close()
+
+        row = _listed(parent_id)[0]
+        assert row["can_delete"] is False
+        assert row["delete_blocked"] == CHILD_STARTED
+        refused = client.delete(f"/parents/{parent_id}/courses/{course_id}")
+        assert refused.status_code == 409, refused.text
+        assert refused.json()["detail"] == CHILD_STARTED
+        assert _goal(course_id) is not None
+    finally:
+        _drop_courses(course_id)
+        _drop_parents(parent_id)
+
+
+def test_removing_a_parent_keeps_the_course_without_an_owner() -> None:
+    parent_id = _parent()
+    course_id = ""
+    try:
+        course_id = _draft(parent_id)["id"]
+        _drop_parents(parent_id)
+        goal = _goal(course_id)
+        assert goal is not None
+        assert goal.created_by_parent_id is None
+    finally:
+        _drop_courses(course_id)
+        _drop_parents(parent_id)
+
+
+def test_the_admin_delete_still_needs_the_password() -> None:
+    parent_id = _parent()
+    course_id = ""
+    try:
+        course_id = _draft(parent_id)["id"]
+        wrong = client.post(f"/kc/courses/{course_id}/delete", json={"password": "not-it"})
+        assert wrong.status_code == 422
+        assert _goal(course_id) is not None
+        right = client.post(f"/kc/courses/{course_id}/delete", json={"password": DELETE_PASSWORD})
+        assert right.status_code == 200, right.text
+        assert _goal(course_id) is None
+    finally:
+        _drop_courses(course_id)
+        _drop_parents(parent_id)
