@@ -67,7 +67,16 @@ from app.kc_course_draft import (
     reset_pipeline,
     save_blueprint,
     save_statements,
+    accept_parent_build_lesson,
+    active_parent_builds,
     build_state,
+    finish_parent_build,
+    mark_parent_build,
+    parent_build_view,
+    park_parent_build,
+    resume_parent_build,
+    start_parent_build,
+    stop_parent_build,
     keep_stage_part,
     allow_activity_type,
     apply_refine,
@@ -195,6 +204,26 @@ class ModelTurnIn(BaseModel):
 
 class PushCourseIn(BaseModel):
     components: list[dict]
+
+
+class ParentBuildIn(BaseModel):
+    model: str = ""
+
+
+class ParentBuildStopIn(BaseModel):
+    note: str = ""
+    failed_unit: int | None = None
+
+
+class ParentBuildMarkIn(BaseModel):
+    step: str = ""
+    unit: int | None = None
+    writing: list[str] = []
+
+
+class ParentBuildLessonIn(BaseModel):
+    node_id: str = ""
+    result: dict
 
 
 class AddComponentIn(BaseModel):
@@ -463,6 +492,57 @@ def post_pipeline_part(
 @router.get("/kc/courses/{course_id}/build")
 def get_course_build(course_id: uuid.UUID, db: Session = Depends(get_db)) -> dict:
     return build_state(db, _course_or_404(db, course_id))
+
+
+@router.get("/kc/parent-builds")
+def get_parent_builds(db: Session = Depends(get_db)) -> dict:
+    return active_parent_builds(db)
+
+
+@router.get("/kc/courses/{course_id}/parent-build")
+def get_parent_build(course_id: uuid.UUID, db: Session = Depends(get_db)) -> dict:
+    return parent_build_view(db, _course_or_404(db, course_id))
+
+
+@router.post("/kc/courses/{course_id}/parent-build")
+def post_parent_build(course_id: uuid.UUID, body: ParentBuildIn, db: Session = Depends(get_db)) -> dict:
+    return start_parent_build(db, _course_or_404(db, course_id), body.model)
+
+
+@router.post("/kc/courses/{course_id}/parent-build/resume")
+def post_parent_build_resume(course_id: uuid.UUID, db: Session = Depends(get_db)) -> dict:
+    return resume_parent_build(db, _course_or_404(db, course_id))
+
+
+@router.post("/kc/courses/{course_id}/parent-build/stop")
+def post_parent_build_stop(
+    course_id: uuid.UUID, body: ParentBuildStopIn, db: Session = Depends(get_db)
+) -> dict:
+    return stop_parent_build(db, _course_or_404(db, course_id), body.note, body.failed_unit)
+
+
+@router.post("/kc/courses/{course_id}/parent-build/park")
+def post_parent_build_park(course_id: uuid.UUID, db: Session = Depends(get_db)) -> dict:
+    return park_parent_build(db, _course_or_404(db, course_id))
+
+
+@router.post("/kc/courses/{course_id}/parent-build/progress")
+def post_parent_build_progress(
+    course_id: uuid.UUID, body: ParentBuildMarkIn, db: Session = Depends(get_db)
+) -> dict:
+    return mark_parent_build(db, _course_or_404(db, course_id), body.step, body.unit, body.writing)
+
+
+@router.post("/kc/courses/{course_id}/parent-build/finish")
+def post_parent_build_finish(course_id: uuid.UUID, db: Session = Depends(get_db)) -> dict:
+    return finish_parent_build(db, _course_or_404(db, course_id))
+
+
+@router.post("/kc/courses/{course_id}/parent-build/lesson")
+def post_parent_build_lesson(
+    course_id: uuid.UUID, body: ParentBuildLessonIn, db: Session = Depends(get_db)
+) -> dict:
+    return accept_parent_build_lesson(db, _course_or_404(db, course_id), body.node_id, body.result)
 
 
 @router.post("/kc/courses/{course_id}/push")

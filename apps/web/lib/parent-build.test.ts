@@ -171,14 +171,17 @@ test("a stored unit is not written again when the stage resumes", async () => {
 });
 
 test("the build page writes descriptions, checks the course, and pushes", () => {
-  const text = readFileSync(new URL("../components/parent/builder/ParentBuild.tsx", import.meta.url), "utf8");
-  assert.match(text, /stage === "unit"/);
-  assert.match(text, /stage === "review"/);
-  assert.match(text, /\/push/);
-  assert.doesNotMatch(text, /stage: "blueprint"|from "ai"|@ai-sdk/);
-  assert.match(text, /Needs another try/);
-  assert.match(text, /Try again/);
-  assert.match(text, /Try with another model/);
-  assert.match(text, /action: "lesson"/);
-  assert.match(text, /writeLessons\(/);
+  const page = readFileSync(new URL("../components/parent/builder/ParentBuild.tsx", import.meta.url), "utf8");
+  assert.match(page, /action: "server-build"/);
+  assert.match(page, /Needs another try/);
+  assert.match(page, /Try again/);
+  assert.match(page, /Try with another model/);
+  assert.doesNotMatch(page, /stage: "blueprint"|from "ai"|@ai-sdk/);
+  const server = readFileSync(new URL("./parent-server-build.ts", import.meta.url), "utf8");
+  assert.match(server, /stage === "unit"/);
+  assert.match(server, /stage === "review"/);
+  assert.match(server, /\/push/);
+  assert.match(server, /parent-build\/lesson/);
+  assert.match(server, /writeLessons\(/);
+  assert.doesNotMatch(server, /stage: "blueprint"|request\.signal/);
 });

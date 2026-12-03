@@ -4,9 +4,7 @@ import { useEffect, useRef, useState } from "react";
 
 import { api } from "@/lib/api";
 import type { KcPipeline } from "@/lib/kc";
-import { PipelineStageError, runPipeline, stageRunner } from "@/lib/kc-pipeline";
-import { parentModelFailure, providerErrorKind } from "@/lib/kc-stage";
-import { anotherModel, writeLessons } from "@/lib/parent-activities";
+import { anotherModel } from "@/lib/parent-activities";
 import { holdModelSave, releaseModelSave } from "@/lib/parent-describe";
 import {
   buildPercent,
@@ -35,20 +33,18 @@ type BuildState = {
   failed: { code: string; title: string; reasons: string[] }[];
 };
 
-type Slot = {
-  pipeline: (value: KcPipeline) => void;
-  build: (value: BuildState) => void;
-  writing: (unit: number | null, review: boolean, pushing: boolean) => void;
-  writingLesson: (id: string, on: boolean) => void;
-  fail: (unit: number | null, check: boolean, message: string) => void;
-  lessonProblem: (message: string) => void;
-  note: (text: string) => void;
-  idle: () => void;
+type ParentBuildRun = {
+  status: string;
+  model: string;
+  note: string;
+  step: string;
+  unit: number | null;
+  writing: string[];
+  finished: string[];
+  pending: { id: string; code: string; title: string }[];
+  failed_unit: number | null;
+  failed_check: boolean;
 };
-
-const slots = new Map<string, Slot>();
-const runs = new Map<string, Promise<void>>();
-const paused = new Set<string>();
 
 function snapshotOf(pipeline: KcPipeline | null, activities: BuildState | null): BuildSnapshot {
   const blueprintTotal = (pipeline?.blueprint?.units ?? []).reduce((total, unit) => total + unit.components.length, 0);
@@ -135,211 +131,169 @@ export function ParentBuild({
     setBar((current) => buildProgress(current, snapshotOf(pipelineRef.current, next)));
   }
 
-  useEffect(() => {
-    const slot: Slot = {
-      pipeline: (next) => show(next),
-      build: (next) => showBuild(next),
-      writing: (unit, review, push) => {
-        setWritingUnit(unit);
-        setChecking(review);
-        setPushing(push);
-        setRunning(true);
-        setFailedUnit(null);
-        setFailedCheck(false);
-        setError("");
-      },
-      writingLesson: (id, on) => {
-        setWritingIds((current) => (on ? [...current, id] : current.filter((item) => item !== id)));
-        setRunning(true);
-      },
-      fail: (unit, check, message) => {
-        setWritingUnit(null);
-        setChecking(false);
-        setPushing(false);
-        setRunning(false);
-        setFailedUnit(unit);
-        setFailedCheck(check);
-        setError(message);
-      },
-      lessonProblem: (message) => setError(message),
-      note: (text) => setNote(text),
-      idle: () => {
-        setWritingUnit(null);
-        setChecking(false);
-        setPushing(false);
-        setWritingIds([]);
-        setRunning(false);
-      },
-    };
-    slots.set(courseId, slot);
-    return () => {
-      if (slots.get(courseId) === slot) slots.delete(courseId);
-    };
-  });
-
-  useEffect(() => {
-    let live = true;
-    void api<KcPipeline>(`/kc/courses/${courseId}/pipeline`)
-      .then((loaded) => {
-        if (live) show(loaded);
-      })
-      .catch((err: unknown) => {
-        if (live) setError(err instanceof Error ? err.message : "The build could not be opened.");
-      });
-    void api<BuildState>(`/kc/courses/${courseId}/build`)
-      .then((loaded) => {
-        if (live) showBuild(loaded);
-      })
-      .catch(() => {
-        /* The lesson list still comes from the outline until the build state loads. */
-      });
-    return () => {
-      live = false;
-    };
-    // Load the saved build once.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [courseId]);
-
-  useEffect(() => {
-    if (!editable) return;
-    const existing = runs.get(courseId);
-    const job = existing ?? continueBuild();
-    if (!existing) runs.set(courseId, job);
-    void job.finally(() => {
-      if (runs.get(courseId) === job) runs.delete(courseId);
-    });
-    // Continue from the last saved unit when the step opens.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [courseId, editable]);
-
-  async function refreshBuild() {
-    const state = await api<BuildState>(`/kc/courses/${courseId}/build`);
-    slots.get(courseId)?.build(state);
-    return state;
+  function applyRun(run: ParentBuildRun) {
+    const active = run.status === "running";
+    setRunning(active);
+    setWritingIds(active ? run.writing : []);
+    setChecking(active && run.step === "review");
+    setPushing(active && run.step === "push");
+    setWritingUnit(active && run.step === "unit" && run.unit != null ? run.unit : null);
+    setHeld(run.status === "stopped" && !run.note);
+    setFailedUnit(run.status === "stopped" ? run.failed_unit : null);
+    setFailedCheck(run.status === "stopped" && run.failed_check);
+    if (run.note) setError(run.note);
+    else if (active || run.status === "done" || run.status === "idle") setError("");
   }
 
-  async function writeOne(lesson: BuildLesson, chosen: string) {
-    if (paused.has(courseId)) return;
-    slots.get(courseId)?.writingLesson(lesson.id, true);
+  async function kick(chosen: string) {
+    setError("");
+    setNote("");
+    holdModelSave(courseId);
+    await beginModelWork();
+    if (!startedAt.current) {
+      startedAt.current = Date.now();
+      startedDone.current = pipelineRef.current?.units_done ?? 0;
+    }
+    let response: Response;
     try {
-      const response = await fetch("/api/kc/course-draft", {
+      response = await fetch("/api/kc/course-draft", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          action: "lesson",
-          course_id: courseId,
-          node_id: lesson.id,
-          model: chosen,
-        }),
+        body: JSON.stringify({ action: "server-build", course_id: courseId, model: chosen }),
       });
-      const body = (await response.json()) as { error?: string };
-      if (!response.ok || body.error) {
-        throw new Error(body.error || "This lesson could not be written.");
-      }
-    } catch (err) {
-      const message = parentModelFailure(providerErrorKind(err), err);
-      slots.get(courseId)?.lessonProblem(message);
-      throw new Error(message);
-    } finally {
-      slots.get(courseId)?.writingLesson(lesson.id, false);
-      try {
-        await refreshBuild();
-      } catch {
-        /* The failure sentence is already on the page. */
-      }
-    }
-  }
-
-  async function writePending(chosen: string, only?: string[]) {
-    if (paused.has(courseId)) return;
-    const state = await refreshBuild();
-    if (!chosen) {
-      slots.get(courseId)?.note("Writing stays off until a model is set up. Finished units stay saved.");
-      return;
-    }
-    let pending = state.lessons.filter((lesson) => !lesson.written);
-    if (only) {
-      const wanted = new Set(only);
-      pending = pending.filter((lesson) => wanted.has(lesson.id));
-    }
-    if (!pending.length) return;
-    const result = await writeLessons(pending, (lesson) => writeOne(lesson, chosen), 2, () => paused.has(courseId));
-    if (result.failed.length) {
-      const reason = result.failed[0]?.error;
-      slots.get(courseId)?.lessonProblem(parentModelFailure(providerErrorKind(reason), reason));
-    }
-  }
-
-  async function continueBuild(activityModel: string | null = model) {
-    if (paused.has(courseId)) return;
-    holdModelSave(courseId);
-    setRunning(true);
-    try {
-      await beginModelWork();
-      let current = await api<KcPipeline>(`/kc/courses/${courseId}/pipeline`);
-      slots.get(courseId)?.pipeline(current);
-      if (!startedAt.current) {
-        startedAt.current = Date.now();
-        startedDone.current = current.units_done;
-      }
-      const needsStage = current.next?.stage === "unit" || current.next?.stage === "review";
-      if (needsStage && !model) {
-        slots.get(courseId)?.note("Writing stays off until a model is set up. Finished units stay saved.");
-        return;
-      }
-      if (needsStage && model && current.approved) {
-        const chosen = model;
-        const runner = stageRunner(courseId, chosen, () => current.units_total);
-        current = await runPipeline(
-          current,
-          async (request, onEvent) => {
-            if (request.stage !== "unit" && request.stage !== "review") {
-              throw new PipelineStageError("The outline is not ready to build.", request);
-            }
-            slots.get(courseId)?.writing(request.stage === "unit" ? request.unit : null, request.stage === "review", false);
-            const next = await runner(request, onEvent);
-            slots.get(courseId)?.pipeline(next);
-            return next;
-          },
-          (next) => slots.get(courseId)?.pipeline(next),
-          () => {},
-          () => paused.has(courseId),
-        );
-      }
-      if (paused.has(courseId)) return;
-      if (current.stage === "draft" && current.draft && !current.pushed) {
-        slots.get(courseId)?.writing(null, false, true);
-        await api(`/kc/courses/${courseId}/push`, {
-          method: "POST",
-          body: JSON.stringify({ components: current.draft.components }),
-        });
-        current = await api<KcPipeline>(`/kc/courses/${courseId}/pipeline`);
-        slots.get(courseId)?.pipeline(current);
-      }
-      if (paused.has(courseId)) return;
-      if (current.pushed) await writePending(activityModel ?? "");
-    } catch (err) {
-      const request = err instanceof PipelineStageError ? err.request : null;
-      const message = parentModelFailure(providerErrorKind(err), err);
-      slots.get(courseId)?.fail(request?.stage === "unit" ? request.unit : null, request?.stage === "review", message);
-    } finally {
-      slots.get(courseId)?.idle();
+    } catch (err: unknown) {
+      setError(err instanceof Error ? err.message : "The build could not start.");
+      setRunning(false);
       releaseModelSave(courseId);
       endModelWork();
+      return;
     }
+    if (!response.ok) {
+      const body = (await response.json().catch(() => ({}))) as { error?: unknown };
+      setError(typeof body.error === "string" ? body.error : "The build could not start.");
+      setRunning(false);
+      releaseModelSave(courseId);
+      endModelWork();
+      return;
+    }
+    setHeld(false);
+    setRunning(true);
+  }
+
+  async function pause() {
+    try {
+      await api(`/kc/courses/${courseId}/parent-build/stop`, {
+        method: "POST",
+        body: JSON.stringify({ note: "" }),
+      });
+    } catch (err: unknown) {
+      setError(err instanceof Error ? err.message : "The build could not be paused.");
+      return;
+    }
+    setHeld(true);
+    setRunning(false);
+    setWritingIds([]);
+    setChecking(false);
+    setPushing(false);
+    setWritingUnit(null);
   }
 
   function retry(activityModel: string | null = model) {
-    setError("");
+    if (!activityModel) return;
     setFailedUnit(null);
     setFailedCheck(false);
-    paused.delete(courseId);
-    const job = continueBuild(activityModel);
-    runs.set(courseId, job);
-    void job.finally(() => {
-      if (runs.get(courseId) === job) runs.delete(courseId);
-    });
+    void kick(activityModel);
   }
+
+  useEffect(() => {
+    let live = true;
+    void (async () => {
+      try {
+        const loaded = await api<KcPipeline>(`/kc/courses/${courseId}/pipeline`);
+        if (!live) return;
+        show(loaded);
+        let built: BuildState | null = null;
+        try {
+          built = await api<BuildState>(`/kc/courses/${courseId}/build`);
+          if (live) showBuild(built);
+        } catch {
+          /* The lesson list still comes from the outline until the build state loads. */
+        }
+        if (!live) return;
+        if (!model) {
+          setNote("Writing stays off until a model is set up. Finished units stay saved.");
+          return;
+        }
+        if (!editable || !loaded.approved) return;
+        const run = await api<ParentBuildRun>(`/kc/courses/${courseId}/parent-build`);
+        if (!live) return;
+        applyRun(run);
+        if (run.status === "stopped" || run.status === "done") return;
+        const unfinished = built?.lessons.some((lesson) => !lesson.written) ?? false;
+        const hasWork =
+          run.status === "running" ||
+          loaded.next?.stage === "unit" ||
+          loaded.next?.stage === "review" ||
+          (loaded.stage === "draft" && Boolean(loaded.draft) && !loaded.pushed) ||
+          unfinished;
+        if (!hasWork) return;
+        await kick(model);
+      } catch (err: unknown) {
+        if (live) setError(err instanceof Error ? err.message : "The build could not be opened.");
+      }
+    })();
+    return () => {
+      live = false;
+    };
+    // The saved build is loaded once per course. The server keeps going after this page closes.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [courseId, editable, model]);
+
+  useEffect(() => {
+    if (!running) return;
+    let live = true;
+    let timer = 0;
+    async function tick() {
+      try {
+        const [loaded, built, run] = await Promise.all([
+          api<KcPipeline>(`/kc/courses/${courseId}/pipeline`),
+          api<BuildState>(`/kc/courses/${courseId}/build`),
+          api<ParentBuildRun>(`/kc/courses/${courseId}/parent-build`),
+        ]);
+        if (!live) return;
+        show(loaded);
+        showBuild(built);
+        applyRun(run);
+        if (!startedAt.current) {
+          startedAt.current = Date.now();
+          startedDone.current = loaded.units_done;
+        }
+        if (run.status === "running") {
+          timer = window.setTimeout(() => void tick(), 2000);
+          return;
+        }
+        releaseModelSave(courseId);
+        endModelWork();
+      } catch {
+        if (!live) return;
+        timer = window.setTimeout(() => void tick(), 2000);
+      }
+    }
+    timer = window.setTimeout(() => void tick(), 400);
+    return () => {
+      live = false;
+      window.clearTimeout(timer);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [running, courseId]);
+
+  useEffect(() => {
+    return () => {
+      releaseModelSave(courseId);
+      endModelWork();
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [courseId]);
 
   const snap = snapshotOf(pipeline, activities);
   const pieces = buildPieceCount(snap);
@@ -474,19 +428,12 @@ export function ParentBuild({
           ← Back
         </button>
         {running ? (
-          <button
-            className="learn-btn"
-            type="button"
-            onClick={() => {
-              paused.add(courseId);
-              setHeld(true);
-            }}
-          >
+          <button className="learn-btn" type="button" onClick={() => void pause()}>
             Pause
           </button>
         ) : null}
         {held && !running ? (
-          <button className="learn-btn primary" type="button" onClick={() => { setHeld(false); retry(); }}>
+          <button className="learn-btn primary" type="button" onClick={() => retry()}>
             Resume
           </button>
         ) : null}

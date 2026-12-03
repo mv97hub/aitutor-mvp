@@ -7,6 +7,8 @@ itself runs in the web app, one stage at a time.
 
 from __future__ import annotations
 
+import uuid
+
 from fastapi import HTTPException
 from sqlalchemy.orm import Session
 
@@ -1090,3 +1092,197 @@ def refine_prompt(db: Session, goal: KcGoal, scope: str, node_id: str, message: 
             "required": ["summary", "lessons"],
         },
     }
+
+
+PARENT_BUILD_KEY = "parent_build"
+
+
+def _parent_run(goal: KcGoal) -> dict:
+    drafting = goal.drafting if isinstance(goal.drafting, dict) else {}
+    run = drafting.get(PARENT_BUILD_KEY)
+    return dict(run) if isinstance(run, dict) else {}
+
+
+def _save_parent_run(goal: KcGoal, run: dict) -> None:
+    drafting = _drafting(goal)
+    drafting[PARENT_BUILD_KEY] = run
+    goal.drafting = _keep_parent_shell(goal, drafting)
+
+
+def _lesson_rows(db: Session, goal: KcGoal) -> list[dict]:
+    return [_lesson_row(node) for node in load_targets(db, goal)]
+
+
+def _public_run(run: dict, rows: list[dict]) -> dict:
+    written = {row["id"] for row in rows if row["written"]}
+    pending = [{"id": row["id"], "code": row["code"], "title": row["title"]} for row in rows if row["id"] not in written]
+    status = str(run.get("status") or "idle")
+    if status not in {"running", "stopped", "done", "idle"}:
+        status = "idle"
+    unit = run.get("unit")
+    failed = run.get("failed_unit")
+    return {
+        "status": status,
+        "model": str(run.get("model") or ""),
+        "note": str(run.get("note") or ""),
+        "step": str(run.get("step") or ""),
+        "unit": unit if isinstance(unit, int) else None,
+        "writing": [str(item) for item in run.get("writing") or [] if item],
+        "finished": [row["id"] for row in rows if row["id"] in written],
+        "pending": pending,
+        "failed_unit": failed if isinstance(failed, int) else None,
+        "failed_check": bool(run.get("failed_check")),
+    }
+
+
+def parent_build_view(db: Session, goal: KcGoal) -> dict:
+    """The saved build, without lesson text. A written lesson is finished even if the page is gone."""
+    return _public_run(_parent_run(goal), _lesson_rows(db, goal))
+
+
+def start_parent_build(db: Session, goal: KcGoal, model: str) -> dict:
+    """Remember a running build. Lessons that are already written are finished, and none are rewritten."""
+    chosen = _model(model)
+    rows = _lesson_rows(db, goal)
+    pending = [row for row in rows if not row["written"]]
+    previous = _parent_run(goal)
+    run = {
+        "status": "done" if rows and not pending else "running",
+        "model": chosen,
+        "note": "",
+        "step": "",
+        "unit": None,
+        "writing": [],
+        "finished": [row["id"] for row in rows if row["written"]],
+        "failed_unit": None,
+        "failed_check": False,
+    }
+    if previous.get("status") == "done" and run["status"] == "done":
+        run["model"] = str(previous.get("model") or chosen)
+    _save_parent_run(goal, run)
+    return parent_build_view(db, goal)
+
+
+def resume_parent_build(db: Session, goal: KcGoal) -> dict:
+    """Continue a stopped build from the saved row. This writes no lesson."""
+    run = _parent_run(goal)
+    if not run:
+        return parent_build_view(db, goal)
+    if run.get("status") == "stopped":
+        rows = _lesson_rows(db, goal)
+        run["status"] = "done" if rows and all(row["written"] for row in rows) else "running"
+        run["note"] = ""
+        run["step"] = ""
+        run["writing"] = []
+        run["failed_unit"] = None
+        run["failed_check"] = False
+        run["finished"] = [row["id"] for row in rows if row["written"]]
+        _save_parent_run(goal, run)
+    return parent_build_view(db, goal)
+
+
+def stop_parent_build(db: Session, goal: KcGoal, note: str, failed_unit: int | None = None) -> dict:
+    """Pause or record a failure. The finished list stays, and no lesson is rewritten."""
+    run = _parent_run(goal)
+    if not run or run.get("status") == "done":
+        return parent_build_view(db, goal)
+    failed_check = run.get("step") == "review" and bool(note)
+    remembered_unit = failed_unit if run.get("step") == "unit" else None
+    run["status"] = "stopped"
+    run["note"] = str(note or "")[:500]
+    run["failed_check"] = failed_check
+    run["failed_unit"] = remembered_unit
+    run["step"] = ""
+    run["writing"] = []
+    run["unit"] = None
+    _save_parent_run(goal, run)
+    return parent_build_view(db, goal)
+
+
+def park_parent_build(db: Session, goal: KcGoal) -> dict:
+    """Nothing can run yet. Leave the row idle so a restart does not pick it up."""
+    run = _parent_run(goal)
+    if not run or run.get("status") in {"done", "stopped"}:
+        return parent_build_view(db, goal)
+    run["status"] = "idle"
+    run["note"] = ""
+    run["step"] = ""
+    run["writing"] = []
+    run["unit"] = None
+    run["failed_unit"] = None
+    run["failed_check"] = False
+    _save_parent_run(goal, run)
+    return parent_build_view(db, goal)
+
+
+def mark_parent_build(db: Session, goal: KcGoal, step: str, unit: int | None, writing: list[str]) -> dict:
+    run = _parent_run(goal)
+    if run.get("status") != "running":
+        return parent_build_view(db, goal)
+    run["step"] = step if step in {"unit", "review", "push", "lessons"} else ""
+    run["unit"] = unit if isinstance(unit, int) else None
+    run["writing"] = [str(item) for item in writing if item][:8]
+    _save_parent_run(goal, run)
+    return parent_build_view(db, goal)
+
+
+def finish_parent_build(db: Session, goal: KcGoal) -> dict:
+    run = _parent_run(goal)
+    if run.get("status") != "running":
+        return parent_build_view(db, goal)
+    rows = _lesson_rows(db, goal)
+    if not rows or any(not row["written"] for row in rows):
+        return parent_build_view(db, goal)
+    run["status"] = "done"
+    run["note"] = ""
+    run["step"] = ""
+    run["unit"] = None
+    run["writing"] = []
+    run["finished"] = [row["id"] for row in rows]
+    run["failed_unit"] = None
+    run["failed_check"] = False
+    _save_parent_run(goal, run)
+    return parent_build_view(db, goal)
+
+
+def accept_parent_build_lesson(db: Session, goal: KcGoal, node_id: str, result: object) -> dict:
+    """Store one lesson that is not finished yet. A finished lesson is refused and left unchanged."""
+    try:
+        wanted = str(uuid.UUID(str(node_id)))
+    except (ValueError, TypeError, AttributeError) as exc:
+        raise _fail(404, "That lesson is not on this course.") from exc
+    node = next((item for item in load_targets(db, goal) if str(item.id) == wanted), None)
+    if node is None:
+        raise _fail(404, "That lesson is not on this course.")
+    row = _lesson_row(node)
+    if row["written"]:
+        raise _fail(409, "That lesson is already written.")
+    remembered = _parent_run(goal)
+    stored = store_lesson(db, node, result)
+    run = _parent_run(goal) or remembered
+    done = [str(item) for item in (run.get("finished") or [])]
+    if stored["written"] and stored["id"] not in done:
+        done.append(stored["id"])
+    run["finished"] = done
+    run["writing"] = [item for item in (run.get("writing") or []) if str(item) != stored["id"]]
+    rows = _lesson_rows(db, goal)
+    if rows and all(item["written"] for item in rows):
+        run["status"] = "done"
+        run["step"] = ""
+        run["writing"] = []
+        run["unit"] = None
+    _save_parent_run(goal, run)
+    return stored
+
+
+def active_parent_builds(db: Session) -> dict:
+    """Course ids whose build is still running, so a restarted server can continue them."""
+    from sqlalchemy import select
+
+    ids: list[str] = []
+    for goal in db.scalars(select(KcGoal)):
+        drafting = goal.drafting if isinstance(goal.drafting, dict) else {}
+        run = drafting.get(PARENT_BUILD_KEY)
+        if isinstance(run, dict) and run.get("status") == "running":
+            ids.append(str(goal.id))
+    return {"courses": ids}

@@ -1283,3 +1283,131 @@ def test_publish_sets_the_owner_the_date_and_the_tier_and_an_edit_stays_ready() 
     finally:
         _drop_courses(course_id, other_id)
         _drop_parents(parent_id)
+
+
+def test_stopped_build_resumes_without_rewriting_a_finished_lesson() -> None:
+    parent_id = _parent()
+    course_id = ""
+    try:
+        course_id = _draft(parent_id, "ZZ server build")["id"]
+        shaped = client.patch(
+            f"/parents/{parent_id}/courses/{course_id}",
+            json=_shell(course_id, title="ZZ server build", step="build"),
+        )
+        assert shaped.status_code == 200, shaped.text
+        pushed = client.post(
+            f"/kc/courses/{course_id}/push",
+            json={
+                "components": [
+                    {"code": "zz-river", "title": "The river"},
+                    {"code": "zz-sea", "title": "The sea"},
+                ]
+            },
+        )
+        assert pushed.status_code == 200, pushed.text
+        river = pushed.json()["components"][0]["id"]
+        sea = pushed.json()["components"][1]["id"]
+        started = client.post(f"/kc/courses/{course_id}/parent-build", json={"model": "gpt-4.1"})
+        assert started.status_code == 200, started.text
+        assert started.json()["status"] == "running"
+        assert {item["id"] for item in started.json()["pending"]} == {river, sea}
+        assert started.json()["finished"] == []
+        assert "blocks" not in started.text
+        assert course_id in client.get("/kc/parent-builds").json()["courses"]
+
+        stored = client.post(
+            f"/kc/courses/{course_id}/parent-build/lesson",
+            json={
+                "node_id": river,
+                "result": _lesson_draft(
+                    misconceptions=[{"wrong_move": "The river is purple.", "broken_kc": "zz-sea"}],
+                    blocks=[
+                        {
+                            "id": "blk_color",
+                            "type": "topic_goal",
+                            "data": {"topic": "color", "goal": "Recall the color"},
+                        }
+                    ]
+                ),
+            },
+        )
+        assert stored.status_code == 200, stored.text
+        assert stored.json()["written"] is True
+        finished_blocks = client.get(f"/kc/nodes/{river}").json()["blocks"]
+        assert finished_blocks[0]["id"] == "blk_color"
+
+        midway = client.get(f"/kc/courses/{course_id}/parent-build")
+        assert midway.status_code == 200, midway.text
+        assert midway.json()["status"] == "running"
+        assert river in midway.json()["finished"]
+        assert [item["id"] for item in midway.json()["pending"]] == [sea]
+        assert client.get(f"/kc/nodes/{river}").json()["blocks"] == finished_blocks
+
+        resumed = client.post(f"/kc/courses/{course_id}/parent-build/resume")
+        assert resumed.status_code == 200, resumed.text
+        assert resumed.json()["status"] == "running"
+        assert [item["id"] for item in resumed.json()["pending"]] == [sea]
+        assert client.get(f"/kc/nodes/{river}").json()["blocks"] == finished_blocks
+
+        stopped = client.post(f"/kc/courses/{course_id}/parent-build/stop", json={"note": ""})
+        assert stopped.status_code == 200, stopped.text
+        assert stopped.json()["status"] == "stopped"
+        assert course_id not in client.get("/kc/parent-builds").json()["courses"]
+        assert client.get(f"/kc/nodes/{river}").json()["blocks"] == finished_blocks
+
+        continued = client.post(f"/kc/courses/{course_id}/parent-build/resume")
+        assert continued.status_code == 200, continued.text
+        assert continued.json()["status"] == "running"
+        assert [item["id"] for item in continued.json()["pending"]] == [sea]
+        assert client.get(f"/kc/nodes/{river}").json()["blocks"] == finished_blocks
+        assert client.get(f"/parents/{parent_id}/courses/{course_id}").json()["step"] == "build"
+
+        rewrite = client.post(
+            f"/kc/courses/{course_id}/parent-build/lesson",
+            json={
+                "node_id": river,
+                "result": _lesson_draft(
+                    misconceptions=[{"wrong_move": "The river is green.", "broken_kc": "zz-sea"}],
+                    blocks=[
+                        {
+                            "id": "blk_width",
+                            "type": "topic_goal",
+                            "data": {"topic": "width", "goal": "Recall the width"},
+                        }
+                    ]
+                ),
+            },
+        )
+        assert rewrite.status_code == 409, rewrite.text
+        assert rewrite.json()["detail"] == "That lesson is already written."
+        assert client.get(f"/kc/nodes/{river}").json()["blocks"] == finished_blocks
+
+        second = client.post(
+            f"/kc/courses/{course_id}/parent-build/lesson",
+            json={
+                "node_id": sea,
+                "result": _lesson_draft(
+                    title="The sea",
+                    misconceptions=[{"wrong_move": "The sea is fresh.", "broken_kc": "zz-river"}],
+                    blocks=[
+                        {
+                            "id": "blk_salt",
+                            "type": "topic_goal",
+                            "data": {"topic": "salt", "goal": "Recall the salt"},
+                        }
+                    ],
+                ),
+            },
+        )
+        assert second.status_code == 200, second.text
+        assert second.json()["written"] is True
+        assert client.get(f"/kc/nodes/{river}").json()["blocks"] == finished_blocks
+        done = client.get(f"/kc/courses/{course_id}/parent-build")
+        assert done.json()["status"] == "done"
+        assert done.json()["pending"] == []
+        assert sea in done.json()["finished"]
+        assert course_id not in client.get("/kc/parent-builds").json()["courses"]
+        assert client.get(f"/kc/nodes/{sea}").json()["blocks"][0]["id"] == "blk_salt"
+    finally:
+        _drop_courses(course_id)
+        _drop_parents(parent_id)
