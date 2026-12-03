@@ -1088,6 +1088,14 @@ class KcGoal(Base):
     catalog_tier: Mapped[str] = mapped_column(String(24), nullable=False, default="core", server_default="core")
     upvotes_count: Mapped[int] = mapped_column(Integer, nullable=False, default=0, server_default="0")
     default_archetype: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    # The parent who started the course from the parent portal. There is no login,
+    # so this is a label and a filter for the Courses tab, not a lock.
+    created_by_parent_id: Mapped[uuid.UUID | None] = mapped_column(
+        ForeignKey("parents.id", ondelete="SET NULL"), nullable=True, index=True
+    )
+    # When the course was first marked ready. An edit that takes it off the child
+    # list keeps this date.
+    published_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), default=_utcnow, server_default=func.now(), nullable=False
     )

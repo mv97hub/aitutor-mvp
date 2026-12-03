@@ -6566,6 +6566,132 @@ button.progress-card {
   .parent-summary { margin: 14px 16px 0; }
 }
 
+/* Parent Courses tab. */
+.parent-courses { max-width: 1120px; }
+
+.parent-courses .banner { margin: 14px 0 0; }
+
+.parent-courses-notice {
+  margin: 12px 0 0;
+  color: var(--good);
+  font-size: 0.95rem;
+  font-weight: 700;
+}
+
+.parent-courses-notice:empty { display: none; }
+
+.parent-courses-start {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 18px 24px;
+  margin-top: 16px;
+  padding: 22px 24px;
+  border: 1px solid var(--line);
+  border-radius: 20px;
+  background:
+    radial-gradient(circle at 100% 0%, rgba(15, 110, 107, 0.12), transparent 42%),
+    var(--paper-2);
+  box-shadow: 0 8px 24px rgba(48, 32, 12, 0.05);
+}
+
+.parent-courses-start-text { flex: 1 1 320px; }
+
+.parent-courses-start h2 {
+  margin: 0 0 4px;
+  font-family: var(--serif);
+  font-size: 1.6rem;
+  font-weight: 650;
+}
+
+.parent-courses-start p { margin: 0; max-width: 40rem; color: var(--ink-soft); font-size: 0.95rem; }
+
+.parent-courses-big { padding: 12px 22px; font-size: 1rem; }
+
+.parent-courses-form {
+  display: grid;
+  flex: 1 1 320px;
+  gap: 12px;
+  max-width: 460px;
+}
+
+.parent-courses-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+
+.parent-courses-group { margin-top: 30px; }
+
+.parent-courses-group h2 {
+  margin: 0 0 12px;
+  font-size: 1.35rem;
+  font-weight: 600;
+}
+
+.parent-courses-group h2:focus { outline: none; }
+
+.parent-courses-list {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(300px, 1fr));
+  align-items: start;
+  gap: 14px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.parent-course {
+  display: grid;
+  align-content: start;
+  gap: 8px;
+  padding: 16px 18px;
+  border: 1px solid var(--line);
+  border-radius: 18px;
+  background: #fff;
+}
+
+.parent-course-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.parent-course-head h3 {
+  margin: 0;
+  font-family: var(--serif);
+  font-size: 1.15rem;
+  font-weight: 650;
+  line-height: 1.3;
+  overflow-wrap: anywhere;
+}
+
+.parent-course-head .copilot-badge { flex: none; }
+
+.parent-course .parent-courses-actions { margin-top: 4px; }
+
+.parent-course-confirm {
+  display: grid;
+  gap: 8px;
+  margin-top: 4px;
+  padding: 12px 14px;
+  border: 1px solid rgba(141, 47, 42, 0.28);
+  border-radius: 14px;
+  background: var(--miss-wash);
+}
+
+.parent-course-confirm p { margin: 0; font-weight: 700; }
+
+.learn-btn.parent-course-danger {
+  border-color: transparent;
+  background: var(--miss);
+  color: white;
+}
+
+@media (max-width: 720px) {
+  .parent-courses-start { padding: 18px; }
+  .parent-courses-big { width: 100%; }
+  .parent-courses-list { grid-template-columns: minmax(0, 1fr); }
+}
+
 .kc-flow {
   margin: 12px 0 20px;
   padding: 14px 16px;

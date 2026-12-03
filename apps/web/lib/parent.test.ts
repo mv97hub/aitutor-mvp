@@ -6,12 +6,21 @@ import {
   childCountLabel,
   knownId,
   landingPathFor,
+  lessonCountLabel,
   parentChildHref,
   parentChats,
+  parentCourseAges,
+  parentCourseDay,
+  parentCourseLine,
+  parentCourses,
+  parentDraftNote,
   parentHome,
   parentProgress,
   parentSettings,
+  parentTabs,
+  splitParentCourses,
   toggledIds,
+  type ParentCourse,
 } from "./parent.ts";
 
 const id = "11111111-2222-3333-4444-555555555555";
@@ -106,8 +115,10 @@ test("dashboard, settings, chats, and parent progress share one parent frame", (
   assert.match(frame, /ds-top-btn/);
   assert.match(frame, /aria-label="Child"/);
   assert.match(frame, /parentChildHref/);
+  assert.match(frame, /parentTabs/);
+  const labels = parentTabs(id).map((tab) => tab.label);
   for (const label of ["Dashboard", "Chats", "Progress", "Settings"]) {
-    assert.match(frame, new RegExp(label));
+    assert.ok(labels.includes(label), label);
   }
   assert.match(frame, /Choose a child first/);
   const dashboard = source("../components/parent/ParentDashboard.tsx");
@@ -173,4 +184,131 @@ test("the parent portal is on the documentation list", () => {
   assert.match(list, /\/documentation\/parent-portal/);
   const page = source("../app/documentation/parent-portal/page.tsx");
   assert.match(page, /There is no login yet/);
+});
+
+function course(extra: Partial<ParentCourse> = {}): ParentCourse {
+  return {
+    id: "c1",
+    title: "Fractions",
+    description: "",
+    audience: "9-11",
+    lesson_count: 0,
+    status: "draft",
+    published_at: null,
+    created_at: "2026-12-03T15:00:00+00:00",
+    updated_at: "2026-12-03T19:14:00+00:00",
+    can_delete: true,
+    delete_blocked: "",
+    ...extra,
+  };
+}
+
+test("the Courses tab sits between Progress and Settings and needs no child", () => {
+  assert.equal(parentCourses(id), `/parent/${id}/courses`);
+  const noChild = parentTabs(id);
+  assert.deepEqual(
+    noChild.map((tab) => tab.id),
+    ["home", "chats", "progress", "courses", "settings"],
+  );
+  assert.deepEqual(
+    noChild.map((tab) => tab.label),
+    ["Dashboard", "Chats", "Progress", "Courses", "Settings"],
+  );
+  assert.deepEqual(
+    noChild.map((tab) => tab.href),
+    [parentHome(id), null, null, parentCourses(id), parentSettings(id)],
+  );
+  const withChild = parentTabs(id, ` ${child} `);
+  assert.equal(withChild[1].href, parentChats(id, child));
+  assert.equal(withChild[2].href, parentProgress(id, child));
+  assert.equal(withChild[3].href, parentCourses(id));
+  // Choosing a child on the Courses tab stays on the Courses tab.
+  assert.equal(parentChildHref("courses", id, child), null);
+});
+
+test("the parent bar is built from parentTabs and the Courses page marks its tab", () => {
+  const frame = source("../components/parent/ParentFrame.tsx");
+  assert.match(frame, /parentTabs\(parentId, childId\)/);
+  const page = source("../components/parent/ParentCourses.tsx");
+  assert.match(page, /current="courses"/);
+  const route = source("../app/parent/[parentId]/courses/page.tsx");
+  assert.match(route, /\/parents\/\$\{parentId\}\/courses/);
+});
+
+test("the Courses page calls no model", () => {
+  for (const path of ["../components/parent/ParentCourses.tsx", "../app/parent/[parentId]/courses/page.tsx"]) {
+    const text = source(path);
+    assert.doesNotMatch(text, /@ai-sdk|from "ai"|\/api\/kc\//, path);
+  }
+});
+
+test("a new course takes the child's age band, or 9-11 when it is not one the creator accepts", () => {
+  assert.equal(parentCourseAges("6-8"), "6-8");
+  assert.equal(parentCourseAges(" 15-17 "), "15-17");
+  assert.equal(parentCourseAges("3-5"), "9-11");
+  assert.equal(parentCourseAges(""), "9-11");
+  assert.equal(parentCourseAges(null), "9-11");
+  assert.equal(parentCourseAges(undefined), "9-11");
+});
+
+test("drafts and published courses are split and keep the server order", () => {
+  const rows = [
+    course({ id: "d2" }),
+    course({ id: "d1" }),
+    course({ id: "p1", status: "published", published_at: "2026-11-28T15:00:00+00:00", can_delete: false }),
+  ];
+  const { drafts, published } = splitParentCourses(rows);
+  assert.deepEqual(
+    drafts.map((item) => item.id),
+    ["d2", "d1"],
+  );
+  assert.deepEqual(
+    published.map((item) => item.id),
+    ["p1"],
+  );
+  assert.deepEqual(splitParentCourses([]), { drafts: [], published: [] });
+});
+
+test("the course line says lessons, ages, and the day in words", () => {
+  assert.equal(lessonCountLabel(0), "No lessons yet");
+  assert.equal(lessonCountLabel(1), "1 lesson");
+  assert.equal(lessonCountLabel(8), "8 lessons");
+  assert.equal(parentCourseLine(course()), "No lessons yet · ages 9-11 · saved Dec 3");
+  assert.equal(
+    parentCourseLine(
+      course({ status: "published", lesson_count: 8, published_at: "2026-11-28T15:00:00+00:00", can_delete: false }),
+    ),
+    "8 lessons · ages 9-11 · published Nov 28",
+  );
+  assert.equal(
+    parentCourseLine(course({ status: "published", lesson_count: 1, published_at: null })),
+    "1 lesson · ages 9-11",
+  );
+});
+
+test("the day is read in the household zone, not the machine's", () => {
+  // 03:30 UTC on Dec 4 is still Dec 3 in New York.
+  assert.equal(parentCourseDay("2026-12-04T03:30:00+00:00"), "Dec 3");
+  assert.equal(parentCourseDay("2026-12-04T05:30:00+00:00"), "Dec 4");
+  assert.equal(parentCourseDay(null), "");
+  assert.equal(parentCourseDay("not a date"), "");
+});
+
+test("a draft that cannot be deleted says why", () => {
+  assert.equal(parentDraftNote(course()), "");
+  assert.equal(
+    parentDraftNote(course({ can_delete: false, delete_blocked: "A child has started this course, so it cannot be deleted." })),
+    "A child has started this course, so it cannot be deleted.",
+  );
+  assert.equal(
+    parentDraftNote(
+      course({
+        can_delete: false,
+        published_at: "2026-11-28T15:00:00+00:00",
+        delete_blocked: "This course has been published, so it cannot be deleted here.",
+      }),
+    ),
+    "Published Nov 28. A later edit took it off the children's list until it is published again.",
+  );
+  assert.equal(parentDraftNote(course({ status: "published", can_delete: false, delete_blocked: "x" })), "");
 });

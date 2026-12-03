@@ -5,7 +5,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 
 import { BrandMark } from "@/components/BrandMark";
-import { parentChildHref, parentChats, parentHome, parentProgress, parentSettings, type ParentSection } from "@/lib/parent";
+import { parentChildHref, parentTabs, type ParentSection } from "@/lib/parent";
 
 export type { ParentSection };
 
@@ -33,12 +33,7 @@ export function ParentFrame({
 }) {
   const router = useRouter();
   const childId = studentId?.trim() || "";
-  const links: { id: ParentSection; href: string | null; label: string }[] = [
-    { id: "home", href: parentHome(parentId), label: "Dashboard" },
-    { id: "chats", href: childId ? parentChats(parentId, childId) : null, label: "Chats" },
-    { id: "progress", href: childId ? parentProgress(parentId, childId) : null, label: "Progress" },
-    { id: "settings", href: parentSettings(parentId), label: "Settings" },
-  ];
+  const links = parentTabs(parentId, childId);
 
   function chooseChild(nextId: string) {
     if (!nextId || nextId === childId) return;
