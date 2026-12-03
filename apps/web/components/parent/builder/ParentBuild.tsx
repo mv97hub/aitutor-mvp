@@ -6,6 +6,7 @@ import { api } from "@/lib/api";
 import type { KcPipeline } from "@/lib/kc";
 import { PipelineStageError, runPipeline, stageRunner } from "@/lib/kc-pipeline";
 import { parentModelFailure, providerErrorKind } from "@/lib/kc-stage";
+import { anotherModel, writeLessons } from "@/lib/parent-activities";
 import { holdModelSave, releaseModelSave } from "@/lib/parent-describe";
 import {
   buildPercent,
@@ -17,10 +18,30 @@ import {
   type LessonBuildStatus,
 } from "@/lib/parent-build";
 
+type BuildLesson = {
+  id: string;
+  code: string;
+  title: string;
+  written: boolean;
+  placeholder: boolean;
+  stock_passage: boolean;
+};
+
+type BuildState = {
+  lessons: BuildLesson[];
+  lessons_done: number;
+  lessons_total: number;
+  final_check: boolean;
+  failed: { code: string; title: string; reasons: string[] }[];
+};
+
 type Slot = {
   pipeline: (value: KcPipeline) => void;
+  build: (value: BuildState) => void;
   writing: (unit: number | null, review: boolean, pushing: boolean) => void;
+  writingLesson: (id: string, on: boolean) => void;
   fail: (unit: number | null, check: boolean, message: string) => void;
+  lessonProblem: (message: string) => void;
   note: (text: string) => void;
   idle: () => void;
 };
@@ -29,16 +50,17 @@ const slots = new Map<string, Slot>();
 const runs = new Map<string, Promise<void>>();
 const paused = new Set<string>();
 
-function snapshotOf(pipeline: KcPipeline | null): BuildSnapshot {
-  const lessonsTotal = (pipeline?.blueprint?.units ?? []).reduce((total, unit) => total + unit.components.length, 0);
+function snapshotOf(pipeline: KcPipeline | null, activities: BuildState | null): BuildSnapshot {
+  const blueprintTotal = (pipeline?.blueprint?.units ?? []).reduce((total, unit) => total + unit.components.length, 0);
+  const lessonsTotal = activities && activities.lessons_total > 0 ? activities.lessons_total : blueprintTotal;
   return {
     unitsDone: pipeline?.units_done ?? 0,
     unitsTotal: pipeline?.units_total ?? 0,
     checked: Boolean(pipeline?.review),
     pushed: Boolean(pipeline?.pushed),
-    lessonsDone: 0,
+    lessonsDone: activities?.lessons_done ?? 0,
     lessonsTotal,
-    finalCheck: false,
+    finalCheck: activities?.final_check ?? false,
   };
 }
 
@@ -52,9 +74,17 @@ function lessonsOf(pipeline: KcPipeline | null): { key: string; title: string; u
   return rows;
 }
 
+function activityStatus(lesson: BuildLesson, writingIds: string[]): LessonBuildStatus {
+  if (writingIds.includes(lesson.id)) return "Writing";
+  if (lesson.written) return "Ready";
+  if (lesson.placeholder || lesson.stock_passage) return "Needs another try";
+  return "Waiting";
+}
+
 export function ParentBuild({
   courseId,
   model,
+  models,
   editable,
   onBack,
   beginModelWork,
@@ -62,13 +92,16 @@ export function ParentBuild({
 }: {
   courseId: string;
   model: string | null;
+  models: string[];
   editable: boolean;
   onBack: () => void;
   beginModelWork: () => Promise<void>;
   endModelWork: () => void;
 }) {
   const [pipeline, setPipeline] = useState<KcPipeline | null>(null);
+  const [activities, setActivities] = useState<BuildState | null>(null);
   const [writingUnit, setWritingUnit] = useState<number | null>(null);
+  const [writingIds, setWritingIds] = useState<string[]>([]);
   const [checking, setChecking] = useState(false);
   const [pushing, setPushing] = useState(false);
   const [failedUnit, setFailedUnit] = useState<number | null>(null);
@@ -81,19 +114,29 @@ export function ParentBuild({
   const [left, setLeft] = useState("");
   const startedAt = useRef(0);
   const startedDone = useRef(0);
+  const pipelineRef = useRef<KcPipeline | null>(null);
+  const activitiesRef = useRef<BuildState | null>(null);
 
   function show(next: KcPipeline) {
+    pipelineRef.current = next;
     setPipeline(next);
-    setBar((current) => buildProgress(current, snapshotOf(next)));
+    setBar((current) => buildProgress(current, snapshotOf(next, activitiesRef.current)));
     if (startedAt.current) {
       const gained = next.units_done - startedDone.current;
       setLeft(minutesLeft(gained, Date.now() - startedAt.current, Math.max(0, next.units_total - next.units_done)));
     }
   }
 
+  function showBuild(next: BuildState) {
+    activitiesRef.current = next;
+    setActivities(next);
+    setBar((current) => buildProgress(current, snapshotOf(pipelineRef.current, next)));
+  }
+
   useEffect(() => {
     const slot: Slot = {
       pipeline: (next) => show(next),
+      build: (next) => showBuild(next),
       writing: (unit, review, push) => {
         setWritingUnit(unit);
         setChecking(review);
@@ -102,6 +145,10 @@ export function ParentBuild({
         setFailedUnit(null);
         setFailedCheck(false);
         setError("");
+      },
+      writingLesson: (id, on) => {
+        setWritingIds((current) => (on ? [...current, id] : current.filter((item) => item !== id)));
+        setRunning(true);
       },
       fail: (unit, check, message) => {
         setWritingUnit(null);
@@ -112,11 +159,13 @@ export function ParentBuild({
         setFailedCheck(check);
         setError(message);
       },
+      lessonProblem: (message) => setError(message),
       note: (text) => setNote(text),
       idle: () => {
         setWritingUnit(null);
         setChecking(false);
         setPushing(false);
+        setWritingIds([]);
         setRunning(false);
       },
     };
@@ -134,6 +183,13 @@ export function ParentBuild({
       })
       .catch((err: unknown) => {
         if (live) setError(err instanceof Error ? err.message : "The build could not be opened.");
+      });
+    void api<BuildState>(`/kc/courses/${courseId}/build`)
+      .then((loaded) => {
+        if (live) showBuild(loaded);
+      })
+      .catch(() => {
+        /* The lesson list still comes from the outline until the build state loads. */
       });
     return () => {
       live = false;
@@ -154,7 +210,65 @@ export function ParentBuild({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [courseId, editable]);
 
-  async function continueBuild() {
+  async function refreshBuild() {
+    const state = await api<BuildState>(`/kc/courses/${courseId}/build`);
+    slots.get(courseId)?.build(state);
+    return state;
+  }
+
+  async function writeOne(lesson: BuildLesson, chosen: string) {
+    if (paused.has(courseId)) return;
+    slots.get(courseId)?.writingLesson(lesson.id, true);
+    try {
+      const response = await fetch("/api/kc/course-draft", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          action: "lesson",
+          course_id: courseId,
+          node_id: lesson.id,
+          model: chosen,
+        }),
+      });
+      const body = (await response.json()) as { error?: string };
+      if (!response.ok || body.error) {
+        throw new Error(body.error || "This lesson could not be written.");
+      }
+    } catch (err) {
+      const message = parentModelFailure(providerErrorKind(err), err);
+      slots.get(courseId)?.lessonProblem(message);
+      throw new Error(message);
+    } finally {
+      slots.get(courseId)?.writingLesson(lesson.id, false);
+      try {
+        await refreshBuild();
+      } catch {
+        /* The failure sentence is already on the page. */
+      }
+    }
+  }
+
+  async function writePending(chosen: string, only?: string[]) {
+    if (paused.has(courseId)) return;
+    const state = await refreshBuild();
+    if (!chosen) {
+      slots.get(courseId)?.note("Writing stays off until a model is set up. Finished units stay saved.");
+      return;
+    }
+    let pending = state.lessons.filter((lesson) => !lesson.written);
+    if (only) {
+      const wanted = new Set(only);
+      pending = pending.filter((lesson) => wanted.has(lesson.id));
+    }
+    if (!pending.length) return;
+    const result = await writeLessons(pending, (lesson) => writeOne(lesson, chosen), 2, () => paused.has(courseId));
+    if (result.failed.length) {
+      const reason = result.failed[0]?.error;
+      slots.get(courseId)?.lessonProblem(parentModelFailure(providerErrorKind(reason), reason));
+    }
+  }
+
+  async function continueBuild(activityModel: string | null = model) {
     if (paused.has(courseId)) return;
     holdModelSave(courseId);
     setRunning(true);
@@ -197,9 +311,11 @@ export function ParentBuild({
           method: "POST",
           body: JSON.stringify({ components: current.draft.components }),
         });
-        const fresh = await api<KcPipeline>(`/kc/courses/${courseId}/pipeline`);
-        slots.get(courseId)?.pipeline(fresh);
+        current = await api<KcPipeline>(`/kc/courses/${courseId}/pipeline`);
+        slots.get(courseId)?.pipeline(current);
       }
+      if (paused.has(courseId)) return;
+      if (current.pushed) await writePending(activityModel ?? "");
     } catch (err) {
       const request = err instanceof PipelineStageError ? err.request : null;
       const message = parentModelFailure(providerErrorKind(err), err);
@@ -211,25 +327,28 @@ export function ParentBuild({
     }
   }
 
-  function retry() {
+  function retry(activityModel: string | null = model) {
     setError("");
     setFailedUnit(null);
     setFailedCheck(false);
     paused.delete(courseId);
-    const job = continueBuild();
+    const job = continueBuild(activityModel);
     runs.set(courseId, job);
     void job.finally(() => {
       if (runs.get(courseId) === job) runs.delete(courseId);
     });
   }
 
-  const snap = snapshotOf(pipeline);
+  const snap = snapshotOf(pipeline, activities);
   const pieces = buildPieceCount(snap);
   const percent = buildPercent(bar);
   const lessons = lessonsOf(pipeline);
   const descriptionsDone = snap.unitsTotal > 0 && snap.unitsDone >= snap.unitsTotal;
   const partOneDone = descriptionsDone && snap.checked && snap.pushed;
   const waitingOnOutline = pipeline != null && !pipeline.approved;
+  const openLessons = activities?.lessons.filter((lesson) => !lesson.written) ?? [];
+  const otherModel = model ? anotherModel(model, models) : null;
+  const heldBack = Boolean(activities?.failed.length);
 
   return (
     <div className="parent-build">
@@ -264,12 +383,18 @@ export function ParentBuild({
           <li>
             <span>Lesson activities</span>
             <small>Explanations, questions, and checks for each lesson</small>
-            <strong>Not started</strong>
+            <strong>
+              {writingIds.length
+                ? "Writing"
+                : snap.pushed
+                  ? `${snap.lessonsDone} of ${snap.lessonsTotal} lessons`
+                  : "Not started"}
+            </strong>
           </li>
           <li>
             <span>Final check</span>
             <small>Every lesson complete and ready for a child</small>
-            <strong>Not started</strong>
+            <strong>{snap.finalCheck ? "Done" : heldBack ? "Needs another try" : "Not started"}</strong>
           </li>
         </ul>
       </div>
@@ -282,21 +407,41 @@ export function ParentBuild({
       ) : null}
       <div role="status" className="learn-quiet">
         {running
-          ? checking
-            ? "Checking the course."
-            : pushing
-              ? "Adding the lessons."
-              : writingUnit != null
-                ? `Writing unit ${writingUnit + 1}.`
-                : "Working."
-          : partOneDone
-            ? "Lesson descriptions are saved. Lesson activities come next."
-            : ""}
+          ? writingIds.length
+            ? `Writing ${writingIds.length === 1 ? "1 lesson" : `${writingIds.length} lessons`}.`
+            : checking
+              ? "Checking the course."
+              : pushing
+                ? "Adding the lessons."
+                : writingUnit != null
+                  ? `Writing unit ${writingUnit + 1}.`
+                  : "Working."
+          : snap.finalCheck
+            ? "The lessons are ready to review."
+            : partOneDone
+              ? "Lesson descriptions are saved. Lesson activities come next."
+              : ""}
       </div>
 
       {waitingOnOutline ? <p>Finish the outline before the lessons are written.</p> : null}
 
-      {lessons.length > 0 ? (
+      {snap.pushed && activities && activities.lessons.length > 0 ? (
+        <div>
+          <div className="parent-build-lesson-head">
+            <h2>Lessons</h2>
+          </div>
+          <ol className="parent-build-lessons">
+            {activities.lessons.map((lesson, index) => (
+              <li key={lesson.id}>
+                <span>
+                  {index + 1}. {lesson.title || "Lesson"}
+                </span>
+                <strong>{activityStatus(lesson, writingIds)}</strong>
+              </li>
+            ))}
+          </ol>
+        </div>
+      ) : lessons.length > 0 ? (
         <div>
           <div className="parent-build-lesson-head">
             <h2>Lessons</h2>
@@ -343,9 +488,14 @@ export function ParentBuild({
             Resume
           </button>
         ) : null}
-        {error ? (
-          <button className="learn-btn primary" type="button" onClick={retry}>
+        {!running && (error || openLessons.length > 0) ? (
+          <button className="learn-btn primary" type="button" onClick={() => retry()} disabled={!model && openLessons.length > 0 && !error}>
             Try again
+          </button>
+        ) : null}
+        {!running && openLessons.length > 0 && otherModel ? (
+          <button className="learn-btn" type="button" onClick={() => retry(otherModel)}>
+            Try with another model
           </button>
         ) : null}
       </div>

@@ -2,7 +2,18 @@ import { api } from "@/lib/api";
 import type { KcBlueprint, KcPipeline } from "@/lib/kc";
 import { isKcModel, missingKeyMessage, modelForCall } from "@/lib/kc-models";
 import { checkedStageModel, generateStageObject } from "@/lib/kc-stage-model";
-import { encodeEvent, isStage, runStage, STAGE_TOKEN_LIMITS, type StageBundle, type StageEvent } from "@/lib/kc-stage";
+import {
+  encodeEvent,
+  isStage,
+  LESSON_TOKEN_LIMIT,
+  parentModelFailure,
+  providerErrorKind,
+  runModelAttempt,
+  runStage,
+  STAGE_TOKEN_LIMITS,
+  type StageBundle,
+  type StageEvent,
+} from "@/lib/kc-stage";
 
 export const runtime = "nodejs";
 export const maxDuration = 300;
@@ -26,6 +37,7 @@ type Body = {
   messages?: { role?: string; content?: string }[];
   proposal?: unknown;
   outline_only?: boolean;
+  node_id?: string;
 };
 
 function failure(message: string, status: number) {
@@ -185,6 +197,47 @@ export async function POST(request: Request) {
           },
           { status: 422 },
         );
+      }
+    }
+    if (body.action === "lesson") {
+      const nodeId = String(body.node_id || "");
+      if (!COURSE_ID.test(nodeId)) return failure("Choose a lesson first.", 400);
+      let model;
+      try {
+        model = checkedStageModel(String(body.model || ""));
+      } catch (error) {
+        return failure(parentModelFailure(providerErrorKind(error), error), 400);
+      }
+      if (missingKeyMessage(model)) {
+        return failure(parentModelFailure("key", new Error("missing api key")), 422);
+      }
+      try {
+        const bundle = await api<StageBundle>(`/kc/nodes/${nodeId}/creator-prompt`, {
+          method: "POST",
+          body: JSON.stringify({ message: "Write the activities for this lesson.", model }),
+        });
+        const stored = await runModelAttempt(
+          {
+            generate: (note) =>
+              generateStageObject(
+                model,
+                {
+                  instructions: bundle.system_prompt,
+                  prompt: note ? `${bundle.user_prompt}\n\n${note}` : bundle.user_prompt,
+                  schema: bundle.schema,
+                  maxOutputTokens: LESSON_TOKEN_LIMIT,
+                  onPartial: () => undefined,
+                },
+                request.signal,
+              ),
+            accept: (result) =>
+              api(`/kc/nodes/${nodeId}/lesson`, { method: "POST", body: JSON.stringify({ result }) }),
+          },
+          () => undefined,
+        );
+        return Response.json(stored);
+      } catch (error) {
+        return failure(parentModelFailure(providerErrorKind(error), error), 422);
       }
     }
     if (body.action === "chat-apply") {

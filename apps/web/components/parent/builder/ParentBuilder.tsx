@@ -421,6 +421,7 @@ export function ParentBuilder({
               <ParentBuild
                 courseId={course.id}
                 model={choice.model}
+                models={KC_MODELS.filter((id) => modelIsSetUp(id, keys))}
                 editable={editable}
                 onBack={() => go("outline")}
                 beginModelWork={beginModelWork}
