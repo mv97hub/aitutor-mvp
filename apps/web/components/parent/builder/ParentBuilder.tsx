@@ -7,7 +7,9 @@ import { ParentFrame } from "@/components/parent/ParentFrame";
 import { api } from "@/lib/api";
 import { CURRICULA } from "@/lib/kc-standards";
 import { KC_MODELS, kcModelLabel } from "@/lib/kc-models";
-import { PARENT_COURSE_AGES, parentCourses, type Parent } from "@/lib/parent";
+import { DescribeChat } from "@/components/parent/builder/DescribeChat";
+import { modelSaveHeld } from "@/lib/parent-describe";
+import { parentCourses, type Parent } from "@/lib/parent";
 import {
   ACTIVITY_CHOICES,
   BUILDER_DEPTHS,
@@ -52,6 +54,7 @@ type Draft = {
   mustCover: string;
   mustAvoid: string;
   mistakes: string;
+  interests: string;
   syllabus: string;
   activities: string[];
   step: BuilderStep;
@@ -84,6 +87,7 @@ function draftFrom(course: ParentBuilderCourse, keys: BuilderKeys): Draft {
     mustCover: text(intake.must_cover),
     mustAvoid: text(intake.must_avoid),
     mistakes: text(intake.misconceptions_seen),
+    interests: text(intake.interests),
     syllabus: text(intake.source_text),
     activities,
     step: openingStep(course.step),
@@ -115,12 +119,13 @@ function payload(draft: Draft, intake: Record<string, unknown>) {
       must_cover: draft.mustCover,
       must_avoid: draft.mustAvoid,
       misconceptions_seen: draft.mistakes,
+      interests: draft.interests,
       source_text: draft.syllabus.slice(0, PASTE_CHAR_LIMIT),
     },
   };
 }
 
-/** Describe and Shape, plus the later steps as placeholders. This page calls no model. */
+/** Describe talks to the model. Shape does not, and the later steps are still placeholders. */
 export function ParentBuilder({
   parent,
   learners,
@@ -133,17 +138,22 @@ export function ParentBuilder({
   keys: BuilderKeys;
 }) {
   const [childId, setChildId] = useState<string | null>(learners.length === 1 ? learners[0].id : null);
+  const [record, setRecord] = useState(course);
   const [draft, setDraft] = useState(() => draftFrom(course, keys));
   const [saveState, setSaveState] = useState<"saved" | "saving" | "error">("saved");
   const [problem, setProblem] = useState<string | null>(null);
   const headingRef = useRef<HTMLHeadingElement>(null);
   const draftRef = useRef(draft);
+  const recordRef = useRef(record);
   const timer = useRef<number | null>(null);
   const dirty = useRef(false);
   const skipSave = useRef(true);
   const firstStep = useRef(true);
+  const hold = useRef(false);
+  const applying = useRef(false);
   const tail = useRef<Promise<void>>(Promise.resolve());
   draftRef.current = draft;
+  recordRef.current = record;
 
   const editable = course.editable;
   const choice = builderModelChoice(draft.model, keys);
@@ -154,21 +164,37 @@ export function ParentBuilder({
   const warnings = thinLessonWarnings(draft.activities);
   const stepName = BUILDER_STEPS.find((item) => item.id === draft.step)?.label ?? "Describe";
 
+  function savesBlocked() {
+    return hold.current || modelSaveHeld(course.id);
+  }
+
+  async function commit(describe?: object): Promise<ParentBuilderCourse | null> {
+    if (!editable) return null;
+    setSaveState("saving");
+    try {
+      const saved = await api<ParentBuilderCourse>(`/parents/${parent.id}/courses/${course.id}`, {
+        method: "PATCH",
+        body: JSON.stringify({
+          ...payload(draftRef.current, recordRef.current.intake),
+          ...(describe ? { describe } : {}),
+        }),
+      });
+      setRecord(saved);
+      setSaveState("saved");
+      setProblem(null);
+      return saved;
+    } catch (err) {
+      setSaveState("error");
+      setProblem(err instanceof Error ? err.message : "The draft could not be saved.");
+      return null;
+    }
+  }
+
   function persist(next: Draft) {
-    if (!editable) return;
+    if (!editable || savesBlocked()) return;
     const run = tail.current.then(async () => {
-      setSaveState("saving");
-      try {
-        await api<ParentBuilderCourse>(`/parents/${parent.id}/courses/${course.id}`, {
-          method: "PATCH",
-          body: JSON.stringify(payload(next, course.intake)),
-        });
-        setSaveState("saved");
-        setProblem(null);
-      } catch (err) {
-        setSaveState("error");
-        setProblem(err instanceof Error ? err.message : "The draft could not be saved.");
-      }
+      draftRef.current = next;
+      await commit();
     });
     tail.current = run.then(
       () => undefined,
@@ -176,8 +202,38 @@ export function ParentBuilder({
     );
   }
 
+  async function beginModelWork() {
+    hold.current = true;
+    if (timer.current) {
+      window.clearTimeout(timer.current);
+      timer.current = null;
+    }
+    const pending = dirty.current;
+    dirty.current = false;
+    await tail.current;
+    if (pending) await commit();
+  }
+
+  function endModelWork() {
+    hold.current = false;
+  }
+
+  function replaceFromServer(next: ParentBuilderCourse) {
+    const drafted = draftFrom(next, keys);
+    draftRef.current = drafted;
+    recordRef.current = next;
+    applying.current = true;
+    setRecord(next);
+    setDraft(drafted);
+  }
+
   useEffect(() => {
     if (!editable) return;
+    if (applying.current) {
+      applying.current = false;
+      return;
+    }
+    if (savesBlocked()) return;
     if (skipSave.current) {
       skipSave.current = false;
       if (choice.model && choice.model !== course.model) void persist(draftRef.current);
@@ -315,13 +371,23 @@ export function ParentBuilder({
               {stepName}
             </h1>
             {draft.step === "describe" ? (
-              <Describe
-                draft={draft}
+              <DescribeChat
+                parentId={parent.id}
+                courseId={course.id}
+                model={choice.model}
+                editable={editable}
+                record={record}
+                fields={draft}
+                childName={learners.find((learner) => learner.id === childId)?.display_name ?? ""}
+                childAgeBand={learners.find((learner) => learner.id === childId)?.age_band ?? ""}
                 countLabel={syllabusCountLabel(count)}
                 pasted={pasted}
-                editable={editable}
                 onChange={patch}
                 onSyllabus={setSyllabus}
+                onCourse={replaceFromServer}
+                beginModelWork={beginModelWork}
+                endModelWork={endModelWork}
+                commit={commit}
                 onNext={() => go("shape")}
               />
             ) : null}
@@ -377,109 +443,6 @@ export function ParentBuilder({
         </div>
       </div>
     </ParentFrame>
-  );
-}
-
-function Describe({
-  draft,
-  countLabel,
-  pasted,
-  editable,
-  onChange,
-  onSyllabus,
-  onNext,
-}: {
-  draft: Draft;
-  countLabel: string;
-  pasted: boolean;
-  editable: boolean;
-  onChange: (partial: Partial<Draft>) => void;
-  onSyllabus: (value: string) => void;
-  onNext: () => void;
-}) {
-  return (
-    <form
-      className="parent-builder-form"
-      onSubmit={(event) => {
-        event.preventDefault();
-        onNext();
-      }}
-    >
-      <label className="learn-field">
-        <span>Course name</span>
-        <input
-          value={draft.title}
-          maxLength={240}
-          required
-          disabled={!editable}
-          onChange={(event) => onChange({ title: event.target.value })}
-        />
-      </label>
-      <label className="learn-field">
-        <span>What should your child learn?</span>
-        <textarea
-          value={draft.description}
-          maxLength={4000}
-          rows={4}
-          disabled={!editable}
-          placeholder="For example, compare two fractions and add fractions with different denominators."
-          onChange={(event) => onChange({ description: event.target.value })}
-        />
-      </label>
-      <label className="learn-field">
-        <span>Ages</span>
-        <select value={draft.audience} disabled={!editable} onChange={(event) => onChange({ audience: event.target.value })}>
-          {PARENT_COURSE_AGES.map((band) => (
-            <option key={band} value={band}>
-              Ages {band}
-            </option>
-          ))}
-        </select>
-      </label>
-      <label className="learn-field">
-        <span>Syllabus, if you have one</span>
-        <textarea
-          value={draft.syllabus}
-          rows={6}
-          disabled={!editable}
-          placeholder={"Unit 1: What a fraction means\n- Parts of a whole\n- Fractions on a number line"}
-          onChange={(event) => onSyllabus(event.target.value)}
-        />
-      </label>
-      <p className="learn-quiet" role="status">
-        {countLabel} Counted on this page. Nothing is sent to a model.
-      </p>
-      {pasted ? (
-        <fieldset className="parent-builder-choice" disabled={!editable}>
-          <legend>How should the syllabus be used?</legend>
-          <label>
-            <input
-              type="radio"
-              name="syllabus-mode"
-              checked={draft.alignSyllabus}
-              onChange={() => onChange({ alignSyllabus: true, depth: "curriculum" })}
-            />
-            Follow it exactly. One lesson per topic, in this order.
-          </label>
-          <label>
-            <input
-              type="radio"
-              name="syllabus-mode"
-              checked={!draft.alignSyllabus}
-              onChange={() =>
-                onChange({ alignSyllabus: false, depth: draft.depth === "curriculum" ? "standard" : draft.depth })
-              }
-            />
-            Use it as a guide. The next step chooses the depth.
-          </label>
-        </fieldset>
-      ) : null}
-      <div className="parent-courses-actions">
-        <button className="learn-btn primary" type="submit" disabled={!editable || draft.title.trim().length === 0}>
-          Next: Shape
-        </button>
-      </div>
-    </form>
   );
 }
 
