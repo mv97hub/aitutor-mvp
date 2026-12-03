@@ -3,6 +3,7 @@ import { Output, jsonSchema, streamText, type JSONSchema7 } from "ai";
 import { languageModel } from "@/lib/language-model";
 import { isKcModel, missingKeyMessage, modelForCall, usesOpenRouter, type KcModel } from "@/lib/kc-models";
 import type { GenerateInput } from "@/lib/kc-stage";
+import { modelSchema, stageStreamFailure } from "@/lib/kc-stage-schema";
 
 export function checkedStageModel(value: string): KcModel {
   const called = modelForCall(value);
@@ -18,10 +19,11 @@ export async function generateStageObject(
   input: GenerateInput,
   abortSignal?: AbortSignal,
 ): Promise<unknown> {
+  let streamError: unknown;
   const result = streamText({
     model: languageModel(model),
     output: Output.object({
-      schema: jsonSchema(input.schema as JSONSchema7),
+      schema: jsonSchema(modelSchema(input.schema) as JSONSchema7),
       name: "kc_course_stage",
       description: "One stage of a course draft. No web search.",
     }),
@@ -30,9 +32,18 @@ export async function generateStageObject(
     maxOutputTokens: input.maxOutputTokens,
     abortSignal,
     ...(model.startsWith("gpt-4") || usesOpenRouter(model) ? { temperature: 0.3 } : {}),
+    onError({ error }) {
+      if (streamError == null) streamError = error;
+    },
   });
-  for await (const partial of result.partialOutputStream) {
-    input.onPartial(partial);
+  try {
+    for await (const partial of result.partialOutputStream) {
+      input.onPartial(partial);
+    }
+    const output = await result.output;
+    if (output == null || typeof output !== "object") throw new Error("The model reply could not be read.");
+    return output;
+  } catch (error) {
+    throw stageStreamFailure(error, streamError);
   }
-  return await result.output;
 }
