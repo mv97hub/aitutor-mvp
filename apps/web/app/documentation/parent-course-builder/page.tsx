@@ -33,7 +33,8 @@ export default function ParentCourseBuilderDocsPage() {
           </li>
           <li>
             <strong>Build.</strong> Lesson descriptions, the course check, then the activities. Two lessons are written at
-            a time.
+            a time. Closing the page does not stop the build. After a restart it continues from the last saved lesson
+            and does not rewrite a lesson that is already finished.
           </li>
           <li>
             <strong>Review and publish.</strong> Read each lesson, change activities by hand, or ask for a change. Nothing

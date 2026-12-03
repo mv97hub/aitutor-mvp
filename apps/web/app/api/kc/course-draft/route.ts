@@ -1,7 +1,10 @@
+import { after } from "next/server";
+
 import { api } from "@/lib/api";
 import type { KcBlueprint, KcPipeline } from "@/lib/kc";
 import { isKcModel, missingKeyMessage, modelForCall } from "@/lib/kc-models";
 import { checkedStageModel, generateStageObject } from "@/lib/kc-stage-model";
+import { ensureParentBuild, sweepParentBuilds } from "@/lib/parent-server-build";
 import {
   encodeEvent,
   isStage,
@@ -297,6 +300,30 @@ export async function POST(request: Request) {
         return failure(parentModelFailure(providerErrorKind(error), error), 422);
       }
     }
+    if (body.action === "server-build") {
+      let model;
+      try {
+        model = checkedStageModel(String(body.model || ""));
+      } catch (error) {
+        return failure(parentModelFailure(providerErrorKind(error), error), 400);
+      }
+      if (missingKeyMessage(model)) {
+        return failure(parentModelFailure("key", new Error("missing api key")), 422);
+      }
+      try {
+        await api(`/kc/courses/${courseId}/parent-build`, {
+          method: "POST",
+          body: JSON.stringify({ model }),
+        });
+      } catch (error) {
+        return failure(parentModelFailure(providerErrorKind(error), error), 422);
+      }
+      const chosen = model;
+      after(() => {
+        ensureParentBuild(courseId, chosen);
+      });
+      return Response.json({ started: true });
+    }
     if (body.action === "chat-apply") {
       const applied = await api<{ pipeline: KcPipeline; reply: string; changes: string[] }>(
         `/kc/courses/${courseId}/chat/apply`,
@@ -312,3 +339,5 @@ export async function POST(request: Request) {
   }
   return failure("That action does not exist.", 400);
 }
+
+void sweepParentBuilds();

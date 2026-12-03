@@ -119,9 +119,15 @@ test("the builder page calls no model except describe, the outline, the build, a
   assert.match(outline, /stage: "blueprint"/);
   assert.doesNotMatch(outline, /stage: "unit"|stage: "review"/);
   const build = source("../components/parent/builder/ParentBuild.tsx");
-  assert.match(build, /stage === "unit"/);
-  assert.match(build, /stage === "review"/);
+  assert.match(build, /action: "server-build"/);
+  assert.doesNotMatch(build, /from "ai"|@ai-sdk/);
   assert.doesNotMatch(build, /stage: "blueprint"/);
+  const serverBuild = source("./parent-server-build.ts");
+  assert.match(serverBuild, /stage === "unit"/);
+  assert.match(serverBuild, /stage === "review"/);
+  assert.match(serverBuild, /parent-build\/lesson/);
+  assert.doesNotMatch(serverBuild, /request\.signal/);
+  assert.doesNotMatch(serverBuild, /stage: "blueprint"/);
   const review = source("../components/parent/builder/ParentReview.tsx");
   assert.match(review, /As a child sees it/);
   assert.match(review, /lesson-type/);
