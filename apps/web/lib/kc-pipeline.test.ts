@@ -347,4 +347,6 @@ test("the course draft route streams with a token limit and a long duration", ()
   assert.match(route, /maxOutputTokens: STAGE_TOKEN_LIMITS\.blueprint/);
   assert.match(model, /maxOutputTokens: input.maxOutputTokens/);
   assert.match(model, /partialOutputStream/);
+  assert.match(model, /modelSchema\(input\.schema\)/);
+  assert.match(model, /onError/);
 });

@@ -162,7 +162,10 @@ def test_brief_prompt_uses_the_intake_and_caps_follow_ups() -> None:
     assert "Must cover: angle sum" in prompt
     assert "Interests for real-world hooks: skateboards" in prompt
     assert "Age band: 12-14" in prompt
-    assert bundle["schema"]["properties"]["questions"]["maxItems"] == 2
+    questions = bundle["schema"]["properties"]["questions"]
+    assert questions["type"] == "array"
+    assert "maxItems" not in questions
+    assert f"At most {MAX_FOLLOW_UPS}" in questions["description"]
     assert bundle["schema"]["required"] == ["brief", "questions"]
     answered = brief_bundle(course=course, answers=[{"question": "Which grade?", "answer": "Grade 7"}], model="gpt-4.1")
     assert "- Which grade? Grade 7" in answered["system_prompt"]

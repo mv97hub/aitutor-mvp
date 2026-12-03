@@ -114,7 +114,17 @@ BRIEF_SCHEMA = {
     "additionalProperties": False,
     "properties": {
         "brief": {"type": "string"},
-        "questions": {"type": "array", "maxItems": MAX_FOLLOW_UPS, "items": {"type": "string"}},
+        # No maxItems. Strict json_schema has rejected that keyword, and the
+        # model call then reports that it generated no output. clean_brief
+        # already keeps at most MAX_FOLLOW_UPS questions.
+        "questions": {
+            "type": "array",
+            "description": (
+                f"At most {MAX_FOLLOW_UPS} short follow-up questions. "
+                "Use an empty array when nothing is vague."
+            ),
+            "items": {"type": "string"},
+        },
     },
     "required": ["brief", "questions"],
 }
