@@ -13,7 +13,7 @@ import math
 import re
 import uuid
 from dataclasses import dataclass
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from types import SimpleNamespace
 from zoneinfo import ZoneInfo
 
@@ -1620,6 +1620,26 @@ def _course_shell(goal: KcGoal) -> dict:
     }
 
 
+def _card_labels(db: Session, goal: KcGoal) -> dict:
+    """New is the first two weeks after publish. Made by is the parent, when they left it on."""
+    made_by = ""
+    if goal.created_by_parent_id is not None:
+        drafting = goal.drafting if isinstance(goal.drafting, dict) else {}
+        shell = drafting.get("parent_shell") if isinstance(drafting.get("parent_shell"), dict) else {}
+        if shell.get("show_maker") is not False:
+            from app.models import Parent
+
+            parent = db.get(Parent, goal.created_by_parent_id)
+            made_by = " ".join(parent.name.split()) if parent is not None else ""
+    is_new = False
+    if goal.published_at is not None:
+        moment = goal.published_at
+        if moment.tzinfo is None:
+            moment = moment.replace(tzinfo=timezone.utc)
+        is_new = datetime.now(timezone.utc) - moment <= timedelta(days=14)
+    return {"made_by": made_by, "is_new": is_new}
+
+
 def _empty_course_card(goal: KcGoal, targets: list[KcNode]) -> dict:
     total_blocks = sum(len(stored_blocks(node)) for node in targets)
     card = _course_shell(goal)
@@ -2122,7 +2142,9 @@ def _ready_course_cards(db: Session, students: list[Student]) -> dict[uuid.UUID,
             cfg = effective_kc_tutor_config(_resolve_cached_profile(load, student))
             configs[student.id] = cfg
         states = load.states.get(student.id, {})
-        cards[student.id] = [_course_card(load, student, goal, states, cfg) for goal in load.goals]
+        cards[student.id] = [
+            _course_card(load, student, goal, states, cfg) | _card_labels(db, goal) for goal in load.goals
+        ]
     return cards
 
 
@@ -2134,7 +2156,7 @@ def tutor_courses(db: Session, *, student_id: uuid.UUID | None = None) -> list[d
     if student is not None:
         return _ready_course_cards(db, [student]).get(student.id, [])
     goals = list(db.scalars(select(KcGoal).where(KcGoal.ready.is_(True)).order_by(KcGoal.title)))
-    return [_empty_course_card(goal, load_targets(db, goal)) for goal in goals]
+    return [_empty_course_card(goal, load_targets(db, goal)) | _card_labels(db, goal) for goal in goals]
 
 
 def _tutor_public(profile) -> dict:

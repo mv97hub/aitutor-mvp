@@ -249,4 +249,7 @@ export type ParentBuilderCourse = {
   describe_error: string;
   describe_card: DescribeCard;
   similar: SimilarCourse[];
+  show_maker: boolean;
+  maker_name: string;
+  publish_gaps: string[];
 };

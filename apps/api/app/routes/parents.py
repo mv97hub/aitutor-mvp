@@ -29,14 +29,18 @@ from app.parent_courses import (
     ParentBuilderOut,
     ParentCourseCreate,
     ParentCourseOut,
+    PublishIn,
     create_parent_course,
     delete_parent_draft,
     list_parent_courses,
     mark_describe_failure,
     parent_builder,
+    publish_parent_course,
     read_request_prompt,
     save_parent_builder,
+    similar_published_courses,
     store_read_request,
+    _owned_course,
 )
 from app.parents import (
     ParentChatDetail,
@@ -121,6 +125,22 @@ def patch_parent_builder(
     parent_id: uuid.UUID, course_id: uuid.UUID, body: ParentBuilderIn, db: Session = Depends(get_db)
 ) -> ParentBuilderOut:
     return save_parent_builder(db, parent_id, course_id, body)
+
+
+@router.get("/parents/{parent_id}/courses/{course_id}/title-check")
+def get_parent_title_check(
+    parent_id: uuid.UUID, course_id: uuid.UUID, title: str = "", db: Session = Depends(get_db)
+) -> dict:
+    goal = _owned_course(db, parent_id, course_id)
+    found = similar_published_courses(db, title or goal.title, goal.id)
+    return {"similar": [item.model_dump(mode="json") for item in found]}
+
+
+@router.post("/parents/{parent_id}/courses/{course_id}/publish", response_model=ParentBuilderOut)
+def post_parent_publish(
+    parent_id: uuid.UUID, course_id: uuid.UUID, body: PublishIn, db: Session = Depends(get_db)
+) -> ParentBuilderOut:
+    return publish_parent_course(db, parent_id, course_id, body)
 
 
 @router.post("/parents/{parent_id}/courses/{course_id}/describe/prompt", response_model=DescribePromptOut)

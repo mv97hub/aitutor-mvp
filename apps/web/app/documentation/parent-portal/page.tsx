@@ -12,7 +12,8 @@ export default function ParentPortalDocsPage() {
         <h1>Parent portal</h1>
         <p>
           The parent portal, at <Link href="/parent">/parent</Link>, lets a parent read their children&apos;s tutor chats,
-          see Detailed Progress, and ask for a short summary with talking points.
+          see Detailed Progress, ask for a short summary with talking points, and build a course. Building and publishing
+          a course is described on <Link href="/documentation/parent-course-builder">Parent course builder</Link>.
         </p>
         <p>
           <strong>There is no login yet.</strong> Anyone who can open the page can choose any parent, the same as the

@@ -7,6 +7,7 @@ const sections = [
   { href: "/documentation/admin", label: "Admin" },
   { href: "/documentation/ai-safety", label: "AI Safety" },
   { href: "/documentation/parent-portal", label: "Parent portal" },
+  { href: "/documentation/parent-course-builder", label: "Parent course builder" },
   { href: "/documentation/create-course", label: "Create course" },
   { href: "/documentation/view-chats", label: "View chats" },
   { href: "/documentation/view-kc-chats", label: "View KC chats" },

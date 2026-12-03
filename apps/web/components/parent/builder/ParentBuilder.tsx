@@ -158,7 +158,7 @@ export function ParentBuilder({
   draftRef.current = draft;
   recordRef.current = record;
 
-  const editable = course.editable;
+  const editable = record.editable;
   const choice = builderModelChoice(draft.model, keys);
   const modelNote = modelMenuNote(course.model, draft.model, keys);
   const anyKey = keys.openai || keys.openrouter;
@@ -228,6 +228,17 @@ export function ParentBuilder({
     applying.current = true;
     setRecord(next);
     setDraft(drafted);
+  }
+
+  async function refreshRecord(): Promise<ParentBuilderCourse | null> {
+    try {
+      const saved = await api<ParentBuilderCourse>(`/parents/${parent.id}/courses/${course.id}`);
+      recordRef.current = saved;
+      setRecord(saved);
+      return saved;
+    } catch {
+      return null;
+    }
   }
 
   useEffect(() => {
@@ -346,7 +357,7 @@ export function ParentBuilder({
         ) : null}
         {!editable ? (
           <div className="banner" role="status">
-            <p>This course is on the children&apos;s list. Changing it comes later.</p>
+            <p>This course is on the children&apos;s list. An edit on this step is checked and published again, so it stays there.</p>
           </div>
         ) : null}
 
@@ -433,8 +444,20 @@ export function ParentBuilder({
             {draft.step === "review" ? (
               <ParentReview
                 courseId={course.id}
+                parentId={parent.id}
+                parentName={parent.name}
+                courseTitle={record.title}
+                courseDescription={record.description}
+                audience={record.audience}
+                minutes={record.minutes}
+                similar={record.similar}
+                showMaker={record.show_maker}
+                published={record.status === "published"}
+                publishGaps={record.publish_gaps}
+                onPublished={replaceFromServer}
+                onRefresh={refreshRecord}
                 model={choice.model}
-                editable={editable}
+                editable
                 onBack={() => go("build")}
                 beginModelWork={beginModelWork}
                 endModelWork={endModelWork}

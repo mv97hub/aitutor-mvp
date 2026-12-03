@@ -206,10 +206,16 @@ export function ChildHome({
           <div className="learn-catalog">
             {fresh.map((course) => (
               <article key={course.id} className="learn-course-card">
+                {course.is_new || course.made_by ? (
+                  <p className="learn-card-labels">
+                    {course.is_new ? <span className="learn-card-label">New</span> : null}
+                    {course.made_by ? <span className="learn-card-label is-made">Made by {course.made_by}</span> : null}
+                  </p>
+                ) : null}
                 <h3>{course.title}</h3>
                 <p>{course.description || "A new set of topics to explore."}</p>
                 <p className="learn-meta">
-                  {course.component_count ?? 0} topics · ~{courseMinutes(course)} min
+                  {(course.component_count ?? 0) === 1 ? "1 topic" : `${course.component_count ?? 0} topics`} · ~{courseMinutes(course)} min
                 </p>
                 <button
                   type="button"
@@ -319,7 +325,7 @@ function CourseCard({
         <span style={{ width: `${percent}%` }} />
       </div>
       <p className="learn-meta">
-        {completed} of {total} topics complete · {percent}% · ★ {course.stars ?? 0}
+        {completed} of {total} {total === 1 ? "topic" : "topics"} complete · {percent}% · ★ {course.stars ?? 0}
       </p>
       <div className="learn-actions">
         <button type="button" className="learn-btn primary" disabled={busy} onClick={onContinue}>
