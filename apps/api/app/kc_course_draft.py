@@ -15,7 +15,11 @@ from app.kc import (
     _nodes_by_code,
     _now,
     _sync_edges,
+    _other_codes,
+    apply_component,
+    clean_model_component,
     clear_course_components,
+    course_of_node,
     load_targets,
     slug_code,
 )
@@ -694,3 +698,95 @@ def apply_chat(db: Session, goal: KcGoal, result: object, *, outline_only: bool 
     _sync_chat_components(db, goal, proposal["blueprint"], notes, set(proposal["changed_codes"]))
     db.flush()
     return {"pipeline": pipeline_out(goal), "reply": proposal["reply"], "changes": proposal["changes"]}
+
+
+_PLACEHOLDER_MARKS = (
+    "The claim holds.",
+    "A near miss.",
+    "What do you expect to happen?",
+    "A version that misses the idea.",
+    "A contrasting case of the same idea.",
+    "Explain it to a classmate.",
+    "What would you say first?",
+    "Use the same idea on a new example.",
+)
+_STOCK_PASSAGE_MARK = "A brass key sits on the table in the first scene."
+
+
+def _block_strings(value: object, found: list[str]) -> None:
+    if isinstance(value, str):
+        found.append(value)
+    elif isinstance(value, dict):
+        for item in value.values():
+            _block_strings(item, found)
+    elif isinstance(value, list):
+        for item in value:
+            _block_strings(item, found)
+
+
+def lesson_flags(blocks: object) -> dict:
+    """Placeholder recipe text and the stock passage. Both can pass the readiness check."""
+    found: list[str] = []
+    if isinstance(blocks, list):
+        for block in blocks:
+            if isinstance(block, dict):
+                _block_strings(block.get("data"), found)
+    blob = "\n".join(found)
+    return {
+        "placeholder": any(mark in blob for mark in _PLACEHOLDER_MARKS),
+        "stock_passage": _STOCK_PASSAGE_MARK in blob,
+    }
+
+
+def _lesson_row(node: KcNode) -> dict:
+    blocks = node.blocks if isinstance(node.blocks, list) else []
+    flags = lesson_flags(blocks)
+    written = bool(blocks) and not flags["placeholder"] and not flags["stock_passage"]
+    return {
+        "id": str(node.id),
+        "code": node.code,
+        "title": node.title,
+        "written": written,
+        "placeholder": flags["placeholder"],
+        "stock_passage": flags["stock_passage"],
+    }
+
+
+def store_lesson(db: Session, node: KcNode, result: object) -> dict:
+    """Store one model draft on this lesson. Other lessons are left as they are."""
+    if not isinstance(result, dict):
+        raise _fail(422, "The model reply could not be read.")
+    goal, ordered = course_of_node(db, node)
+    shaped, _repairs, _mix = clean_model_component(
+        node,
+        result,
+        _other_codes(db, node, ordered),
+        list(goal.allowed_block_types or []),
+        audience=goal.audience,
+        course_title=goal.title,
+        course_description=goal.description or "",
+    )
+    apply_component(db, node, shaped)
+    return _lesson_row(node)
+
+
+def build_state(db: Session, goal: KcGoal) -> dict:
+    """Lesson titles and whether each one is written. Block text stays off this response."""
+    lessons = [_lesson_row(node) for node in load_targets(db, goal)]
+    failed = []
+    for lesson in lessons:
+        reasons = []
+        if lesson["placeholder"]:
+            reasons.append("This lesson still has placeholder text.")
+        if lesson["stock_passage"]:
+            reasons.append("This lesson still has the stock passage.")
+        if reasons:
+            failed.append({"code": lesson["code"], "title": lesson["title"], "reasons": reasons})
+    done = sum(1 for lesson in lessons if lesson["written"])
+    return {
+        "lessons": lessons,
+        "lessons_done": done,
+        "lessons_total": len(lessons),
+        "final_check": bool(lessons) and done == len(lessons),
+        "failed": failed,
+    }

@@ -825,6 +825,125 @@ def test_a_kept_unit_survives_and_a_finished_plan_clears_it() -> None:
         _drop_parents(parent_id)
 
 
+def _lesson_draft(**blocks: object) -> dict:
+    body: dict = {
+        "title": "The river",
+        "description": "The river in this course is blue.",
+        "outline": "How the river looks.",
+        "core_truth": "The river in this course is blue.",
+        "misconceptions": [],
+        "blocks": [],
+    }
+    body.update(blocks)
+    return body
+
+
+def test_one_lesson_stores_and_a_placeholder_fails_the_final_check() -> None:
+    parent_id = _parent()
+    course_id = ""
+    try:
+        course_id = _draft(parent_id, "ZZ lesson activities")["id"]
+        shaped = client.patch(
+            f"/parents/{parent_id}/courses/{course_id}",
+            json=_shell(course_id, title="ZZ lesson activities", step="build"),
+        )
+        assert shaped.status_code == 200, shaped.text
+        pushed = client.post(
+            f"/kc/courses/{course_id}/push",
+            json={"components": [{"code": "zz-river", "title": "The river"}]},
+        )
+        assert pushed.status_code == 200, pushed.text
+        node_id = pushed.json()["components"][0]["id"]
+        clean = client.post(
+            f"/kc/nodes/{node_id}/lesson",
+            json={
+                "result": _lesson_draft(
+                    blocks=[
+                        {
+                            "id": "blk_color",
+                            "type": "topic_goal",
+                            "data": {"topic": "color", "goal": "Recall the color"},
+                        }
+                    ]
+                )
+            },
+        )
+        assert clean.status_code == 200, clean.text
+        assert clean.json()["written"] is True
+        assert "blocks" not in clean.json()
+        ready = client.get(f"/kc/courses/{course_id}/build")
+        assert ready.status_code == 200, ready.text
+        assert ready.json()["final_check"] is True
+        assert ready.json()["lessons_done"] == 1
+        assert "A brass key" not in ready.text
+
+        placeholder = client.post(
+            f"/kc/nodes/{node_id}/lesson",
+            json={
+                "result": _lesson_draft(
+                    blocks=[
+                        {
+                            "id": "blk_q",
+                            "type": "mcq",
+                            "data": {
+                                "mode": "static",
+                                "question_stem": "Which sentence is true?",
+                                "choices": [
+                                    {"id": "a", "text": "The claim holds.", "is_correct": True},
+                                    {"id": "b", "text": "A near miss.", "is_correct": False},
+                                ],
+                                "correct_explanation": "The river is blue.",
+                            },
+                        }
+                    ]
+                )
+            },
+        )
+        assert placeholder.status_code == 200, placeholder.text
+        assert placeholder.json()["placeholder"] is True
+        assert placeholder.json()["written"] is False
+        held = client.get(f"/kc/courses/{course_id}/build")
+        assert held.json()["final_check"] is False
+        assert held.json()["lessons_done"] == 0
+        assert held.json()["failed"][0]["reasons"] == ["This lesson still has placeholder text."]
+        assert "The claim holds." not in held.text
+
+        stock = client.post(
+            f"/kc/nodes/{node_id}/lesson",
+            json={
+                "result": _lesson_draft(
+                    blocks=[
+                        {
+                            "id": "blk_read",
+                            "type": "explanation",
+                            "data": {
+                                "block_title": "The river",
+                                "topics": [
+                                    {
+                                        "id": "t1",
+                                        "title": "The scene",
+                                        "explanation": "A brass key sits on the table in the first scene.",
+                                    }
+                                ],
+                                "summary_takeaway": "The river is blue.",
+                            },
+                        }
+                    ]
+                )
+            },
+        )
+        assert stock.status_code == 200, stock.text
+        assert stock.json()["stock_passage"] is True
+        assert stock.json()["placeholder"] is False
+        checked = client.get(f"/kc/courses/{course_id}/build")
+        assert checked.json()["final_check"] is False
+        assert checked.json()["failed"][0]["reasons"] == ["This lesson still has the stock passage."]
+        assert "A brass key" not in checked.text
+    finally:
+        _drop_courses(course_id)
+        _drop_parents(parent_id)
+
+
 def test_the_admin_delete_still_needs_the_password() -> None:
     parent_id = _parent()
     course_id = ""

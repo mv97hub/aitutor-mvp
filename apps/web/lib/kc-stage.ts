@@ -1,5 +1,8 @@
 import type { KcPipeline, KcPipelineStage } from "./kc.ts";
 
+/** One lesson's activities. The creator call stops at this many output tokens. */
+export const LESSON_TOKEN_LIMIT = 8000;
+
 /** Output ceiling for one stage call. A unit is a handful of descriptions, the blueprint is the largest plan. */
 export const STAGE_TOKEN_LIMITS: Record<KcPipelineStage, number> = {
   brief: 3000,

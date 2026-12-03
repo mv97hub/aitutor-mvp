@@ -4,6 +4,7 @@ import { api } from "@/lib/api";
 import { languageModel } from "@/lib/language-model";
 import { isKcModel, missingKeyMessage, modelForCall, usesOpenRouter, type KcModel } from "@/lib/kc-models";
 import { KcDraftError, releaseRecord, type SentPrompt } from "@/lib/kc-prompt-log";
+import { LESSON_TOKEN_LIMIT } from "@/lib/kc-stage";
 import { modelSchema, stageStreamFailure } from "@/lib/kc-stage-schema";
 
 type PromptBundle = {
@@ -45,6 +46,7 @@ async function completeObject(
     }),
     instructions,
     prompt,
+    maxOutputTokens: LESSON_TOKEN_LIMIT,
     ...(model.startsWith("gpt-4") || usesOpenRouter(model) ? { temperature: 0.3 } : {}),
     onError({ error }) {
       if (streamError == null) streamError = error;

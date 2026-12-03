@@ -178,4 +178,7 @@ test("the build page writes descriptions, checks the course, and pushes", () => 
   assert.doesNotMatch(text, /stage: "blueprint"|from "ai"|@ai-sdk/);
   assert.match(text, /Needs another try/);
   assert.match(text, /Try again/);
+  assert.match(text, /Try with another model/);
+  assert.match(text, /action: "lesson"/);
+  assert.match(text, /writeLessons\(/);
 });

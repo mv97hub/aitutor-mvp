@@ -67,7 +67,9 @@ from app.kc_course_draft import (
     reset_pipeline,
     save_blueprint,
     save_statements,
+    build_state,
     keep_stage_part,
+    store_lesson,
     store_stage,
     stage_prompt,
 )
@@ -450,6 +452,11 @@ def post_pipeline_part(
     return keep_stage_part(db, _course_or_404(db, course_id), stage, body.index, body.result)
 
 
+@router.get("/kc/courses/{course_id}/build")
+def get_course_build(course_id: uuid.UUID, db: Session = Depends(get_db)) -> dict:
+    return build_state(db, _course_or_404(db, course_id))
+
+
 @router.post("/kc/courses/{course_id}/push")
 def post_course_push(course_id: uuid.UUID, body: PushCourseIn, db: Session = Depends(get_db)) -> dict:
     goal = _course_or_404(db, course_id)
@@ -540,6 +547,15 @@ def post_model_turn(node_id: uuid.UUID, body: ModelTurnIn, db: Session = Depends
         body.draft,
         body.allowed_block_types,
     )
+
+
+class LessonIn(BaseModel):
+    result: dict
+
+
+@router.post("/kc/nodes/{node_id}/lesson")
+def post_node_lesson(node_id: uuid.UUID, body: LessonIn, db: Session = Depends(get_db)) -> dict:
+    return store_lesson(db, _node_or_404(db, node_id), body.result)
 
 
 @router.post("/kc/nodes/{node_id}/push")

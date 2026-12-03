@@ -46,5 +46,6 @@ test("completeObject sends the stripped schema and surfaces a stream error", () 
   const source = readFileSync(new URL("./kc-draft.ts", import.meta.url), "utf8");
   assert.match(source, /schema: jsonSchema\(modelSchema\(schema\) as JSONSchema7\)/);
   assert.match(source, /throw stageStreamFailure\(error, streamError\)/);
+  assert.match(source, /maxOutputTokens: LESSON_TOKEN_LIMIT/);
   assert.doesNotMatch(source, /jsonSchema\(schema\)/);
 });
