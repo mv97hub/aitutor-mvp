@@ -76,6 +76,8 @@ export type StageBundle = {
   /** More than one call means the stage is planned one unit at a time, then combined. */
   calls?: StageCall[];
   combine?: "blueprint" | "review";
+  /** Unit replies already stored. A retry skips these and continues with the next unit. */
+  landed?: unknown[];
 };
 
 export type StageRequest = { stage: KcPipelineStage; unit: number | null };
@@ -99,6 +101,8 @@ export type StageDeps = {
   bundle: () => Promise<StageBundle>;
   generate: (input: GenerateInput) => Promise<unknown>;
   store: (result: unknown) => Promise<KcPipeline>;
+  /** Store one finished unit before the next call. A later failure keeps it. */
+  keep?: (part: unknown, index: number) => Promise<void>;
   /** Used by tests to record a busy-provider wait without sleeping. */
   wait?: (ms: number) => Promise<void>;
 };
@@ -323,6 +327,8 @@ export async function runStage(
   }
   let note = "";
   let last = "The model reply could not be read.";
+  const landedParts: unknown[] = [];
+  let usedSaved = false;
   for (let attempt = 0; ; attempt += 1) {
     if (attempt > 0) {
       try {
@@ -353,9 +359,20 @@ export async function runStage(
         if (!result || typeof result !== "object") throw new Error("The model reply could not be read.");
         return await deps.store(result);
       }
-      const parts: unknown[] = [];
+      if (!usedSaved) {
+        const saved = Array.isArray(bundle.landed) ? bundle.landed : [];
+        for (const part of saved) {
+          if (!part || typeof part !== "object" || landedParts.length >= calls.length) break;
+          landedParts.push(part);
+        }
+        usedSaved = true;
+      }
       const blueprint = request.stage === "blueprint";
-      for (const call of calls) {
+      if (blueprint) {
+        for (const part of landedParts) carried += partialItems(part);
+      }
+      for (let index = landedParts.length; index < calls.length; index += 1) {
+        const call = calls[index];
         const callLabel = call.label || label;
         const instructions = noted(call.system_prompt, note);
         const progressLabel = attempt ? `${callLabel} (retry)` : callLabel;
@@ -377,15 +394,17 @@ export async function runStage(
           },
         });
         if (!result || typeof result !== "object") throw new Error("The model reply could not be read.");
+        if (deps.keep) await deps.keep(result, index);
         if (blueprint) carried += partialItems(result);
-        parts.push(result);
+        landedParts.push(result);
       }
-      const combined = bundle.combine === "review" ? combineReview(parts) : combineBlueprint(parts);
+      const combined = bundle.combine === "review" ? combineReview(landedParts) : combineBlueprint(landedParts);
       return await deps.store(combined);
     } catch (error) {
       const kind = providerErrorKind(error);
       const waitMs = providerRetryWait(kind, attempt);
       last = messageOf(error, last);
+      if (split && landedParts.length >= calls.length) landedParts.length = 0;
       if (waitMs == null) break;
       emit({ type: "retry", label, message: last, kind, wait: waitMs });
       note = kind === "reply" ? `The previous reply was rejected. ${last}` : "";

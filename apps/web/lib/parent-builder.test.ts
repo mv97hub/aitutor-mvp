@@ -93,12 +93,13 @@ test("switching activity types warns when a lesson would be left thin", () => {
   assert.ok(one.some((line) => line.includes("how-to skill") && line.includes("none")));
 });
 
-test("the builder page calls no model except describe and the outline", () => {
+test("the builder page calls no model except describe, the outline, and the build", () => {
   assert.equal(parentBuilder("p", "c"), "/parent/p/courses/c");
   for (const path of [
     "../components/parent/builder/ParentBuilder.tsx",
     "../components/parent/builder/DescribeChat.tsx",
     "../components/parent/builder/ParentOutline.tsx",
+    "../components/parent/builder/ParentBuild.tsx",
     "../app/parent/[parentId]/courses/[courseId]/page.tsx",
   ]) {
     const text = source(path);
@@ -116,6 +117,10 @@ test("the builder page calls no model except describe and the outline", () => {
   assert.match(outline, /outline_only: true/);
   assert.match(outline, /stage: "blueprint"/);
   assert.doesNotMatch(outline, /stage: "unit"|stage: "review"/);
+  const build = source("../components/parent/builder/ParentBuild.tsx");
+  assert.match(build, /stage === "unit"/);
+  assert.match(build, /stage === "review"/);
+  assert.doesNotMatch(build, /stage: "blueprint"/);
   assert.match(shell, /aria-label="Course builder"/);
   assert.match(shell, /aria-current=\{on \? "step" : undefined\}/);
   assert.match(shell, /Step \{stepIndex/);

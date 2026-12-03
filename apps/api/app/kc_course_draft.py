@@ -128,6 +128,50 @@ def _model(model: str) -> str:
         raise _fail(422, str(exc)) from exc
 
 
+def _landed_parts(drafting: dict, stage: str) -> list[dict]:
+    key = {"blueprint": "blueprint_parts", "review": "review_parts"}.get(stage, "")
+    if not key:
+        return []
+    landed: list[dict] = []
+    for item in drafting.get(key) or []:
+        if not isinstance(item, dict):
+            break
+        landed.append(item)
+    return landed
+
+
+def _with_landed(bundle: dict, drafting: dict, stage: str) -> dict:
+    landed = _landed_parts(drafting, stage)
+    if not landed:
+        return bundle
+    return {**bundle, "landed": landed}
+
+
+def keep_stage_part(db: Session, goal: KcGoal, stage: str, index: int, result: object) -> dict:
+    """Store one unit of a split blueprint or course check. Later units can still fail."""
+    stage = _checked(stage)
+    if stage not in ("blueprint", "review"):
+        raise _fail(404, "That stage does not keep a unit.")
+    if not isinstance(result, dict):
+        raise _fail(422, "The model reply could not be read.")
+    if index < 0 or index > 100:
+        raise _fail(422, "That unit is out of range.")
+    drafting = _drafting(goal)
+    key = "blueprint_parts" if stage == "blueprint" else "review_parts"
+    parts = [item if isinstance(item, dict) else None for item in (drafting.get(key) or [])]
+    if index > len(parts):
+        raise _fail(409, "An earlier unit is not stored yet.")
+    if index == len(parts):
+        parts.append(result)
+    else:
+        parts[index] = result
+        parts = parts[: index + 1]
+    drafting[key] = parts
+    goal.drafting = _keep_parent_shell(goal, drafting)
+    db.flush()
+    return {"kept": len([item for item in parts if isinstance(item, dict)])}
+
+
 def stage_prompt(db: Session, goal: KcGoal, stage: str, model: str, unit: int | None) -> dict:
     """The prompt bundle for one stage. Raises 409 when the stage is not next."""
     del db
@@ -148,7 +192,7 @@ def stage_prompt(db: Session, goal: KcGoal, stage: str, model: str, unit: int | 
         if _statement_course(course["intake"], course["statements"]) and not drafting.get("standards_confirmed"):
             raise _fail(409, "Check the standard statements before the blueprint.")
         try:
-            return blueprint_bundle(course=course, brief=brief, model=chosen)
+            return _with_landed(blueprint_bundle(course=course, brief=brief, model=chosen), drafting, stage)
         except ValueError as exc:
             raise _fail(422, str(exc)) from exc
     units = blueprint.get("units") or []
@@ -170,7 +214,11 @@ def stage_prompt(db: Session, goal: KcGoal, stage: str, model: str, unit: int | 
         )
     if done < len(units):
         raise _fail(409, "Write every unit before the review.")
-    return review_bundle(course=course, brief=brief, blueprint=blueprint, descriptions=descriptions, model=chosen)
+    return _with_landed(
+        review_bundle(course=course, brief=brief, blueprint=blueprint, descriptions=descriptions, model=chosen),
+        drafting,
+        stage,
+    )
 
 
 def store_stage(db: Session, goal: KcGoal, stage: str, result: object, unit: int | None) -> dict:
@@ -283,6 +331,8 @@ def store_stage(db: Session, goal: KcGoal, stage: str, result: object, unit: int
             goal.blueprint = fixed
             drafting["units"] = notes
             drafting["review"] = review
+            drafting.pop("blueprint_parts", None)
+            drafting.pop("review_parts", None)
             goal.drafting = drafting
     except ValueError as exc:
         raise _fail(422, str(exc)) from exc

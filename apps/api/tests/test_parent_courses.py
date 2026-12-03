@@ -748,6 +748,83 @@ def test_an_outline_chat_change_does_not_approve_or_create_lessons() -> None:
         _drop_parents(parent_id)
 
 
+def test_a_kept_unit_survives_and_a_finished_plan_clears_it() -> None:
+    parent_id = _parent()
+    course_id = ""
+    try:
+        course_id = _draft(parent_id, "ZZ kept unit")["id"]
+        shaped = client.patch(
+            f"/parents/{parent_id}/courses/{course_id}",
+            json=_shell(
+                course_id,
+                title="ZZ kept unit",
+                description="By the end the child can name two angle facts.",
+                step="outline",
+                model="gpt-4.1",
+                intake={
+                    "reading_level": "age",
+                    "depth": "intro",
+                    "component_count": 2,
+                    "source_text": "",
+                    "align_syllabus": False,
+                },
+            ),
+        )
+        assert shaped.status_code == 200, shaped.text
+        brief = client.post(
+            f"/kc/courses/{course_id}/pipeline/brief",
+            json={"result": {"brief": BRIEF, "questions": []}},
+        )
+        assert brief.status_code == 200, brief.text
+        early = client.post(
+            f"/kc/courses/{course_id}/pipeline/blueprint/part",
+            json={"index": 1, "result": {"unit": {"title": "Too soon"}}},
+        )
+        assert early.status_code == 409
+        kept = client.post(
+            f"/kc/courses/{course_id}/pipeline/blueprint/part",
+            json={"index": 0, "result": {"unit": {"title": "Angles"}, "outcomes": ["Name the angle sum.", "Use it."]}},
+        )
+        assert kept.status_code == 200, kept.text
+        assert kept.json()["kept"] == 1
+        prompt = client.post(
+            f"/kc/courses/{course_id}/pipeline/blueprint/prompt",
+            json={"model": "gpt-4.1"},
+        )
+        assert prompt.status_code == 200, prompt.text
+        assert prompt.json()["landed"][0]["unit"]["title"] == "Angles"
+        assert client.get(f"/parents/{parent_id}/courses/{course_id}").json()["step"] == "outline"
+        stored = client.post(
+            f"/kc/courses/{course_id}/pipeline/blueprint",
+            json={
+                "result": {
+                    "outcomes": ["Name the angle sum.", "Explain why a triangle's angles add to a straight line."],
+                    "units": [
+                        {
+                            "title": "Angles",
+                            "summary": "Angle facts.",
+                            "components": [
+                                {"ref": "c1", "title": "Idea 1", "summary": "Teaches idea 1.", "prerequisites": []},
+                                {"ref": "c2", "title": "Idea 2", "summary": "Teaches idea 2.", "prerequisites": ["c1"]},
+                            ],
+                        }
+                    ],
+                }
+            },
+        )
+        assert stored.status_code == 200, stored.text
+        again = client.post(
+            f"/kc/courses/{course_id}/pipeline/blueprint/prompt",
+            json={"model": "gpt-4.1"},
+        )
+        assert again.status_code == 200, again.text
+        assert "landed" not in again.json()
+        assert client.get(f"/parents/{parent_id}/courses/{course_id}").json()["lesson_count"] == 0
+    finally:
+        _drop_courses(course_id)
+        _drop_parents(parent_id)
+
+
 def test_the_admin_delete_still_needs_the_password() -> None:
     parent_id = _parent()
     course_id = ""
