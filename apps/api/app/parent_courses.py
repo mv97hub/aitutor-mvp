@@ -16,10 +16,10 @@ from pydantic import BaseModel, Field
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from app.kc import AUDIENCES, create_course, remove_kc_course, update_course
-from app.kc_course_draft import pipeline_out
+from app.kc import AUDIENCES, create_course, load_targets, readiness_problems, remove_kc_course, update_course
+from app.kc_course_draft import lesson_flags, pipeline_out
 from app.kc_pipeline import INTAKE_TEXT_FIELDS
-from app.models import KcGoal, KcSession
+from app.models import KcGoal, KcSession, Parent
 from app.parents import parent_or_404
 
 PARENT_COURSE_TIER = "custom"
@@ -221,6 +221,15 @@ class ParentBuilderOut(BaseModel):
     describe_error: str = ""
     describe_card: dict = {}
     similar: list[SimilarCourse] = []
+    show_maker: bool = True
+    maker_name: str = ""
+    publish_gaps: list[str] = []
+
+
+class PublishIn(BaseModel):
+    title: str = Field(default="", max_length=240)
+    description: str = Field(default="", max_length=4000)
+    show_maker: bool = True
 
 
 class DescribePromptIn(BaseModel):
@@ -319,7 +328,43 @@ def _full_shell(goal: KcGoal) -> dict:
     shell = shell if isinstance(shell, dict) else {}
     step = shell.get("step") if shell.get("step") in BUILDER_STEPS else "describe"
     model = shell.get("model") if shell.get("model") in BUILDER_MODELS else DEFAULT_BUILDER_MODEL
-    return {"step": step, "model": model, "describe": clean_describe(shell.get("describe"))}
+    return {
+        "step": step,
+        "model": model,
+        "describe": clean_describe(shell.get("describe")),
+        "show_maker": True if "show_maker" not in shell else bool(shell.get("show_maker")),
+    }
+
+
+def _shell_payload(step: str, model: str, describe: dict, previous: dict, show_maker: bool | None = None) -> dict:
+    """The builder shell. A saved choice to hide the maker name stays until publish changes it."""
+    shell = {"step": step, "model": model, "describe": describe}
+    if show_maker is None and "show_maker" in previous:
+        shell["show_maker"] = bool(previous.get("show_maker"))
+    elif show_maker is not None:
+        shell["show_maker"] = bool(show_maker)
+    return shell
+
+
+def publish_gaps(db: Session, goal: KcGoal) -> list[str]:
+    """Why this course cannot go on the children's list. No model is called."""
+    problems = list(readiness_problems(db, goal))
+    for node in load_targets(db, goal):
+        flags = lesson_flags(node.blocks)
+        if flags.get("placeholder"):
+            problems.append(f"{node.title}: placeholder text")
+        if flags.get("stock_passage"):
+            problems.append(f"{node.title}: stock passage")
+    return problems
+
+
+def _maker_name(db: Session, goal: KcGoal) -> str:
+    if goal.created_by_parent_id is None:
+        return ""
+    parent = db.get(Parent, goal.created_by_parent_id)
+    if parent is None:
+        return ""
+    return " ".join(parent.name.split())
 
 
 def _owned_course(db: Session, parent_id: uuid.UUID, course_id: uuid.UUID) -> KcGoal:
@@ -375,6 +420,9 @@ def _builder_out(db: Session, goal: KcGoal) -> ParentBuilderOut:
         describe_error=describe["error"],
         describe_card=describe["card"],
         similar=similar_published_courses(db, goal.title, goal.id),
+        show_maker=bool(shell["show_maker"]),
+        maker_name=_maker_name(db, goal),
+        publish_gaps=publish_gaps(db, goal),
     )
 
 
@@ -431,7 +479,7 @@ def save_parent_builder(
     if not previous and isinstance(before_drafting.get(PARENT_SHELL_KEY), dict):
         previous = dict(before_drafting[PARENT_SHELL_KEY])
     describe = clean_describe(body.describe) if body.describe is not None else clean_describe(previous.get("describe"))
-    drafting[PARENT_SHELL_KEY] = {"step": body.step, "model": body.model, "describe": describe}
+    drafting[PARENT_SHELL_KEY] = _shell_payload(body.step, body.model, describe, previous)
     goal.drafting = drafting
     goal.updated_at = datetime.now(timezone.utc)
     db.flush()
@@ -470,17 +518,19 @@ def read_request_prompt(db: Session, parent_id: uuid.UUID, course_id: uuid.UUID,
     drafting = dict(goal.drafting) if isinstance(goal.drafting, dict) else {}
     drafting["questions"] = []
     drafting["answers"] = []
-    drafting[PARENT_SHELL_KEY] = {
-        "step": previous["step"],
-        "model": body.model,
-        "describe": {
+    drafting[PARENT_SHELL_KEY] = _shell_payload(
+        previous["step"],
+        body.model,
+        {
             "message": message[:4000],
             "understood": False,
             "phase": "reading",
             "error": "",
             "card": {},
         },
-    }
+        previous,
+        previous["show_maker"],
+    )
     goal.drafting = drafting
     goal.brief = ""
     goal.blueprint = {}
@@ -521,10 +571,10 @@ def store_read_request(
     goal.blueprint = {}
     message = previous["describe"]["message"]
     goal.drafting = {
-        PARENT_SHELL_KEY: {
-            "step": previous["step"],
-            "model": previous["model"],
-            "describe": {
+        PARENT_SHELL_KEY: _shell_payload(
+            previous["step"],
+            previous["model"],
+            {
                 "message": message,
                 "understood": True,
                 "phase": "briefing",
@@ -536,7 +586,9 @@ def store_read_request(
                     "interests": cleaned["interests"],
                 },
             },
-        }
+            previous,
+            previous["show_maker"],
+        )
     }
     goal.updated_at = datetime.now(timezone.utc)
     db.flush()
@@ -556,8 +608,58 @@ def mark_describe_failure(
     describe["error"] = parent_safe_error(body.error)
     describe["understood"] = bool(body.understood)
     drafting = dict(goal.drafting) if isinstance(goal.drafting, dict) else {}
-    drafting[PARENT_SHELL_KEY] = {"step": previous["step"], "model": previous["model"], "describe": describe}
+    drafting[PARENT_SHELL_KEY] = _shell_payload(
+        previous["step"], previous["model"], describe, previous, previous["show_maker"]
+    )
     goal.drafting = drafting
     goal.updated_at = datetime.now(timezone.utc)
+    db.flush()
+    return _builder_out(db, goal)
+
+
+def keep_parent_course_live(db: Session, goal: KcGoal) -> bool:
+    """An edit of a published parent course is published again in the same save.
+
+    A course that has never been published stays a draft. A course that no longer
+    passes the checks comes off the children's list until the parent publishes it again.
+    """
+    if goal.created_by_parent_id is None or goal.published_at is None:
+        return False
+    goal.catalog_tier = PARENT_COURSE_TIER
+    if publish_gaps(db, goal):
+        goal.ready = False
+        return False
+    goal.ready = True
+    return True
+
+
+def publish_parent_course(
+    db: Session, parent_id: uuid.UUID, course_id: uuid.UUID, body: PublishIn
+) -> ParentBuilderOut:
+    """Put this course on every child's list. The same call publishes it again after an edit."""
+    parent = parent_or_404(db, parent_id)
+    goal = _owned_course(db, parent_id, course_id)
+    title = " ".join(body.title.split())
+    if not title:
+        raise HTTPException(status_code=422, detail="Name the course.")
+    description = re.sub(r"\s+", " ", body.description or "").strip()
+    goal.title = title
+    goal.description = description
+    goal.created_by_parent_id = parent.id
+    goal.catalog_tier = PARENT_COURSE_TIER
+    previous = _full_shell(goal)
+    drafting = dict(goal.drafting) if isinstance(goal.drafting, dict) else {}
+    drafting[PARENT_SHELL_KEY] = _shell_payload(
+        previous["step"], previous["model"], previous["describe"], previous, body.show_maker
+    )
+    goal.drafting = drafting
+    gaps = publish_gaps(db, goal)
+    if gaps:
+        raise HTTPException(status_code=422, detail=gaps)
+    now = datetime.now(timezone.utc)
+    goal.ready = True
+    goal.updated_at = now
+    if goal.published_at is None:
+        goal.published_at = now
     db.flush()
     return _builder_out(db, goal)

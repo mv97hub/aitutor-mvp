@@ -840,8 +840,11 @@ def save_lesson_activities(db: Session, node: KcNode, blocks: object) -> dict:
     node.rubric = [line for line in derive_rubric_from_blocks(kept) if line]
     node.updated_at = _now()
     goal.ready = False
+    from app.parent_courses import keep_parent_course_live
+
+    keep_parent_course_live(db, goal)
     db.flush()
-    return {"id": str(node.id), "count": len(kept), "blocks": kept}
+    return {"id": str(node.id), "count": len(kept), "blocks": kept, "ready": bool(goal.ready)}
 
 
 def set_lesson_type(db: Session, node: KcNode, archetype: str) -> dict:

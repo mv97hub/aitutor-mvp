@@ -514,6 +514,8 @@ export type KcTutorCourse = {
   placement_eligible?: boolean;
   placement_status?: "not_started" | "in_progress" | "completed" | "skipped";
   placement_max_probes?: number;
+  made_by?: string;
+  is_new?: boolean;
 };
 
 export type KcChatSummary = {

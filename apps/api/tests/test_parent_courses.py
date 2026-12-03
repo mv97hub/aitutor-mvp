@@ -1173,3 +1173,113 @@ def test_a_refine_keeps_two_questions_and_undo_restores_the_lesson() -> None:
     finally:
         _drop_courses(course_id)
         _drop_parents(parent_id)
+
+
+def _topic_block(goal: str) -> dict:
+    return {"id": "blk-1", "type": "topic_goal", "data": {"topic": "Parent lesson", "goal": goal}}
+
+
+def test_publish_sets_the_owner_the_date_and_the_tier_and_an_edit_stays_ready() -> None:
+    created = client.post("/parents", json={"name": "ZZ Sam"})
+    assert created.status_code == 200, created.text
+    parent_id = created.json()["id"]
+    course_id = ""
+    other_id = ""
+    try:
+        course_id = _draft(parent_id, "ZZ Fractions guide for home", description="Add two fractions.")["id"]
+        other_id = _draft(parent_id, "ZZ Fractions guide")["id"]
+        _publish(other_id)
+        db = SessionLocal()
+        try:
+            goal = db.get(KcGoal, uuid.UUID(course_id))
+            assert goal is not None
+            goal.catalog_tier = "core"
+            db.commit()
+        finally:
+            db.close()
+        node_id = _add_lesson(course_id)
+
+        checked = client.get(
+            f"/parents/{parent_id}/courses/{course_id}/title-check",
+            params={"title": "ZZ Fractions guide for home"},
+        )
+        assert checked.status_code == 200, checked.text
+        assert other_id in {item["id"] for item in checked.json()["similar"]}
+
+        published = client.post(
+            f"/parents/{parent_id}/courses/{course_id}/publish",
+            json={"title": "ZZ Fractions guide for home", "description": "Add two fractions.", "show_maker": True},
+        )
+        assert published.status_code == 200, published.text
+        body = published.json()
+        assert body["status"] == "published"
+        assert body["maker_name"] == "ZZ Sam"
+        assert body["show_maker"] is True
+        assert other_id in {item["id"] for item in body["similar"]}
+        live = _goal(course_id)
+        assert live is not None
+        assert str(live.created_by_parent_id) == parent_id
+        assert live.catalog_tier == "custom"
+        assert live.ready is True
+        assert live.published_at is not None
+        first_date = live.published_at
+
+        edited = client.put(
+            f"/kc/nodes/{node_id}/activities",
+            json={"blocks": [_topic_block("Explain the color.")]},
+        )
+        assert edited.status_code == 200, edited.text
+        assert edited.json()["ready"] is True
+        after_edit = _goal(course_id)
+        assert after_edit is not None and after_edit.ready is True
+        assert after_edit.published_at == first_date
+
+        hidden = client.put(
+            f"/kc/nodes/{node_id}/activities",
+            json={"blocks": [_topic_block("The claim holds. Explain the color.")]},
+        )
+        assert hidden.status_code == 200, hidden.text
+        assert hidden.json()["ready"] is False
+        refused = client.post(
+            f"/parents/{parent_id}/courses/{course_id}/publish",
+            json={"title": "ZZ Fractions guide for home", "description": "Add two fractions.", "show_maker": True},
+        )
+        assert refused.status_code == 422, refused.text
+        assert any("placeholder text" in item for item in refused.json()["detail"])
+        assert _goal(course_id).ready is False  # type: ignore[union-attr]
+
+        restored = client.put(
+            f"/kc/nodes/{node_id}/activities",
+            json={"blocks": [_topic_block("Explain the color.")]},
+        )
+        assert restored.status_code == 200, restored.text
+        assert restored.json()["ready"] is True
+        again = client.post(
+            f"/parents/{parent_id}/courses/{course_id}/publish",
+            json={"title": "ZZ Fractions guide for home", "description": "Add two fractions with different denominators.", "show_maker": False},
+        )
+        assert again.status_code == 200, again.text
+        republished = _goal(course_id)
+        assert republished is not None and republished.ready is True
+        assert republished.published_at == first_date
+        assert republished.catalog_tier == "custom"
+        assert str(republished.created_by_parent_id) == parent_id
+        assert republished.description == "Add two fractions with different denominators."
+
+        cards = client.get("/kc/tutor/courses").json()
+        card = next(item for item in cards if item["id"] == course_id)
+        assert card["made_by"] == ""
+        assert card["is_new"] is True
+        shown = client.post(
+            f"/parents/{parent_id}/courses/{course_id}/publish",
+            json={"title": "ZZ Fractions guide for home", "description": "Add two fractions.", "show_maker": True},
+        )
+        assert shown.status_code == 200, shown.text
+        cards = client.get("/kc/tutor/courses").json()
+        card = next(item for item in cards if item["id"] == course_id)
+        assert card["made_by"] == "ZZ Sam"
+        assert card["is_new"] is True
+        assert _goal(course_id).published_at == first_date  # type: ignore[union-attr]
+    finally:
+        _drop_courses(course_id, other_id)
+        _drop_parents(parent_id)

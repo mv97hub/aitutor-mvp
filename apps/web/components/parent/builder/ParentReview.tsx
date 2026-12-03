@@ -2,12 +2,15 @@
 
 import { useEffect, useRef, useState } from "react";
 
-import { api } from "@/lib/api";
+import { api, apiBase, detailFrom } from "@/lib/api";
 import type { KcPipeline } from "@/lib/kc";
 import { stageRunner } from "@/lib/kc-pipeline";
 import { parentModelFailure, providerErrorKind } from "@/lib/kc-stage";
 import { writeLessons } from "@/lib/parent-activities";
 import { holdModelSave, releaseModelSave } from "@/lib/parent-describe";
+import { courseMinutes } from "@/lib/learn";
+import type { ParentBuilderCourse } from "@/lib/parent-builder";
+import { checksPassed, publishGap } from "@/lib/parent-publish";
 import { REFINE_SHORTCUTS, tickedLessons, type RefineScope } from "@/lib/parent-refine";
 import {
   ACTIVITY_CAP,
@@ -48,6 +51,18 @@ type Proposal = { scope: RefineScope; summary: string; lessons: ProposalLesson[]
 
 export function ParentReview({
   courseId,
+  parentId,
+  parentName,
+  courseTitle,
+  courseDescription,
+  audience,
+  minutes,
+  similar,
+  showMaker,
+  published,
+  publishGaps,
+  onPublished,
+  onRefresh,
   model,
   editable,
   onBack,
@@ -56,6 +71,18 @@ export function ParentReview({
   onAllowType,
 }: {
   courseId: string;
+  parentId: string;
+  parentName: string;
+  courseTitle: string;
+  courseDescription: string;
+  audience: string;
+  minutes: number | null;
+  similar: { id: string; title: string }[];
+  showMaker: boolean;
+  published: boolean;
+  publishGaps: string[];
+  onPublished: (course: ParentBuilderCourse) => void;
+  onRefresh: () => Promise<ParentBuilderCourse | null>;
   model: string | null;
   editable: boolean;
   onBack: () => void;
@@ -78,6 +105,16 @@ export function ParentReview({
   const [undoIds, setUndoIds] = useState<string[]>([]);
   const [refining, setRefining] = useState(false);
   const [refineError, setRefineError] = useState("");
+  const [unitsTotal, setUnitsTotal] = useState(0);
+  const [screen, setScreen] = useState<"lessons" | "publish">("lessons");
+  const [pubTitle, setPubTitle] = useState(courseTitle);
+  const [pubLine, setPubLine] = useState(courseDescription);
+  const [pubMaker, setPubMaker] = useState(showMaker);
+  const [titleMatches, setTitleMatches] = useState(similar);
+  const [gaps, setGaps] = useState(publishGaps);
+  const [publishing, setPublishing] = useState(false);
+  const [publishError, setPublishError] = useState("");
+  const [liveNote, setLiveNote] = useState("");
   const refineAlert = useRef<HTMLDivElement>(null);
   const saved = useRef<Record<string, Activity[]>>({});
   const timer = useRef<number | null>(null);
@@ -92,6 +129,7 @@ export function ParentReview({
     setLessons(rows);
     setAllowed(course.allowed_block_types ?? []);
     setChecks(reviewChecks(pipeline.review?.checks));
+    setUnitsTotal(pipeline.units_total ?? 0);
     setUndoIds(undo.undo ?? []);
     setOpenId((current) => (current && rows.some((item) => item.id === current) ? current : rows[0]?.id ?? ""));
     saved.current = Object.fromEntries(rows.map((item) => [item.id, item.blocks ?? []]));
@@ -330,8 +368,203 @@ export function ParentReview({
     if (refineError) refineAlert.current?.scrollIntoView({ block: "nearest" });
   }, [refineError]);
 
+  useEffect(() => {
+    if (screen !== "publish") return;
+    const handle = window.setTimeout(() => {
+      const title = pubTitle.trim();
+      if (!title) {
+        setTitleMatches([]);
+        return;
+      }
+      void api<{ similar: { id: string; title: string }[] }>(
+        `/parents/${parentId}/courses/${courseId}/title-check?title=${encodeURIComponent(title)}`,
+      )
+        .then((body) => setTitleMatches(body.similar ?? []))
+        .catch(() => setTitleMatches(similar));
+    }, 300);
+    return () => window.clearTimeout(handle);
+  }, [screen, pubTitle, parentId, courseId, similar]);
+
+  async function openPublish() {
+    setPublishError("");
+    const next = await onRefresh().catch(() => null);
+    setPubTitle(next?.title ?? courseTitle);
+    setPubLine(next?.description ?? courseDescription);
+    setPubMaker(next?.show_maker ?? showMaker);
+    setGaps(next?.publish_gaps ?? publishGaps);
+    setTitleMatches(next?.similar ?? similar);
+    setScreen("publish");
+  }
+
+  function fixLesson(title: string) {
+    const lesson = lessons.find((item) => item.title === title);
+    if (lesson) setOpenId(lesson.id);
+    setScreen("lessons");
+  }
+
+  async function publishCourse() {
+    const title = pubTitle.trim();
+    if (!title) {
+      setPublishError("Name the course.");
+      return;
+    }
+    setPublishing(true);
+    setPublishError("");
+    try {
+      const response = await fetch(`${apiBase()}/parents/${parentId}/courses/${courseId}/publish`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ title, description: pubLine.trim(), show_maker: pubMaker }),
+      });
+      const body = (await response.json()) as ParentBuilderCourse & { detail?: unknown };
+      if (!response.ok) {
+        if (Array.isArray(body.detail)) setGaps(body.detail.filter((item) => typeof item === "string"));
+        else setPublishError(detailFrom(body, "This course could not be published."));
+        return;
+      }
+      onPublished(body);
+      setGaps(body.publish_gaps ?? []);
+      setLiveNote("This course is on the learning page. Every child sees it under Start a new course.");
+    } catch (err) {
+      setPublishError(err instanceof Error ? err.message : "This course could not be published.");
+    } finally {
+      setPublishing(false);
+    }
+  }
+
   const chosen = proposal ? tickedLessons(proposal.lessons, ticks) : [];
   const heldTypes = [...new Set(chosen.flatMap((lesson) => lesson.switched_off))];
+  const activityCount = lessons.reduce((sum, lesson) => sum + (lesson.blocks?.length ?? 0), 0);
+  const passedChecks = checksPassed(checks.map((item) => item.sentence));
+  const makerLabel = parentName.trim() || "the parent";
+
+  if (screen === "publish") {
+    return (
+      <div className="parent-publish">
+        <section className="parent-publish-form" aria-label="Ready to publish">
+          <h2>Ready to publish</h2>
+          <p>This is the last step. Publishing puts the course on the learning page.</p>
+          <label>
+            <span className="parent-review-caption">Course name children see</span>
+            <input aria-label="Course name children see" value={pubTitle} onChange={(event) => setPubTitle(event.target.value)} />
+          </label>
+          <label>
+            <span className="parent-review-caption">One line under the name</span>
+            <input
+              aria-label="One line under the name"
+              value={pubLine}
+              onChange={(event) => setPubLine(event.target.value)}
+            />
+          </label>
+          <dl className="parent-publish-stats">
+            <div>
+              <dt>
+                {lessons.length === 1 ? "1 lesson" : `${lessons.length} lessons`}
+                {unitsTotal > 0 ? ` in ${unitsTotal === 1 ? "1 unit" : `${unitsTotal} units`}` : ""}
+              </dt>
+            </div>
+            <div>
+              <dt>{audience} age band</dt>
+            </div>
+            <div>
+              <dt>
+                {activityCount} {activityCount === 1 ? "activity" : "activities"}
+              </dt>
+            </div>
+            <div>
+              <dt>
+                {checks.every((item) => item.sentence.includes("Not checked yet"))
+                  ? "Course checks not run yet"
+                  : `${passedChecks} of ${checks.length} course checks passed`}
+              </dt>
+            </div>
+          </dl>
+          {titleMatches.length > 0 ? (
+            <p className="parent-publish-warn" role="status">
+              A course named “{titleMatches[0]?.title}” is already on the list. You can still publish this one.
+            </p>
+          ) : null}
+          <fieldset className="parent-publish-who">
+            <legend>Who can use it</legend>
+            <label className="parent-publish-choice is-on">
+              <input type="radio" name="who-can-use" checked readOnly />
+              <span>
+                <strong>Everyone</strong>
+                Every child on Kinder Computers sees it under Start a new course. There are no private courses today.
+              </span>
+            </label>
+            <label className="parent-publish-choice">
+              <input type="radio" name="who-can-use" disabled />
+              <span>
+                <strong>Only my children</strong>
+                Not available yet. Courses have no owner or privacy setting today.
+              </span>
+            </label>
+          </fieldset>
+          <label className="parent-publish-maker">
+            <input type="checkbox" checked={pubMaker} onChange={(event) => setPubMaker(event.target.checked)} />
+            Show “Made by {makerLabel}” on the course card
+          </label>
+          {gaps.length > 0 ? (
+            <ul className="parent-publish-gaps">
+              {gaps.map((gap) => {
+                const item = publishGap(gap);
+                return (
+                  <li key={gap}>
+                    <span>{item.title ? `${item.title}: ${item.sentence}` : item.sentence}</span>
+                    {item.title ? (
+                      <button className="learn-btn" type="button" onClick={() => fixLesson(item.title)}>
+                        Fix this lesson
+                      </button>
+                    ) : null}
+                  </li>
+                );
+              })}
+            </ul>
+          ) : null}
+          {publishError ? (
+            <div className="banner" role="alert">
+              <p>{publishError}</p>
+            </div>
+          ) : null}
+          {liveNote ? <p className="learn-quiet">{liveNote}</p> : null}
+          <div className="parent-describe-actions">
+            <button className="learn-btn" type="button" onClick={() => setScreen("lessons")}>
+              ← Back to review
+            </button>
+            <button className="learn-btn primary" type="button" disabled={publishing || !pubTitle.trim()} onClick={() => void publishCourse()}>
+              {published || liveNote ? "Publish again" : "Publish course"}
+            </button>
+          </div>
+        </section>
+        <aside className="parent-publish-aside" aria-label="How children will see it">
+          <h2>How children will see it</h2>
+          <p className="learn-quiet">On the learning page, under Start a new course.</p>
+          <article className="learn-course-card parent-publish-preview">
+            <p className="learn-card-labels">
+              <span className="learn-card-label">New</span>
+              {pubMaker ? <span className="learn-card-label is-made">Made by {makerLabel}</span> : null}
+            </p>
+            <h3>{pubTitle.trim() || "Untitled course"}</h3>
+            <p>{pubLine.trim() || "A new set of topics to explore."}</p>
+            <p className="learn-meta">
+              {lessons.length === 1 ? "1 topic" : `${lessons.length} topics`} · ~{courseMinutes({ minutes, component_count: lessons.length })} min
+            </p>
+            <button className="learn-btn primary" type="button" disabled>
+              Choose tutor & start
+            </button>
+          </article>
+          <p className="parent-publish-after">
+            After you publish, a child can start it straight away. You can still edit it. An edit is checked and published
+            again in one step, so the course does not drop off the learning page.
+          </p>
+          <p>
+            <a href="/documentation/parent-course-builder">How publishing works</a>
+          </p>
+        </aside>
+      </div>
+    );
+  }
 
   return (
     <div className="parent-review">
@@ -603,6 +836,9 @@ export function ParentReview({
       <div className="parent-describe-actions">
         <button className="learn-btn" type="button" onClick={onBack}>
           ← Back
+        </button>
+        <button className="learn-btn primary" type="button" onClick={() => void openPublish()}>
+          {published ? "Publish again" : "Publish"}
         </button>
       </div>
     </div>
