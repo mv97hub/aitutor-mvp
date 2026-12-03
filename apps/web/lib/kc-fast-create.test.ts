@@ -22,17 +22,18 @@ const view = (patch: Partial<FastView> = {}): FastView => ({
   ...patch,
 });
 
-test("empty components are the ones with no blocks, in list order", () => {
+test("empty components are no blocks, or a topic stub with no outline, in list order", () => {
   assert.equal(CREATE_DRAFT_MESSAGE, "Create Draft");
   assert.deepEqual(
     emptyComponentIds([
       { id: "typed", blocks: [] },
-      { id: "filled", blocks: [{ id: "b", type: "topic_goal" }] },
+      { id: "stub", blocks: [{ id: "b", type: "topic_goal" }] },
+      { id: "outlined", outline: "How the river looks.", blocks: [{ id: "b", type: "topic_goal" }] },
       { id: "first" },
       { id: "bare", blocks: [] },
       { id: "second" },
     ]),
-    ["typed", "first", "bare", "second"],
+    ["typed", "stub", "first", "bare", "second"],
   );
 });
 
@@ -46,17 +47,19 @@ test("course topic and goal blocks are blank until a field, another type, or a c
     type: "topic_goal",
     data: { topic: pair.topic, goal: pair.goal, acceptance_criteria: "", teaching_notes: null },
   }));
+  const unmatched = { id: "p", type: "topic_goal", data: { topic: "current", goal: "Explain the flow" } };
   assert.deepEqual(
     emptyComponentIds([
-      { id: "seeded", topics: pairs, blocks: defaults, core_truth: "" },
-      { id: "noted", topics: pairs, blocks: [{ ...defaults[0], data: { ...defaults[0].data, teaching_notes: "Use the banks." } }] },
-      { id: "checked", topics: pairs, blocks: [{ ...defaults[0], data: { ...defaults[0].data, acceptance_criteria: "names blue" } }] },
-      { id: "other", topics: pairs, blocks: [{ id: "m", type: "mcq", data: { question_stem: "What color?" } }] },
-      { id: "truth", topics: pairs, blocks: defaults, core_truth: "The river is blue." },
-      { id: "pushed", topics: pairs, blocks: [{ id: "p", type: "topic_goal", data: { topic: "current", goal: "Explain the flow" } }] },
-      { id: "bare", topics: pairs, blocks: [] },
+      { id: "seeded", outline: "How the river looks.", topics: pairs, blocks: defaults, core_truth: "" },
+      { id: "noted", outline: "", topics: pairs, blocks: [{ ...defaults[0], data: { ...defaults[0].data, teaching_notes: "Use the banks." } }] },
+      { id: "checked", outline: "   ", topics: pairs, blocks: [{ ...defaults[0], data: { ...defaults[0].data, acceptance_criteria: "names blue" } }] },
+      { id: "other", outline: "", topics: pairs, blocks: [{ id: "m", type: "mcq", data: { question_stem: "What color?" } }] },
+      { id: "truth", outline: "", topics: pairs, blocks: defaults, core_truth: "The river is blue." },
+      { id: "open", outline: "", topics: pairs, blocks: [unmatched] },
+      { id: "pushed", outline: "How the river looks.", topics: pairs, blocks: [unmatched] },
+      { id: "bare", outline: "How the river looks.", topics: pairs, blocks: [] },
     ]),
-    ["seeded", "bare"],
+    ["seeded", "open", "bare"],
   );
 });
 
