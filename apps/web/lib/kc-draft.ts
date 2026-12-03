@@ -4,6 +4,7 @@ import { api } from "@/lib/api";
 import { languageModel } from "@/lib/language-model";
 import { isKcModel, missingKeyMessage, modelForCall, usesOpenRouter, type KcModel } from "@/lib/kc-models";
 import { KcDraftError, releaseRecord, type SentPrompt } from "@/lib/kc-prompt-log";
+import { modelSchema, stageStreamFailure } from "@/lib/kc-stage-schema";
 
 type PromptBundle = {
   model: string;
@@ -34,21 +35,31 @@ async function completeObject(
   label: string,
 ) {
   sent.push({ label, instructions, prompt });
-  const output = await streamText({
+  let streamError: unknown;
+  const result = streamText({
     model: languageModel(model),
     output: Output.object({
-      schema: jsonSchema(schema),
+      schema: jsonSchema(modelSchema(schema) as JSONSchema7),
       name: "kc_draft",
       description: "A curriculum draft. No web search.",
     }),
     instructions,
     prompt,
     ...(model.startsWith("gpt-4") || usesOpenRouter(model) ? { temperature: 0.3 } : {}),
-  }).output;
-  if (!output || typeof output !== "object") {
-    throw new Error("The model reply could not be read.");
+    onError({ error }) {
+      if (streamError == null) streamError = error;
+    },
+  });
+  try {
+    for await (const partial of result.partialOutputStream) {
+      void partial;
+    }
+    const output = await result.output;
+    if (!output || typeof output !== "object") throw new Error("The model reply could not be read.");
+    return output as Record<string, unknown>;
+  } catch (error) {
+    throw stageStreamFailure(error, streamError);
   }
-  return output as Record<string, unknown>;
 }
 
 async function withModel<T>(

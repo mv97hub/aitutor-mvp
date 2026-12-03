@@ -73,6 +73,74 @@ _MISCONCEPTION = {
 }
 
 
+def _variant_for(value: object, variants: list) -> dict | None:
+    """The anyOf branch whose mode or type enum matches this object."""
+    if not isinstance(value, dict):
+        return None
+    for variant in variants:
+        if not isinstance(variant, dict):
+            continue
+        properties = variant.get("properties")
+        if not isinstance(properties, dict):
+            continue
+        for key in ("mode", "type"):
+            spec = properties.get(key)
+            if isinstance(spec, dict) and isinstance(spec.get("enum"), list) and value.get(key) in spec["enum"]:
+                return variant
+    return None
+
+
+def apply_schema_caps(value: object, schema: object) -> object:
+    """Trim a model object to the max bounds strict mode no longer receives.
+
+    minItems and minimum stay unchecked here. Callers still reject a draft that
+    is missing a required field. A maxItems of 0 drops the list.
+    """
+    if not isinstance(schema, dict):
+        return value
+    variants = schema.get("anyOf")
+    if isinstance(variants, list):
+        chosen = _variant_for(value, variants)
+        if chosen is None:
+            return value
+        return apply_schema_caps(value, chosen)
+    kind = schema.get("type")
+    if isinstance(kind, list):
+        if value is None:
+            return None
+        for item in kind:
+            if item != "null":
+                return apply_schema_caps(value, {**schema, "type": item})
+        return value
+    if kind == "array" and isinstance(value, list):
+        item_schema = schema.get("items")
+        capped = [apply_schema_caps(item, item_schema) for item in value]
+        limit = schema.get("maxItems")
+        if isinstance(limit, int) and not isinstance(limit, bool) and limit >= 0:
+            capped = capped[:limit]
+        return capped
+    if kind == "string" and isinstance(value, str):
+        limit = schema.get("maxLength")
+        if isinstance(limit, int) and not isinstance(limit, bool) and limit >= 0:
+            return value[:limit]
+        return value
+    if kind in {"integer", "number"} and isinstance(value, (int, float)) and not isinstance(value, bool):
+        limit = schema.get("maximum")
+        if isinstance(limit, (int, float)) and not isinstance(limit, bool) and value > limit:
+            return int(limit) if kind == "integer" else limit
+        return value
+    if kind == "object" and isinstance(value, dict):
+        properties = schema.get("properties")
+        if not isinstance(properties, dict):
+            return value
+        capped = dict(value)
+        for key, child in properties.items():
+            if key in capped:
+                capped[key] = apply_schema_caps(capped[key], child)
+        return capped
+    return value
+
+
 def _block_variant(btype: str) -> dict:
     return {
         "type": "object",

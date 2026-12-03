@@ -3346,7 +3346,7 @@ def test_a_bad_broken_kc_is_repaired_and_creation_continues() -> None:
         _wipe_zz()
 
 
-def test_a_course_with_no_sibling_clears_a_bad_broken_kc() -> None:
+def test_a_course_with_no_sibling_drops_misconceptions() -> None:
     course = _make("zz-alone", description="The river in this course is blue.")
     try:
         pushed = client.post(
@@ -3382,33 +3382,26 @@ def test_a_course_with_no_sibling_clears_a_bad_broken_kc() -> None:
             },
         )
         assert turned.status_code == 200, turned.text
-        assert turned.json()["draft"]["misconceptions"] == [
-            {"wrong_move": "The river is purple", "broken_kc": ""}
-        ]
+        assert turned.json()["draft"]["misconceptions"] == []
         node = client.get(f"/kc/nodes/{river['id']}").json()
         stored = client.get(f"/kc/courses/{course['id']}").json()
         lines = _history_lines(node["history"])
         assert lines == _history_lines(stored["history"])
-        assert len(lines) == 1
-        assert 'broken_kc "not-a-component"' in lines[0]
-        assert "not another component on this course" in lines[0]
-        assert 'Changed broken_kc from "not-a-component" to ""' in lines[0]
-        assert "Allowed codes: none." in lines[0]
-        _assert_et_stamp(lines[0])
+        assert lines == []
         again = client.post(
             f"/kc/nodes/{river['id']}/creator-prompt",
             json={"message": "Draft this component again.", "model": "gpt-4.1"},
         )
         assert again.status_code == 200, again.text
-        assert lines[0] not in again.text
+        assert "not-a-component" not in again.text
         assert "history" not in again.json()["schema"]["properties"]
 
         written = client.post(f"/kc/nodes/{river['id']}/push", json=turned.json()["draft"])
         assert written.status_code == 200, written.text
-        assert written.json()["misconceptions"][0]["broken_kc"] == ""
+        assert written.json()["misconceptions"] == []
         pushed_lines = _history_lines(written.json()["history"])
-        assert pushed_lines[0] == lines[0]
-        assert pushed_lines[1].split(" ET ", 1)[1] == "Push from AI."
+        assert len(pushed_lines) == 1
+        assert pushed_lines[0].split(" ET ", 1)[1] == "Push from AI."
         assert client.get(f"/kc/courses/{course['id']}").json()["history"] == written.json()["history"]
     finally:
         _wipe_zz()
