@@ -8,10 +8,13 @@ from app.main import app
 
 client = TestClient(app)
 
+from app.block_catalog import BLOCK_DATA_SCHEMAS
+from app.kc import _clean_model_blocks, misconceptions_for_course
 from app.kc_model import (
     CREATOR_RULES,
     DEFAULT_KC_CHAT_MODEL,
     KC_CHAT_MODELS,
+    apply_schema_caps,
     checked_discussion,
     checked_model,
     creator_bundle,
@@ -779,3 +782,88 @@ def test_a_reading_description_drafts_one_passage_when_the_scope_includes_it() -
     )
     assert "exactly one passage_ela" not in narrow["system_prompt"]
     assert "passage_ela" not in narrow["system_prompt"]
+
+
+def test_cleanup_keeps_the_caps_strict_mode_no_longer_sends() -> None:
+    choices = [
+        {"id": str(index), "text": f"choice {index}", "is_correct": index == 0} for index in range(8)
+    ]
+    static = apply_schema_caps(
+        {
+            "mode": "static",
+            "question_stem": "Which river is blue?",
+            "choices": choices,
+            "correct_explanation": None,
+        },
+        BLOCK_DATA_SCHEMAS["mcq"],
+    )
+    assert isinstance(static, dict)
+    assert len(static["choices"]) == 5
+    assert static["choices"][0]["text"] == "choice 0"
+    stored = _clean_model_blocks(
+        [
+            {
+                "id": "blk_1",
+                "type": "mcq",
+                "data": {
+                    "mode": "static",
+                    "question_stem": "Which river is blue?",
+                    "choices": choices,
+                    "correct_explanation": None,
+                },
+            }
+        ],
+        ["mcq"],
+    )
+    assert len(stored[0]["data"]["choices"]) == 5
+
+    dynamic = apply_schema_caps(
+        {
+            "mode": "dynamic",
+            "target_skill": "Pick the blue river",
+            "distractor_guidance": "Nearby colors",
+            "difficulty": None,
+            "num_choices": 9,
+            "stem_constraints": None,
+        },
+        BLOCK_DATA_SCHEMAS["mcq"],
+    )
+    assert isinstance(dynamic, dict)
+    assert dynamic["num_choices"] == 5
+
+    passage = apply_schema_caps(
+        {
+            "passage_title": "T" * 200,
+            "passage_text": "P" * 4001,
+            "verbatim_evidence_quotes": ["one", "two", "three", "four"],
+        },
+        BLOCK_DATA_SCHEMAS["passage_ela"],
+    )
+    assert isinstance(passage, dict)
+    assert len(passage["passage_title"]) == 160
+    assert len(passage["passage_text"]) == 4000
+    assert passage["verbatim_evidence_quotes"] == ["one", "two", "three"]
+
+    branches = apply_schema_caps(
+        {"wonder_branches": ["a", "b", "c", "d"]},
+        BLOCK_DATA_SCHEMAS["curiosity"],
+    )
+    assert isinstance(branches, dict)
+    assert branches["wonder_branches"] == ["a", "b", "c"]
+
+    kept, repairs = misconceptions_for_course(
+        [
+            {"wrong_move": "The river is purple", "broken_kc": "not-a-component"},
+            {"wrong_move": "The river is green", "broken_kc": ""},
+        ],
+        [],
+    )
+    assert kept == []
+    assert repairs == []
+
+    sibling, sibling_repairs = misconceptions_for_course(
+        [{"wrong_move": "The river is red", "broken_kc": "zz-other"}],
+        ["zz-other"],
+    )
+    assert sibling == [{"wrong_move": "The river is red", "broken_kc": "zz-other"}]
+    assert sibling_repairs == []

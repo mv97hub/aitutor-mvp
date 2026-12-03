@@ -5904,6 +5904,19 @@ def record_ai_push(db: Session, node: KcNode) -> None:
     append_history(goal, line)
 
 
+def misconceptions_for_course(
+    items: list[dict], other_codes: list[str]
+) -> tuple[list[dict], list[BrokenKcRepair]]:
+    """A course with no other component keeps no misconceptions.
+
+    The creator schema still marks that case with maxItems 0. The model call
+    no longer sends that bound, so the cap is applied here.
+    """
+    if not other_codes:
+        return [], []
+    return _repair_broken_kc(items, other_codes)
+
+
 def _repair_broken_kc(
     items: list[dict], other_codes: list[str]
 ) -> tuple[list[dict], list[BrokenKcRepair]]:
@@ -5983,6 +5996,9 @@ def _repair_mixes(
 
 def _clean_model_blocks(raw: object, allowed: list[str]) -> list[dict]:
     """Copy creator blocks whose type is in the course scope. Reject anything else."""
+    from app.block_catalog import BLOCK_DATA_SCHEMAS
+    from app.kc_model import apply_schema_caps
+
     if not isinstance(raw, list) or not raw:
         raise HTTPException(status_code=422, detail="Recommend at least one block.")
     allowed_set = set(allowed)
@@ -6002,7 +6018,8 @@ def _clean_model_blocks(raw: object, allowed: list[str]) -> list[dict]:
             )
         data = item.get("data") if isinstance(item.get("data"), dict) else {}
         block_id = str(item.get("id") or "").strip() or f"blk_{index}"
-        kept.append({"id": block_id, "type": kind, "data": dict(data)})
+        capped = apply_schema_caps(dict(data), BLOCK_DATA_SCHEMAS.get(kind) or {})
+        kept.append({"id": block_id, "type": kind, "data": capped if isinstance(capped, dict) else dict(data)})
     return kept
 
 
@@ -6055,7 +6072,7 @@ def clean_model_component(
         "encompasses_codes": _clean_codes(raw.get("encompasses_codes") or []),
     }
     codes = list(other_codes or [])
-    misconceptions, repairs = _repair_broken_kc(
+    misconceptions, repairs = misconceptions_for_course(
         _clean_misconceptions(raw.get("misconceptions") or []),
         codes,
     )
