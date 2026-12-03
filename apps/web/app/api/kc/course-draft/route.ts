@@ -25,6 +25,7 @@ type Body = {
   components?: boolean;
   messages?: { role?: string; content?: string }[];
   proposal?: unknown;
+  outline_only?: boolean;
 };
 
 function failure(message: string, status: number) {
@@ -187,7 +188,10 @@ export async function POST(request: Request) {
     if (body.action === "chat-apply") {
       const applied = await api<{ pipeline: KcPipeline; reply: string; changes: string[] }>(
         `/kc/courses/${courseId}/chat/apply`,
-        { method: "POST", body: JSON.stringify({ proposal: body.proposal }) },
+        {
+          method: "POST",
+          body: JSON.stringify({ proposal: body.proposal, outline_only: Boolean(body.outline_only) }),
+        },
       );
       return Response.json(applied);
     }

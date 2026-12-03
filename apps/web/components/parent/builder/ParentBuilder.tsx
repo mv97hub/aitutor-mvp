@@ -8,6 +8,7 @@ import { api } from "@/lib/api";
 import { CURRICULA } from "@/lib/kc-standards";
 import { KC_MODELS, kcModelLabel } from "@/lib/kc-models";
 import { DescribeChat } from "@/components/parent/builder/DescribeChat";
+import { ParentOutline } from "@/components/parent/builder/ParentOutline";
 import { modelSaveHeld } from "@/lib/parent-describe";
 import { parentCourses, type Parent } from "@/lib/parent";
 import {
@@ -403,8 +404,20 @@ export function ParentBuilder({
                 onPlan={() => go("outline")}
               />
             ) : null}
-            {draft.step === "outline" || draft.step === "build" || draft.step === "review" ? (
-              <Later step={draft.step} onBack={() => go(draft.step === "outline" ? "shape" : draft.step === "build" ? "outline" : "build")} />
+            {draft.step === "outline" ? (
+              <ParentOutline
+                courseId={course.id}
+                model={choice.model}
+                editable={editable}
+                onBack={() => go("shape")}
+                onDescribe={() => go("describe")}
+                onBuild={() => go("build")}
+                beginModelWork={beginModelWork}
+                endModelWork={endModelWork}
+              />
+            ) : null}
+            {draft.step === "build" || draft.step === "review" ? (
+              <Later step={draft.step} onBack={() => go(draft.step === "build" ? "outline" : "build")} />
             ) : null}
           </div>
           <aside className="parent-builder-aside" aria-label="Your course so far">
@@ -560,7 +573,7 @@ function Shape({
             <input
               type="number"
               min={2}
-              max={100}
+              max={25}
               placeholder="Leave blank to use the depth above"
               value={draft.componentCount}
               disabled={!editable}

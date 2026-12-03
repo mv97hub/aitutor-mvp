@@ -150,6 +150,7 @@ class ChatPromptIn(BaseModel):
 
 class ChatApplyIn(BaseModel):
     proposal: dict
+    outline_only: bool = False
 
 
 class CourseFileIn(BaseModel):
@@ -404,7 +405,7 @@ def post_course_chat_preview(course_id: uuid.UUID, body: ChatApplyIn, db: Sessio
 
 @router.post("/kc/courses/{course_id}/chat/apply")
 def post_course_chat_apply(course_id: uuid.UUID, body: ChatApplyIn, db: Session = Depends(get_db)) -> dict:
-    return apply_chat(db, _course_or_404(db, course_id), body.proposal)
+    return apply_chat(db, _course_or_404(db, course_id), body.proposal, outline_only=body.outline_only)
 
 
 @router.post("/kc/courses/{course_id}/pipeline/answers")

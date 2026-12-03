@@ -29,6 +29,7 @@ WAS_PUBLISHED = "This course has been published, so it cannot be deleted here."
 CHILD_STARTED = "A child has started this course, so it cannot be deleted."
 LIVE_COURSE = "This course is on the children's list. Changing it comes later."
 PARENT_SHELL_KEY = "parent_shell"
+PARENT_LESSON_CAP = 25
 BUILDER_STEPS = ("describe", "shape", "outline", "build", "review")
 BUILDER_MODELS = (
     "gpt-4o-mini",
@@ -404,6 +405,9 @@ def save_parent_builder(
         "minutes": body.minutes,
     }
     if body.intake is not None:
+        raw_count = body.intake.get("component_count")
+        if type(raw_count) is int and raw_count > PARENT_LESSON_CAP:
+            raise HTTPException(status_code=422, detail="A parent course can have up to 25 lessons.")
         fields["intake"] = body.intake
     if body.allowed_block_types is not None:
         fields["allowed_block_types"] = body.allowed_block_types

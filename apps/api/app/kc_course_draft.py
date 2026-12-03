@@ -576,8 +576,12 @@ def preview_chat(db: Session, goal: KcGoal, result: object) -> dict:
     }
 
 
-def apply_chat(db: Session, goal: KcGoal, result: object) -> dict:
-    """Store a chat proposal. Components the proposal did not change keep their descriptions."""
+def apply_chat(db: Session, goal: KcGoal, result: object, *, outline_only: bool = False) -> dict:
+    """Store a chat proposal. Components the proposal did not change keep their descriptions.
+
+    An outline-only apply stores the plan and stops. It does not approve the outline
+    and it does not create lesson rows.
+    """
     drafting = _drafting(goal)
     try:
         statements = read_statements(goal.standards)
@@ -594,6 +598,23 @@ def apply_chat(db: Session, goal: KcGoal, result: object) -> dict:
     except ValueError as exc:
         raise _fail(422, str(exc)) from exc
     goal.blueprint = proposal["blueprint"]
+    if outline_only:
+        goal.drafting = _keep_parent_shell(
+            goal,
+            {
+                "questions": [],
+                "answers": list(drafting.get("answers") or []),
+                "approved": False,
+                "standards_confirmed": bool(drafting.get("standards_confirmed")),
+                "standards_source": drafting.get("standards_source") or "",
+                "units": dict(drafting.get("units") or {}),
+                "units_done": int(drafting.get("units_done") or 0),
+                "review": drafting.get("review"),
+                "pushed": bool(drafting.get("pushed")),
+            },
+        )
+        db.flush()
+        return {"pipeline": pipeline_out(goal), "reply": proposal["reply"], "changes": proposal["changes"]}
     if not (goal.brief or "").strip():
         goal.brief = _chat_brief(goal, proposal["blueprint"])
     notes = dict(proposal["descriptions"])
