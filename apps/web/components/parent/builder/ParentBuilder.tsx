@@ -8,6 +8,7 @@ import { api } from "@/lib/api";
 import { CURRICULA } from "@/lib/kc-standards";
 import { KC_MODELS, kcModelLabel } from "@/lib/kc-models";
 import { DescribeChat } from "@/components/parent/builder/DescribeChat";
+import { ParentBuild } from "@/components/parent/builder/ParentBuild";
 import { ParentOutline } from "@/components/parent/builder/ParentOutline";
 import { modelSaveHeld } from "@/lib/parent-describe";
 import { parentCourses, type Parent } from "@/lib/parent";
@@ -416,9 +417,17 @@ export function ParentBuilder({
                 endModelWork={endModelWork}
               />
             ) : null}
-            {draft.step === "build" || draft.step === "review" ? (
-              <Later step={draft.step} onBack={() => go(draft.step === "build" ? "outline" : "build")} />
+            {draft.step === "build" ? (
+              <ParentBuild
+                courseId={course.id}
+                model={choice.model}
+                editable={editable}
+                onBack={() => go("outline")}
+                beginModelWork={beginModelWork}
+                endModelWork={endModelWork}
+              />
             ) : null}
+            {draft.step === "review" ? <Later step="review" onBack={() => go("build")} /> : null}
           </div>
           <aside className="parent-builder-aside" aria-label="Your course so far">
             <h2>Your course so far</h2>

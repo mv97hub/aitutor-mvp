@@ -65,6 +65,8 @@ function streamStage(courseId: string, body: Body, signal: AbortSignal) {
               api<StageBundle>(`${base}/prompt`, { method: "POST", body: JSON.stringify({ model, unit }) }),
             generate: (input) => generateStageObject(model, input, signal),
             store: (result) => api<KcPipeline>(base, { method: "POST", body: JSON.stringify({ result, unit }) }),
+            keep: (part, index) =>
+              api(`${base}/part`, { method: "POST", body: JSON.stringify({ index, result: part }) }).then(() => undefined),
           },
           emit,
           Number(body.units_total) || 0,

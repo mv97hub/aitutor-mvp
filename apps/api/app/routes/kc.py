@@ -67,6 +67,7 @@ from app.kc_course_draft import (
     reset_pipeline,
     save_blueprint,
     save_statements,
+    keep_stage_part,
     store_stage,
     stage_prompt,
 )
@@ -126,6 +127,11 @@ class StagePromptIn(BaseModel):
 class StageResultIn(BaseModel):
     result: dict
     unit: int | None = None
+
+
+class StagePartIn(BaseModel):
+    index: int = Field(ge=0, le=100)
+    result: dict
 
 
 class BlueprintIn(BaseModel):
@@ -435,6 +441,13 @@ def post_pipeline_stage(
     course_id: uuid.UUID, stage: str, body: StageResultIn, db: Session = Depends(get_db)
 ) -> dict:
     return store_stage(db, _course_or_404(db, course_id), stage, body.result, body.unit)
+
+
+@router.post("/kc/courses/{course_id}/pipeline/{stage}/part")
+def post_pipeline_part(
+    course_id: uuid.UUID, stage: str, body: StagePartIn, db: Session = Depends(get_db)
+) -> dict:
+    return keep_stage_part(db, _course_or_404(db, course_id), stage, body.index, body.result)
 
 
 @router.post("/kc/courses/{course_id}/push")

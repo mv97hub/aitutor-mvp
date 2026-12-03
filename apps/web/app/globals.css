@@ -7000,6 +7000,60 @@ button.progress-card {
 
 .parent-outline-row h2 { margin: 0; font-size: 1.05rem; }
 
+.parent-build { display: grid; gap: 16px; }
+
+.parent-build-panel {
+  display: grid;
+  gap: 10px;
+  padding: 16px;
+  border: 1px solid var(--line);
+  border-radius: 18px;
+  background: var(--paper-2);
+}
+
+.parent-build-heading,
+.parent-build-lesson-head,
+.parent-build-rows li {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.parent-build-heading p,
+.parent-build-rows small { margin: 0; color: var(--ink-soft); }
+
+.parent-build-percent { margin: 0; font-size: 1.6rem; font-weight: 650; }
+
+.parent-build-bar { width: 100%; height: 10px; accent-color: var(--teal); }
+
+.parent-build-rows { display: grid; gap: 10px; margin: 0; padding: 0; list-style: none; }
+
+.parent-build-rows li { align-items: baseline; padding-top: 8px; border-top: 1px solid var(--line); }
+
+.parent-build-rows span { font-weight: 650; }
+
+.parent-build-rows small { flex-basis: 100%; }
+
+.parent-build-lessons {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.parent-build-lessons li {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 12px;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: white;
+}
+
 .learn-field span.parent-describe-question {
   font-size: 1rem;
   letter-spacing: 0;
@@ -7012,6 +7066,7 @@ button.progress-card {
   .parent-builder-aside { display: none; }
   .parent-builder-summary { display: block; }
   .parent-builder-step-now { display: block; }
+  .parent-build-lessons { grid-template-columns: 1fr; }
   .parent-builder-steps {
     position: absolute;
     width: 1px;
