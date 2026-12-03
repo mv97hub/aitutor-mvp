@@ -74,6 +74,15 @@ def _drafting(goal: KcGoal) -> dict:
     return dict(goal.drafting) if isinstance(goal.drafting, dict) else {}
 
 
+def _keep_parent_shell(goal: KcGoal, drafting: dict) -> dict:
+    """A parent builder shell lives beside the pipeline draft. Replacing the draft must not drop it."""
+    previous = goal.drafting if isinstance(goal.drafting, dict) else {}
+    shell = previous.get("parent_shell")
+    if isinstance(shell, dict):
+        drafting["parent_shell"] = shell
+    return drafting
+
+
 def _blueprint(goal: KcGoal) -> dict:
     return goal.blueprint if isinstance(goal.blueprint, dict) else {}
 
@@ -206,12 +215,15 @@ def store_stage(db: Session, goal: KcGoal, stage: str, result: object, unit: int
             goal.brief = brief
             goal.standards = statements
             goal.blueprint = {}
-            goal.drafting = {
-                "questions": questions,
-                "answers": answers,
-                "standards_confirmed": (not _statement_course(intake, statements)) or kept_paste,
-                "standards_source": source,
-            }
+            goal.drafting = _keep_parent_shell(
+                goal,
+                {
+                    "questions": questions,
+                    "answers": answers,
+                    "standards_confirmed": (not _statement_course(intake, statements)) or kept_paste,
+                    "standards_source": source,
+                },
+            )
         elif stage == "blueprint":
             intake = clean_intake(goal.intake)
             if _statement_course(intake, read_statements(goal.standards)) and not drafting.get("standards_confirmed"):
@@ -233,13 +245,16 @@ def store_stage(db: Session, goal: KcGoal, stage: str, result: object, unit: int
                 intake=intake,
                 course_text=f"{goal.title}\n{goal.description or ''}",
             )
-            goal.drafting = {
-                "questions": [],
-                "answers": list(drafting.get("answers") or []),
-                "approved": False,
-                "standards_confirmed": True,
-                "standards_source": drafting.get("standards_source") or "",
-            }
+            goal.drafting = _keep_parent_shell(
+                goal,
+                {
+                    "questions": [],
+                    "answers": list(drafting.get("answers") or []),
+                    "approved": False,
+                    "standards_confirmed": True,
+                    "standards_source": drafting.get("standards_source") or "",
+                },
+            )
         elif stage == "unit":
             units = blueprint.get("units") or []
             done = int(drafting.get("units_done") or 0)
@@ -300,13 +315,16 @@ def save_blueprint(db: Session, goal: KcGoal, raw: object, approve: bool) -> dic
     removed = previous - {row["code"] for row in components_of(edited)}
     if removed:
         clear_course_components(db, goal, removed)
-    goal.drafting = {
-        "questions": [],
-        "answers": list(drafting.get("answers") or []),
-        "approved": bool(approve),
-        "standards_confirmed": True,
-        "standards_source": drafting.get("standards_source") or "",
-    }
+    goal.drafting = _keep_parent_shell(
+        goal,
+        {
+            "questions": [],
+            "answers": list(drafting.get("answers") or []),
+            "approved": bool(approve),
+            "standards_confirmed": True,
+            "standards_source": drafting.get("standards_source") or "",
+        },
+    )
     db.flush()
     return pipeline_out(goal)
 
@@ -344,12 +362,15 @@ def save_statements(db: Session, goal: KcGoal, raw: object, confirm: bool) -> di
     drafting = _drafting(goal)
     goal.standards = statements
     goal.blueprint = {}
-    goal.drafting = {
-        "questions": [],
-        "answers": list(drafting.get("answers") or []),
-        "standards_confirmed": bool(confirm),
-        "standards_source": drafting.get("standards_source") or ("pasted" if intake["standard_text"] else "recalled"),
-    }
+    goal.drafting = _keep_parent_shell(
+        goal,
+        {
+            "questions": [],
+            "answers": list(drafting.get("answers") or []),
+            "standards_confirmed": bool(confirm),
+            "standards_source": drafting.get("standards_source") or ("pasted" if intake["standard_text"] else "recalled"),
+        },
+    )
     db.flush()
     return pipeline_out(goal)
 
@@ -585,17 +606,20 @@ def apply_chat(db: Session, goal: KcGoal, result: object) -> dict:
             continue
         break
     review = drafting.get("review") if done == len(units) else None
-    goal.drafting = {
-        "questions": [],
-        "answers": list(drafting.get("answers") or []),
-        "approved": True,
-        "standards_confirmed": True,
-        "standards_source": drafting.get("standards_source") or "",
-        "units": notes,
-        "units_done": done,
-        "review": review,
-        "pushed": True,
-    }
+    goal.drafting = _keep_parent_shell(
+        goal,
+        {
+            "questions": [],
+            "answers": list(drafting.get("answers") or []),
+            "approved": True,
+            "standards_confirmed": True,
+            "standards_source": drafting.get("standards_source") or "",
+            "units": notes,
+            "units_done": done,
+            "review": review,
+            "pushed": True,
+        },
+    )
     _sync_chat_components(db, goal, proposal["blueprint"], notes, set(proposal["changed_codes"]))
     db.flush()
     return {"pipeline": pipeline_out(goal), "reply": proposal["reply"], "changes": proposal["changes"]}

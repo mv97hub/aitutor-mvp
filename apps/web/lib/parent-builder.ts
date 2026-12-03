@@ -212,6 +212,15 @@ export function standardLabel(id: string): string {
 
 export const NO_KEY_BANNER = "The course builder is not switched on yet. Please tell the person who runs this site.";
 
+export type DescribeCard = {
+  title: string;
+  goal: string;
+  audience: string;
+  interests: string;
+};
+
+export type SimilarCourse = { id: string; title: string };
+
 export type ParentBuilderCourse = {
   id: string;
   title: string;
@@ -228,4 +237,16 @@ export type ParentBuilderCourse = {
   lesson_count: number;
   updated_at: string;
   editable: boolean;
+  brief: string;
+  questions: string[];
+  answers: { question: string; answer: string }[];
+  standards: { code: string; text: string }[];
+  standards_source: string;
+  pipeline_stage: string;
+  describe_message: string;
+  describe_understood: boolean;
+  describe_phase: string;
+  describe_error: string;
+  describe_card: DescribeCard;
+  similar: SimilarCourse[];
 };

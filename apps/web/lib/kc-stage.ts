@@ -8,8 +8,58 @@ export const STAGE_TOKEN_LIMITS: Record<KcPipelineStage, number> = {
   review: 16000,
 };
 
-/** A stage that the API rejects, or that the model fails to answer, is tried once more with the reason. */
+/** A reply that fails a check is tried once more. A busy provider gets more tries, after a wait. */
 export const STAGE_ATTEMPTS = 2;
+
+/** Waits before the second and third try when the provider is busy or the connection dropped. */
+export const BUSY_RETRY_WAITS_MS = [2_000, 4_000] as const;
+
+export type ProviderErrorKind = "reply" | "busy" | "key";
+
+const KEY_ERROR =
+  /api[_ ]key|incorrect api key|invalid api key|missing api key|openai_api_key|openrouter_api_key|\.env|invalid_api_key|unauthorized|authentication/i;
+const BUSY_ERROR =
+  /rate limit|too many requests|\b429\b|overloaded|timeout|timed out|econnreset|econnrefused|socket hang up|fetch failed|network error|\b503\b|\b502\b|\b504\b|unavailable|connection (?:reset|dropped|closed)/i;
+
+export function providerErrorText(error: unknown): string {
+  if (error instanceof Error && error.message) return error.message;
+  return typeof error === "string" ? error : "";
+}
+
+/** Sort a provider failure. A bad reply is checked again. A busy provider waits. A bad key stops. */
+export function providerErrorKind(error: unknown): ProviderErrorKind {
+  const text = providerErrorText(error);
+  if (KEY_ERROR.test(text)) return "key";
+  if (BUSY_ERROR.test(text)) return "busy";
+  return "reply";
+}
+
+/**
+ * Milliseconds to wait before another try, or null when this failure stops.
+ * `attempt` is how many tries have already failed, starting at 0.
+ */
+export function providerRetryWait(kind: ProviderErrorKind, attempt: number): number | null {
+  if (kind === "key") return null;
+  if (kind === "reply") return attempt + 1 < STAGE_ATTEMPTS ? 0 : null;
+  if (attempt < 0 || attempt >= BUSY_RETRY_WAITS_MS.length) return null;
+  return BUSY_RETRY_WAITS_MS[attempt];
+}
+
+/** The sentence a parent sees. Developer text about env files is never included. */
+export function parentModelFailure(kind: ProviderErrorKind, error: unknown): string {
+  if (kind === "key") return "This model could not be used. Please tell the person who runs this site.";
+  if (kind === "busy") return "The model is busy right now. You can fill in the form, or try again in a moment.";
+  const text = providerErrorText(error).replace(/\s+/g, " ").trim();
+  if (!text || text.length > 180 || /\.env|openai_api_key|openrouter_api_key/i.test(text)) {
+    return "That reply could not be used. You can fill in the form instead.";
+  }
+  return text.endsWith(".") ? text : `${text}.`;
+}
+
+function defaultWait(ms: number): Promise<void> {
+  if (ms <= 0) return Promise.resolve();
+  return new Promise((resolve) => setTimeout(resolve, ms));
+}
 
 export type StageCall = {
   label?: string;
@@ -33,7 +83,7 @@ export type StageRequest = { stage: KcPipelineStage; unit: number | null };
 export type StageEvent =
   | { type: "prompt"; label: string; instructions: string; prompt: string }
   | { type: "progress"; label: string; items: number }
-  | { type: "retry"; label: string; message: string }
+  | { type: "retry"; label: string; message: string; kind: ProviderErrorKind; wait: number }
   | { type: "done"; pipeline: KcPipeline }
   | { type: "error"; message: string };
 
@@ -49,6 +99,8 @@ export type StageDeps = {
   bundle: () => Promise<StageBundle>;
   generate: (input: GenerateInput) => Promise<unknown>;
   store: (result: unknown) => Promise<KcPipeline>;
+  /** Used by tests to record a busy-provider wait without sleeping. */
+  wait?: (ms: number) => Promise<void>;
 };
 
 const STAGES: readonly string[] = ["brief", "blueprint", "unit", "review"];
@@ -208,13 +260,53 @@ function messageOf(error: unknown, fallback: string): string {
   return error instanceof Error && error.message ? error.message : fallback;
 }
 
+export type ModelAttempt = {
+  /** `note` is empty on the first try. A rejected reply puts the reason here for the next try. */
+  generate: (note: string) => Promise<unknown>;
+  /** Used by tests to record a busy-provider wait without sleeping. */
+  wait?: (ms: number) => Promise<void>;
+};
+
+/**
+ * One model call with the three failure kinds.
+ * A reply that fails a check is tried once more, and the reason is passed back in.
+ * A busy provider or a dropped connection waits, then tries again, up to three tries.
+ * A bad or missing key stops at once. That error is not passed back into the prompt.
+ */
+export async function runModelAttempt<T>(
+  deps: ModelAttempt & { accept: (result: unknown) => Promise<T> },
+  emit: (event: { type: "retry"; message: string; kind: ProviderErrorKind; wait: number }) => void,
+): Promise<T> {
+  let note = "";
+  let last = "The model reply could not be read.";
+  for (let attempt = 0; ; attempt += 1) {
+    try {
+      const result = await deps.generate(note);
+      if (!result || typeof result !== "object") throw new Error("The model reply could not be read.");
+      return await deps.accept(result);
+    } catch (error) {
+      const kind = providerErrorKind(error);
+      const waitMs = providerRetryWait(kind, attempt);
+      last = messageOf(error, last);
+      if (waitMs == null) break;
+      emit({ type: "retry", message: last, kind, wait: waitMs });
+      note = kind === "reply" ? `The previous reply was rejected. ${last}` : "";
+      await (deps.wait ?? defaultWait)(waitMs);
+    }
+  }
+  throw new Error(last);
+}
+
 export function encodeEvent(event: StageEvent): string {
   return `${JSON.stringify(event)}\n`;
 }
 
 /**
  * Run one stage: get its prompt, call the model, store the result.
- * A rejected result is tried once more. Nothing outside this stage runs again.
+ * A reply that fails a check is tried once more, and the reason is added to the prompt.
+ * A busy provider or a dropped connection waits, then tries again, up to three tries, without putting that error in the prompt.
+ * A bad or missing key stops at once.
+ * Nothing outside this stage runs again.
  */
 export async function runStage(
   request: StageRequest,
@@ -231,7 +323,7 @@ export async function runStage(
   }
   let note = "";
   let last = "The model reply could not be read.";
-  for (let attempt = 0; attempt < STAGE_ATTEMPTS; attempt += 1) {
+  for (let attempt = 0; ; attempt += 1) {
     if (attempt > 0) {
       try {
         bundle = await deps.bundle();
@@ -291,11 +383,13 @@ export async function runStage(
       const combined = bundle.combine === "review" ? combineReview(parts) : combineBlueprint(parts);
       return await deps.store(combined);
     } catch (error) {
+      const kind = providerErrorKind(error);
+      const waitMs = providerRetryWait(kind, attempt);
       last = messageOf(error, last);
-      if (attempt + 1 < STAGE_ATTEMPTS) {
-        emit({ type: "retry", label, message: last });
-        note = `The previous reply was rejected. ${last}`;
-      }
+      if (waitMs == null) break;
+      emit({ type: "retry", label, message: last, kind, wait: waitMs });
+      note = kind === "reply" ? `The previous reply was rejected. ${last}` : "";
+      await (deps.wait ?? defaultWait)(waitMs);
     }
   }
   throw new StageError(last, request);

@@ -21,6 +21,10 @@ from app.parent_copilot import (
     revoke_teacher_share_token,
 )
 from app.parent_courses import (
+    DescribeFailureIn,
+    DescribePromptIn,
+    DescribePromptOut,
+    DescribeResultIn,
     ParentBuilderIn,
     ParentBuilderOut,
     ParentCourseCreate,
@@ -28,8 +32,11 @@ from app.parent_courses import (
     create_parent_course,
     delete_parent_draft,
     list_parent_courses,
+    mark_describe_failure,
     parent_builder,
+    read_request_prompt,
     save_parent_builder,
+    store_read_request,
 )
 from app.parents import (
     ParentChatDetail,
@@ -114,6 +121,27 @@ def patch_parent_builder(
     parent_id: uuid.UUID, course_id: uuid.UUID, body: ParentBuilderIn, db: Session = Depends(get_db)
 ) -> ParentBuilderOut:
     return save_parent_builder(db, parent_id, course_id, body)
+
+
+@router.post("/parents/{parent_id}/courses/{course_id}/describe/prompt", response_model=DescribePromptOut)
+def post_describe_prompt(
+    parent_id: uuid.UUID, course_id: uuid.UUID, body: DescribePromptIn, db: Session = Depends(get_db)
+) -> DescribePromptOut:
+    return read_request_prompt(db, parent_id, course_id, body)
+
+
+@router.post("/parents/{parent_id}/courses/{course_id}/describe", response_model=ParentBuilderOut)
+def post_describe_result(
+    parent_id: uuid.UUID, course_id: uuid.UUID, body: DescribeResultIn, db: Session = Depends(get_db)
+) -> ParentBuilderOut:
+    return store_read_request(db, parent_id, course_id, body)
+
+
+@router.post("/parents/{parent_id}/courses/{course_id}/describe/failure", response_model=ParentBuilderOut)
+def post_describe_failure(
+    parent_id: uuid.UUID, course_id: uuid.UUID, body: DescribeFailureIn, db: Session = Depends(get_db)
+) -> ParentBuilderOut:
+    return mark_describe_failure(db, parent_id, course_id, body)
 
 
 @router.get(

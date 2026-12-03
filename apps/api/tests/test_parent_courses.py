@@ -498,6 +498,154 @@ def test_a_bad_step_or_model_is_refused() -> None:
         _drop_parents(parent_id)
 
 
+BRIEF = (
+    "This course follows the water cycle for ages nine to eleven. "
+    "The child explains evaporation, clouds, rain, and rivers. "
+    "Examples stay with the rivers the parent named. "
+    "The last lesson asks the child to tell the whole path."
+)
+
+
+def test_similar_titles_match_ready_courses_only() -> None:
+    parent_id = _parent()
+    ids: list[str] = []
+    try:
+        draft_id = _draft(parent_id, "ZZ tide pools")["id"]
+        ids.append(draft_id)
+        same_id = _draft(parent_id, "zz Tide-Pools!")["id"]
+        ids.append(same_id)
+        _publish(same_id)
+        longer_id = _draft(parent_id, "ZZ tide pools and stars")["id"]
+        ids.append(longer_id)
+        _publish(longer_id)
+        short_id = _draft(parent_id, "ZZ tide")["id"]
+        ids.append(short_id)
+        _publish(short_id)
+        math_id = _draft(parent_id, "ZZ mathematics")["id"]
+        ids.append(math_id)
+        _publish(math_id)
+        hidden_id = _draft(parent_id, "ZZ tide pools")["id"]
+        ids.append(hidden_id)
+        opened = client.get(f"/parents/{parent_id}/courses/{draft_id}")
+        assert opened.status_code == 200, opened.text
+        similar = opened.json()["similar"]
+        titles = [item["title"] for item in similar]
+        found = {item["id"] for item in similar}
+        assert same_id in found
+        assert longer_id in found
+        assert short_id not in found
+        assert math_id not in found
+        assert hidden_id not in found
+        assert draft_id not in found
+        assert "ZZ tide" not in titles
+        own = client.get(f"/parents/{parent_id}/courses/{same_id}")
+        assert same_id not in {item["id"] for item in own.json()["similar"]}
+        math = _draft(parent_id, "ZZ math")["id"]
+        ids.append(math)
+        listed = client.get(f"/parents/{parent_id}/courses/{math}")
+        assert math_id not in {item["id"] for item in listed.json()["similar"]}
+    finally:
+        _drop_courses(*ids)
+        _drop_parents(parent_id)
+
+
+def test_a_read_stores_the_card_and_a_later_save_keeps_the_brief() -> None:
+    parent_id = _parent()
+    other_id = _parent()
+    course_id = ""
+    try:
+        course_id = _draft(parent_id, "ZZ rivers")["id"]
+        shaped = client.patch(
+            f"/parents/{parent_id}/courses/{course_id}",
+            json=_shell(course_id, title="ZZ rivers", step="shape", model="gpt-4o-mini"),
+        )
+        assert shaped.status_code == 200, shaped.text
+        seeded = client.post(
+            f"/kc/courses/{course_id}/pipeline/brief",
+            json={"result": {"brief": BRIEF, "questions": ["One?", "Two?", "Three?"]}},
+        )
+        assert seeded.status_code == 200, seeded.text
+        prompt = client.post(
+            f"/parents/{parent_id}/courses/{course_id}/describe/prompt",
+            json={"message": "My child likes rivers and wants to learn the water cycle.", "model": "gpt-4.1"},
+        )
+        assert prompt.status_code == 200, prompt.text
+        assert "Do not invent" in prompt.json()["system_prompt"]
+        assert prompt.json()["output_schema"]["required"] == ["title", "goal", "interests"]
+        reading = client.get(f"/parents/{parent_id}/courses/{course_id}")
+        assert reading.json()["describe_phase"] == "reading"
+        assert reading.json()["brief"] == ""
+        assert reading.json()["step"] == "shape"
+        assert reading.json()["questions"] == []
+        empty = client.post(
+            f"/parents/{parent_id}/courses/{course_id}/describe",
+            json={"result": {"title": "", "goal": "", "interests": ""}, "audience": "9-11"},
+        )
+        assert empty.status_code == 422
+        stored = client.post(
+            f"/parents/{parent_id}/courses/{course_id}/describe",
+            json={
+                "result": {
+                    "title": "The water cycle",
+                    "goal": "The child can explain how water moves from clouds to rivers and back.",
+                    "interests": "rivers",
+                },
+                "audience": "9-11",
+            },
+        )
+        assert stored.status_code == 200, stored.text
+        body = stored.json()
+        assert body["title"] == "The water cycle"
+        assert body["describe_understood"] is True
+        assert body["describe_phase"] == "briefing"
+        assert body["intake"]["interests"] == "rivers"
+        assert body["lesson_count"] == 0
+        assert body["brief"] == ""
+        assert body["step"] == "shape"
+        refused = client.post(
+            f"/parents/{other_id}/courses/{course_id}/describe/prompt",
+            json={"message": "Another parent", "model": "gpt-4.1"},
+        )
+        assert refused.status_code == 403
+        assert refused.json()["detail"] == NOT_OWNER_OPEN
+        briefed = client.post(
+            f"/kc/courses/{course_id}/pipeline/brief",
+            json={"result": {"brief": BRIEF, "questions": ["Which river?", "Pictures?", "A third?"]}},
+        )
+        assert briefed.status_code == 200, briefed.text
+        opened = client.get(f"/parents/{parent_id}/courses/{course_id}")
+        assert opened.json()["questions"] == ["Which river?", "Pictures?"]
+        assert opened.json()["step"] == "shape"
+        assert opened.json()["describe_understood"] is True
+        assert opened.json()["lesson_count"] == 0
+        edited = client.patch(
+            f"/parents/{parent_id}/courses/{course_id}",
+            json=_shell(
+                course_id,
+                title="The water cycle revised",
+                description="The child can explain how water moves, with one more example.",
+                step="shape",
+                model="gpt-4o-mini",
+            ),
+        )
+        assert edited.status_code == 200, edited.text
+        assert edited.json()["brief"].startswith("This course follows the water cycle")
+        assert edited.json()["questions"] == ["Which river?", "Pictures?"]
+        assert edited.json()["step"] == "shape"
+        failed = client.post(
+            f"/parents/{parent_id}/courses/{course_id}/describe/failure",
+            json={"error": "Add OPENAI_API_KEY to .env.local and restart.", "understood": False},
+        )
+        assert failed.status_code == 200, failed.text
+        assert ".env" not in failed.json()["describe_error"]
+        assert "OPENAI_API_KEY" not in failed.json()["describe_error"]
+        assert "person who runs this site" in failed.json()["describe_error"]
+        assert failed.json()["describe_phase"] == "form"
+    finally:
+        _drop_courses(course_id)
+        _drop_parents(parent_id, other_id)
+
+
 def test_the_admin_delete_still_needs_the_password() -> None:
     parent_id = _parent()
     course_id = ""
