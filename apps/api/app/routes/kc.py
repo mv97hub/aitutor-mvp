@@ -69,6 +69,8 @@ from app.kc_course_draft import (
     save_statements,
     build_state,
     keep_stage_part,
+    save_lesson_activities,
+    set_lesson_type,
     store_lesson,
     store_stage,
     stage_prompt,
@@ -556,6 +558,24 @@ class LessonIn(BaseModel):
 @router.post("/kc/nodes/{node_id}/lesson")
 def post_node_lesson(node_id: uuid.UUID, body: LessonIn, db: Session = Depends(get_db)) -> dict:
     return store_lesson(db, _node_or_404(db, node_id), body.result)
+
+
+class ActivitiesIn(BaseModel):
+    blocks: list
+
+
+class LessonTypeIn(BaseModel):
+    archetype: str = ""
+
+
+@router.put("/kc/nodes/{node_id}/activities")
+def put_node_activities(node_id: uuid.UUID, body: ActivitiesIn, db: Session = Depends(get_db)) -> dict:
+    return save_lesson_activities(db, _node_or_404(db, node_id), body.blocks)
+
+
+@router.post("/kc/nodes/{node_id}/lesson-type")
+def post_node_lesson_type(node_id: uuid.UUID, body: LessonTypeIn, db: Session = Depends(get_db)) -> dict:
+    return set_lesson_type(db, _node_or_404(db, node_id), body.archetype)
 
 
 @router.post("/kc/nodes/{node_id}/push")

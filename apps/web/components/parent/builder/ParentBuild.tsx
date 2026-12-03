@@ -89,6 +89,7 @@ export function ParentBuild({
   onBack,
   beginModelWork,
   endModelWork,
+  onReview,
 }: {
   courseId: string;
   model: string | null;
@@ -97,6 +98,7 @@ export function ParentBuild({
   onBack: () => void;
   beginModelWork: () => Promise<void>;
   endModelWork: () => void;
+  onReview?: () => void;
 }) {
   const [pipeline, setPipeline] = useState<KcPipeline | null>(null);
   const [activities, setActivities] = useState<BuildState | null>(null);
@@ -496,6 +498,11 @@ export function ParentBuild({
         {!running && openLessons.length > 0 && otherModel ? (
           <button className="learn-btn" type="button" onClick={() => retry(otherModel)}>
             Try with another model
+          </button>
+        ) : null}
+        {!running && snap.pushed && onReview ? (
+          <button className="learn-btn primary" type="button" onClick={onReview}>
+            Review the lessons
           </button>
         ) : null}
       </div>

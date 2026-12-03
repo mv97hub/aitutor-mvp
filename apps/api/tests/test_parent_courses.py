@@ -958,3 +958,86 @@ def test_the_admin_delete_still_needs_the_password() -> None:
     finally:
         _drop_courses(course_id)
         _drop_parents(parent_id)
+
+
+def test_a_hand_added_activity_is_tagged_and_capped_at_eight() -> None:
+    parent_id = _parent()
+    course_id = ""
+    try:
+        course_id = _draft(parent_id, "ZZ review edits")["id"]
+        shaped = client.patch(
+            f"/parents/{parent_id}/courses/{course_id}",
+            json=_shell(course_id, title="ZZ review edits", step="review"),
+        )
+        assert shaped.status_code == 200, shaped.text
+        pushed = client.post(
+            f"/kc/courses/{course_id}/push",
+            json={
+                "components": [
+                    {
+                        "code": "zz-river",
+                        "title": "The river",
+                        "mastery_spec": {
+                            "archetype": "factual_terminological",
+                            "claims": [
+                                {"id": "c1", "statement": "Name the color of the river."},
+                                {"id": "c2", "statement": "Use the color on a new example."},
+                            ],
+                            "target_level": 1,
+                            "skills": ["explaining"],
+                        },
+                    }
+                ]
+            },
+        )
+        assert pushed.status_code == 200, pushed.text
+        node_id = pushed.json()["components"][0]["id"]
+        added = client.put(
+            f"/kc/nodes/{node_id}/activities",
+            json={
+                "blocks": [
+                    {
+                        "id": "blk_hand",
+                        "type": "explanation",
+                        "data": {
+                            "block_title": "The color",
+                            "topics": [{"id": "t1", "title": "Color", "explanation": "The river is blue."}],
+                        },
+                    }
+                ]
+            },
+        )
+        assert added.status_code == 200, added.text
+        assert added.json()["count"] == 1
+        assert added.json()["blocks"][0]["claim_ids"] == ["c1"]
+        opened = client.get(f"/kc/nodes/{node_id}")
+        assert opened.status_code == 200, opened.text
+        assert opened.json()["blocks"][0]["claim_ids"] == ["c1"]
+        assert opened.json()["blocks"][0]["data"]["topics"][0]["explanation"] == "The river is blue."
+
+        too_many = client.put(
+            f"/kc/nodes/{node_id}/activities",
+            json={
+                "blocks": [
+                    {"id": f"blk_{index}", "type": "explanation", "data": {"block_title": f"Part {index}"}}
+                    for index in range(9)
+                ]
+            },
+        )
+        assert too_many.status_code == 422
+        assert "eight" in too_many.json()["detail"]
+        kept = client.get(f"/kc/nodes/{node_id}")
+        assert len(kept.json()["blocks"]) == 1
+        assert kept.json()["blocks"][0]["id"] == "blk_hand"
+
+        switched = client.post(f"/kc/nodes/{node_id}/lesson-type", json={"archetype": "causal_systems"})
+        assert switched.status_code == 200, switched.text
+        assert switched.json()["archetype"] == "causal_systems"
+        assert switched.json()["claims"][0]["id"] == "c1"
+        after = client.get(f"/kc/nodes/{node_id}")
+        assert after.json()["mastery_spec"]["archetype"] == "causal_systems"
+        assert after.json()["blocks"][0]["claim_ids"] == ["c1"]
+        assert after.json()["blocks"][0]["id"] == "blk_hand"
+    finally:
+        _drop_courses(course_id)
+        _drop_parents(parent_id)

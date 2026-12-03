@@ -7054,6 +7054,98 @@ button.progress-card {
   background: white;
 }
 
+.parent-review { display: grid; gap: 16px; }
+
+.parent-review-checks,
+.parent-review-lesson,
+.parent-review-preview {
+  display: grid;
+  gap: 10px;
+  padding: 16px;
+  border: 1px solid var(--line);
+  border-radius: 18px;
+  background: var(--paper-2);
+}
+
+.parent-review-checks h2,
+.parent-review-lesson h2,
+.parent-review-preview h3 { margin: 0; }
+
+.parent-review-checks ul,
+.parent-review-preview ol { margin: 0; padding-left: 18px; }
+
+.parent-review-checks li,
+.parent-review-preview li { margin: 0 0 8px; }
+
+.parent-review-preview { background: white; }
+
+.parent-review-preview p { margin: 4px 0 0; overflow-wrap: anywhere; }
+
+.parent-review-lessons {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.parent-review-lessons button {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  width: 100%;
+  padding: 12px;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: white;
+  text-align: left;
+}
+
+.parent-review-lessons button[aria-current="true"] { border-color: var(--teal); }
+
+.parent-review-lessons small { color: var(--ink-soft); }
+
+.parent-review-type,
+.parent-review-add,
+.parent-review-activity label { display: grid; gap: 6px; }
+
+.parent-review-type span,
+.parent-review-caption {
+  font-size: 1rem;
+  letter-spacing: 0;
+  text-transform: none;
+  color: var(--ink);
+}
+
+.parent-review-type select,
+.parent-review-add select,
+.parent-review-activity textarea {
+  width: 100%;
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: white;
+  font: inherit;
+}
+
+.parent-review-activities { display: grid; gap: 10px; margin: 0; padding: 0; list-style: none; }
+
+.parent-review-activity {
+  display: grid;
+  gap: 8px;
+  padding: 12px;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: white;
+}
+
+.parent-review-activity-head,
+.parent-review-add { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: end; gap: 8px; }
+
+.parent-review-activity-head div,
+.parent-review-add { display: flex; flex-wrap: wrap; gap: 8px; }
+
 .learn-field span.parent-describe-question {
   font-size: 1rem;
   letter-spacing: 0;
@@ -7066,7 +7158,8 @@ button.progress-card {
   .parent-builder-aside { display: none; }
   .parent-builder-summary { display: block; }
   .parent-builder-step-now { display: block; }
-  .parent-build-lessons { grid-template-columns: 1fr; }
+  .parent-build-lessons,
+  .parent-review-lessons { grid-template-columns: 1fr; }
   .parent-builder-steps {
     position: absolute;
     width: 1px;
