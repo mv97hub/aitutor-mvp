@@ -6692,6 +6692,280 @@ button.progress-card {
   .parent-courses-list { grid-template-columns: minmax(0, 1fr); }
 }
 
+/* Parent course builder shell. */
+.parent-builder { max-width: 1120px; }
+
+.parent-builder-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 12px 24px;
+}
+
+.parent-builder-save {
+  margin: 4px 0 0;
+  color: var(--good);
+  font-size: 0.92rem;
+  font-weight: 700;
+}
+
+.parent-builder-save:empty { display: none; }
+
+.parent-builder-model { display: grid; gap: 4px; min-width: min(100%, 240px); }
+
+.parent-builder-model span {
+  color: var(--ink-soft);
+  font-size: 0.75rem;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.parent-builder-model select {
+  padding: 8px 12px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: white;
+}
+
+.parent-builder-note { margin: 8px 0 0; color: var(--ink-soft); }
+
+.parent-builder .banner { margin-top: 12px; }
+
+.parent-builder-step-now {
+  display: none;
+  margin: 16px 0 0;
+  font-weight: 700;
+}
+
+.parent-builder-steps {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 16px 0 0;
+  padding: 8px;
+  list-style: none;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: var(--paper-2);
+}
+
+.parent-builder-steps li { margin: 0; }
+
+.parent-builder-steps button {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  padding: 8px 12px;
+  color: var(--ink-soft);
+  font-weight: 700;
+}
+
+.parent-builder-steps button span {
+  display: grid;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  border-radius: 999px;
+  background: white;
+  border: 1px solid var(--line);
+  font-size: 0.8rem;
+}
+
+.parent-builder-steps button[aria-current="step"] {
+  background: white;
+  color: var(--ink);
+}
+
+.parent-builder-steps button[aria-current="step"] span {
+  background: var(--teal);
+  border-color: var(--teal);
+  color: white;
+}
+
+.parent-builder-summary { display: none; margin: 14px 0 0; color: var(--ink-soft); }
+
+.parent-builder-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 280px;
+  gap: 22px;
+  align-items: start;
+  margin-top: 18px;
+}
+
+.parent-builder h1:focus { outline: none; }
+
+.parent-builder h1 {
+  margin: 0 0 14px;
+  font-family: var(--serif);
+  font-size: clamp(1.6rem, 3vw, 2.1rem);
+  font-weight: 650;
+}
+
+.parent-builder-form { display: grid; gap: 14px; }
+
+.parent-builder-form textarea {
+  width: 100%;
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: white;
+  resize: vertical;
+}
+
+.parent-builder-choice,
+.parent-builder-depths,
+.parent-builder-picks,
+.parent-builder-more {
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.parent-builder-choice { display: grid; gap: 8px; }
+
+.parent-builder-choice legend,
+.parent-builder-depths legend,
+.parent-builder-picks legend,
+.parent-builder-legend {
+  margin-bottom: 8px;
+  color: var(--ink-soft);
+  font-size: 0.82rem;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.parent-builder-choice label { display: flex; gap: 8px; align-items: flex-start; }
+
+.parent-builder-depths {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+  gap: 10px;
+}
+
+.parent-builder-depths legend { grid-column: 1 / -1; }
+
+.parent-builder-depths label {
+  position: relative;
+  display: grid;
+  gap: 2px;
+  padding: 14px;
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  background: white;
+}
+
+.parent-builder-depths label.is-on { border-color: var(--teal); box-shadow: 0 0 0 2px rgba(15, 110, 107, 0.2); }
+
+.parent-builder-depths input,
+.parent-builder-picks input {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+}
+
+.parent-builder-depths label:focus-within,
+.parent-builder-picks label:focus-within {
+  outline: 2px solid var(--teal);
+  outline-offset: 2px;
+}
+
+.parent-builder-depths strong { font-family: var(--serif); font-size: 1.15rem; }
+
+.parent-builder-depths span { color: var(--teal-deep); font-weight: 700; }
+
+.parent-builder-depths small { color: var(--ink-soft); }
+
+.parent-builder-picks { display: flex; flex-wrap: wrap; gap: 8px; }
+
+.parent-builder-picks legend { width: 100%; }
+
+.parent-builder-picks label {
+  position: relative;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: white;
+  padding: 8px 14px;
+  font-weight: 700;
+}
+
+.parent-builder-picks label.is-on { border-color: var(--teal); background: #f3faf9; }
+
+.parent-builder-more {
+  padding: 12px 14px;
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  background: var(--paper-2);
+}
+
+.parent-builder-more summary { cursor: pointer; font-weight: 700; }
+
+.parent-builder-more .parent-builder-form { margin-top: 12px; }
+
+.parent-builder-chips { display: flex; flex-wrap: wrap; gap: 8px; }
+
+.parent-builder-chips button {
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: white;
+  padding: 7px 12px;
+  font-weight: 700;
+}
+
+.parent-builder-chips button.is-on { border-color: var(--teal); background: #f3faf9; }
+
+.parent-builder-warnings { margin: 8px 0 0; padding-left: 18px; color: #8a5100; }
+
+.parent-builder-later { display: grid; gap: 14px; justify-items: start; }
+
+.parent-builder-aside {
+  padding: 16px 18px;
+  border: 1px solid var(--line);
+  border-radius: 18px;
+  background: var(--paper-2);
+}
+
+.parent-builder-aside h2 { margin: 0 0 10px; font-size: 1.05rem; }
+
+.parent-builder-aside dl { display: grid; gap: 10px; margin: 0; }
+
+.parent-builder-aside dt {
+  color: var(--ink-soft);
+  font-size: 0.75rem;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.parent-builder-aside dd { margin: 2px 0 0; overflow-wrap: anywhere; }
+
+@media (max-width: 860px) {
+  .parent-builder-grid { grid-template-columns: minmax(0, 1fr); }
+  .parent-builder-aside { display: none; }
+  .parent-builder-summary { display: block; }
+  .parent-builder-step-now { display: block; }
+  .parent-builder-steps {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip: rect(0 0 0 0);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .parent-builder-steps button,
+  .parent-builder-chips button,
+  .parent-builder-depths label { transition: none; }
+}
+
 .kc-flow {
   margin: 12px 0 20px;
   padding: 14px 16px;

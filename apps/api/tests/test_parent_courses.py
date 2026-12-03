@@ -8,7 +8,7 @@ from sqlalchemy import delete, select
 from app.database import SessionLocal
 from app.main import app
 from app.models import KcGoal, KcNode, Parent, Student
-from app.parent_courses import CHILD_STARTED, NOT_OWNER, WAS_PUBLISHED
+from app.parent_courses import CHILD_STARTED, LIVE_COURSE, NOT_OWNER, NOT_OWNER_OPEN, WAS_PUBLISHED
 from app.seed import seed
 from app.studio import DELETE_PASSWORD
 
@@ -375,6 +375,124 @@ def test_removing_a_parent_keeps_the_course_without_an_owner() -> None:
         goal = _goal(course_id)
         assert goal is not None
         assert goal.created_by_parent_id is None
+    finally:
+        _drop_courses(course_id)
+        _drop_parents(parent_id)
+
+
+def _shell(course_id: str, **extra: object) -> dict:
+    body: dict = {
+        "title": "ZZ shell course",
+        "description": "Add two fractions.",
+        "audience": "9-11",
+        "kind": "mastery",
+        "minutes": None,
+        "step": "describe",
+        "model": "gpt-4.1",
+        "intake": {
+            "reading_level": "age",
+            "depth": "standard",
+            "source_text": "",
+            "align_syllabus": False,
+        },
+        "allowed_block_types": ["explanation", "mcq", "topic_goal"],
+    }
+    body.update(extra)
+    return body
+
+
+def test_a_new_draft_opens_on_describe() -> None:
+    parent_id = _parent()
+    course_id = ""
+    try:
+        course_id = _draft(parent_id)["id"]
+        opened = client.get(f"/parents/{parent_id}/courses/{course_id}")
+        assert opened.status_code == 200, opened.text
+        body = opened.json()
+        assert body["step"] == "describe"
+        assert body["model"] == "gpt-4.1"
+        assert body["editable"] is True
+        assert body["lesson_count"] == 0
+        assert body["intake"]["depth"] == "standard"
+        assert body["status"] == "draft"
+    finally:
+        _drop_courses(course_id)
+        _drop_parents(parent_id)
+
+
+def test_saving_the_shell_keeps_the_step_and_writes_no_lessons() -> None:
+    parent_id = _parent()
+    other_id = _parent()
+    course_id = ""
+    try:
+        course_id = _draft(parent_id, "ZZ shell course")["id"]
+        saved = client.patch(
+            f"/parents/{parent_id}/courses/{course_id}",
+            json=_shell(
+                course_id,
+                step="shape",
+                model="gpt-4o-mini",
+                description="Compare fractions.",
+                intake={
+                    "reading_level": "easier",
+                    "depth": "intro",
+                    "source_text": "Unit 1: Meaning\n- Parts of a whole\n- A fraction on a line",
+                    "align_syllabus": False,
+                    "starting_point": "Halves with pictures",
+                },
+            ),
+        )
+        assert saved.status_code == 200, saved.text
+        assert saved.json()["step"] == "shape"
+        assert saved.json()["model"] == "gpt-4o-mini"
+        assert saved.json()["intake"]["depth"] == "intro"
+        assert saved.json()["intake"]["reading_level"] == "easier"
+        assert saved.json()["lesson_count"] == 0
+        assert "Parts of a whole" in saved.json()["intake"]["source_text"]
+
+        again = client.get(f"/parents/{parent_id}/courses/{course_id}")
+        assert again.json()["step"] == "shape"
+        assert again.json()["description"] == "Compare fractions."
+        assert client.get(f"/parents/{other_id}/courses/{course_id}").status_code == 403
+        assert client.get(f"/parents/{other_id}/courses/{course_id}").json()["detail"] == NOT_OWNER_OPEN
+        missing = client.get(f"/parents/{parent_id}/courses/{uuid.uuid4()}")
+        assert missing.status_code == 404
+    finally:
+        _drop_courses(course_id)
+        _drop_parents(parent_id, other_id)
+
+
+def test_a_live_course_cannot_be_changed_from_the_builder() -> None:
+    parent_id = _parent()
+    course_id = ""
+    try:
+        course_id = _draft(parent_id, "ZZ live shell")["id"]
+        _publish(course_id)
+        refused = client.patch(
+            f"/parents/{parent_id}/courses/{course_id}",
+            json=_shell(course_id, title="ZZ renamed", step="shape"),
+        )
+        assert refused.status_code == 409, refused.text
+        assert refused.json()["detail"] == LIVE_COURSE
+        opened = client.get(f"/parents/{parent_id}/courses/{course_id}")
+        assert opened.json()["editable"] is False
+        assert opened.json()["title"] == "ZZ live shell"
+        assert opened.json()["status"] == "published"
+    finally:
+        _drop_courses(course_id)
+        _drop_parents(parent_id)
+
+
+def test_a_bad_step_or_model_is_refused() -> None:
+    parent_id = _parent()
+    course_id = ""
+    try:
+        course_id = _draft(parent_id)["id"]
+        bad_step = client.patch(f"/parents/{parent_id}/courses/{course_id}", json=_shell(course_id, step="publish"))
+        assert bad_step.status_code == 422
+        bad_model = client.patch(f"/parents/{parent_id}/courses/{course_id}", json=_shell(course_id, model="gpt-9"))
+        assert bad_model.status_code == 422
+        assert client.get(f"/parents/{parent_id}/courses/{course_id}").json()["step"] == "describe"
     finally:
         _drop_courses(course_id)
         _drop_parents(parent_id)
