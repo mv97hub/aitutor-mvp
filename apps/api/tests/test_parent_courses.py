@@ -646,6 +646,108 @@ def test_a_read_stores_the_card_and_a_later_save_keeps_the_brief() -> None:
         _drop_parents(parent_id, other_id)
 
 
+def test_an_outline_chat_change_does_not_approve_or_create_lessons() -> None:
+    parent_id = _parent()
+    course_id = ""
+    try:
+        course_id = _draft(parent_id, "ZZ outline")["id"]
+        shaped = client.patch(
+            f"/parents/{parent_id}/courses/{course_id}",
+            json=_shell(
+                course_id,
+                title="ZZ outline",
+                description="By the end the child can name two angle facts.",
+                step="outline",
+                model="gpt-4.1",
+                intake={
+                    "reading_level": "age",
+                    "depth": "intro",
+                    "component_count": 2,
+                    "source_text": "",
+                    "align_syllabus": False,
+                },
+            ),
+        )
+        assert shaped.status_code == 200, shaped.text
+        too_many = client.patch(
+            f"/parents/{parent_id}/courses/{course_id}",
+            json=_shell(course_id, step="outline", intake={"reading_level": "age", "depth": "intro", "component_count": 26}),
+        )
+        assert too_many.status_code == 422
+        assert "25 lessons" in too_many.json()["detail"]
+        brief = client.post(
+            f"/kc/courses/{course_id}/pipeline/brief",
+            json={"result": {"brief": BRIEF, "questions": []}},
+        )
+        assert brief.status_code == 200, brief.text
+        planned = client.post(
+            f"/kc/courses/{course_id}/pipeline/blueprint",
+            json={
+                "result": {
+                    "outcomes": ["Name the angle sum.", "Explain why a triangle's angles add to a straight line."],
+                    "units": [
+                        {
+                            "title": "Angles",
+                            "summary": "Angle facts.",
+                            "components": [
+                                {"ref": "c1", "title": "Idea 1", "summary": "Teaches idea 1.", "prerequisites": []},
+                                {"ref": "c2", "title": "Idea 2", "summary": "Teaches idea 2.", "prerequisites": ["c1"]},
+                            ],
+                        }
+                    ],
+                }
+            },
+        )
+        assert planned.status_code == 200, planned.text
+        assert planned.json()["approved"] is False
+        blueprint = planned.json()["blueprint"]
+        first = blueprint["units"][0]["components"][0]
+        codes = [item["code"] for item in blueprint["units"][0]["components"]]
+        proposal = {
+            "reply": "Renamed the first lesson.",
+            "changed_codes": [first["code"]],
+            "units": [
+                {
+                    "title": "Angles",
+                    "summary": "Angle facts.",
+                    "components": [
+                        {
+                            "code": item["code"],
+                            "title": "Renamed lesson" if item["code"] == first["code"] else item["title"],
+                            "summary": item["summary"],
+                            "prerequisites": item["prerequisites"],
+                            "standards": item.get("standards") or [],
+                        }
+                        for item in blueprint["units"][0]["components"]
+                    ],
+                }
+            ],
+        }
+        preview = client.post(f"/kc/courses/{course_id}/chat/preview", json={"proposal": proposal})
+        assert preview.status_code == 200, preview.text
+        assert client.get(f"/parents/{parent_id}/courses/{course_id}").json()["lesson_count"] == 0
+        applied = client.post(f"/kc/courses/{course_id}/chat/apply", json={"proposal": proposal, "outline_only": True})
+        assert applied.status_code == 200, applied.text
+        pipeline = applied.json()["pipeline"]
+        assert pipeline["approved"] is False
+        assert pipeline["blueprint"]["units"][0]["components"][0]["title"] == "Renamed lesson"
+        opened = client.get(f"/parents/{parent_id}/courses/{course_id}")
+        assert opened.json()["lesson_count"] == 0
+        assert opened.json()["step"] == "outline"
+        goal = _goal(course_id)
+        assert goal is not None
+        assert goal.target_kc_ids in (None, [])
+        db = SessionLocal()
+        try:
+            found = db.scalars(select(KcNode).where(KcNode.code.in_(codes))).all()
+            assert found == []
+        finally:
+            db.close()
+    finally:
+        _drop_courses(course_id)
+        _drop_parents(parent_id)
+
+
 def test_the_admin_delete_still_needs_the_password() -> None:
     parent_id = _parent()
     course_id = ""
