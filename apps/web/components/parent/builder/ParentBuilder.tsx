@@ -9,6 +9,7 @@ import { CURRICULA } from "@/lib/kc-standards";
 import { KC_MODELS, kcModelLabel } from "@/lib/kc-models";
 import { DescribeChat } from "@/components/parent/builder/DescribeChat";
 import { ParentBuild } from "@/components/parent/builder/ParentBuild";
+import { ParentReview } from "@/components/parent/builder/ParentReview";
 import { ParentOutline } from "@/components/parent/builder/ParentOutline";
 import { modelSaveHeld } from "@/lib/parent-describe";
 import { parentCourses, type Parent } from "@/lib/parent";
@@ -426,9 +427,19 @@ export function ParentBuilder({
                 onBack={() => go("outline")}
                 beginModelWork={beginModelWork}
                 endModelWork={endModelWork}
+                onReview={() => go("review")}
               />
             ) : null}
-            {draft.step === "review" ? <Later step="review" onBack={() => go("build")} /> : null}
+            {draft.step === "review" ? (
+              <ParentReview
+                courseId={course.id}
+                model={choice.model}
+                editable={editable}
+                onBack={() => go("build")}
+                beginModelWork={beginModelWork}
+                endModelWork={endModelWork}
+              />
+            ) : null}
           </div>
           <aside className="parent-builder-aside" aria-label="Your course so far">
             <h2>Your course so far</h2>
@@ -667,19 +678,3 @@ function Shape({
   );
 }
 
-function Later({ step, onBack }: { step: BuilderStep; onBack: () => void }) {
-  const copy =
-    step === "outline"
-      ? "The outline is not planned yet. That starts in a later version. Nothing has been written."
-      : step === "build"
-        ? "Lessons are not written in this version."
-        : "Review opens after the lessons are written.";
-  return (
-    <div className="parent-builder-later">
-      <p>{copy}</p>
-      <button className="learn-btn" type="button" onClick={onBack}>
-        ← Back
-      </button>
-    </div>
-  );
-}

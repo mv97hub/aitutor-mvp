@@ -790,3 +790,75 @@ def build_state(db: Session, goal: KcGoal) -> dict:
         "final_check": bool(lessons) and done == len(lessons),
         "failed": failed,
     }
+
+
+PARENT_ACTIVITY_CAP = 8
+
+
+def _first_claim(node: KcNode) -> str:
+    spec = node.mastery_spec if isinstance(node.mastery_spec, dict) else {}
+    claims = spec.get("claims") if isinstance(spec.get("claims"), list) else []
+    for claim in claims:
+        if isinstance(claim, dict) and str(claim.get("id") or "").strip():
+            return str(claim["id"]).strip()
+    return ""
+
+
+def save_lesson_activities(db: Session, node: KcNode, blocks: object) -> dict:
+    """Store a hand-edited activity list. No recipe pass, and no model call."""
+    from app.kc_model import derive_rubric_from_blocks
+    from app.mastery import claim_ids_of
+    from app.models import ALL_BLOCK_TYPES
+
+    if not isinstance(blocks, list):
+        raise _fail(422, "Send the lesson's activities.")
+    if len(blocks) > PARENT_ACTIVITY_CAP:
+        raise _fail(422, "A lesson can have up to eight activities.")
+    goal, _ordered = course_of_node(db, node)
+    allowed = {str(item) for item in (goal.allowed_block_types or [])}
+    claim = _first_claim(node)
+    kept: list[dict] = []
+    for index, item in enumerate(blocks, start=1):
+        if not isinstance(item, dict):
+            raise _fail(422, "Each activity needs a type.")
+        kind = str(item.get("type") or "").strip()
+        if kind not in ALL_BLOCK_TYPES or (allowed and kind not in allowed):
+            raise _fail(422, "That activity type is switched off for this course.")
+        data = item.get("data") if isinstance(item.get("data"), dict) else {}
+        block: dict = {
+            "id": str(item.get("id") or "").strip() or f"blk_{index}",
+            "type": kind,
+            "data": dict(data),
+        }
+        tags = claim_ids_of(item)
+        if not tags and claim:
+            tags = [claim]
+        if tags:
+            block["claim_ids"] = tags
+        kept.append(block)
+    node.blocks = kept
+    node.rubric = [line for line in derive_rubric_from_blocks(kept) if line]
+    node.updated_at = _now()
+    goal.ready = False
+    db.flush()
+    return {"id": str(node.id), "count": len(kept), "blocks": kept}
+
+
+def set_lesson_type(db: Session, node: KcNode, archetype: str) -> dict:
+    """Save a new lesson type. The activities stay until a rewrite stores new ones."""
+    from app.mastery import ARCHETYPES, assign_mastery_spec
+
+    chosen = str(archetype or "").strip()
+    if chosen not in ARCHETYPES:
+        raise _fail(422, "Choose one of the five lesson types.")
+    stored = dict(node.mastery_spec) if isinstance(node.mastery_spec, dict) else {}
+    stored["archetype"] = chosen
+    spec = assign_mastery_spec(stored, title=node.title, summary=node.description or "")
+    node.mastery_spec = spec
+    node.updated_at = _now()
+    db.flush()
+    return {
+        "id": str(node.id),
+        "archetype": spec["archetype"],
+        "claims": spec["claims"],
+    }
