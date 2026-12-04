@@ -1130,7 +1130,12 @@ class KcState(Base):
 
 
 class KcSession(Base):
-    """One session is one component. Tutor settings are not copied onto this row."""
+    """One session is one component. Tutor settings are not copied onto this row.
+
+    session_overlay holds only the levers moved in this chat. The shared tutor
+    profile is not written, and an empty object means the chat still reads My
+    Settings and that profile.
+    """
 
     __tablename__ = "kc_sessions"
     __table_args__ = (
@@ -1202,6 +1207,9 @@ class KcSession(Base):
     last_misconception: Mapped[str] = mapped_column(String(240), nullable=False, default="", server_default="")
     frozen_tutor_note: Mapped[str] = mapped_column(Text, nullable=False, default="", server_default="")
     close_end_card: Mapped[dict | None] = mapped_column(JSON, nullable=True)
+    session_overlay: Mapped[dict] = mapped_column(
+        JSON, nullable=False, default=dict, server_default=text("'{}'")
+    )
     graph2_judge_status: Mapped[str] = mapped_column(
         String(16), nullable=False, default="none", server_default="none"
     )
