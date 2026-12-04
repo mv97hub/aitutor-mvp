@@ -71,14 +71,7 @@ export function ChildHome({
     setBusy(true);
     setNotice(null);
     try {
-      await api("/kc/tutor/start", {
-        method: "POST",
-        body: JSON.stringify({ student_id: student.id, course_id: courseId }),
-      });
       router.push(`${basePath}/${student.id}/course/${courseId}`);
-      router.refresh();
-    } catch (err) {
-      setNotice(err instanceof Error ? err.message : "Could not open that course.");
     } finally {
       setBusy(false);
     }

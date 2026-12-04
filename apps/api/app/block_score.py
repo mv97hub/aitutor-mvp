@@ -477,6 +477,57 @@ def requirement_star_unit(status: str, block_results: list, reveals: int, scorin
     }
 
 
+_RUNG_3_4_BLOCK_TYPES = frozenset(
+    {"worked_example", "spot_the_flaw", "case_study", "passage_ela", "socratic", "teach_back", "retrieval_check"}
+)
+_CAUSAL_OR_EXPLANATORY_SKILLS = frozenset(
+    {"causes", "perspectives", "explaining", "transfer", "evidence", "inquiry", "errors"}
+)
+
+
+def is_gold_independent_mastery(node: object, unit_row: dict) -> bool:
+    """Enforce `DFA-GATE-RIGOR`: Gold Crown requires zero reveals, independent Rung 3-4 proof, and no 3-gram overlap cap."""
+    if str(unit_row.get("status") or "") != "completed":
+        return False
+    if str(unit_row.get("mastery") or "") != "known":
+        return False
+    if int(unit_row.get("revealed_blocks_count") or 0) > 0:
+        return False
+    res = unit_row.get("result") if isinstance(unit_row.get("result"), dict) else {}
+    if bool(res.get("overlap_capped")):
+        return False
+    reqs = res.get("requirements") if isinstance(res.get("requirements"), list) else []
+    if reqs:
+        assessed = [r for r in reqs if isinstance(r, dict) and str(r.get("role") or "") == "assessed"]
+        if any(str(r.get("observation") or "") != "independent" or bool(r.get("gave_up")) for r in assessed):
+            return False
+
+    mspec = getattr(node, "mastery_spec", None)
+    if not isinstance(mspec, dict):
+        mspec = {}
+    claimed_skills: set[str] = set(str(s) for s in (mspec.get("skills") or []) if s)
+    for claim in mspec.get("claims") or []:
+        if isinstance(claim, dict):
+            claimed_skills.update(str(s) for s in (claim.get("skills") or []) if s)
+
+    if claimed_skills & _CAUSAL_OR_EXPLANATORY_SKILLS:
+        blocks = getattr(node, "blocks", None)
+        if isinstance(blocks, list):
+            rung34_ids = {
+                str(b.get("id") or "")
+                for b in blocks
+                if isinstance(b, dict) and str(b.get("type") or "") in _RUNG_3_4_BLOCK_TYPES
+            }
+            b_details = unit_row.get("block_details") if isinstance(unit_row.get("block_details"), list) else []
+            for bd in b_details:
+                if not isinstance(bd, dict):
+                    continue
+                if str(bd.get("block_id") or "") in rung34_ids:
+                    if bd.get("revealed") or str(bd.get("outcome") or "") in {"revealed", "fragile", "unassessed"}:
+                        return False
+    return True
+
+
 # An option can be named without repeating any of the authored option text.
 # Match affirmative statements; a question, negation or menu is not a disclosure.
 _CHOICE_LABEL = re.compile(

@@ -2992,7 +2992,8 @@ def progress(db: Session, goal: KcGoal, student: Student) -> dict:
             if pcode not in everyone_codes and pcode not in external_prereqs:
                 external_prereqs.append(pcode)
 
-    from app.kc_placement import course_warmups, placement_summary
+    from app.course_path import compile_course_path
+    from app.kc_placement import _get_course_state, course_warmups, placement_summary
 
     warmups_due = course_warmups(targets, states)
     placement_info = placement_summary(
@@ -3002,6 +3003,19 @@ def progress(db: Session, goal: KcGoal, student: Student) -> dict:
         targets=targets,
         states=states,
         sessions_by_node=sessions,
+    )
+    lcs_row = _get_course_state(db, student.id, goal.id)
+    pstate_dict = lcs_row.placement_state if lcs_row is not None and isinstance(lcs_row.placement_state, dict) else {}
+    path_units = compile_course_path(
+        db,
+        goal,
+        student,
+        targets=targets,
+        unit_rows=unit_rows,
+        cards=cards[:CARD_LIMIT],
+        warmups_due=warmups_due,
+        course_complete=course_complete,
+        placement_state=pstate_dict,
     )
 
     return {
@@ -3057,6 +3071,7 @@ def progress(db: Session, goal: KcGoal, student: Student) -> dict:
         "cards": cards[:CARD_LIMIT],
         "warmups": warmups_due,
         "placement": placement_info,
+        "path_units": path_units,
     }
 
 

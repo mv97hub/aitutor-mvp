@@ -1,15 +1,15 @@
 import { redirect } from "next/navigation";
 
 import { KcTutor } from "@/components/KcTutor";
+import { CoursePathHub } from "@/components/learn/path/CoursePathHub";
 import { api } from "@/lib/api";
-import type { KcChatDetail, KcChatSummary, KcDebugVariable, KcProgress, KcTutorCourse, KcTutorSession } from "@/lib/kc";
-import { debugTurns, type KcDebugTurn } from "@/lib/kc-debug";
-import { learnCoursePath } from "@/lib/learn";
+import type { KcChatSummary, KcProgress, KcTutorCourse, KcTutorSession } from "@/lib/kc";
+import { learnCoursePath, resolveCourseTutor } from "@/lib/learn";
 import type { Student, TutorProfile } from "@/lib/types";
 
 export const dynamic = "force-dynamic";
 
-export const metadata = { title: "Course tutor · AI Tutor" };
+export const metadata = { title: "Course Path · AI Tutor" };
 
 export default async function CourseTutorPage({
   params,
@@ -25,19 +25,20 @@ export default async function CourseTutorPage({
   let tutorProfiles: TutorProfile[] = [];
   let progress: KcProgress | null = null;
   let session: KcTutorSession | null = null;
-  let variables: KcDebugVariable[] = [];
-  let turns: KcDebugTurn[] = [];
   let error: string | null = query.error ? decodeURIComponent(query.error) : null;
   let redirectTo: string | null = null;
+
   try {
-    [students, courses, tutorProfiles] = await Promise.all([
+    [students, courses, tutorProfiles, progress] = await Promise.all([
       api<Student[]>("/students"),
       api<KcTutorCourse[]>(`/kc/tutor/courses?student_id=${encodeURIComponent(studentId)}`),
       api<TutorProfile[]>("/tutor-profiles").catch(() => []),
+      api<KcProgress>(`/kc/tutor/courses/${courseId}?student_id=${encodeURIComponent(studentId)}`),
     ]);
-    progress = await api<KcProgress>(`/kc/tutor/courses/${courseId}?student_id=${encodeURIComponent(studentId)}`);
     const course = courses.find((item) => item.id === courseId) ?? null;
     const tutorId = course?.tutor?.id;
+
+    // Legacy deep-link support: `?session=<id>` or `?kc=<id>` opens Stage Studio directly.
     if (query.session && !query.kc) {
       session = await api<KcTutorSession>(`/kc/tutor/sessions/${query.session}`);
       if (session.course_id !== courseId) {
@@ -64,22 +65,29 @@ export default async function CourseTutorPage({
         });
       }
       redirectTo = learnCoursePath(studentId, courseId, { session: session.id });
-    } else {
-      session = await api<KcTutorSession>("/kc/tutor/start", {
-        method: "POST",
-        body: JSON.stringify({ student_id: studentId, course_id: courseId }),
-      });
-      redirectTo = learnCoursePath(studentId, courseId, { session: session.id });
-    }
-    if (!redirectTo && session) {
-      variables = [];
-      turns = [];
     }
   } catch (err) {
     error = err instanceof Error ? err.message : "The tutor service is not reachable.";
     redirectTo = null;
   }
+
   if (redirectTo) redirect(redirectTo);
+
+  // Default Duolingo-for-Anything Course Path Hub when no explicit `?session=` or `?kc=` is requested!
+  if (!query.session && !query.kc && progress) {
+    const student = students.find((item) => item.id === studentId) ?? null;
+    const course = courses.find((item) => item.id === courseId) ?? null;
+    const activeTutor = resolveCourseTutor(tutorProfiles, course?.tutor, student?.preferred_tutor_profile_id);
+    return (
+      <CoursePathHub
+        studentId={studentId}
+        courseId={courseId}
+        progress={progress}
+        tutor={activeTutor}
+      />
+    );
+  }
+
   return (
     <KcTutor
       variant="learn"
@@ -93,8 +101,9 @@ export default async function CourseTutorPage({
       progress={progress}
       session={session}
       error={error}
-      variables={variables}
-      turns={turns}
+      variables={[]}
+      turns={[]}
+      coursePathHref={`/learn/${studentId}/course/${courseId}`}
     />
   );
 }

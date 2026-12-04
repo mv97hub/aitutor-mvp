@@ -1,0 +1,503 @@
+/* Duolingo for Anything — Winding Course Path, 4-Rung Stage Studio & Habit Engine */
+
+.dfa-path-shell {
+  max-width: 960px;
+  margin: 0 auto;
+  padding: 20px 18px 80px;
+}
+
+.dfa-path-topbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  background: var(--paper-2);
+  border: 1px solid var(--line);
+  border-radius: 18px;
+  padding: 14px 18px;
+  box-shadow: var(--shadow);
+  margin-bottom: 18px;
+}
+
+.dfa-path-topbar-left,
+.dfa-path-topbar-right {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.dfa-path-topbar h1 {
+  margin: 0;
+  font-size: 1.25rem;
+  font-family: var(--serif);
+}
+
+/* Unit Theme Palettes */
+.palette-emerald { --unit-accent: #1d6b45; --unit-wash: #e5f4ea; --unit-deep: #12482e; }
+.palette-sapphire { --unit-accent: #1d568a; --unit-wash: #e6f0fa; --unit-deep: #12385c; }
+.palette-amber { --unit-accent: #9a5b13; --unit-wash: #fcf2e3; --unit-deep: #6b3e0a; }
+.palette-violet { --unit-accent: #5e3c8a; --unit-wash: #f0eaf9; --unit-deep: #3d245d; }
+.palette-coral { --unit-accent: #b8421b; --unit-wash: #fdeee8; --unit-deep: #7a290f; }
+.palette-teal { --unit-accent: #0f6e6b; --unit-wash: #e4f4f3; --unit-deep: #0b3d3b; }
+
+.dfa-sticky-unit-banner {
+  position: sticky;
+  top: 10px;
+  z-index: 20;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  background: var(--unit-accent, var(--teal));
+  color: #fff;
+  border-radius: 18px;
+  padding: 16px 22px;
+  box-shadow: 0 12px 28px rgba(28, 25, 21, 0.16);
+  margin-bottom: 24px;
+  transition: background-color 220ms ease;
+}
+
+.dfa-sticky-unit-banner .eyebrow {
+  color: rgba(255, 255, 255, 0.85);
+  margin: 0 0 4px;
+}
+
+.dfa-sticky-unit-banner h2 {
+  margin: 0;
+  font-size: 1.2rem;
+}
+
+.dfa-sticky-cando {
+  margin: 6px 0 0;
+  font-size: 0.92rem;
+  opacity: 0.94;
+}
+
+.dfa-guidebook-btn {
+  background: rgba(255, 255, 255, 0.18);
+  color: #fff;
+  border: 2px solid rgba(255, 255, 255, 0.45);
+  border-radius: 14px;
+  padding: 10px 16px;
+  font-weight: 700;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.dfa-guidebook-btn:hover {
+  background: rgba(255, 255, 255, 0.28);
+}
+
+.dfa-warmup-strip {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  background: #fff7e6;
+  border: 1.5px solid #e6b85c;
+  border-radius: 16px;
+  padding: 12px 18px;
+  margin-bottom: 18px;
+}
+
+.dfa-unit-section {
+  background: var(--paper-2);
+  border: 1px solid var(--line);
+  border-radius: 22px;
+  padding: 22px 20px 32px;
+  margin-bottom: 28px;
+  box-shadow: var(--shadow);
+}
+
+.dfa-unit-card-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 14px;
+  flex-wrap: wrap;
+  border-bottom: 1px solid var(--line);
+  padding-bottom: 14px;
+  margin-bottom: 26px;
+}
+
+.dfa-unit-card-head h3 {
+  margin: 4px 0;
+  font-family: var(--serif);
+  color: var(--unit-deep, var(--ink));
+}
+
+.dfa-unit-card-actions {
+  display: flex;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.dfa-stones-column {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 26px;
+  padding: 8px 0;
+}
+
+.dfa-stone-row {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  position: relative;
+  transition: transform 200ms ease;
+}
+
+.dfa-frontier-callout {
+  margin-bottom: 8px;
+}
+
+.dfa-start-pill {
+  display: inline-block;
+  background: var(--unit-accent, var(--teal));
+  color: #fff;
+  font-size: 0.76rem;
+  font-weight: 800;
+  letter-spacing: 0.06em;
+  padding: 5px 12px;
+  border-radius: 999px;
+  box-shadow: 0 4px 12px rgba(15, 110, 107, 0.28);
+}
+
+.dfa-stone-anchor {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  position: relative;
+}
+
+.dfa-stone-companion {
+  margin-right: -4px;
+}
+
+.dfa-stone-btn {
+  position: relative;
+  width: 86px;
+  height: 86px;
+  border-radius: 50%;
+  border: none;
+  background: var(--unit-wash, #e4f4f3);
+  color: var(--unit-deep, var(--ink));
+  box-shadow: 0 6px 0 var(--unit-accent, var(--teal)), 0 10px 20px rgba(28, 25, 21, 0.12);
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  transition: transform 90ms ease, box-shadow 90ms ease;
+}
+
+.dfa-stone-btn:active:not([aria-disabled="true"]) {
+  transform: translateY(4px);
+  box-shadow: 0 2px 0 var(--unit-accent, var(--teal));
+}
+
+.dfa-stone-btn.crown-gold_independent {
+  background: linear-gradient(145deg, #fff6cc, #f7d768);
+  box-shadow: 0 6px 0 #b8860b, 0 10px 22px rgba(184, 134, 11, 0.25);
+}
+
+.dfa-stone-btn.crown-silver_guided {
+  background: linear-gradient(145deg, #f3f6f9, #d4dde6);
+  box-shadow: 0 6px 0 #7a8b9c, 0 10px 20px rgba(80, 95, 110, 0.18);
+}
+
+.dfa-stone-row.is-locked .dfa-stone-btn {
+  background: #ebe4d8;
+  color: #8c8274;
+  box-shadow: 0 5px 0 #c9bfb0;
+}
+
+.dfa-stone-btn.is-pulsing {
+  outline: 4px solid rgba(15, 110, 107, 0.25);
+  outline-offset: 5px;
+}
+
+.dfa-stone-ring {
+  position: absolute;
+  inset: 0;
+  width: 86px;
+  height: 86px;
+  transform: rotate(-90deg);
+}
+
+.dfa-stone-ring-track {
+  fill: none;
+  stroke: rgba(0, 0, 0, 0.08);
+  stroke-width: 5;
+}
+
+.dfa-stone-ring-fill {
+  fill: none;
+  stroke: var(--unit-accent, var(--teal));
+  stroke-width: 5;
+  stroke-linecap: round;
+}
+
+.dfa-stone-core {
+  font-size: 1.7rem;
+  z-index: 1;
+}
+
+.dfa-stone-caption {
+  text-align: center;
+  max-width: 220px;
+  margin-top: 8px;
+}
+
+.dfa-stone-caption strong {
+  display: block;
+  font-size: 0.96rem;
+}
+
+.dfa-stone-caption small {
+  color: var(--ink-soft);
+  font-size: 0.82rem;
+}
+
+.dfa-stone-warmup-chip {
+  background: #fff4d6;
+  border: 1.5px solid #d99b26;
+  color: #704b06;
+  border-radius: 999px;
+  padding: 5px 10px;
+  font-size: 0.78rem;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.dfa-lock-popover {
+  margin-top: 8px;
+  background: #fff;
+  border: 1.5px solid var(--line);
+  border-radius: 14px;
+  padding: 10px 14px;
+  max-width: 260px;
+  text-align: center;
+  box-shadow: var(--shadow);
+  font-size: 0.86rem;
+}
+
+/* Unit Guidebook & Trophy Drawers */
+.dfa-guidebook-drawer,
+.dfa-trophy-drawer {
+  max-width: 680px;
+  width: min(94vw, 680px);
+  max-height: 88vh;
+  overflow-y: auto;
+}
+
+.dfa-guidebook-section {
+  margin-bottom: 20px;
+}
+
+.dfa-guidebook-cards {
+  display: grid;
+  gap: 12px;
+}
+
+.dfa-guidebook-card {
+  background: var(--paper);
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  padding: 14px 16px;
+}
+
+.dfa-analogy-note {
+  margin-top: 8px;
+  color: var(--teal-deep);
+  font-style: italic;
+}
+
+.dfa-trophy-course-tabs {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin: 14px 0;
+}
+
+/* Stage Studio Cards (P2) & Celebration Sheets */
+.dfa-stage-card {
+  background: var(--paper-2);
+  border: 1.5px solid var(--line);
+  border-radius: 18px;
+  padding: 16px 18px;
+  margin-bottom: 14px;
+  box-shadow: 0 8px 22px rgba(48, 32, 12, 0.06);
+}
+
+.dfa-stage-card-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+  margin-bottom: 10px;
+}
+
+.dfa-rung-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 0.76rem;
+  font-weight: 800;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  padding: 4px 10px;
+  border-radius: 999px;
+  background: #e4f4f3;
+  color: var(--teal-deep);
+}
+
+.dfa-rung-badge.is-rung-4 {
+  background: #f0eaf9;
+  color: #3d245d;
+  border: 1px solid #cbb8ea;
+}
+
+.dfa-case-split-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  gap: 12px;
+  margin: 10px 0;
+}
+
+.dfa-case-box {
+  background: var(--paper);
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  padding: 12px 14px;
+}
+
+.dfa-passage-reader {
+  background: #fffdf9;
+  border: 1.5px solid var(--line);
+  border-radius: 16px;
+  padding: 14px 16px;
+  max-height: 280px;
+  overflow-y: auto;
+  margin-bottom: 12px;
+}
+
+.dfa-passage-sentence {
+  cursor: pointer;
+  border-radius: 6px;
+  padding: 2px 3px;
+  transition: background-color 120ms ease;
+}
+
+.dfa-passage-sentence:hover {
+  background: #e4f4f3;
+}
+
+.dfa-passage-sentence.is-cited {
+  background: #fff1b8;
+  font-weight: 600;
+  outline: 1.5px solid #d99b26;
+}
+
+.dfa-concept-pills {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 8px 0;
+}
+
+.dfa-concept-pill {
+  background: var(--paper);
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  padding: 4px 11px;
+  font-size: 0.82rem;
+}
+
+.dfa-feedback-sheet {
+  border-radius: 16px;
+  padding: 12px 16px;
+  margin: 10px 0;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  background: var(--good-wash);
+  border: 1.5px solid var(--good);
+}
+
+.dfa-feedback-sheet.is-nudge {
+  background: #fff7e6;
+  border-color: #d99b26;
+}
+
+/* Habit Engine Surfaces (P3) */
+.dfa-habits-bar {
+  display: grid;
+  gap: 12px;
+  margin: 14px 0 20px;
+}
+
+.dfa-rhythm-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  background: var(--paper-2);
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  padding: 12px 16px;
+}
+
+.dfa-rhythm-pills {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.dfa-quests-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+  gap: 12px;
+}
+
+.dfa-quest-card {
+  background: var(--paper-2);
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  padding: 12px 14px;
+}
+
+.dfa-quest-card.is-complete {
+  background: var(--good-wash);
+  border-color: var(--good);
+}
+
+.dfa-chest-banner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  background: linear-gradient(135deg, #fff8dc, #fceabb);
+  border: 1.5px solid #d9a426;
+  border-radius: 16px;
+  padding: 14px 18px;
+}
+
+@media (max-width: 600px) {
+  .dfa-stone-row {
+    transform: none !important;
+  }
+  .dfa-sticky-unit-banner {
+    flex-direction: column;
+    align-items: flex-start;
+  }
+}

@@ -1051,3 +1051,287 @@ def reset_course_placement(db: Session, student_id: uuid.UUID, goal_id: uuid.UUI
         row.placement_state = {}
         row.updated_at = _utcnow()
         db.flush()
+
+
+UNIT_JUMP_MAX_PROBES_CAP = 3
+
+
+def start_unit_jump_placement(
+    db: Session,
+    goal: KcGoal,
+    student: Student,
+    unit_index: int,
+) -> dict:
+    """Start (or resume) a unit-scoped 'JUMP HERE?' topological check over unmastered ancestors (DFA-05)."""
+    from app.course_path import group_course_units
+    from app.kc import load_targets
+
+    _require_real_student(student)
+    if not goal.ready:
+        raise HTTPException(status_code=422, detail="This course is not ready.")
+
+    targets = load_targets(db, goal)
+    units = group_course_units(db, goal, targets)
+    if unit_index <= 0 or unit_index >= len(units):
+        raise HTTPException(status_code=422, detail="Jump-ahead is only available on locked future units.")
+
+    entry_node: KcNode = units[unit_index]["nodes"][0]
+    dag = build_course_dag(db, targets)
+    ancestors = dag.ancestors_by_id.get(entry_node.id, set())
+
+    existing_known = {
+        row.kc_id
+        for row in db.scalars(
+            select(KcState).where(
+                KcState.student_id == student.id,
+                KcState.kc_id.in_(list(ancestors) if ancestors else [entry_node.id]),
+                KcState.status == "known",
+            )
+        )
+    }
+    unmastered_ordered = [nid for nid in dag.ordered_ids if nid in ancestors and nid not in existing_known]
+    if not unmastered_ordered:
+        return {
+            "status": "completed",
+            "unlocked": True,
+            "unit_index": unit_index,
+            "probes_used": 0,
+            "max_probes": 0,
+            "surmised_count": 0,
+            "surmised_kc_ids": [],
+            "starting_component": {"id": str(entry_node.id), "code": entry_node.code, "title": entry_node.title},
+            "probe": None,
+            "message": f"{units[unit_index]['title']} is already unlocked!",
+        }
+
+    max_probes = min(UNIT_JUMP_MAX_PROBES_CAP, max(1, math.ceil(math.log2(len(unmastered_ordered) + 1))))
+    course_state = _get_or_create_course_state(db, student.id, goal.id)
+    pstate = dict(course_state.placement_state or {})
+    unit_jumps = dict(pstate.get("unit_jumps") or {})
+    ukey = str(unit_index)
+
+    existing_jump = unit_jumps.get(ukey) if isinstance(unit_jumps.get(ukey), dict) else {}
+    if existing_jump.get("status") == "in_progress" and existing_jump.get("current_kc_id"):
+        try:
+            cur_uuid = uuid.UUID(str(existing_jump["current_kc_id"]))
+            cur_node = dag.nodes_by_id.get(cur_uuid)
+            if cur_node is not None and cur_uuid in set(unmastered_ordered):
+                hist = list(existing_jump.get("history") or [])
+                return {
+                    "status": "in_progress",
+                    "unit_index": unit_index,
+                    "probes_used": len(hist),
+                    "max_probes": int(existing_jump.get("max_probes") or max_probes),
+                    "probe": _probe_payload(
+                        cur_node,
+                        probe_number=len(hist) + 1,
+                        max_probes=int(existing_jump.get("max_probes") or max_probes),
+                    ),
+                }
+        except ValueError:
+            pass
+
+    # Probe from highest prerequisite ancestor downward / binary median so passing top ancestor unlocks all!
+    mid = len(unmastered_ordered) - 1 if len(unmastered_ordered) <= 2 else (len(unmastered_ordered) // 2)
+    # Wait: if A has 3 chain nodes [n1, n2, n3], probing n2 first (mid=1) -> pass surmises {n1, n2}, leaving [n3] (probe 2 -> pass surmises {n1,n2,n3} in 2 probes <= 3!).
+    first_id = unmastered_ordered[mid]
+    first_node = dag.nodes_by_id[first_id]
+
+    unit_jumps[ukey] = {
+        "status": "in_progress",
+        "entry_kc_id": str(entry_node.id),
+        "ancestor_ids": [str(nid) for nid in unmastered_ordered],
+        "candidate_ids": [str(nid) for nid in unmastered_ordered],
+        "known_ids": [],
+        "unknown_ids": [],
+        "current_kc_id": str(first_id),
+        "max_probes": max_probes,
+        "history": [],
+        "started_at": _utcnow().isoformat(),
+    }
+    pstate["unit_jumps"] = unit_jumps
+    course_state.placement_state = pstate
+    course_state.updated_at = _utcnow()
+    db.flush()
+
+    return {
+        "status": "in_progress",
+        "unit_index": unit_index,
+        "probes_used": 0,
+        "max_probes": max_probes,
+        "probe": _probe_payload(first_node, probe_number=1, max_probes=max_probes),
+    }
+
+
+def answer_unit_jump_probe(
+    db: Session,
+    *,
+    goal: KcGoal,
+    student: Student,
+    unit_index: int,
+    kc_id: uuid.UUID,
+    choice_id: str | None = None,
+    answer: str = "",
+    unsure: bool = False,
+) -> dict:
+    """Grade one unit-jump probe, surmise transitive ancestors in `A`, and unlock `unit_index` if all `A` pass."""
+    from app.course_path import group_course_units
+    from app.kc import load_targets
+
+    _require_real_student(student)
+    targets = load_targets(db, goal)
+    units = group_course_units(db, goal, targets)
+    if unit_index <= 0 or unit_index >= len(units):
+        raise HTTPException(status_code=422, detail="Invalid unit index for jump-ahead.")
+    entry_node: KcNode = units[unit_index]["nodes"][0]
+    dag = build_course_dag(db, targets)
+
+    course_state = _get_course_state(db, student.id, goal.id)
+    pstate = dict(course_state.placement_state or {}) if course_state is not None else {}
+    unit_jumps = dict(pstate.get("unit_jumps") or {})
+    ukey = str(unit_index)
+    jstate = dict(unit_jumps.get(ukey) or {})
+    if jstate.get("status") != "in_progress":
+        raise HTTPException(status_code=409, detail="Start the unit jump check before answering.")
+    if _clean_text(jstate.get("current_kc_id")) != str(kc_id):
+        raise HTTPException(status_code=409, detail="That unit jump question is no longer active.")
+
+    node = dag.nodes_by_id.get(kc_id)
+    if node is None:
+        raise HTTPException(status_code=404, detail="That topic is not part of this course.")
+
+    ancestor_pool = [uuid.UUID(cid) for cid in (jstate.get("ancestor_ids") or []) if uuid.UUID(cid) in dag.nodes_by_id]
+    ancestor_set = set(ancestor_pool)
+    candidates = [uuid.UUID(cid) for cid in (jstate.get("candidate_ids") or []) if uuid.UUID(cid) in ancestor_set]
+    known_ids = {uuid.UUID(cid) for cid in (jstate.get("known_ids") or []) if uuid.UUID(cid) in ancestor_set}
+    unknown_ids = {uuid.UUID(cid) for cid in (jstate.get("unknown_ids") or []) if uuid.UUID(cid) in ancestor_set}
+    history = list(jstate.get("history") or [])
+    max_probes = int(jstate.get("max_probes") or UNIT_JUMP_MAX_PROBES_CAP)
+
+    is_unsure = bool(unsure) or _clean_text(choice_id) == UNSURE_CHOICE_ID
+    check = _extract_node_check(node, for_warmup=False)
+    passed = False if is_unsure else _grade_check(check, choice_id=choice_id, answer=answer)
+
+    mid = candidates.index(kc_id) if kc_id in candidates else (len(candidates) // 2)
+    if passed:
+        known_ids |= ({kc_id} | dag.ancestors_by_id.get(kc_id, set())) & ancestor_set
+        next_candidates = [cid for cid in candidates[mid + 1 :] if cid not in known_ids and cid not in unknown_ids]
+        step_feedback = "Awesome — you've got that down!"
+    else:
+        unknown_ids |= ({kc_id} | dag.descendants_by_id.get(kc_id, set())) & ancestor_set
+        next_candidates = [cid for cid in candidates[:mid] if cid not in known_ids and cid not in unknown_ids]
+        step_feedback = "Good to know — we'll build up to this step by step!"
+
+    history.append(
+        {
+            "kc_id": str(kc_id),
+            "code": node.code,
+            "passed": passed,
+            "unsure": is_unsure,
+            "at": _utcnow().isoformat(),
+        }
+    )
+
+    if not next_candidates or len(history) >= max_probes:
+        now = _utcnow()
+        ordered_known = [nid for nid in ancestor_pool if nid in known_ids]
+        for nid in ordered_known:
+            srow = db.scalar(select(KcState).where(KcState.student_id == student.id, KcState.kc_id == nid))
+            if srow is None:
+                srow = KcState(
+                    student_id=student.id,
+                    kc_id=nid,
+                    status="known",
+                    stability=PLACEMENT_SURMISE_STABILITY,
+                    last_practiced=now,
+                )
+                db.add(srow)
+            else:
+                srow.status = "known"
+                srow.stability = round(max(float(srow.stability or 0.0), PLACEMENT_SURMISE_STABILITY), 2)
+                srow.last_practiced = now
+            srow.result = {
+                "status": "known",
+                "source": "unit_jump_surmise",
+                "justification": f"Surmised known during Jump-Here check for {units[unit_index]['title']}.",
+                "strong": "Demonstrated prerequisite mastery.",
+                "work_on": f"Ready for {entry_node.title}.",
+            }
+
+        unlocked = set(ancestor_pool) <= known_ids
+        if unlocked:
+            target_node = entry_node
+            msg = f"🎉 Unlocked {units[unit_index]['title']}! Jump right into {entry_node.title}."
+        else:
+            # Find next frontier stone to learn without shame
+            frontier_id = next((nid for nid in ancestor_pool if nid not in known_ids), entry_node.id)
+            target_node = dag.nodes_by_id.get(frontier_id, entry_node)
+            skipped = len(ordered_known)
+            msg = (
+                f"Nice work! You skipped {skipped} stage{'s' if skipped != 1 else ''} — let's pick up at {target_node.title}."
+                if skipped > 0
+                else f"Let's build the foundation first starting with {target_node.title}!"
+            )
+
+        jstate.update(
+            {
+                "status": "completed",
+                "unlocked": unlocked,
+                "candidate_ids": [],
+                "known_ids": [str(nid) for nid in ordered_known],
+                "unknown_ids": [str(nid) for nid in ancestor_pool if nid in unknown_ids],
+                "current_kc_id": None,
+                "history": history,
+                "completed_at": now.isoformat(),
+            }
+        )
+        unit_jumps[ukey] = jstate
+        pstate["unit_jumps"] = unit_jumps
+        if course_state is not None:
+            course_state.placement_state = pstate
+            course_state.updated_at = now
+        db.flush()
+        return {
+            "status": "completed",
+            "unit_index": unit_index,
+            "unlocked": unlocked,
+            "last_passed": passed,
+            "step_feedback": step_feedback,
+            "probes_used": len(history),
+            "max_probes": max_probes,
+            "surmised_count": len(ordered_known),
+            "surmised_kc_ids": [str(nid) for nid in ordered_known],
+            "starting_component": {"id": str(target_node.id), "code": target_node.code, "title": target_node.title},
+            "probe": None,
+            "message": msg,
+        }
+
+    next_mid = len(next_candidates) - 1 if len(next_candidates) <= 2 else (len(next_candidates) // 2)
+    next_id = next_candidates[next_mid]
+    next_node = dag.nodes_by_id[next_id]
+
+    jstate.update(
+        {
+            "candidate_ids": [str(nid) for nid in next_candidates],
+            "known_ids": [str(nid) for nid in ancestor_pool if nid in known_ids],
+            "unknown_ids": [str(nid) for nid in ancestor_pool if nid in unknown_ids],
+            "current_kc_id": str(next_id),
+            "history": history,
+        }
+    )
+    unit_jumps[ukey] = jstate
+    pstate["unit_jumps"] = unit_jumps
+    if course_state is not None:
+        course_state.placement_state = pstate
+        course_state.updated_at = _utcnow()
+    db.flush()
+
+    return {
+        "status": "in_progress",
+        "unit_index": unit_index,
+        "last_passed": passed,
+        "step_feedback": step_feedback,
+        "probes_used": len(history),
+        "max_probes": max_probes,
+        "probe": _probe_payload(next_node, probe_number=len(history) + 1, max_probes=max_probes),
+    }

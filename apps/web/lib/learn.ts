@@ -8,7 +8,7 @@ import {
 } from "./kc-layer-fields.ts";
 import type { KcTutorCourse } from "./kc.ts";
 import { DEFAULT_KC_MODEL, kcModel } from "./kc-models.ts";
-import type { Student } from "./types.ts";
+import type { Student, TutorProfile } from "./types.ts";
 
 /** Keep these thresholds aligned with apps/api/app/learn_stars.py. */
 export const EXPLORER_RANKS = [
@@ -418,6 +418,72 @@ export function blindExamHref(
 ): string {
   const normalized = basePath === "/learn-mobile" ? "/learn" : basePath;
   return `${normalized}/${studentId}/course/${courseId}/exam?phase=${phase}`;
+}
+
+export function learnStagePath(
+  basePath: string,
+  studentId: string,
+  courseId: string,
+  kcId: string,
+): string {
+  return `${basePath}/${studentId}/course/${courseId}/stage/${kcId}`;
+}
+
+const S_CURVE_OFFSETS = [0, 46, 58, 0, -46, -58] as const;
+
+export function stoneHorizontalOffsetPx(index: number): number {
+  const safe = Math.max(0, Math.floor(index));
+  return S_CURVE_OFFSETS[safe % S_CURVE_OFFSETS.length];
+}
+
+export function resolveCourseTutor(
+  profiles: TutorProfile[],
+  courseTutor?: { id?: string; name?: string; avatar_preset?: string; avatar_url?: string | null } | null,
+  preferredId?: string | null,
+): TutorProfile {
+  const targetId = courseTutor?.id || preferredId || "";
+  const found =
+    profiles.find((p) => p.id === targetId || p.slug === targetId) ??
+    profiles.find((p) => p.is_default || p.id === "default");
+  if (found) return found;
+  return {
+    id: courseTutor?.id || "default",
+    name: courseTutor?.name || "Tutor",
+    slug: "default",
+    description: "Your guide for this course.",
+    avatar_preset: courseTutor?.avatar_preset || "default_circle",
+    avatar_url: courseTutor?.avatar_url ?? null,
+    is_default: true,
+    instructive: 3,
+    persona: "coach",
+    lexicon: "adaptive_to_child",
+    voice_override: false,
+    metaphors: "everyday",
+    sidekick: "none",
+    struggle_window: "standard",
+    anti_spoiler: true,
+    one_question: true,
+    use_interests: true,
+    stay_on_course: true,
+    growth_praise: true,
+    misconception_policy: "explain_and_retry_once",
+    self_explanation: true,
+    enrichment: "on_request",
+  };
+}
+
+export function findFrontierStoneId(
+  units: { stones: { id: string; stone_type: string; child_status: string }[] }[],
+): string | null {
+  const all = units.flatMap((u) => u.stones);
+  const inProg = all.find(
+    (s) => s.stone_type !== "pre_exam" && s.stone_type !== "post_exam" && s.child_status === "In Progress",
+  );
+  if (inProg) return inProg.id;
+  const upNext = all.find(
+    (s) => s.stone_type !== "pre_exam" && s.stone_type !== "post_exam" && s.child_status === "Up Next",
+  );
+  return upNext?.id ?? null;
 }
 
 export const STAR_TOOLTIP =

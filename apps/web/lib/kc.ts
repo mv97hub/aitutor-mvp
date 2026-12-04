@@ -359,6 +359,44 @@ export type KcOpportunityItem = {
   detail: string | null;
 };
 
+export type KcPathStone = {
+  id: string;
+  kc_id: string | null;
+  code: string;
+  title: string;
+  stone_type: "pre_exam" | "concept" | "synthesis" | "warmup" | "patch" | "post_exam";
+  status: "completed" | "in_progress" | "not_started";
+  child_status: string;
+  crown_tier: "none" | "silver_guided" | "gold_independent";
+  freshness_pct: number;
+  needs_warmup: boolean;
+  ring_segments: { done: number; total: number };
+  prerequisite_titles: string[];
+  reason?: string;
+  stars: number;
+};
+
+export type KcUnitGuidebook = {
+  core_ideas: { kc_id: string; title: string; summary: string }[];
+  explanation_cards: { stage_title: string; title: string; explanation: string; analogy: string }[];
+  worked_examples: { stage_title: string; problem_statement: string; steps: string[] }[];
+  watch_out_for: string[];
+};
+
+export type KcPathUnit = {
+  unit_index: number;
+  unit_id: string;
+  title: string;
+  description: string;
+  theme_palette: string;
+  can_do_statements: string[];
+  guidebook: KcUnitGuidebook;
+  jump_here_eligible: boolean;
+  completed_stones: number;
+  total_stones: number;
+  stones: KcPathStone[];
+};
+
 export type KcProgress = {
   course_id: string;
   title: string;
@@ -457,6 +495,7 @@ export type KcProgress = {
   cards: KcCard[];
   warmups?: KcWarmupItem[];
   placement?: KcPlacementSummary | null;
+  path_units?: KcPathUnit[];
 };
 
 export type KcTutorCourse = {

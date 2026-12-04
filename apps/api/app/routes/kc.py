@@ -100,9 +100,11 @@ from app.kc_course_io import (
 from app.kc_prompt_tester import PromptTesterIn, preview_kc_prompt
 from app.kc_placement import (
     answer_placement_probe,
+    answer_unit_jump_probe,
     placement_summary,
     skip_placement,
     start_placement,
+    start_unit_jump_placement,
     submit_warmup_check,
 )
 from app.schemas import KcChatDetail, KcChatSummary, ModelPromptIn, ModelPromptOut, TokenUsageIn, TokenUsageTurn
@@ -837,6 +839,44 @@ def post_course_placement_skip(
         goal=_course_or_404(db, course_id),
         student=_student_or_404(db, body.student_id),
     )
+
+
+@router.post("/kc/tutor/courses/{course_id}/placement/unit/{unit_index}/start")
+def post_unit_jump_placement_start(
+    course_id: uuid.UUID,
+    unit_index: int,
+    body: PlacementStudentIn,
+    db: Session = Depends(get_db),
+) -> dict:
+    res = start_unit_jump_placement(
+        db,
+        _course_or_404(db, course_id),
+        _student_or_404(db, body.student_id),
+        unit_index,
+    )
+    db.commit()
+    return res
+
+
+@router.post("/kc/tutor/courses/{course_id}/placement/unit/{unit_index}/answer")
+def post_unit_jump_placement_answer(
+    course_id: uuid.UUID,
+    unit_index: int,
+    body: PlacementAnswerIn,
+    db: Session = Depends(get_db),
+) -> dict:
+    res = answer_unit_jump_probe(
+        db,
+        goal=_course_or_404(db, course_id),
+        student=_student_or_404(db, body.student_id),
+        unit_index=unit_index,
+        kc_id=body.kc_id,
+        choice_id=body.choice_id,
+        answer=body.answer,
+        unsure=body.unsure,
+    )
+    db.commit()
+    return res
 
 
 @router.post("/kc/tutor/courses/{course_id}/warmups/{kc_id}/submit")

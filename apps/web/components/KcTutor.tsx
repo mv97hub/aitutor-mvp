@@ -6,6 +6,7 @@ import { KcBanner } from "@/components/KcBanner";
 import { KcDebugPanel } from "@/components/KcDebugPanel";
 import { KcLesson } from "@/components/learn/KcLesson";
 import { LearnCourseBar, LearnQuestPanel, type TutorMood } from "@/components/learn/LearnQuestPanel";
+import { UnitGuidebookDrawer } from "@/components/learn/path/UnitGuidebookDrawer";
 import { TutorAvatar } from "@/components/TutorAvatar";
 import { api } from "@/lib/api";
 import type { KcBlockProgress, KcDebugVariable, KcProgress, KcTutorCourse, KcTutorSession } from "@/lib/kc";
@@ -27,7 +28,7 @@ import {
 } from "@/lib/kc-layer-fields";
 import { KC_MODEL_OPTIONS, explicitKcModel, kcModel, type KcModel } from "@/lib/kc-models";
 import { tutorPath } from "@/lib/kc-tutor-path";
-import { friendlyStrength, learnCoursePath, stageBarPercent, topicStars } from "@/lib/learn";
+import { friendlyStrength, learnCoursePath, learnStagePath, stageBarPercent, topicStars } from "@/lib/learn";
 import type { Student, TutorProfile } from "@/lib/types";
 import { useRouter } from "next/navigation";
 
@@ -168,6 +169,7 @@ export function KcTutor({
   variables,
   turns,
   variant = "workbench",
+  coursePathHref,
 }: {
   students: Student[];
   courses: KcTutorCourse[];
@@ -182,10 +184,12 @@ export function KcTutor({
   variables: KcDebugVariable[];
   turns: KcDebugTurn[];
   variant?: "workbench" | "learn";
+  coursePathHref?: string;
 }) {
   const learnMode = variant === "learn";
   const [debugOpen, setDebugOpen] = useState(false);
   const [panelOpen, setPanelOpen] = useState(false);
+  const [guidebookOpen, setGuidebookOpen] = useState(false);
   const [mood, setMood] = useState<TutorMood>("ready");
   const course = courses.find((item) => item.id === courseId) ?? null;
   const learner = students.find((item) => item.id === studentId) ?? null;
@@ -451,15 +455,21 @@ export function KcTutor({
   const homeHref = `/learn/${studentId}`;
 
   function openLearnTopic(nextKc: string) {
-    router.push(learnCoursePath(studentId, courseId, { kc: nextKc }));
+    router.push(learnStagePath("/learn", studentId, courseId, nextKc));
     router.refresh();
   }
+
+  const activePathUnit =
+    (progress?.path_units ?? []).find((u) => u.stones.some((s) => s.kc_id === openKc)) ??
+    progress?.path_units?.[0] ??
+    null;
 
   return (
     <main className={`ds-shell kc-screen${learnMode ? " learn-course" : ""}${debugOpen ? " is-debug" : ""}${panelOpen ? " is-panel" : ""}`}>
       {learnMode ? (
         <LearnCourseBar
           homeHref={homeHref}
+          coursePathHref={coursePathHref || `/learn/${studentId}/course/${courseId}`}
           title={course?.title || progress?.title || "Course"}
           done={progress?.completed_count ?? course?.completed_count ?? 0}
           total={progress?.total_count ?? course?.component_count ?? 0}
@@ -469,6 +479,7 @@ export function KcTutor({
           panelOpen={panelOpen}
           onDebug={() => setDebugOpen((open) => !open)}
           onPanel={() => setPanelOpen((open) => !open)}
+          onOpenGuidebook={activePathUnit ? () => setGuidebookOpen(true) : undefined}
         />
       ) : (
       <KcBanner name="KC Tutor">
@@ -753,6 +764,9 @@ export function KcTutor({
         ) : null}
       </section>
       {debugOpen ? <KcDebugPanel variables={variables} turns={turns} /> : null}
+      {guidebookOpen && activePathUnit ? (
+        <UnitGuidebookDrawer unit={activePathUnit} onClose={() => setGuidebookOpen(false)} />
+      ) : null}
     </main>
   );
 }
