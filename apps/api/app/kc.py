@@ -3324,6 +3324,8 @@ def _block_context(db: Session, session: KcSession, node: KcNode | None):
     index = min(max(int(session.step or 0), 0), len(blocks) - 1) if blocks else 0
     block = blocks[index] if blocks else None
     state = dict(session.active_block_state or {})
+    if bool(state.get("fast_open")):
+        cfg = {**cfg, "opt_in_summary_check": True, "interactive_stage_choices": True}
     if block is not None and not str(state.get("substep") or "").strip():
         state["substep"] = default_substep_for_block(block, cfg)
     data = block.get("data") if isinstance(block, dict) and isinstance(block.get("data"), dict) else {}
@@ -3549,6 +3551,13 @@ def session_out(db: Session, session: KcSession) -> dict:
     redirect = db.get(KcNode, session.redirect_kc_id) if session.redirect_kc_id else None
     student = db.get(Student, session.student_id)
     tutor_model = effective_child_profile(student)["tutor_model"]
+    from app.stage_cards import build_active_block_card
+
+    active_card = (
+        build_active_block_card(block, substep, state, cfg)
+        if block is not None and session.status == "in_progress"
+        else None
+    )
     return {
         "id": str(session.id),
         "student_id": str(session.student_id),
@@ -3579,6 +3588,7 @@ def session_out(db: Session, session: KcSession) -> dict:
         "topic_index": _topic_index(state),
         "needs_speech": needs_speech,
         "choice": choice,
+        "active_block_card": active_card,
         "redirect": None
         if redirect is None
         else {"id": str(redirect.id), "code": redirect.code, "title": redirect.title},
@@ -3604,6 +3614,7 @@ def open_session(
     node: KcNode,
     *,
     tutor_profile_id: str | int | None = None,
+    fast_open: bool = False,
 ) -> KcSession:
     if not goal.ready:
         raise HTTPException(status_code=422, detail="This course is not ready.")
@@ -3631,12 +3642,33 @@ def open_session(
             db.flush()
         if _last_block_finished(node, existing):
             _close_finished_walk(db, existing, node)
+        elif fast_open:
+            est = dict(existing.active_block_state or {})
+            if not est.get("fast_open"):
+                est["fast_open"] = True
+                existing.active_block_state = est
+                db.flush()
+            msgs = _session_messages(db, existing)
+            if _needs_speech(existing, msgs):
+                from app.stage_cards import deterministic_block_opening_speech
+
+                eblocks = stored_blocks(node)
+                eidx = min(max(int(existing.step or 0), 0), len(eblocks) - 1) if eblocks else 0
+                eblk = eblocks[eidx] if eblocks else None
+                esub = str(est.get("substep") or "")
+                eopen = deterministic_block_opening_speech(eblk, esub)
+                if eopen:
+                    record_speech(db, existing, eopen)
         return existing
     blocks = stored_blocks(node)
     cfg = effective_kc_tutor_config(active_profile)
+    if fast_open:
+        cfg = {**cfg, "opt_in_summary_check": True, "interactive_stage_choices": True}
     substep = default_substep_for_block(blocks[0], cfg) if blocks else "main"
     version = scoring_version_for_blocks(blocks)
     state = initial_block_state(blocks[0], cfg) if blocks else {"substep": substep, "dialogue_turns": 0}
+    if fast_open:
+        state = {**state, "fast_open": True}
     if version >= REQUIREMENT_SCORE and blocks:
         state = {**state, "requirements": freeze_requirements(blocks[0], cfg)}
     course_run = _ensure_course_run(db, student.id, goal.id)
@@ -3666,6 +3698,12 @@ def open_session(
     db.flush()
     if version >= REQUIREMENT_SCORE and blocks:
         _sync_visit(db, session, blocks[0], 0, state.get("requirements") or [], finished=False)
+    if fast_open and blocks:
+        from app.stage_cards import deterministic_block_opening_speech
+
+        opening_text = deterministic_block_opening_speech(blocks[0], str(state.get("substep") or ""), cfg)
+        if opening_text:
+            record_speech(db, session, opening_text)
     return session
 
 
@@ -4764,6 +4802,8 @@ def apply_decision(db: Session, session: KcSession, body: dict) -> dict:
         goal = _course_or_404(db, session.goal_id)
     if not blocks:
         raise HTTPException(status_code=422, detail="This component has no blocks yet.")
+    if not pending and body.get("pending_answer"):
+        pending = str(body.get("pending_answer") or "").strip() or None
     if not pending and not any(message.role == "user" for message in messages):
         raise HTTPException(status_code=422, detail="Write an answer first.")
     answer = pending or next(message.content for message in reversed(messages) if message.role == "user")
@@ -4964,6 +5004,8 @@ def apply_decision(db: Session, session: KcSession, body: dict) -> dict:
     session.step = resolution.next_step
     next_state = dict(resolution.next_block_state or {})
     next_state.pop("component_verdict", None)
+    if (bool(before_state.get("fast_open")) or bool(body.get("fast_open"))) and not resolution.unit_complete:
+        next_state["fast_open"] = True
     if frozen_affinity and not resolution.unit_complete and "frozen_modality_affinity" not in next_state:
         next_state["frozen_modality_affinity"] = dict(frozen_affinity)
     if correction and next_state.get("substep") == "cite_evidence":
@@ -5029,6 +5071,19 @@ def apply_decision(db: Session, session: KcSession, body: dict) -> dict:
         # The advance is already on session.step. This line still belongs to the step the reply finishes.
         _add_message(db, session, "user", pending, step=index)
     _add_message(db, session, "assistant", reply, step=index)
+    if (
+        (bool(before_state.get("fast_open")) or bool(body.get("fast_open")))
+        and session.status == "in_progress"
+        and int(session.step or 0) != before_step
+        and 0 <= int(session.step or 0) < len(blocks)
+    ):
+        from app.stage_cards import deterministic_block_opening_speech
+
+        next_blk = blocks[int(session.step or 0)]
+        next_sub = str((session.active_block_state or {}).get("substep") or "")
+        next_open = deterministic_block_opening_speech(next_blk, next_sub, cfg)
+        if next_open:
+            record_speech(db, session, next_open)
     state = _state_row(db, student, node)
     settled = _state_settled(state)
     unit_complete = session.status == "completed"

@@ -51,6 +51,7 @@ export default async function StageStudioPage({
             course_id: courseId,
             kc_id: kcId,
             tutor_profile_id: tutorId,
+            fast_open: true,
           }),
         });
       }

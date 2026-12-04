@@ -486,6 +486,46 @@ export function findFrontierStoneId(
   return upNext?.id ?? null;
 }
 
+export function splitPassageIntoParagraphSentences(
+  passageText: string,
+): { paragraphNumber: number; sentences: string[] }[] {
+  const rawParagraphs = (passageText || "")
+    .split(/\n\s*\n/)
+    .map((block) => block.trim())
+    .filter(Boolean);
+  return rawParagraphs.map((para, idx) => {
+    const matches = para.match(/[^.!?]+[.!?]+(?:["”'])?|[^.!?]+$/g) ?? [para];
+    const sentences = matches.map((s) => s.trim()).filter(Boolean);
+    return {
+      paragraphNumber: idx + 1,
+      sentences,
+    };
+  });
+}
+
+export function rungBadgeForBlock(
+  blockType: string,
+  substep = "",
+): { rung: 1 | 2 | 3 | 4; label: string; hardExercise: boolean } {
+  const btype = (blockType || "").trim();
+  const sub = (substep || "").trim();
+  if (btype === "curiosity" || btype === "explanation") {
+    return { rung: 1, label: "Rung 1 · Explore & Notice", hardExercise: false };
+  }
+  if (btype === "mcq" || (btype === "case_study" && sub === "predict") || (btype === "passage_ela" && sub === "central_idea")) {
+    return { rung: 2, label: "Rung 2 · Quick Check", hardExercise: false };
+  }
+  if (
+    btype === "teach_back" ||
+    btype === "socratic" ||
+    (btype === "case_study" && sub === "transfer") ||
+    (btype === "passage_ela" && sub === "craft_or_inference")
+  ) {
+    return { rung: 4, label: "🧠 Deep Thinking · Own Words", hardExercise: true };
+  }
+  return { rung: 3, label: "Rung 3 · Guided Practice", hardExercise: false };
+}
+
 export const STAR_TOOLTIP =
   "10 stars for each finished block, 5 extra for a first-try pass, 25 for a finished topic, and 15 more when a topic is mastered with no reveals.";
 

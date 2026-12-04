@@ -46,12 +46,18 @@ export function choiceShowing(input: {
   return input.hasChoice && input.status !== "completed" && !input.needsSpeech && !input.settled;
 }
 
-export function quizFor(choice: { prompt: string; choices: { id: string; text: string }[] }): KidQuiz {
+export function quizFor(choice: {
+  prompt: string;
+  choices: { id: string; text: string }[];
+  type?: "single" | "multi" | "order" | "flaw";
+  explain?: boolean;
+}): KidQuiz {
+  const allowed = choice.type === "multi" || choice.type === "order" || choice.type === "flaw" ? choice.type : "single";
   return {
-    type: "single",
+    type: allowed,
     prompt: choice.prompt,
     choices: choice.choices,
-    explain: false,
+    explain: Boolean(choice.explain),
   };
 }
 

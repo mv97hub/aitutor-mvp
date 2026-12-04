@@ -4,6 +4,8 @@ import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 
 import { ChoiceWidget } from "@/components/LessonBlocks";
+import { StageStimulusCard } from "@/components/learn/blocks/StageStimulusCard";
+import { StageCelebrationModal } from "@/components/learn/celebrate/StageCelebrationModal";
 import { SkillEndCardView } from "@/components/learn/SkillEndCard";
 import type { TutorMood } from "@/components/learn/LearnQuestPanel";
 import { TutorAvatar } from "@/components/TutorAvatar";
@@ -33,6 +35,7 @@ export function KcLesson({
   onOpenTopic,
   courseDone = false,
   hideComposerWhileChoosing = false,
+  coursePathHref,
 }: {
   session: KcTutorSession;
   model: string;
@@ -46,6 +49,7 @@ export function KcLesson({
   onOpenTopic?: (kcId: string) => void;
   courseDone?: boolean;
   hideComposerWhileChoosing?: boolean;
+  coursePathHref?: string;
 }) {
   const router = useRouter();
   const routerRef = useRef(router);
@@ -65,6 +69,7 @@ export function KcLesson({
   const [settled, setSettled] = useState<{ anchorId: string; ids: string[]; note: string } | null>(null);
   const [burst, setBurst] = useState<{ award: number; firstTry: boolean; revealed: boolean } | null>(null);
   const [fastTrackToast, setFastTrackToast] = useState<string | null>(null);
+  const [celebrationDismissed, setCelebrationDismissed] = useState(false);
   const seenBlocks = useRef<string[] | null>(null);
   const seenFastTrackCount = useRef<number | null>(null);
   const answerTurn = useRef<{ text: string; id: string } | null>(null);
@@ -296,6 +301,13 @@ export function KcLesson({
               </div>
             </article>
           ) : null}
+          {learnMode && session.status === "in_progress" && session.active_block_card ? (
+            <StageStimulusCard
+              card={session.active_block_card}
+              busy={answering}
+              onQuickSubmit={(text) => void sendAnswer(text)}
+            />
+          ) : null}
           {session.messages.map((message, index) => {
             const divider = lessonStepDivider(
               session.messages,
@@ -367,10 +379,27 @@ export function KcLesson({
                 <a className="learn-btn primary" href={trophyHomeHref(homeHref, session.course_id)}>
                   Course complete! View my trophy card →
                 </a>
+              ) : coursePathHref ? (
+                <a className="learn-btn primary" href={coursePathHref}>
+                  Back to Winding Path →
+                </a>
               ) : (
                 <p>The next topic opens when this one is finished.</p>
               )}
             </article>
+          ) : null}
+          {learnMode && session.status === "completed" && !celebrationDismissed ? (
+            <StageCelebrationModal
+              session={session}
+              starsEarned={topicCompleteStars}
+              strengthNote={topicStrength}
+              coursePathHref={coursePathHref}
+              nextTopic={nextTopic}
+              courseDone={courseDone}
+              trophyHref={trophyHomeHref(homeHref, session.course_id)}
+              onOpenNextTopic={onOpenTopic}
+              onClose={() => setCelebrationDismissed(true)}
+            />
           ) : null}
           {!learnMode && session.status === "completed" ? <SkillEndCardView endCard={session.end_card} /> : null}
         </div>

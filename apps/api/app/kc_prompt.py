@@ -336,6 +336,12 @@ def _with_summary_check(steps: list[str]) -> list[str]:
     return [*steps, "summary_check"]
 
 
+def _maybe_summary_check(steps: list[str], cfg: dict | None = None) -> list[str]:
+    if isinstance(cfg, dict) and bool(cfg.get("opt_in_summary_check")):
+        return steps
+    return _with_summary_check(steps)
+
+
 def teach_back_follow_up_count(cfg: dict | None) -> int:
     """Configured follow-ups, clamped to zero, one, or two."""
     bcfg = ((cfg or {}).get("blocks") or {}).get("teach_back") or {}
@@ -365,12 +371,12 @@ def substeps_for_block(block: dict, cfg: dict | None = None) -> list[str]:
     data = block.get("data") if isinstance(block.get("data"), dict) else {}
     bcfg = ((cfg or {}).get("blocks") or {}).get(btype) or {}
     if btype == "topic_goal":
-        return _with_summary_check(["explain", "main"])
+        return _maybe_summary_check(["explain", "main"], cfg)
     if btype == "mcq":
         confirm = str(bcfg.get("confirm_why_on_correct") or "on_retry_only")
         if confirm == "always":
-            return _with_summary_check(["choice", "awaiting_why"])
-        return _with_summary_check(["choice"])
+            return _maybe_summary_check(["choice", "awaiting_why"], cfg)
+        return _maybe_summary_check(["choice"], cfg)
     if btype == "case_study":
         pres = str(bcfg.get("case_presentation") or "sequential_predict_then_contrast")
         has_transfer = bool(str(data.get("transfer_prompt") or "").strip()) and bool(
@@ -379,26 +385,26 @@ def substeps_for_block(block: dict, cfg: dict | None = None) -> list[str]:
         steps = ["contrast_and_rule"] if pres == "side_by_side_single_turn" else ["predict", "contrast_and_rule"]
         if has_transfer:
             steps.append("transfer")
-        return _with_summary_check(steps)
+        return _maybe_summary_check(steps, cfg)
     if btype == "socratic":
-        return _with_summary_check(["initial_thesis", "counterexample_probe"])
+        return _maybe_summary_check(["initial_thesis", "counterexample_probe"], cfg)
     if btype == "curiosity":
-        return _with_summary_check(["hook_and_predict"])
+        return _maybe_summary_check(["hook_and_predict"], cfg)
     if btype == "worked_example":
-        return _with_summary_check(["faded_step", "solo_solve"])
+        return _maybe_summary_check(["faded_step", "solo_solve"], cfg)
     if btype == "spot_the_flaw":
-        return _with_summary_check(["critique"])
+        return _maybe_summary_check(["critique"], cfg)
     if btype == "teach_back":
-        return _with_summary_check(teach_back_task_steps(teach_back_follow_up_count(cfg)))
+        return _maybe_summary_check(teach_back_task_steps(teach_back_follow_up_count(cfg)), cfg)
     if btype == "retrieval_check":
         if bool(bcfg.get("require_elaborative_why", True)):
-            return _with_summary_check(["recall", "elaborate_why"])
-        return _with_summary_check(["recall"])
+            return _maybe_summary_check(["recall", "elaborate_why"], cfg)
+        return _maybe_summary_check(["recall"], cfg)
     if btype == "explanation":
         return ["explain_topic", "summary_check"]
     if btype == "passage_ela":
         return ["central_idea", "cite_evidence", "craft_or_inference"]
-    return _with_summary_check(["main"])
+    return _maybe_summary_check(["main"], cfg)
 
 
 def format_active_substep_label(
@@ -543,12 +549,15 @@ def block_uses_choice_widget(
     block: dict,
     substep: str,
     active_block_state: dict | None = None,
+    cfg: dict | None = None,
 ) -> bool:
     """True when this substep has choices the learner can pick on screen."""
     if str(substep or "") == "summary_check":
         return False
     btype = str(block.get("type") or "").strip()
     data = block.get("data") if isinstance(block.get("data"), dict) else {}
+    state = active_block_state if isinstance(active_block_state, dict) else {}
+    interactive = bool((cfg or {}).get("interactive_stage_choices")) or bool(state.get("fast_open"))
     if btype == "mcq" and substep in {"", "choice"}:
         mode = str(data.get("mode") or "static").strip()
         if mode == "dynamic":
@@ -562,6 +571,12 @@ def block_uses_choice_widget(
         return len(labeled) >= 2
     if btype == "case_study" and substep == "predict":
         return bool(str(data.get("case_a") or "").strip() and str(data.get("case_b") or "").strip())
+    if interactive and btype == "curiosity" and substep in {"", "hook_and_predict"}:
+        branches = [str(b).strip() for b in (data.get("wonder_branches") or []) if str(b).strip()]
+        return len(branches) >= 2
+    if interactive and btype == "spot_the_flaw" and substep in {"", "critique", "identify"}:
+        lines = [ln.strip() for ln in str(data.get("rookie_work") or "").splitlines() if ln.strip()]
+        return len(lines) >= 2
     return False
 
 
@@ -572,7 +587,7 @@ def on_screen_choice(
     cfg: dict | None = None,
 ) -> dict | None:
     """The choice card for the active block, or nothing when this substep is typed."""
-    if not block_uses_choice_widget(block, substep, active_block_state):
+    if not block_uses_choice_widget(block, substep, active_block_state, cfg):
         return None
     btype = str(block.get("type") or "").strip()
     data = block.get("data") if isinstance(block.get("data"), dict) else {}
@@ -605,14 +620,33 @@ def on_screen_choice(
             choices.append({"id": str(item.get("id") or chr(ord("a") + index)), "text": text})
         if len(choices) < 2 or not stem:
             return None
-        return {"prompt": stem, "choices": choices}
+        return {"type": "single", "prompt": stem, "choices": choices, "explain": False}
+    if btype == "curiosity":
+        branches = [str(b).strip() for b in (data.get("wonder_branches") or []) if str(b).strip()]
+        prompt = str(data.get("prediction_question") or "Pick a hypothesis to test:").strip()
+        return {
+            "type": "single",
+            "prompt": prompt,
+            "choices": [{"id": f"wb_{idx + 1}", "text": b} for idx, b in enumerate(branches)],
+            "explain": False,
+        }
+    if btype == "spot_the_flaw":
+        lines = [ln.strip() for ln in str(data.get("rookie_work") or "").splitlines() if ln.strip()]
+        return {
+            "type": "flaw",
+            "prompt": "Tap the flawed line and explain how to fix it:",
+            "choices": [{"id": f"line_{idx + 1}", "text": ln} for idx, ln in enumerate(lines)],
+            "explain": True,
+        }
     prompt = str(data.get("prediction_prompt") or "Which case fits?").strip()
     return {
+        "type": "single",
         "prompt": prompt,
         "choices": [
             {"id": "case-a", "text": str(data.get("case_a") or "").strip()},
             {"id": "case-b", "text": str(data.get("case_b") or "").strip()},
         ],
+        "explain": False,
     }
 
 

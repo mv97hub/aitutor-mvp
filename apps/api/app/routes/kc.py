@@ -265,6 +265,7 @@ class OpenSessionIn(BaseModel):
     course_id: uuid.UUID
     kc_id: uuid.UUID
     tutor_profile_id: str | int | None = None
+    fast_open: bool = False
 
 
 class StartLearningIn(BaseModel):
@@ -909,6 +910,7 @@ def post_tutor_session(body: OpenSessionIn, db: Session = Depends(get_db)) -> di
             goal,
             node,
             tutor_profile_id=body.tutor_profile_id,
+            fast_open=body.fast_open,
         ),
     )
 

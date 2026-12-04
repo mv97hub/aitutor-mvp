@@ -760,6 +760,7 @@ export function KcTutor({
             topicStrength={friendlyStrength(currentTopic?.what_was_strong)}
             onOpenTopic={openLearnTopic}
             courseDone={Boolean(progress?.course_complete) && session.status === "completed" && !nextTopic}
+            coursePathHref={coursePathHref || (learnMode ? `/learn/${studentId}/course/${courseId}` : undefined)}
           />
         ) : null}
       </section>
