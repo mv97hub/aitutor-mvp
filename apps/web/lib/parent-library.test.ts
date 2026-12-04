@@ -54,6 +54,11 @@ test("the library query keeps ages in band order and omits the defaults", () => 
   assert.equal(libraryFiltersOn({ q: " ", audiences: [], maker: "", sort: "title" }), false);
   assert.equal(libraryFiltersOn({ q: "volcano", audiences: [], maker: "", sort: "title" }), true);
   assert.equal(libraryFiltersOn({ q: "", audiences: ["9-11"], maker: "", sort: "title" }), true);
+  assert.equal(
+    libraryApiPath(id, { q: "", audiences: [], maker: "", sort: "finished", page: 1 }),
+    `/parents/${id}/library?sort=finished`,
+  );
+  assert.equal(libraryFiltersOn({ q: "", audiences: [], maker: "", sort: "finished" }), true);
 });
 
 test("the page line counts fifty rows", () => {
@@ -110,6 +115,7 @@ test("the library pages call no model", () => {
     assert.doesNotMatch(text, /@ai-sdk|from "ai"|openai|openrouter|\/api\/kc\//i, path);
   }
   const library = source("../components/parent/ParentLibrary.tsx");
+  assert.match(library, /Most often finished/);
   assert.match(library, /No published courses yet/);
   assert.match(library, /Nothing matches/);
   assert.match(library, /Clear filters/);

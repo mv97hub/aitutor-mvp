@@ -184,6 +184,9 @@ export function ParentLibrary({
               <FilterChip on={sort === "newest"} onClick={() => pickSort("newest")}>
                 Newest
               </FilterChip>
+              <FilterChip on={sort === "finished"} onClick={() => pickSort("finished")}>
+                Most often finished
+              </FilterChip>
             </div>
             {filters && !none ? (
               <button className="learn-btn lib-clear" type="button" onClick={clearFilters}>
@@ -213,7 +216,14 @@ export function ParentLibrary({
                   <th>Lessons</th>
                   <th>Made by</th>
                   <th>Rating</th>
-                  <th>Finished</th>
+                  <th
+                    className={sort === "finished" ? "is-sorted is-desc" : undefined}
+                    aria-sort={sort === "finished" ? "descending" : "none"}
+                  >
+                    <button type="button" onClick={() => pickSort("finished")}>
+                      Finished
+                    </button>
+                  </th>
                 </tr>
               </thead>
               <tbody>

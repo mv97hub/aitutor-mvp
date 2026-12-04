@@ -1250,6 +1250,9 @@ class KcCourseRun(Base):
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), default=_utcnow, server_default=func.now(), nullable=False
     )
+    # Set once, when every target lesson on this start is settled. A restart
+    # does not clear it. The new start stays empty until that start finishes.
+    completed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
 
 
 class KcVisit(Base):

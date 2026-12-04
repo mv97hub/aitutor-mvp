@@ -2497,6 +2497,16 @@ def _start_course_run(db: Session, student_id: uuid.UUID, goal_id: uuid.UUID) ->
     return row
 
 
+def _stamp_run_finished(db: Session, session: KcSession) -> None:
+    """Mark this start finished once. A session with no run is left alone."""
+    if session.course_run_id is None:
+        return
+    run = db.get(KcCourseRun, session.course_run_id)
+    if run is None or run.completed_at is not None:
+        return
+    run.completed_at = _now()
+
+
 def _sessions_for(
     db: Session, student_id: uuid.UUID, goal_id: uuid.UUID, node_ids: list[uuid.UUID]
 ) -> dict[uuid.UUID, list[KcSession]]:
@@ -4993,6 +5003,8 @@ def apply_decision(db: Session, session: KcSession, body: dict) -> dict:
         else {"end_card": None, "judge_pending": False}
     )
     course_complete = bool(unit_complete and settled and _others_known(db, student, goal, node))
+    if course_complete:
+        _stamp_run_finished(db, session)
     result = session_out(db, session)
     result["reply"] = reply
     result["passed"] = resolution.passed

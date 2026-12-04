@@ -1,9 +1,8 @@
 """The parent Course Library: every ready course, and one course's contents.
 
 There is no login. The parent id in the URL is the only gate. This module
-does not call a model. Rating and the finish percent stay empty until the
-slices that add them. A start count of zero is already knowable, so the
-course page can say that nobody has started it.
+does not call a model. Ratings stay empty until that slice. The finish
+percent counts runs, and it skips a test child's runs.
 """
 
 from __future__ import annotations
@@ -13,7 +12,7 @@ from datetime import datetime
 
 from fastapi import HTTPException
 from pydantic import BaseModel
-from sqlalchemy import func, nulls_last, or_, select
+from sqlalchemy import Float, case, cast, func, nulls_last, or_, select
 from sqlalchemy.orm import Session
 
 from app.kc import AUDIENCES, load_targets
@@ -23,8 +22,22 @@ from app.parents import parent_or_404
 PAGE_SIZE = 50
 KINDER_NAME = "Kinder Computers"
 NO_STARTS = "No one has started this yet."
-SORTS = ("title", "newest")
+SORTS = ("title", "newest", "finished")
 MAKERS = ("parents", "kinder")
+
+# One pass for every ready course. A test child's run is not in the number.
+_RUN_COUNTS = (
+    select(
+        KcCourseRun.goal_id.label("goal_id"),
+        func.count().label("starts"),
+        func.count(KcCourseRun.completed_at).label("finished"),
+    )
+    .select_from(KcCourseRun)
+    .join(Student, Student.id == KcCourseRun.student_id)
+    .where(Student.is_test.is_(False))
+    .group_by(KcCourseRun.goal_id)
+    .subquery()
+)
 
 
 class LibraryRow(BaseModel):
@@ -34,11 +47,11 @@ class LibraryRow(BaseModel):
     lesson_count: int
     maker_name: str
     yours: bool
-    # Empty until the rating and completion slices fill them in.
+    # Empty until the rating slice fills them in.
     rating_average: float | None = None
     rating_count: int | None = None
-    starts: int | None = None
-    finished: int | None = None
+    starts: int = 0
+    finished: int = 0
 
 
 class LibraryPage(BaseModel):
@@ -78,7 +91,7 @@ class LibraryDetail(BaseModel):
     yours: bool
     units: list[LibraryUnit]
     starts: int
-    finished: int | None = None
+    finished: int = 0
     completion_sentence: str
     rating_average: float | None = None
     rating_count: int | None = None
@@ -149,15 +162,15 @@ def _units(goal: KcGoal, nodes: list[KcNode]) -> list[LibraryUnit]:
     return [LibraryUnit(title=title, lessons=rows) for title, rows in groups]
 
 
-def _start_count(db: Session, goal_id: uuid.UUID) -> int:
-    """Runs by real children. A test child's run does not count."""
-    count = db.scalar(
-        select(func.count())
+def _run_totals(db: Session, goal_id: uuid.UUID) -> tuple[int, int]:
+    """Starts and finished starts. A test child's run does not count."""
+    row = db.execute(
+        select(func.count(), func.count(KcCourseRun.completed_at))
         .select_from(KcCourseRun)
         .join(Student, Student.id == KcCourseRun.student_id)
         .where(KcCourseRun.goal_id == goal_id, Student.is_test.is_(False))
-    )
-    return int(count or 0)
+    ).one()
+    return int(row[0] or 0), int(row[1] or 0)
 
 
 def completion_sentence(starts: int, finished: int | None) -> str:
@@ -175,8 +188,14 @@ def completion_sentence(starts: int, finished: int | None) -> str:
 
 def _ready_query():
     return (
-        select(KcGoal, Parent.name)
+        select(
+            KcGoal,
+            Parent.name,
+            func.coalesce(_RUN_COUNTS.c.starts, 0),
+            func.coalesce(_RUN_COUNTS.c.finished, 0),
+        )
         .outerjoin(Parent, Parent.id == KcGoal.created_by_parent_id)
+        .outerjoin(_RUN_COUNTS, _RUN_COUNTS.c.goal_id == KcGoal.id)
         .where(KcGoal.ready.is_(True))
     )
 
@@ -212,7 +231,7 @@ def _checked(audiences: list[str], maker: str, sort: str, page: int) -> tuple[li
         raise HTTPException(status_code=422, detail="Made by is parents or kinder.")
     order = (sort or "title").strip() or "title"
     if order not in SORTS:
-        raise HTTPException(status_code=422, detail="Order is A to Z or Newest.")
+        raise HTTPException(status_code=422, detail="Order is A to Z, Newest, or Most often finished.")
     if page < 1:
         raise HTTPException(status_code=422, detail="Page starts at 1.")
     return bands, who, order
@@ -228,13 +247,20 @@ def list_library(
     sort: str = "title",
     page: int = 1,
 ) -> LibraryPage:
-    """Ready courses, 50 to a page. A draft is not here. Rating and finish stay empty."""
+    """Ready courses, 50 to a page. A draft is not here. Rating stays empty."""
     parent = parent_or_404(db, parent_id)
     bands, who, order = _checked(list(audiences or []), maker, sort, page)
     stmt = _apply_filters(_ready_query(), q=q, audiences=bands, maker=who)
     total = int(db.scalar(select(func.count()).select_from(stmt.order_by(None).subquery())) or 0)
     if order == "newest":
         stmt = stmt.order_by(nulls_last(KcGoal.published_at.desc()), KcGoal.title.asc(), KcGoal.id.asc())
+    elif order == "finished":
+        # No starts sort last. A dash is not zero percent.
+        ratio = case(
+            (_RUN_COUNTS.c.starts > 0, cast(_RUN_COUNTS.c.finished, Float) / _RUN_COUNTS.c.starts),
+            else_=None,
+        )
+        stmt = stmt.order_by(nulls_last(ratio.desc()), KcGoal.title.asc(), KcGoal.id.asc())
     else:
         stmt = stmt.order_by(KcGoal.title.asc(), KcGoal.id.asc())
     rows = db.execute(stmt.offset((page - 1) * PAGE_SIZE).limit(PAGE_SIZE)).all()
@@ -246,8 +272,10 @@ def list_library(
             lesson_count=len(goal.target_kc_ids or []),
             maker_name=_maker_name(goal, name),
             yours=goal.created_by_parent_id == parent.id,
+            starts=int(starts or 0),
+            finished=int(finished or 0),
         )
-        for goal, name in rows
+        for goal, name, starts, finished in rows
     ]
     return LibraryPage(total=total, page=page, page_size=PAGE_SIZE, courses=courses)
 
@@ -262,7 +290,7 @@ def library_course(db: Session, parent_id: uuid.UUID, course_id: uuid.UUID) -> L
     if goal.created_by_parent_id is not None:
         maker = db.get(Parent, goal.created_by_parent_id)
     name = maker.name if maker is not None else None
-    starts = _start_count(db, goal.id)
+    starts, finished = _run_totals(db, goal.id)
     return LibraryDetail(
         id=goal.id,
         title=goal.title,
@@ -275,6 +303,6 @@ def library_course(db: Session, parent_id: uuid.UUID, course_id: uuid.UUID) -> L
         yours=goal.created_by_parent_id == parent.id,
         units=_units(goal, load_targets(db, goal)),
         starts=starts,
-        finished=None,
-        completion_sentence=completion_sentence(starts, None),
+        finished=finished,
+        completion_sentence=completion_sentence(starts, finished),
     )

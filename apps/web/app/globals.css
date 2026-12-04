@@ -8857,6 +8857,7 @@ input.lib-input::placeholder { color: #9a8f81; }
 }
 .lib-table th.is-sorted { color: var(--teal-deep); }
 .lib-table th.is-sorted::after { content: " ↑"; }
+.lib-table th.is-sorted.is-desc::after { content: " ↓"; }
 .lib-table td {
   padding: 7px 12px;
   border-bottom: 1px solid #f0e6d6;
