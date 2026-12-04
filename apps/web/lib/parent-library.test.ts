@@ -1,0 +1,121 @@
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import test from "node:test";
+
+import {
+  completionCopy,
+  finishedLabel,
+  lessonMeta,
+  libraryApiPath,
+  libraryFiltersOn,
+  libraryRange,
+  makerLine,
+  ratingCopy,
+  ratingLabel,
+  unitHeading,
+  type LibraryCourse,
+} from "./parent-library.ts";
+
+const id = "11111111-2222-3333-4444-555555555555";
+
+function source(path: string): string {
+  return readFileSync(new URL(path, import.meta.url), "utf8");
+}
+
+function course(extra: Partial<LibraryCourse> = {}): LibraryCourse {
+  return {
+    id: "c1",
+    title: "Fractions",
+    audience: "9-11",
+    lesson_count: 8,
+    maker_name: "Sam",
+    yours: false,
+    rating_average: null,
+    rating_count: null,
+    starts: null,
+    finished: null,
+    ...extra,
+  };
+}
+
+test("the library query keeps ages in band order and omits the defaults", () => {
+  assert.equal(libraryApiPath(id, { q: "", audiences: [], maker: "", sort: "title", page: 1 }), `/parents/${id}/library`);
+  const path = libraryApiPath(id, {
+    q: " volcano ",
+    audiences: ["15-17", "6-8"],
+    maker: "kinder",
+    sort: "newest",
+    page: 2,
+  });
+  assert.equal(
+    path,
+    `/parents/${id}/library?q=volcano&audience=6-8&audience=15-17&maker=kinder&sort=newest&page=2`,
+  );
+  assert.equal(libraryFiltersOn({ q: " ", audiences: [], maker: "", sort: "title" }), false);
+  assert.equal(libraryFiltersOn({ q: "volcano", audiences: [], maker: "", sort: "title" }), true);
+  assert.equal(libraryFiltersOn({ q: "", audiences: ["9-11"], maker: "", sort: "title" }), true);
+});
+
+test("the page line counts fifty rows", () => {
+  assert.equal(libraryRange(1, 50, 186), "Showing 1–50 of 186");
+  assert.equal(libraryRange(2, 50, 186), "Showing 51–100 of 186");
+  assert.equal(libraryRange(4, 50, 186), "Showing 151–186 of 186");
+  assert.equal(libraryRange(1, 50, 0), "Showing 0 of 0");
+});
+
+test("an empty rating or finish is a dash, and a count stays a count under ten starts", () => {
+  assert.deepEqual(ratingLabel(course()), { kind: "dash" });
+  assert.deepEqual(ratingLabel(course({ rating_average: 4.62, rating_count: 18 })), {
+    kind: "score",
+    average: "4.6",
+    count: 18,
+  });
+  assert.deepEqual(finishedLabel(course()), { kind: "dash" });
+  assert.deepEqual(finishedLabel(course({ starts: 0, finished: 0 })), { kind: "dash" });
+  assert.deepEqual(finishedLabel(course({ starts: 4, finished: 3 })), { kind: "text", text: "3 of 4" });
+  assert.deepEqual(finishedLabel(course({ starts: 25, finished: 18 })), { kind: "text", text: "72%" });
+});
+
+test("the course page says no one has started, a count, or a percent", () => {
+  assert.equal(completionCopy(0, null, "No one has started this yet.").detail, "No one has started this yet.");
+  assert.equal(completionCopy(4, null, "").headline, "—");
+  assert.equal(completionCopy(4, 3, "3 of 4 starts finished").detail, "3 of 4 starts finished");
+  const many = completionCopy(25, 18, "72% of starts finished");
+  assert.equal(many.headline, "72%");
+  assert.match(many.note, /18 of 25/);
+  assert.match(many.note, /not a score/);
+  assert.equal(ratingCopy(null, null).empty, true);
+  assert.equal(ratingCopy(4.6, 18).detail, "from 18 parents");
+});
+
+test("lessons use the parent words for the type and the activities", () => {
+  assert.equal(lessonMeta("procedural_conceptual", 5), "How-to skill · 5 activities");
+  assert.equal(lessonMeta("factual_terminological", 1), "Facts and words · 1 activity");
+  assert.equal(lessonMeta("", 0), "Type not chosen · No activities");
+  assert.equal(unitHeading(1, "What a fraction means"), "Unit 1 · What a fraction means");
+  assert.equal(unitHeading(2, "Unit 2 · Already numbered"), "Unit 2 · Already numbered");
+  assert.equal(unitHeading(1, "  "), "");
+  assert.equal(makerLine({ included: true, maker_name: "Kinder Computers" }), "Included with Kinder Computers");
+  assert.equal(makerLine({ included: false, maker_name: "Sam" }), "Made by Sam");
+});
+
+test("the library pages call no model", () => {
+  for (const path of [
+    "../components/parent/ParentLibrary.tsx",
+    "../components/parent/ParentLibraryCourse.tsx",
+    "../app/parent/[parentId]/library/page.tsx",
+    "../app/parent/[parentId]/library/[courseId]/page.tsx",
+  ]) {
+    const text = source(path);
+    assert.doesNotMatch(text, /@ai-sdk|from "ai"|openai|openrouter|\/api\/kc\//i, path);
+  }
+  const library = source("../components/parent/ParentLibrary.tsx");
+  assert.match(library, /No published courses yet/);
+  assert.match(library, /Nothing matches/);
+  assert.match(library, /Clear filters/);
+  assert.match(library, /Build a course/);
+  const detail = source("../components/parent/ParentLibraryCourse.tsx");
+  assert.match(detail, /lessonTypeName|lessonMeta/);
+  assert.match(detail, /activityLabel/);
+  assert.match(detail, /Edit this course/);
+});
