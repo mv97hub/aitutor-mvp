@@ -7,7 +7,7 @@ import { useRouter } from "next/navigation";
 import { KcLesson } from "@/components/learn/KcLesson";
 import { LearnQuestPanel, type TutorMood } from "@/components/learn/LearnQuestPanel";
 import type { KcProgress, KcTutorSession } from "@/lib/kc";
-import { friendlyStrength, STAR_TOOLTIP, topicStars } from "@/lib/learn";
+import { friendlyStrength, STAR_TOOLTIP, stageBarPercent, topicStars } from "@/lib/learn";
 import { learnMobileCoursePath, learnMobileHome, nextOpenTopic } from "@/lib/learn-mobile";
 import type { TutorProfile } from "@/lib/types";
 
@@ -96,6 +96,23 @@ export function LearnMobileTutor({
       </header>
       {session ? (
         <>
+          <div className="dfa-mobile-stage-progress">
+            <span>
+              Step {Math.min((session.active_block_index ?? session.step) + 1, session.total_blocks || 1)} of{" "}
+              {session.total_blocks || 1}
+              {session.active_substep_label ? ` · ${session.active_substep_label}` : ""}
+            </span>
+            <span
+              className="learn-step-bar"
+              role="progressbar"
+              aria-label="Stage progress"
+              aria-valuemin={0}
+              aria-valuemax={100}
+              aria-valuenow={stageBarPercent(session)}
+            >
+              <i style={{ width: `${stageBarPercent(session)}%` }} />
+            </span>
+          </div>
           {error ? (
             <div className="banner" role="alert">
               <p>{error}</p>

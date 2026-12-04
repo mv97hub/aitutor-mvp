@@ -3341,30 +3341,59 @@ def _session_block_progress(node: KcNode | None, session: KcSession) -> dict:
             by_id[key] = item
     progress: list[dict] = []
     completed = 0
+    requirements_done = 0
+    requirements_total = 0
+    fast_tracked_count = 0
+    fast_tracked_block_titles: list[str] = []
+    closed_obs = {"independent", "assisted", "participated"}
     for index, block in enumerate(blocks):
         bid = str(block.get("id") or f"blk_{index + 1}")
-        if bid in by_id:
-            status = "completed"
-            completed += 1
-        elif session.status == "in_progress" and index == active:
-            status = "active"
-        else:
-            status = "upcoming"
         stored = by_id.get(bid) or {}
         data = block.get("data") if isinstance(block.get("data"), dict) else {}
         kind = str(block.get("type") or "topic_goal")
+        b_title = _block_title(data, node.title)
+        expected_reqs = freeze_requirements(block, None)
+        stored_reqs = stored.get("requirements") if isinstance(stored.get("requirements"), list) else []
+        req_count = max(len(stored_reqs), len(expected_reqs), 1)
+        requirements_total += req_count
+        if bid in by_id:
+            status = "completed"
+            completed += 1
+            requirements_done += req_count
+            if str(stored.get("outcome") or "").strip() == "fast_tracked":
+                fast_tracked_count += 1
+                fast_tracked_block_titles.append(b_title)
+        elif session.status == "in_progress" and index == active:
+            status = "active"
+            active_reqs = state.get("requirements") if isinstance(state.get("requirements"), list) else []
+            done_in_active = sum(
+                1
+                for req in active_reqs
+                if isinstance(req, dict) and str(req.get("observation") or "open") in closed_obs
+            )
+            requirements_done += min(done_in_active, req_count)
+        else:
+            status = "upcoming"
         progress.append(
             {
                 "id": bid,
                 "index": index,
                 "type": kind,
                 "type_label": BLOCK_BANNER_LABELS.get(kind, kind),
-                "title": _block_title(data, node.title),
+                "title": b_title,
                 "short_title": _block_short_title(data),
                 "status": status,
                 "outcome": stored.get("outcome"),
                 "attempts": int(stored.get("attempts") or 0),
             }
+        )
+    if session.status == "completed":
+        requirements_done = requirements_total
+        stage_completion_pct = 100
+    else:
+        stage_completion_pct = min(
+            99,
+            8 + round(92 * requirements_done / max(requirements_total, 1)),
         )
     sub_label = ""
     if substep:
@@ -3376,6 +3405,11 @@ def _session_block_progress(node: KcNode | None, session: KcSession) -> dict:
         "total_blocks": total,
         "completed_blocks": completed,
         "completion_pct": round(100 * completed / total),
+        "requirements_done": requirements_done,
+        "requirements_total": requirements_total,
+        "stage_completion_pct": stage_completion_pct,
+        "fast_tracked_count": fast_tracked_count,
+        "fast_tracked_block_titles": fast_tracked_block_titles,
         "active_block_index": active,
         "active_block_type": active_kind,
         "active_substep": substep,

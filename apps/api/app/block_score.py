@@ -441,7 +441,7 @@ def requirement_star_unit(status: str, block_results: list, reveals: int, scorin
     for item in rows:
         raw = str(item.get("outcome") or "").strip()
         verdict = str(item.get("verdict") or "").strip()
-        if raw and raw not in LEGACY_OUTCOMES and raw not in {"known", "fragile", "unassessed"} and not verdict:
+        if raw and raw not in LEGACY_OUTCOMES and raw not in {"known", "fragile", "unassessed", "fast_tracked"} and not verdict:
             continue
         outcome, is_first = classify_stored_outcome(item, scoring_version)
         if outcome in {"passed", "fragile", "unassessed", "revealed"}:

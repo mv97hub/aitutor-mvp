@@ -11,7 +11,7 @@ import type { KcTutorSession } from "@/lib/kc";
 import { committedButtons } from "@/lib/committed-actions";
 import { goalStartActions } from "@/lib/kc-goal-start";
 import { choiceShowing, lessonComposerVisible, quizFor } from "@/lib/learn-mobile";
-import { lessonStepDivider, starBurst } from "@/lib/learn";
+import { fastTrackToastLabel, lessonStepDivider, starBurst, trophyHomeHref } from "@/lib/learn";
 import { getTutorAvatarPreset } from "@/lib/tutor-avatars";
 import type { TutorProfile } from "@/lib/types";
 
@@ -64,7 +64,9 @@ export function KcLesson({
   const [pendingLine, setPendingLine] = useState<{ text: string; priorMatches: number } | null>(null);
   const [settled, setSettled] = useState<{ anchorId: string; ids: string[]; note: string } | null>(null);
   const [burst, setBurst] = useState<{ award: number; firstTry: boolean; revealed: boolean } | null>(null);
+  const [fastTrackToast, setFastTrackToast] = useState<string | null>(null);
   const seenBlocks = useRef<string[] | null>(null);
+  const seenFastTrackCount = useRef<number | null>(null);
   const answerTurn = useRef<{ text: string; id: string } | null>(null);
   const speechTurns = useRef<Record<string, string>>({});
   const tutorFace = getTutorAvatarPreset(session.avatar_preset || activeTutor.avatar_preset);
@@ -194,6 +196,22 @@ export function KcLesson({
   }, [learnMode, session.block_progress]);
 
   useEffect(() => {
+    if (!learnMode) return;
+    const currentFt = session.fast_tracked_count ?? 0;
+    if (seenFastTrackCount.current === null) {
+      seenFastTrackCount.current = currentFt;
+      return;
+    }
+    const delta = currentFt - seenFastTrackCount.current;
+    seenFastTrackCount.current = currentFt;
+    const label = fastTrackToastLabel(delta);
+    if (!label) return;
+    setFastTrackToast(label);
+    const timer = window.setTimeout(() => setFastTrackToast(null), 3200);
+    return () => window.clearTimeout(timer);
+  }, [learnMode, session.fast_tracked_count]);
+
+  useEffect(() => {
     if (!learnMode || !onActivity) return;
     if (speaking || answering) {
       onActivity("thinking");
@@ -250,6 +268,11 @@ export function KcLesson({
 
   return (
     <div className="kc-lesson">
+      {fastTrackToast ? (
+        <p className="learn-star-burst dfa-fast-track-toast" role="status">
+          {fastTrackToast}
+        </p>
+      ) : null}
       {burst ? (
         <p className="learn-star-burst" role="status">
           +{burst.award} ★
@@ -341,7 +364,7 @@ export function KcLesson({
                   Continue to Next Topic → {nextTopic.title}
                 </button>
               ) : courseDone ? (
-                <a className="learn-btn primary" href={homeHref}>
+                <a className="learn-btn primary" href={trophyHomeHref(homeHref, session.course_id)}>
                   Course complete! View my trophy card →
                 </a>
               ) : (

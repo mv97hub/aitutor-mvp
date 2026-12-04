@@ -72,12 +72,8 @@ export default async function CourseTutorPage({
       redirectTo = learnCoursePath(studentId, courseId, { session: session.id });
     }
     if (!redirectTo && session) {
-      const [variableBody, detail] = await Promise.all([
-        api<{ variables: KcDebugVariable[] }>(`/kc/tutor/variables?session_id=${session.id}`),
-        api<KcChatDetail>(`/kc/sessions/${session.id}`),
-      ]);
-      variables = variableBody.variables;
-      turns = debugTurns(detail);
+      variables = [];
+      turns = [];
     }
   } catch (err) {
     error = err instanceof Error ? err.message : "The tutor service is not reachable.";

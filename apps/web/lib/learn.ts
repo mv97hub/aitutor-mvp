@@ -328,6 +328,98 @@ export function friendlyStrength(text: string | undefined): string {
   return value;
 }
 
+export type CrownTier = "none" | "silver_guided" | "gold_independent";
+
+export function isTopicLocked(unit: {
+  child_status?: string;
+  status?: string;
+  mastery?: string;
+}): boolean {
+  return displayChildStatus(unit.child_status, unit.status, unit.mastery) === "Locked";
+}
+
+export function crownTierForUnit(unit: {
+  status?: string;
+  mastery?: string;
+  revealed_blocks_count?: number;
+}): CrownTier {
+  if (unit.status !== "completed") return "none";
+  if (unit.mastery === "known" && (unit.revealed_blocks_count ?? 0) === 0) {
+    return "gold_independent";
+  }
+  return "silver_guided";
+}
+
+export function patchCardsForProgress<T extends { role: string }>(
+  progress: { cards?: T[] } | null | undefined,
+): T[] {
+  return (progress?.cards ?? []).filter((card) => card.role === "patch");
+}
+
+/** Kinder Desktop 1.6.3 `<webview>` URL fence: learner links must stay inside `/learn/<studentId>/*` or `/learn-mobile/<studentId>/*`. */
+export function isLearnerHrefInFence(href: string, studentId: string): boolean {
+  const clean = (href || "").trim();
+  if (!clean || !studentId) return false;
+  const escaped = studentId.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  const pattern = new RegExp(`^/(?:learn|learn-mobile)/${escaped}(?:[/?#].*)?$`);
+  return pattern.test(clean);
+}
+
+export function stageBarPercent(session: {
+  status?: string;
+  stage_completion_pct?: number;
+  completion_pct?: number;
+}): number {
+  if (session.status === "completed") return 100;
+  const raw =
+    typeof session.stage_completion_pct === "number"
+      ? session.stage_completion_pct
+      : (session.completion_pct ?? 0);
+  return Math.max(0, Math.min(100, Math.round(raw)));
+}
+
+export function fastTrackToastLabel(delta: number): string | null {
+  if (!Number.isFinite(delta) || delta <= 0) return null;
+  const count = Math.floor(delta);
+  const noun = count === 1 ? "redundant check" : "redundant checks";
+  return `⚡ Fast-Tracked! Skipped ${count} ${noun} · +${count * 10} ★`;
+}
+
+export function advanceWarmupIndex(
+  total: number,
+  currentIndex: number,
+): { nextIndex: number; allDone: boolean; counterLabel: string } {
+  const safeTotal = Math.max(0, Math.floor(total));
+  const nextIndex = Math.max(0, Math.floor(currentIndex)) + 1;
+  if (safeTotal === 0 || nextIndex >= safeTotal) {
+    return {
+      nextIndex: safeTotal,
+      allDone: true,
+      counterLabel: "All warmups complete!",
+    };
+  }
+  return {
+    nextIndex,
+    allDone: false,
+    counterLabel: `Warmup ${nextIndex + 1} of ${safeTotal}`,
+  };
+}
+
+export function trophyHomeHref(homeHref: string, courseId: string): string {
+  const base = (homeHref || "/learn").split("?")[0];
+  return `${base}?trophy=${encodeURIComponent(courseId)}`;
+}
+
+export function blindExamHref(
+  basePath: string,
+  studentId: string,
+  courseId: string,
+  phase: "pre" | "post",
+): string {
+  const normalized = basePath === "/learn-mobile" ? "/learn" : basePath;
+  return `${normalized}/${studentId}/course/${courseId}/exam?phase=${phase}`;
+}
+
 export const STAR_TOOLTIP =
   "10 stars for each finished block, 5 extra for a first-try pass, 25 for a finished topic, and 15 more when a topic is mastered with no reveals.";
 

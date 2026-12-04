@@ -621,14 +621,25 @@ export type KcTutorSession = {
   unit_complete?: boolean;
   actions?: string[] | null;
   needs_speech: boolean;
-  choice: { prompt: string; choices: { id: string; text: string }[] } | null;
+  choice: {
+    prompt: string;
+    choices: { id: string; text: string }[];
+    type?: "single" | "multi" | "order" | "flaw";
+    explain?: boolean;
+  } | null;
   total_blocks?: number;
   completed_blocks?: number;
   completion_pct?: number;
+  requirements_done?: number;
+  requirements_total?: number;
+  stage_completion_pct?: number;
+  fast_tracked_count?: number;
+  fast_tracked_block_titles?: string[];
   active_block_index?: number;
   active_block_type?: string;
   active_substep?: string;
   active_substep_label?: string;
+  active_block_card?: Record<string, unknown> | null;
   block_progress?: KcBlockProgress[];
   reply?: string;
   passed?: boolean;

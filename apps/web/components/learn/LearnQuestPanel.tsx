@@ -6,7 +6,7 @@ import { BrandMark } from "@/components/BrandMark";
 import { MemoryWarmupCard } from "@/components/learn/MemoryWarmupCard";
 import { TutorAvatar } from "@/components/TutorAvatar";
 import type { KcBlockProgress, KcProgress, KcTutorSession } from "@/lib/kc";
-import { displayChildStatus, topicStars } from "@/lib/learn";
+import { crownTierForUnit, displayChildStatus, isTopicLocked, patchCardsForProgress, topicStars } from "@/lib/learn";
 import type { TutorProfile } from "@/lib/types";
 
 export type TutorMood = "ready" | "thinking" | "first_try" | "retry";
@@ -20,33 +20,39 @@ const MOOD_LINE: Record<TutorMood, string> = {
 
 export function LearnCourseBar({
   homeHref,
+  coursePathHref,
   title,
   done,
   total,
   stars,
   tutor,
-  debugOpen,
+  debugOpen = false,
+  showDebug = false,
   panelOpen,
   onDebug,
   onPanel,
+  onOpenGuidebook,
 }: {
   homeHref: string;
+  coursePathHref?: string;
   title: string;
   done: number;
   total: number;
   stars: number;
   tutor: { name?: string; avatar_preset?: string; avatar_url?: string | null; description?: string };
-  debugOpen: boolean;
+  debugOpen?: boolean;
+  showDebug?: boolean;
   panelOpen: boolean;
-  onDebug: () => void;
+  onDebug?: () => void;
   onPanel: () => void;
+  onOpenGuidebook?: () => void;
 }) {
   return (
     <header className="learn-course-bar">
       <BrandMark />
       <div className="learn-course-title">
-        <Link href={homeHref} className="learn-back">
-          ← Back to My Courses
+        <Link href={coursePathHref || homeHref} className="learn-back">
+          {coursePathHref ? "← Course Path" : "← Back to My Courses"}
         </Link>
         <h1>{title}</h1>
         <span className="learn-pill">
@@ -54,6 +60,11 @@ export function LearnCourseBar({
         </span>
       </div>
       <div className="learn-course-tools">
+        {onOpenGuidebook ? (
+          <button type="button" className="learn-btn ghost" onClick={onOpenGuidebook}>
+            📖 Guidebook
+          </button>
+        ) : null}
         <button type="button" className="learn-btn ghost learn-panel-toggle" aria-pressed={panelOpen} onClick={onPanel}>
           Quest map
         </button>
@@ -61,16 +72,18 @@ export function LearnCourseBar({
           <TutorAvatar preset={tutor.avatar_preset} avatarUrl={tutor.avatar_url} name={tutor.name} size="sm" />
           <strong>{tutor.name || "Tutor"}</strong>
         </span>
-        <button
-          type="button"
-          className="learn-btn"
-          aria-pressed={debugOpen}
-          aria-expanded={debugOpen}
-          aria-controls="kc-debug-panel"
-          onClick={onDebug}
-        >
-          {debugOpen ? "Hide Debug" : "Debug"}
-        </button>
+        {showDebug && onDebug ? (
+          <button
+            type="button"
+            className="learn-btn"
+            aria-pressed={debugOpen}
+            aria-expanded={debugOpen}
+            aria-controls="kc-debug-panel"
+            onClick={onDebug}
+          >
+            {debugOpen ? "Hide Debug" : "Debug"}
+          </button>
+        ) : null}
       </div>
     </header>
   );
@@ -95,7 +108,10 @@ export function LearnQuestPanel({
   courseId?: string;
   onOpenTopic: (kcId: string) => void;
 }) {
-  const topics = (progress?.units ?? []).filter((unit) => !unit.patch);
+  const allUnits = progress?.units ?? [];
+  const byCode = new Map(allUnits.map((unit) => [unit.code, unit.title]));
+  const topics = allUnits.filter((unit) => !unit.patch);
+  const patchCards = patchCardsForProgress(progress);
   const discovered = topics.filter((unit) => unit.status === "completed" && (unit.core_truth || "").trim());
   const warmups = progress?.warmups ?? [];
   return (
@@ -108,21 +124,58 @@ export function LearnQuestPanel({
           {MOOD_LINE[mood]}
         </p>
       </article>
+      {patchCards.map((card) => (
+        <article key={card.id} className="learn-warmup-card dfa-patch-card" aria-label="2-Min Foundation Boost">
+          <div className="learn-warmup-head">
+            <div>
+              <p className="eyebrow">⚡ 2-Min Foundation Boost</p>
+              <strong>{card.title}</strong>
+            </div>
+          </div>
+          <p className="learn-quiet">{card.reason}</p>
+          <button type="button" className="learn-btn primary" onClick={() => onOpenTopic(card.id)}>
+            Start Foundation Boost →
+          </button>
+        </article>
+      ))}
       {studentId && courseId && warmups.length > 0 ? (
         <MemoryWarmupCard studentId={studentId} courseId={courseId} warmups={warmups} />
       ) : null}
       <ol className="learn-trail" aria-label="Course quest trail">
         {topics.map((unit, index) => {
           const label = displayChildStatus(unit.child_status, unit.status, unit.mastery);
-          const selectable = label === "Locked" ? "Up Next" : label;
-          const shown =
-            unit.practice_bonus && label === "Completed" ? "Completed (Practice Bonus Available)" : selectable;
+          const locked = isTopicLocked(unit);
+          const crown = crownTierForUnit(unit);
+          const prereqNames = (unit.prerequisite_codes ?? [])
+            .map((code) => byCode.get(code) || code)
+            .filter(Boolean);
+          const shown = locked
+            ? prereqNames.length > 0
+              ? `Locked · Requires: ${prereqNames.join(", ")}`
+              : "Locked"
+            : crown === "gold_independent"
+              ? "👑 Mastered"
+              : crown === "silver_guided"
+                ? unit.practice_bonus
+                  ? "🥈 Completed · Guided (Bonus Ready)"
+                  : "🥈 Completed · Guided"
+                : label;
           const active = unit.id === activeId;
           const stars = topicStars(unit);
           return (
-            <li key={unit.id} className={`is-${selectable.toLowerCase().replace(/\s+/g, "-")}${active ? " is-here" : ""}`}>
-              <button type="button" onClick={() => onOpenTopic(unit.id)}>
-                <span className="learn-trail-index">{label === "Mastered" || label === "Completed" ? "✓" : index + 1}</span>
+            <li key={unit.id} className={`is-${label.toLowerCase().replace(/\s+/g, "-")}${active ? " is-here" : ""}`}>
+              <button
+                type="button"
+                disabled={locked}
+                aria-disabled={locked}
+                title={locked && prereqNames.length > 0 ? `Requires: ${prereqNames.join(", ")}` : undefined}
+                onClick={() => {
+                  if (!locked) onOpenTopic(unit.id);
+                }}
+              >
+                <span className="learn-trail-index">
+                  {locked ? "🔒" : crown === "gold_independent" ? "👑" : crown === "silver_guided" ? "🥈" : index + 1}
+                </span>
                 <span>
                   <strong>Topic {index + 1}</strong>
                   <small>{unit.title}</small>

@@ -10,8 +10,15 @@ export const dynamic = "force-dynamic";
 
 export const metadata = { title: "My courses · AI Tutor" };
 
-export default async function ChildHomePage({ params }: { params: Promise<{ studentId: string }> }) {
+export default async function ChildHomePage({
+  params,
+  searchParams,
+}: {
+  params: Promise<{ studentId: string }>;
+  searchParams?: Promise<{ trophy?: string }>;
+}) {
   const { studentId } = await params;
+  const query = searchParams ? await searchParams : {};
   let student: Student | null = null;
   let courses: KcTutorCourse[] = [];
   let tutors: TutorProfile[] = [];
@@ -40,5 +47,13 @@ export default async function ChildHomePage({ params }: { params: Promise<{ stud
       </main>
     );
   }
-  return <ChildHome student={student} courses={courses} tutors={tutors} error={error} />;
+  return (
+    <ChildHome
+      student={student}
+      courses={courses}
+      tutors={tutors}
+      error={error}
+      initialTrophyCourseId={query.trophy ?? null}
+    />
+  );
 }

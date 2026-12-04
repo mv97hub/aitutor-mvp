@@ -8,9 +8,11 @@ import { BrandMark } from "@/components/BrandMark";
 import { TutorAvatar } from "@/components/TutorAvatar";
 import { BasicsFields, ChildMark, PersonaFields } from "@/components/learn/ChildFields";
 import { CoursePlacementModal } from "@/components/learn/CoursePlacementModal";
+import { CourseTrophyDrawer } from "@/components/learn/CourseTrophyDrawer";
+import { MemoryWarmupCard } from "@/components/learn/MemoryWarmupCard";
 import { api } from "@/lib/api";
 import { shouldOfferPlacementEntry, warmupBadgeLabel } from "@/lib/f5-placement";
-import type { KcTutorCourse } from "@/lib/kc";
+import type { KcProgress, KcTutorCourse, KcWarmupItem } from "@/lib/kc";
 import {
   STAR_TOOLTIP,
   childDraftError,
@@ -31,16 +33,24 @@ export function ChildHome({
   tutors,
   error,
   basePath = "/learn",
+  initialTrophyCourseId = null,
+  allowLearnerSwitch = false,
+  headerSlot = null,
 }: {
   student: Student;
   courses: KcTutorCourse[];
   tutors: TutorProfile[];
   error: string | null;
   basePath?: string;
+  initialTrophyCourseId?: string | null;
+  allowLearnerSwitch?: boolean;
+  headerSlot?: React.ReactNode;
 }) {
   const phone = basePath === LEARN_MOBILE;
   const router = useRouter();
   const [settingsOpen, setSettingsOpen] = useState(false);
+  const [trophyOpen, setTrophyOpen] = useState(Boolean(initialTrophyCourseId));
+  const [trophyCourseId, setTrophyCourseId] = useState<string | null>(initialTrophyCourseId);
   const [picker, setPicker] = useState<{ course: KcTutorCourse; mode: "start" | "change" } | null>(null);
   const [placementEntry, setPlacementEntry] = useState<{ course: KcTutorCourse; tutorId: string } | null>(null);
   const [busy, setBusy] = useState(false);
@@ -129,23 +139,34 @@ export function ChildHome({
           />
           <div>
             <h1>Hi, {student.display_name}!</h1>
-            <Link href={basePath} className="learn-switch">
-              Switch learner
-            </Link>
+            <p className="learn-quiet">{gradePill(student.age, student.child_profile?.grade_band || student.grade_band)}</p>
+            {allowLearnerSwitch ? (
+              <Link href={basePath} className="learn-switch">
+                Switch learner
+              </Link>
+            ) : null}
           </div>
         </div>
         <div className="learn-home-actions">
           <span className="learn-stars" title={STAR_TOOLTIP}>
             ★ {stars}
           </span>
+          <button
+            type="button"
+            className="learn-btn"
+            onClick={() => {
+              setTrophyCourseId(done[0]?.id ?? hero?.id ?? courses[0]?.id ?? null);
+              setTrophyOpen(true);
+            }}
+          >
+            🏆 My Skills &amp; Trophies
+          </button>
           <button type="button" className="learn-btn" onClick={() => setSettingsOpen(true)}>
             My Settings
           </button>
-          <Link className="learn-text-link" href={`/kc-progress?student=${student.id}`}>
-            Detailed progress
-          </Link>
         </div>
       </header>
+      {headerSlot}
 
       <section className="learn-rank" aria-label="Explorer level">
         <div>
@@ -178,20 +199,30 @@ export function ChildHome({
           <div className="learn-continue">
             {hero ? (
               <CourseCard
+                studentId={student.id}
                 course={hero}
                 hero
                 busy={busy}
                 onContinue={() => void continueCourse(hero.id)}
                 onChangeTutor={() => setPicker({ course: hero, mode: "change" })}
+                onOpenTrophy={() => {
+                  setTrophyCourseId(hero.id);
+                  setTrophyOpen(true);
+                }}
               />
             ) : null}
             {rest.map((course) => (
               <CourseCard
                 key={course.id}
+                studentId={student.id}
                 course={course}
                 busy={busy}
                 onContinue={() => void continueCourse(course.id)}
                 onChangeTutor={() => setPicker({ course, mode: "change" })}
+                onOpenTrophy={() => {
+                  setTrophyCourseId(course.id);
+                  setTrophyOpen(true);
+                }}
               />
             ))}
           </div>
@@ -242,9 +273,21 @@ export function ChildHome({
                 <li key={course.id}>
                   <strong>{course.title}</strong>
                   <span>Finished · ★ {course.stars ?? 0}</span>
-                  <button type="button" className="learn-btn" disabled={busy} onClick={() => void continueCourse(course.id)}>
-                    Review
-                  </button>
+                  <div className="learn-actions">
+                    <button
+                      type="button"
+                      className="learn-btn primary"
+                      onClick={() => {
+                        setTrophyCourseId(course.id);
+                        setTrophyOpen(true);
+                      }}
+                    >
+                      🏆 Trophy &amp; Exam
+                    </button>
+                    <button type="button" className="learn-btn" disabled={busy} onClick={() => void continueCourse(course.id)}>
+                      Review Path
+                    </button>
+                  </div>
                 </li>
               ))}
             </ul>
@@ -282,28 +325,64 @@ export function ChildHome({
           onLaunch={(kcId) => launchCourseWithTutor(placementEntry.course.id, placementEntry.tutorId, kcId)}
         />
       ) : null}
+      {trophyOpen ? (
+        <CourseTrophyDrawer
+          studentId={student.id}
+          studentName={student.display_name}
+          courses={courses}
+          selectedCourseId={trophyCourseId}
+          basePath={basePath}
+          onSelectCourse={setTrophyCourseId}
+          onClose={() => setTrophyOpen(false)}
+        />
+      ) : null}
     </main>
   );
 }
 
 function CourseCard({
+  studentId,
   course,
   hero,
   busy,
   onContinue,
   onChangeTutor,
+  onOpenTrophy,
 }: {
+  studentId: string;
   course: KcTutorCourse;
   hero?: boolean;
   busy: boolean;
   onContinue: () => void;
   onChangeTutor: () => void;
+  onOpenTrophy: () => void;
 }) {
   const total = course.component_count ?? 0;
   const completed = course.completed_count ?? 0;
   const percent = course.percent ?? 0;
   const topic = course.current_topic?.title;
   const warmupNote = warmupBadgeLabel(course.warmup_count);
+  const [warmups, setWarmups] = useState<KcWarmupItem[] | null>(null);
+  const [loadingWarmups, setLoadingWarmups] = useState(false);
+
+  async function openInlineWarmup() {
+    if (warmups !== null) {
+      setWarmups(null);
+      return;
+    }
+    setLoadingWarmups(true);
+    try {
+      const prog = await api<KcProgress>(
+        `/kc/tutor/courses/${encodeURIComponent(course.id)}?student_id=${encodeURIComponent(studentId)}`,
+      );
+      setWarmups(prog.warmups ?? []);
+    } catch {
+      setWarmups([]);
+    } finally {
+      setLoadingWarmups(false);
+    }
+  }
+
   return (
     <article className={`learn-course-card${hero ? " is-hero" : ""}`}>
       {hero ? <p className="eyebrow">Jump right back in</p> : null}
@@ -327,12 +406,34 @@ function CourseCard({
       <p className="learn-meta">
         {completed} of {total} {total === 1 ? "topic" : "topics"} complete · {percent}% · ★ {course.stars ?? 0}
       </p>
+      {warmups && warmups.length > 0 ? (
+        <MemoryWarmupCard
+          studentId={studentId}
+          courseId={course.id}
+          warmups={warmups}
+          defaultExpanded
+          onAllComplete={() => setWarmups(null)}
+        />
+      ) : null}
       <div className="learn-actions">
         <button type="button" className="learn-btn primary" disabled={busy} onClick={onContinue}>
-          Continue
+          Open Course Path →
         </button>
+        {(course.warmup_count ?? 0) > 0 ? (
+          <button
+            type="button"
+            className="learn-btn"
+            disabled={busy || loadingWarmups}
+            onClick={() => void openInlineWarmup()}
+          >
+            {loadingWarmups ? "Loading boost…" : warmups ? "Hide boost" : "⚡ Boost Memory (2 min)"}
+          </button>
+        ) : null}
         <button type="button" className="learn-btn" disabled={busy} onClick={onChangeTutor}>
           Change tutor
+        </button>
+        <button type="button" className="learn-btn ghost" disabled={busy} onClick={onOpenTrophy}>
+          Skills &amp; Exam
         </button>
       </div>
     </article>

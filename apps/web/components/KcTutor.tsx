@@ -27,7 +27,7 @@ import {
 } from "@/lib/kc-layer-fields";
 import { KC_MODEL_OPTIONS, explicitKcModel, kcModel, type KcModel } from "@/lib/kc-models";
 import { tutorPath } from "@/lib/kc-tutor-path";
-import { friendlyStrength, learnCoursePath, topicStars } from "@/lib/learn";
+import { friendlyStrength, learnCoursePath, stageBarPercent, topicStars } from "@/lib/learn";
 import type { Student, TutorProfile } from "@/lib/types";
 import { useRouter } from "next/navigation";
 
@@ -706,16 +706,27 @@ export function KcTutor({
               name={session.tutor_name || activeTutor.name}
               size="sm"
             />
-            <div>
-              <strong>{session.title}</strong>
-              <span>
-                Step {Math.min((session.active_block_index ?? session.step) + 1, session.total_blocks || 1)} of{" "}
-                {session.total_blocks || 1}
-              </span>
-              <span className="learn-step-bar" aria-hidden="true">
-                <i style={{ width: `${session.completion_pct ?? 0}%` }} />
-              </span>
-            </div>
+          <div>
+            <strong>{session.title}</strong>
+            <span>
+              Step {Math.min((session.active_block_index ?? session.step) + 1, session.total_blocks || 1)} of{" "}
+              {session.total_blocks || 1}
+              {session.active_substep_label ? ` · ${session.active_substep_label}` : ""}
+              {typeof session.requirements_total === "number" && session.requirements_total > 0
+                ? ` (${session.requirements_done ?? 0}/${session.requirements_total} checks)`
+                : ""}
+            </span>
+            <span
+              className="learn-step-bar"
+              role="progressbar"
+              aria-label="Stage progress"
+              aria-valuemin={0}
+              aria-valuemax={100}
+              aria-valuenow={stageBarPercent(session)}
+            >
+              <i style={{ width: `${stageBarPercent(session)}%` }} />
+            </span>
+          </div>
           </header>
         ) : null}
         {session?.redirect && !learnMode ? <p className="kc-redirect">Next card: {session.redirect.title}</p> : null}
