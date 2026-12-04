@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import uuid
 
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, Query
 from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
 
@@ -20,6 +20,7 @@ from app.parent_copilot import (
     list_teacher_share_tokens,
     revoke_teacher_share_token,
 )
+from app.parent_library import LibraryDetail, LibraryPage, library_course, list_library
 from app.parent_courses import (
     DescribeFailureIn,
     DescribePromptIn,
@@ -95,6 +96,26 @@ def put_parent_students(
     parent_id: uuid.UUID, body: ParentStudentsIn, db: Session = Depends(get_db)
 ) -> list[StudentOut]:
     return set_linked_students(db, parent_id, body.student_ids)
+
+
+@router.get("/parents/{parent_id}/library", response_model=LibraryPage)
+def get_parent_library(
+    parent_id: uuid.UUID,
+    q: str = "",
+    audience: list[str] = Query(default_factory=list),
+    maker: str = "",
+    sort: str = "title",
+    page: int = 1,
+    db: Session = Depends(get_db),
+) -> LibraryPage:
+    return list_library(db, parent_id, q=q, audiences=audience, maker=maker, sort=sort, page=page)
+
+
+@router.get("/parents/{parent_id}/library/{course_id}", response_model=LibraryDetail)
+def get_parent_library_course(
+    parent_id: uuid.UUID, course_id: uuid.UUID, db: Session = Depends(get_db)
+) -> LibraryDetail:
+    return library_course(db, parent_id, course_id)
 
 
 @router.get("/parents/{parent_id}/courses", response_model=list[ParentCourseOut])

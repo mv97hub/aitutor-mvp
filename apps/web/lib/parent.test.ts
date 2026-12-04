@@ -15,6 +15,8 @@ import {
   parentCourses,
   parentDraftNote,
   parentHome,
+  parentLibrary,
+  parentLibraryCourse,
   parentProgress,
   parentSettings,
   parentTabs,
@@ -203,27 +205,50 @@ function course(extra: Partial<ParentCourse> = {}): ParentCourse {
   };
 }
 
-test("the Courses tab sits between Progress and Settings and needs no child", () => {
+test("Course Library sits after Courses and does not follow the child", () => {
   assert.equal(parentCourses(id), `/parent/${id}/courses`);
+  assert.equal(parentLibrary(id), `/parent/${id}/library`);
+  assert.equal(parentLibraryCourse(id, child), `/parent/${id}/library/${child}`);
   const noChild = parentTabs(id);
   assert.deepEqual(
     noChild.map((tab) => tab.id),
-    ["home", "chats", "progress", "courses", "settings"],
+    ["home", "chats", "progress", "courses", "library", "settings"],
   );
   assert.deepEqual(
     noChild.map((tab) => tab.label),
-    ["Dashboard", "Chats", "Progress", "Courses", "Settings"],
+    ["Dashboard", "Chats", "Progress", "Courses", "Course Library", "Settings"],
   );
   assert.deepEqual(
     noChild.map((tab) => tab.href),
-    [parentHome(id), null, null, parentCourses(id), parentSettings(id)],
+    [parentHome(id), null, null, parentCourses(id), parentLibrary(id), parentSettings(id)],
   );
   const withChild = parentTabs(id, ` ${child} `);
   assert.equal(withChild[1].href, parentChats(id, child));
   assert.equal(withChild[2].href, parentProgress(id, child));
   assert.equal(withChild[3].href, parentCourses(id));
-  // Choosing a child on the Courses tab stays on the Courses tab.
+  assert.equal(withChild[4].href, parentLibrary(id));
+  // Choosing a child on Courses or Course Library stays on that page.
   assert.equal(parentChildHref("courses", id, child), null);
+  assert.equal(parentChildHref("library", id, child), null);
+});
+
+test("the parent bar has Course Library and Courses still lists only this parent's courses", () => {
+  const courses = source("../components/parent/ParentCourses.tsx");
+  assert.match(courses, /\/parents\/\$\{parent\.id\}\/courses/);
+  assert.doesNotMatch(courses, /\/library/);
+  const coursePage = source("../app/parent/[parentId]/courses/page.tsx");
+  assert.match(coursePage, /\/parents\/\$\{parentId\}\/courses/);
+  assert.doesNotMatch(coursePage, /\/library/);
+  const library = source("../components/parent/ParentLibrary.tsx");
+  assert.match(library, /current="library"/);
+  assert.match(library, /Course Library/);
+  const libraryPage = source("../app/parent/[parentId]/library/page.tsx");
+  assert.match(libraryPage, /\/parents\/\$\{parentId\}\/library/);
+  const detail = source("../components/parent/ParentLibraryCourse.tsx");
+  assert.match(detail, /current="library"/);
+  assert.match(detail, /Assign to a child/);
+  assert.match(detail, /Coming later/);
+  assert.match(detail, /disabled/);
 });
 
 test("the parent bar is built from parentTabs and the Courses page marks its tab", () => {
