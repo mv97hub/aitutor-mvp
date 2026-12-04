@@ -83,6 +83,7 @@ from app.kc_prompt import (
 )
 from app.learn_stars import child_status_label, empty_stars, explorer_progress, stars_from_units
 from app.token_usage import session_token_usage
+from app.session_overlay import overlay_tutor_config
 from app.tutor_profile import (
     BLOCK_CONFIG_SPECS,
     PROFILE_ID,
@@ -3530,6 +3531,7 @@ def session_out(db: Session, session: KcSession) -> dict:
         "topic_index": _topic_index(state),
         "needs_speech": needs_speech,
         "choice": choice,
+        "session_overlay": session.session_overlay if isinstance(session.session_overlay, dict) else {},
         "redirect": None
         if redirect is None
         else {"id": str(redirect.id), "code": redirect.code, "title": redirect.title},
@@ -4351,6 +4353,7 @@ def prompt_for(db: Session, session: KcSession, pending_answer: str = "") -> dic
         block_results=list(session.block_results or []),
         safety=read_ai_safety(db),
         frozen_tutor_note=str(getattr(session, "frozen_tutor_note", "") or ""),
+        session_overlay=session.session_overlay if isinstance(getattr(session, "session_overlay", None), dict) else None,
     )
     bundle["recipe"] = session.recipe
     bundle["step"] = session.step
@@ -4711,6 +4714,7 @@ def apply_decision(db: Session, session: KcSession, body: dict) -> dict:
     if affect not in AFFECTS:
         affect = "engaged"
     _profile, goal, messages, fragment, cfg, blocks, index, _block, block_state = _block_context(db, session, node)
+    cfg = overlay_tutor_config(cfg, getattr(session, "session_overlay", None))
     if goal is None:
         goal = _course_or_404(db, session.goal_id)
     if not blocks:

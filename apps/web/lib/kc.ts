@@ -633,6 +633,11 @@ export type KcTutorSession = {
   reply?: string;
   passed?: boolean;
   tutor_profile_id?: string;
+  session_overlay?: {
+    child?: Record<string, string>;
+    overarching?: Record<string, string>;
+    blocks?: Record<string, Record<string, string | number>>;
+  };
   tutor_name?: string;
   tutor_slug?: string;
   tutor_description?: string;
