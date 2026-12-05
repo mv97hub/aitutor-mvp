@@ -65,8 +65,11 @@ test("the build bar never moves backwards", () => {
 test("a lesson shows a word for its description, and time waits for two units", () => {
   assert.equal(lessonDescriptionStatus(0, 1, 1, null), "Ready");
   assert.equal(lessonDescriptionStatus(1, 1, 1, null), "Writing");
-  assert.equal(lessonDescriptionStatus(1, 1, null, 1), "Needs another try");
+  assert.equal(lessonDescriptionStatus(1, 1, null, 1), "Waiting");
+  assert.equal(lessonDescriptionStatus(1, 1, null, 1, true), "Running");
+  assert.equal(lessonDescriptionStatus(1, 1, 1, 1, true), "Writing");
   assert.equal(lessonDescriptionStatus(2, 1, null, null), "Waiting");
+  assert.equal(lessonDescriptionStatus(2, 1, null, null, true), "Running");
   assert.equal(minutesLeft(1, 120000, 2), "");
   assert.equal(minutesLeft(2, 120000, 2), "about 2 minutes left");
   assert.equal(minutesLeft(2, 120000, 0), "");
@@ -173,7 +176,10 @@ test("a stored unit is not written again when the stage resumes", async () => {
 test("the build page writes descriptions, checks the course, and pushes", () => {
   const page = readFileSync(new URL("../components/parent/builder/ParentBuild.tsx", import.meta.url), "utf8");
   assert.match(page, /action: "server-build"/);
-  assert.match(page, /Needs another try/);
+  assert.match(page, /parent-build-state/);
+  assert.match(page, /Writing/);
+  assert.match(page, /Running/);
+  assert.doesNotMatch(page, /Needs another try/);
   assert.match(page, /Try again/);
   assert.match(page, /Try with another model/);
   assert.doesNotMatch(page, /stage: "blueprint"|from "ai"|@ai-sdk/);

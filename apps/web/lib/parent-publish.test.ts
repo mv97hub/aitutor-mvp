@@ -24,6 +24,9 @@ test("a publish gap names the lesson in plain words", () => {
 
 test("the publish step and the documentation page are in the app", () => {
   const review = source("../components/parent/builder/ParentReview.tsx");
+  const refine = review.indexOf("Refine with AI");
+  const checks = review.indexOf(">Course checks<");
+  assert.ok(refine !== -1 && checks !== -1 && refine < checks);
   assert.match(review, /Publish course/);
   assert.match(review, /Everyone/);
   assert.match(review, /Only my children/);
