@@ -20,7 +20,14 @@ from app.parent_copilot import (
     list_teacher_share_tokens,
     revoke_teacher_share_token,
 )
-from app.parent_library import LibraryDetail, LibraryPage, library_course, list_library
+from app.parent_library import (
+    LibraryDetail,
+    LibraryPage,
+    LibraryRatingIn,
+    library_course,
+    list_library,
+    save_library_rating,
+)
 from app.parent_courses import (
     DescribeFailureIn,
     DescribePromptIn,
@@ -106,9 +113,12 @@ def get_parent_library(
     maker: str = "",
     sort: str = "title",
     page: int = 1,
+    min_rating: int = 0,
     db: Session = Depends(get_db),
 ) -> LibraryPage:
-    return list_library(db, parent_id, q=q, audiences=audience, maker=maker, sort=sort, page=page)
+    return list_library(
+        db, parent_id, q=q, audiences=audience, maker=maker, sort=sort, page=page, min_rating=min_rating
+    )
 
 
 @router.get("/parents/{parent_id}/library/{course_id}", response_model=LibraryDetail)
@@ -116,6 +126,16 @@ def get_parent_library_course(
     parent_id: uuid.UUID, course_id: uuid.UUID, db: Session = Depends(get_db)
 ) -> LibraryDetail:
     return library_course(db, parent_id, course_id)
+
+
+@router.put("/parents/{parent_id}/library/{course_id}/rating", response_model=LibraryDetail)
+def put_parent_library_rating(
+    parent_id: uuid.UUID,
+    course_id: uuid.UUID,
+    body: LibraryRatingIn,
+    db: Session = Depends(get_db),
+) -> LibraryDetail:
+    return save_library_rating(db, parent_id, course_id, body.stars, body.comment)
 
 
 @router.get("/parents/{parent_id}/courses", response_model=list[ParentCourseOut])

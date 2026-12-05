@@ -38,6 +38,7 @@ export function ParentLibrary({
   const [audiences, setAudiences] = useState<string[]>([]);
   const [maker, setMaker] = useState<LibraryMaker>("");
   const [sort, setSort] = useState<LibrarySort>("title");
+  const [minRating, setMinRating] = useState<0 | 4>(0);
   const [page, setPage] = useState(1);
   const [rows, setRows] = useState<LibraryPage>(initial);
   const [problem, setProblem] = useState<string | null>(error);
@@ -57,12 +58,14 @@ export function ParentLibrary({
   }, [search]);
 
   useEffect(() => {
-    const untouched = !q && audiences.length === 0 && !maker && sort === "title" && page === 1;
+    const untouched = !q && audiences.length === 0 && !maker && sort === "title" && minRating === 0 && page === 1;
     if (untouched && !sawFilters.current && !error) return;
     sawFilters.current = true;
     const controller = new AbortController();
     setLoading(true);
-    api<LibraryPage>(libraryApiPath(parent.id, { q, audiences, maker, sort, page }), { signal: controller.signal })
+    api<LibraryPage>(libraryApiPath(parent.id, { q, audiences, maker, sort, minRating, page }), {
+      signal: controller.signal,
+    })
       .then((next) => {
         setRows(next);
         setProblem(null);
@@ -75,7 +78,7 @@ export function ParentLibrary({
         if (!controller.signal.aborted) setLoading(false);
       });
     return () => controller.abort();
-  }, [parent.id, q, audiences, maker, sort, page, error]);
+  }, [parent.id, q, audiences, maker, sort, minRating, page, error]);
 
   function pickAges(band: string | null) {
     setAudiences(band ? (audiences.includes(band) ? audiences.filter((item) => item !== band) : [...audiences, band]) : []);
@@ -98,10 +101,11 @@ export function ParentLibrary({
     setAudiences([]);
     setMaker("");
     setSort("title");
+    setMinRating(0);
     setPage(1);
   }
 
-  const filters = libraryFiltersOn({ q, audiences, maker, sort });
+  const filters = libraryFiltersOn({ q, audiences, maker, sort, minRating });
   const empty = !problem && rows.total === 0 && !filters;
   const none = !problem && rows.total === 0 && filters;
   const lastPage = Math.max(1, Math.ceil(rows.total / Math.max(rows.page_size, 1)));
@@ -119,7 +123,7 @@ export function ParentLibrary({
         <div className="lib">
           <header className="parent-work-head">
             <h1>Course Library</h1>
-            <p>Every published course. Choose a row to see its lessons and how often children finish it.</p>
+            <p>Every published course. Choose a row to see its lessons, how parents rated it, and how often children finish it.</p>
           </header>
 
           {problem ? (
@@ -188,6 +192,18 @@ export function ParentLibrary({
                 Most often finished
               </FilterChip>
             </div>
+            <div className="lib-filters" role="group" aria-label="Rating">
+              <span className="lib-label">Rating</span>
+              <FilterChip
+                on={minRating === 4}
+                onClick={() => {
+                  setMinRating(minRating === 4 ? 0 : 4);
+                  setPage(1);
+                }}
+              >
+                4 and up
+              </FilterChip>
+            </div>
             {filters && !none ? (
               <button className="learn-btn lib-clear" type="button" onClick={clearFilters}>
                 Clear filters
@@ -215,7 +231,14 @@ export function ParentLibrary({
                   <th>Ages</th>
                   <th>Lessons</th>
                   <th>Made by</th>
-                  <th>Rating</th>
+                  <th
+                    className={sort === "rating" ? "is-sorted is-desc" : undefined}
+                    aria-sort={sort === "rating" ? "descending" : "none"}
+                  >
+                    <button type="button" onClick={() => pickSort("rating")}>
+                      Rating
+                    </button>
+                  </th>
                   <th
                     className={sort === "finished" ? "is-sorted is-desc" : undefined}
                     aria-sort={sort === "finished" ? "descending" : "none"}
