@@ -151,29 +151,7 @@ export function SessionPanels({
       <article className="session-card" aria-label="This course">
         <p className="session-kicker">This course</p>
         <h2>{title}</h2>
-        {description ? (
-          <p className="session-clamp" title={description}>
-            {description}
-          </p>
-        ) : null}
-        <p className="session-label">What you&apos;ll learn</p>
-        {topics.length ? (
-          <ol className="session-goals">
-            {topics.map((unit, index) => {
-              const now = unit.id === activeId;
-              const doneTopic = !now && unit.status === "completed";
-              return (
-                <li key={unit.id} className={now ? "is-now" : undefined}>
-                  <span className="num">{index + 1}</span>
-                  <span>{unit.title}</span>
-                  {now ? <em>Now</em> : doneTopic ? <em>Done</em> : <em />}
-                </li>
-              );
-            })}
-          </ol>
-        ) : (
-          <p className="session-hint">Topic titles show up here from the course.</p>
-        )}
+        {description ? <p>{description}</p> : null}
         {aim ? (
           <div>
             <p className="session-label">This topic</p>
