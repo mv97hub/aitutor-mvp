@@ -386,3 +386,138 @@ export function lessonStepDivider(
   }
   return blockStepDivider(previousStep, message.step, blocks, totalBlocks);
 }
+
+export type ChoiceOption = { id: string; text: string };
+
+export type HeldChoiceCard = {
+  anchorId: string;
+  prompt: string;
+  choices: ChoiceOption[];
+  selectedIds: string[];
+  note: string;
+};
+
+const CHOICE_OPTION_LINE = /^([A-Za-z0-9][\w-]*)\.\s+(\S.*)$/;
+
+/**
+ * A stored choice answer is the selected label, then the options that were on the card.
+ * Grading still reads that line. The lesson shows it on the card, not as a chat bubble.
+ */
+export function storedChoiceAnswer(content: string): { selected: string; choices: ChoiceOption[] } | null {
+  const lines = content.split("\n").map((line) => line.trim()).filter(Boolean);
+  if (lines.length < 3) return null;
+  const selected = lines[0];
+  const choices: ChoiceOption[] = [];
+  for (let index = 1; index < lines.length; index += 1) {
+    const match = CHOICE_OPTION_LINE.exec(lines[index] ?? "");
+    if (!match) break;
+    choices.push({ id: match[1] ?? "", text: match[2] ?? "" });
+  }
+  if (choices.length < 2) return null;
+  if (!choices.some((choice) => choice.text === selected)) return null;
+  return { selected, choices };
+}
+
+export function isChoiceSelectionMessage(content: string): boolean {
+  return storedChoiceAnswer(content) !== null;
+}
+
+function selectedChoiceLabel(card: HeldChoiceCard): string {
+  const labels = card.selectedIds.map((id) => card.choices.find((choice) => choice.id === id)?.text ?? id);
+  return labels.join(", ");
+}
+
+function selectionTranscript(card: HeldChoiceCard): string {
+  const label = selectedChoiceLabel(card);
+  const note = card.note.trim();
+  return note ? `${label}\n${note}` : label;
+}
+
+/** Cards the learner already picked, including ones rebuilt after a reload. */
+export function choiceCardsForThread(
+  messages: { id: string; role: string; content: string }[],
+  held: HeldChoiceCard[],
+): HeldChoiceCard[] {
+  const cards = held.map((card) => ({ ...card, choices: card.choices.map((choice) => ({ ...choice })) }));
+  for (let index = 0; index < messages.length; index += 1) {
+    const message = messages[index];
+    if (!message || message.role !== "user") continue;
+    const stored = storedChoiceAnswer(message.content);
+    if (!stored) continue;
+    if (cards.some((card) => selectedChoiceLabel(card) === stored.selected)) continue;
+    let anchorId = "";
+    for (let cursor = index - 1; cursor >= 0; cursor -= 1) {
+      const earlier = messages[cursor];
+      if (earlier?.role === "assistant") {
+        anchorId = earlier.id;
+        break;
+      }
+    }
+    const chosen = stored.choices.find((choice) => choice.text === stored.selected);
+    cards.push({
+      anchorId: anchorId || message.id,
+      prompt: "",
+      choices: stored.choices,
+      selectedIds: chosen ? [chosen.id] : [],
+      note: "",
+    });
+  }
+  return cards;
+}
+
+/** The optimistic line that repeats a choice label. It is not a second student bubble. */
+export function suppressChoiceEcho(
+  pending: string,
+  messages: { role: string; content: string }[],
+  held: HeldChoiceCard[],
+): boolean {
+  const text = pending.trim();
+  if (!text) return false;
+  if (held.some((card) => selectionTranscript(card) === text || selectedChoiceLabel(card) === text)) return true;
+  return messages.some((message) => message.role === "user" && storedChoiceAnswer(message.content)?.selected === text);
+}
+
+type ThreadLine = { id: string; role: string; content: string; step?: number };
+
+export type LessonThreadEntry =
+  | { kind: "chip"; id: string; text: string }
+  | { kind: "bubble"; id: string }
+  | { kind: "choice"; card: HeldChoiceCard; live: boolean }
+  | { kind: "echo"; content: string };
+
+/**
+ * Visible lesson thread. A selected choice stays on its card.
+ * The chip still sits above the first tutor line of the new step.
+ */
+export function lessonThreadEntries(
+  messages: ThreadLine[],
+  blocks: { index: number; type_label?: string; short_title?: string }[] | undefined,
+  totalBlocks: number | undefined,
+  held: HeldChoiceCard[],
+  pending: string | null,
+  live: { anchorId: string; prompt: string; choices: ChoiceOption[] } | null,
+): LessonThreadEntry[] {
+  const cards = choiceCardsForThread(messages, held);
+  const entries: LessonThreadEntry[] = [];
+  messages.forEach((message, index) => {
+    const divider = lessonStepDivider(messages, index, blocks, totalBlocks);
+    if (divider) entries.push({ kind: "chip", id: message.id, text: divider });
+    if (!(message.role === "user" && isChoiceSelectionMessage(message.content))) {
+      entries.push({ kind: "bubble", id: message.id });
+    }
+    for (const card of cards) {
+      if (card.anchorId === message.id) entries.push({ kind: "choice", card, live: false });
+    }
+    if (live && live.anchorId === message.id && !cards.some((card) => card.anchorId === message.id)) {
+      entries.push({
+        kind: "choice",
+        live: true,
+        card: { anchorId: live.anchorId, prompt: live.prompt, choices: live.choices, selectedIds: [], note: "" },
+      });
+    }
+  });
+  if (pending && !suppressChoiceEcho(pending, messages, held)) {
+    entries.push({ kind: "echo", content: pending });
+  }
+  return entries;
+}

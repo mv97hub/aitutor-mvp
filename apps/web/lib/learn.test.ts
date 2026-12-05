@@ -4,7 +4,9 @@ import test from "node:test";
 import {
   CHILD_STATUSES,
   blockStepDivider,
+  isChoiceSelectionMessage,
   lessonStepDivider,
+  lessonThreadEntries,
   childWriteBody,
   displayChildStatus,
   explorerFor,
@@ -155,6 +157,102 @@ test("a step chip is drawn once, after the reply that finished the step", () => 
     saved.map((_, index) => lessonStepDivider(saved, index, blocks, 3)),
     [chips[0], null, null, chips[3]],
   );
+});
+
+test("a selected choice stays on its card and is not a student bubble on the next step", () => {
+  const selected = "Shakespeare was baptized in Stratford-upon-Avon in April 1564.";
+  const other = "Shakespeare was born in London in 1616.";
+  const stored = `${selected}\na. ${selected}\nb. ${other}`;
+  const blocks = [
+    { index: 0, type_label: "Multiple choice", short_title: "" },
+    { index: 1, type_label: "Retrieval check", short_title: "" },
+  ];
+  const messages = [
+    { id: "lead", role: "assistant", step: 0, content: "Here is a question." },
+    { id: "pick", role: "user", step: 0, content: stored },
+    { id: "reply", role: "assistant", step: 0, content: "That's right." },
+    { id: "next", role: "assistant", step: 1, content: "What do you remember about the Globe?" },
+  ];
+  const held = [{
+    anchorId: "lead",
+    prompt: "Which is true?",
+    choices: [
+      { id: "a", text: selected },
+      { id: "b", text: other },
+    ],
+    selectedIds: ["a"],
+    note: "",
+  }];
+  assert.equal(isChoiceSelectionMessage(stored), true);
+  assert.equal(isChoiceSelectionMessage("The Globe was a theatre."), false);
+  assert.equal(isChoiceSelectionMessage("I think so.\nBecause the date matches."), false);
+
+  const entries = lessonThreadEntries(messages, blocks, 2, held, selected, null);
+  assert.deepEqual(
+    entries.map((entry) => entry.kind === "chip" ? `chip:${entry.text}` : entry.kind === "bubble" ? `bubble:${entry.id}` : entry.kind === "choice" ? `choice:${entry.card.selectedIds.join(",")}` : `echo:${entry.content}`),
+    [
+      "chip:Step 1 of 2 — Multiple choice",
+      "bubble:lead",
+      "choice:a",
+      "bubble:reply",
+      "chip:Step 1 complete · Up next: Step 2 of 2 — Retrieval check",
+      "bubble:next",
+    ],
+  );
+  const choice = entries.find((entry) => entry.kind === "choice");
+  assert.equal(choice?.kind === "choice" && choice.card.prompt, "Which is true?");
+  assert.equal(choice?.kind === "choice" && choice.card.choices.find((item) => item.id === "a")?.text, selected);
+  assert.equal(entries.some((entry) => entry.kind === "echo"), false);
+  assert.equal(entries.some((entry) => entry.kind === "bubble" && entry.id === "pick"), false);
+
+  const reloaded = lessonThreadEntries(messages, blocks, 2, [], selected, null);
+  const rebuilt = reloaded.find((entry) => entry.kind === "choice");
+  assert.equal(rebuilt?.kind === "choice" && rebuilt.card.anchorId, "lead");
+  assert.equal(rebuilt?.kind === "choice" && rebuilt.live, false);
+  assert.equal(rebuilt?.kind === "choice" && rebuilt.card.choices.find((item) => item.id === "a")?.text, selected);
+  assert.equal(reloaded.some((entry) => entry.kind === "bubble" && entry.id === "pick"), false);
+  assert.equal(reloaded.some((entry) => entry.kind === "echo"), false);
+  assert.equal(
+    reloaded.filter((entry) => entry.kind === "chip").map((entry) => entry.kind === "chip" ? entry.text : "").at(-1),
+    "Step 1 complete · Up next: Step 2 of 2 — Retrieval check",
+  );
+
+  const typed = [
+    { id: "ask", role: "assistant", step: 1, content: "What do you remember about the Globe?" },
+    { id: "answer", role: "user", step: 1, content: "The Globe was a theatre." },
+  ];
+  const typedEntries = lessonThreadEntries(typed, blocks, 2, [], null, null);
+  assert.deepEqual(
+    typedEntries.map((entry) => (entry.kind === "bubble" ? entry.id : entry.kind)),
+    ["ask", "answer"],
+  );
+  const waiting = lessonThreadEntries(typed.slice(0, 1), blocks, 2, [], "The Globe was a theatre.", null);
+  assert.equal(waiting.some((entry) => entry.kind === "echo" && entry.content === "The Globe was a theatre."), true);
+
+  const early = [
+    messages[0],
+    { id: "pick", role: "user", step: 1, content: stored },
+    messages[2],
+    messages[3],
+  ];
+  const earlyEntries = lessonThreadEntries(early, blocks, 2, [], null, null);
+  assert.deepEqual(
+    earlyEntries.map((entry) => entry.kind === "chip" ? "chip" : entry.kind === "bubble" ? entry.id : entry.kind),
+    ["chip", "lead", "choice", "reply", "chip", "next"],
+  );
+  assert.deepEqual(
+    early.map((_, index) => lessonStepDivider(early, index, blocks, 2)),
+    [ "Step 1 of 2 — Multiple choice", null, null, "Step 1 complete · Up next: Step 2 of 2 — Retrieval check" ],
+  );
+
+  const open = lessonThreadEntries(messages.slice(0, 1), blocks, 2, [], null, {
+    anchorId: "lead",
+    prompt: "Which is true?",
+    choices: held[0].choices,
+  });
+  const live = open.find((entry) => entry.kind === "choice");
+  assert.equal(live?.kind === "choice" && live.live, true);
+  assert.equal(open.some((entry) => entry.kind === "bubble" && entry.id !== "lead"), false);
 });
 
 test("an icon click keeps the chosen preset after the picker clears the image", () => {
