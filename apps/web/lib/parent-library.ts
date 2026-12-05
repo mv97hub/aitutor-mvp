@@ -11,14 +11,18 @@ export const NOT_YET_RATED = "Not yet rated";
 export const START_NOTE =
   "A start is one time a child opened the course. Restarting counts as a new start. This is not a score, and it is not how far through the lessons one child got.";
 
-export type LibrarySort = "title" | "newest" | "finished";
+export type LibrarySort = "title" | "newest" | "finished" | "rating";
 export type LibraryMaker = "" | "parents" | "kinder";
+
+export const RATE_AFTER_START = "You can rate this after one of your children starts it.";
+export const COMMENT_LIMIT = 280;
 
 export type LibraryQuery = {
   q: string;
   audiences: string[];
   maker: LibraryMaker;
   sort: LibrarySort;
+  minRating: 0 | 4;
   page: number;
 };
 
@@ -70,6 +74,16 @@ export type LibraryDetail = {
   completion_sentence: string;
   rating_average: number | null;
   rating_count: number | null;
+  can_rate: boolean;
+  my_rating: { stars: number; comment: string } | null;
+  comments: LibraryComment[];
+};
+
+export type LibraryComment = {
+  parent_name: string;
+  stars: number;
+  comment: string;
+  updated_at: string;
 };
 
 export const EMPTY_LIBRARY_QUERY: LibraryQuery = {
@@ -77,6 +91,7 @@ export const EMPTY_LIBRARY_QUERY: LibraryQuery = {
   audiences: [],
   maker: "",
   sort: "title",
+  minRating: 0,
   page: 1,
 };
 
@@ -88,15 +103,24 @@ export function libraryApiPath(parentId: string, query: LibraryQuery): string {
     if (query.audiences.includes(band)) params.append("audience", band);
   }
   if (query.maker) params.set("maker", query.maker);
-  if (query.sort === "newest" || query.sort === "finished") params.set("sort", query.sort);
+  if (query.sort === "newest" || query.sort === "finished" || query.sort === "rating") params.set("sort", query.sort);
+  if (query.minRating === 4) params.set("min_rating", "4");
   if (query.page > 1) params.set("page", String(query.page));
   const text = params.toString();
   return `/parents/${parentId}/library${text ? `?${text}` : ""}`;
 }
 
-export function libraryFiltersOn(query: Pick<LibraryQuery, "q" | "audiences" | "maker" | "sort">): boolean {
+export function libraryFiltersOn(
+  query: Pick<LibraryQuery, "q" | "audiences" | "maker" | "sort" | "minRating">,
+): boolean {
   return Boolean(
-    query.q.trim() || query.audiences.length > 0 || query.maker || query.sort === "newest" || query.sort === "finished",
+    query.q.trim() ||
+      query.audiences.length > 0 ||
+      query.maker ||
+      query.minRating === 4 ||
+      query.sort === "newest" ||
+      query.sort === "finished" ||
+      query.sort === "rating",
   );
 }
 
@@ -153,10 +177,16 @@ export function ratingCopy(average: number | null, count: number | null): {
   empty: boolean;
 } {
   if (average == null || count == null || count <= 0) {
-    return { headline: "—", detail: "", empty: true };
+    return { headline: "", detail: NOT_YET_RATED, empty: true };
   }
   const parents = count === 1 ? "parent" : "parents";
   return { headline: average.toFixed(1), detail: `from ${count} ${parents}`, empty: false };
+}
+
+/** "4 of 5" beside the stars. Nothing chosen yet asks for a choice. */
+export function starWords(stars: number | null): string {
+  if (stars == null || stars < 1 || stars > 5) return "Choose 1 to 5";
+  return `${stars} of 5`;
 }
 
 export function lessonMeta(lessonType: string, activityCount: number): string {

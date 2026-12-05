@@ -9016,6 +9016,45 @@ button.lib-lesson-head {
   font-weight: 700;
 }
 .lib-side { display: grid; gap: 14px; }
+.lib-rate {
+  padding: 14px 16px;
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  background: #fff;
+}
+.parent-frame .lib-rate h2 { margin: 0 0 6px; font-size: 1.15rem; }
+.lib-rate p { margin: 0; color: var(--ink-soft); font-size: 13.5px; line-height: 20px; }
+.lib-stars { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: 10px; }
+.lib-star-words { color: var(--ink); font-size: 13px; font-weight: 650; }
+.lib-comment { display: grid; gap: 6px; margin-top: 12px; }
+textarea.lib-comment-box {
+  width: 100%;
+  min-height: 88px;
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: #fff;
+  color: var(--ink);
+  font: inherit;
+  font-size: 14px;
+  line-height: 20px;
+  resize: vertical;
+}
+textarea.lib-comment-box:disabled,
+.lib-stars .lib-chip:disabled { cursor: not-allowed; opacity: 0.55; }
+.lib-rate .lib-quiet { margin-top: 6px; }
+.lib-rate p.lib-rate-error { margin: 8px 0 0; color: #9e2a2b; font-size: 13px; }
+.lib-comments { margin-top: 22px; }
+.lib-comments ul { display: grid; gap: 10px; margin: 10px 0 0; padding: 0; list-style: none; }
+.lib-comment-row {
+  padding: 12px 14px;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: #fff;
+}
+.lib-comment-row strong { display: block; font-size: 14px; }
+.lib-comment-meta { color: var(--ink-soft); font-size: 13px; font-weight: 650; }
+.lib-comment-row p { margin: 8px 0 0; white-space: pre-wrap; overflow-wrap: anywhere; }
 .lib-later {
   padding: 14px 16px;
   border: 1px dashed var(--line);

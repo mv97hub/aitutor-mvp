@@ -1255,6 +1255,38 @@ class KcCourseRun(Base):
     completed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
 
 
+class KcCourseRating(Base):
+    """One parent's stars and comment on one course.
+
+    One row per parent per course. Saving again replaces the stars and the
+    comment. There is no reply thread.
+    """
+
+    __tablename__ = "kc_course_ratings"
+    __table_args__ = (
+        UniqueConstraint("parent_id", "goal_id", name="uq_kc_course_ratings_parent_goal"),
+        CheckConstraint("stars >= 1 AND stars <= 5", name="ck_kc_course_ratings_stars"),
+        CheckConstraint("char_length(comment) <= 280", name="ck_kc_course_ratings_comment"),
+        Index("ix_kc_course_ratings_goal_id", "goal_id"),
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=uuid.uuid4)
+    goal_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("kc_goals.id", ondelete="CASCADE"), nullable=False
+    )
+    parent_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("parents.id", ondelete="CASCADE"), nullable=False
+    )
+    stars: Mapped[int] = mapped_column(Integer, nullable=False)
+    comment: Mapped[str] = mapped_column(Text, nullable=False, default="", server_default="")
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=_utcnow, server_default=func.now(), nullable=False
+    )
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=_utcnow, onupdate=_utcnow, server_default=func.now(), nullable=False
+    )
+
+
 class KcVisit(Base):
     """One block visit inside a session."""
 

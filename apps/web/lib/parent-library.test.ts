@@ -12,6 +12,7 @@ import {
   makerLine,
   ratingCopy,
   ratingLabel,
+  starWords,
   unitHeading,
   type LibraryCourse,
 } from "./parent-library.ts";
@@ -39,26 +40,36 @@ function course(extra: Partial<LibraryCourse> = {}): LibraryCourse {
 }
 
 test("the library query keeps ages in band order and omits the defaults", () => {
-  assert.equal(libraryApiPath(id, { q: "", audiences: [], maker: "", sort: "title", page: 1 }), `/parents/${id}/library`);
+  assert.equal(
+    libraryApiPath(id, { q: "", audiences: [], maker: "", sort: "title", minRating: 0, page: 1 }),
+    `/parents/${id}/library`,
+  );
   const path = libraryApiPath(id, {
     q: " volcano ",
     audiences: ["15-17", "6-8"],
     maker: "kinder",
     sort: "newest",
+    minRating: 0,
     page: 2,
   });
   assert.equal(
     path,
     `/parents/${id}/library?q=volcano&audience=6-8&audience=15-17&maker=kinder&sort=newest&page=2`,
   );
-  assert.equal(libraryFiltersOn({ q: " ", audiences: [], maker: "", sort: "title" }), false);
-  assert.equal(libraryFiltersOn({ q: "volcano", audiences: [], maker: "", sort: "title" }), true);
-  assert.equal(libraryFiltersOn({ q: "", audiences: ["9-11"], maker: "", sort: "title" }), true);
+  assert.equal(libraryFiltersOn({ q: " ", audiences: [], maker: "", sort: "title", minRating: 0 }), false);
+  assert.equal(libraryFiltersOn({ q: "volcano", audiences: [], maker: "", sort: "title", minRating: 0 }), true);
+  assert.equal(libraryFiltersOn({ q: "", audiences: ["9-11"], maker: "", sort: "title", minRating: 0 }), true);
   assert.equal(
-    libraryApiPath(id, { q: "", audiences: [], maker: "", sort: "finished", page: 1 }),
+    libraryApiPath(id, { q: "", audiences: [], maker: "", sort: "finished", minRating: 0, page: 1 }),
     `/parents/${id}/library?sort=finished`,
   );
-  assert.equal(libraryFiltersOn({ q: "", audiences: [], maker: "", sort: "finished" }), true);
+  assert.equal(libraryFiltersOn({ q: "", audiences: [], maker: "", sort: "finished", minRating: 0 }), true);
+  assert.equal(
+    libraryApiPath(id, { q: "", audiences: [], maker: "", sort: "rating", minRating: 4, page: 1 }),
+    `/parents/${id}/library?sort=rating&min_rating=4`,
+  );
+  assert.equal(libraryFiltersOn({ q: "", audiences: [], maker: "", sort: "rating", minRating: 0 }), true);
+  assert.equal(libraryFiltersOn({ q: "", audiences: [], maker: "", sort: "title", minRating: 4 }), true);
 });
 
 test("the page line counts fifty rows", () => {
@@ -90,7 +101,11 @@ test("the course page says no one has started, a count, or a percent", () => {
   assert.match(many.note, /18 of 25/);
   assert.match(many.note, /not a score/);
   assert.equal(ratingCopy(null, null).empty, true);
+  assert.equal(ratingCopy(null, null).detail, "Not yet rated");
   assert.equal(ratingCopy(4.6, 18).detail, "from 18 parents");
+  assert.equal(ratingCopy(4.6, 1).detail, "from 1 parent");
+  assert.equal(starWords(null), "Choose 1 to 5");
+  assert.equal(starWords(4), "4 of 5");
 });
 
 test("lessons use the parent words for the type and the activities", () => {
@@ -116,6 +131,7 @@ test("the library pages call no model", () => {
   }
   const library = source("../components/parent/ParentLibrary.tsx");
   assert.match(library, /Most often finished/);
+  assert.match(library, /4 and up/);
   assert.match(library, /No published courses yet/);
   assert.match(library, /Nothing matches/);
   assert.match(library, /Clear filters/);
@@ -124,4 +140,13 @@ test("the library pages call no model", () => {
   assert.match(detail, /lessonTypeName|lessonMeta/);
   assert.match(detail, /activityLabel/);
   assert.match(detail, /Edit this course/);
+  assert.match(detail, /Your rating/);
+  assert.match(detail, /RATE_AFTER_START/);
+  assert.match(detail, /What other parents wrote/);
+  assert.match(detail, /Assign to a child/);
+  assert.match(detail, /disabled/);
+  assert.doesNotMatch(detail, /upvotes_count/);
+  const words = source("./parent-library.ts");
+  assert.match(words, /You can rate this after one of your children starts it/);
+  assert.match(words, /Not yet rated/);
 });
