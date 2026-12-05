@@ -121,8 +121,8 @@ def test_library_hides_drafts_and_filters_ready_courses() -> None:
         assert quiet_row["lesson_count"] == 0
         assert quiet_row["rating_average"] is None
         assert quiet_row["rating_count"] is None
-        assert quiet_row["starts"] is None
-        assert quiet_row["finished"] is None
+        assert quiet_row["starts"] == 0
+        assert quiet_row["finished"] == 0
         kinder_row = next(item for item in body["courses"] if item["id"] == str(kinder.id))
         assert kinder_row["maker_name"] == "Kinder Computers"
         assert kinder_row["yours"] is False
@@ -287,7 +287,7 @@ def test_library_course_lists_lessons_and_hides_a_draft() -> None:
         assert body["maker_name"] == f"ZZ Author {token}"
         assert body["lesson_count"] == 2
         assert body["starts"] == 0
-        assert body["finished"] is None
+        assert body["finished"] == 0
         assert body["completion_sentence"] == "No one has started this yet."
         assert body["rating_average"] is None
         assert len(body["units"]) == 2
@@ -309,7 +309,8 @@ def test_library_course_lists_lessons_and_hides_a_draft() -> None:
         db.commit()
         again = client.get(f"/parents/{parent_id}/library/{goal.id}")
         assert again.json()["starts"] == 1
-        assert again.json()["completion_sentence"] == ""
+        assert again.json()["finished"] == 0
+        assert again.json()["completion_sentence"] == "0 of 1 start finished"
         assert f"ZZ Real Child {token}" not in again.text
     finally:
         db.close()

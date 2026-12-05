@@ -11,7 +11,7 @@ export const NOT_YET_RATED = "Not yet rated";
 export const START_NOTE =
   "A start is one time a child opened the course. Restarting counts as a new start. This is not a score, and it is not how far through the lessons one child got.";
 
-export type LibrarySort = "title" | "newest";
+export type LibrarySort = "title" | "newest" | "finished";
 export type LibraryMaker = "" | "parents" | "kinder";
 
 export type LibraryQuery = {
@@ -88,14 +88,16 @@ export function libraryApiPath(parentId: string, query: LibraryQuery): string {
     if (query.audiences.includes(band)) params.append("audience", band);
   }
   if (query.maker) params.set("maker", query.maker);
-  if (query.sort === "newest") params.set("sort", "newest");
+  if (query.sort === "newest" || query.sort === "finished") params.set("sort", query.sort);
   if (query.page > 1) params.set("page", String(query.page));
   const text = params.toString();
   return `/parents/${parentId}/library${text ? `?${text}` : ""}`;
 }
 
 export function libraryFiltersOn(query: Pick<LibraryQuery, "q" | "audiences" | "maker" | "sort">): boolean {
-  return Boolean(query.q.trim() || query.audiences.length > 0 || query.maker || query.sort === "newest");
+  return Boolean(
+    query.q.trim() || query.audiences.length > 0 || query.maker || query.sort === "newest" || query.sort === "finished",
+  );
 }
 
 /** "Showing 1–50 of 186". An empty catalog is "Showing 0 of 0". */
