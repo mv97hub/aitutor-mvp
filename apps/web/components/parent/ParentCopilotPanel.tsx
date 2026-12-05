@@ -179,6 +179,14 @@ export function ParentCopilotPanel({
       {/* 2. Dinner-Table Talking Points & Latest Digest */}
       <div className="copilot-card">
         <h2>Dinner-Table Talking Points</h2>
+        {latestDigest?.milestone_badge ? (
+          <div className="dfa-feedback-sheet" role="status">
+            <div>
+              <strong>🏅 {latestDigest.milestone_badge.title}</strong>
+              <p>{latestDigest.milestone_badge.dinner_prompt}</p>
+            </div>
+          </div>
+        ) : null}
         {latestDigest ? (
           <>
             <p className="copilot-summary-line">
@@ -457,6 +465,43 @@ export function ParentCopilotPanel({
           </ul>
         ) : null}
       </div>
+
+      {/* 5. Optional Cooperative Household Quest (Zero Sibling Ranking) */}
+      {summary.household_coop_quest && summary.household_coop_quest.team_member_count >= 2 ? (
+        <div className="copilot-card">
+          <h2>🏡 Household Cooperative Quest</h2>
+          <p className="learn-quiet">
+            Siblings work together toward one shared weekly learning goal (never ranked against each other, zero penalty if missed).
+          </p>
+          <p>
+            <strong>
+              {summary.household_coop_quest.completed_units} / {summary.household_coop_quest.weekly_target} Weekly Quests Together
+            </strong>{" "}
+            {summary.household_coop_quest.enabled ? "· Active" : "· Off"}
+          </p>
+          <div className="learn-actions">
+            <button
+              type="button"
+              className="learn-btn primary"
+              onClick={() => {
+                const nextEnabled = !summary.household_coop_quest?.enabled;
+                void api<NonNullable<ParentCopilotSummary["household_coop_quest"]>>(`/parents/${parentId}/coop-quest`, {
+                  method: "POST",
+                  body: JSON.stringify({
+                    enabled: nextEnabled,
+                    weekly_target: summary.household_coop_quest?.weekly_target ?? 6,
+                    reward_note: summary.household_coop_quest?.reward_note || "Shared family celebration!",
+                  }),
+                })
+                  .then((coop) => setSummary((prev) => ({ ...prev, household_coop_quest: coop })))
+                  .catch(() => {});
+              }}
+            >
+              {summary.household_coop_quest.enabled ? "Pause Family Quest" : "Enable Family Co-Op Quest"}
+            </button>
+          </div>
+        </div>
+      ) : null}
     </section>
   );
 }

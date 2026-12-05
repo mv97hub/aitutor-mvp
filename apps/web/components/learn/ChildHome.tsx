@@ -10,6 +10,7 @@ import { BasicsFields, ChildMark, PersonaFields } from "@/components/learn/Child
 import { CoursePlacementModal } from "@/components/learn/CoursePlacementModal";
 import { CourseTrophyDrawer } from "@/components/learn/CourseTrophyDrawer";
 import { MemoryWarmupCard } from "@/components/learn/MemoryWarmupCard";
+import { LearnerHabitBar } from "@/components/learn/habits/LearnerHabitBar";
 import { api } from "@/lib/api";
 import { shouldOfferPlacementEntry, warmupBadgeLabel } from "@/lib/f5-placement";
 import type { KcProgress, KcTutorCourse, KcWarmupItem } from "@/lib/kc";
@@ -159,7 +160,7 @@ export function ChildHome({
           </button>
         </div>
       </header>
-      {headerSlot}
+      {headerSlot ?? <LearnerHabitBar studentId={student.id} />}
 
       <section className="learn-rank" aria-label="Explorer level">
         <div>

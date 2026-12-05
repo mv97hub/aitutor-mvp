@@ -1,12 +1,13 @@
 from __future__ import annotations
 
 import uuid
-from datetime import datetime, timezone
+from datetime import date, datetime, timezone
 
 from sqlalchemy import (
     JSON,
     Boolean,
     CheckConstraint,
+    Date,
     DateTime,
     Float,
     ForeignKey,
@@ -1508,6 +1509,7 @@ class Parent(Base):
 
     id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=uuid.uuid4)
     name: Mapped[str] = mapped_column(String(120), nullable=False)
+    household_coop_quest: Mapped[dict | None] = mapped_column(JSON, nullable=True, default=None)
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), default=_utcnow, server_default=func.now(), nullable=False
     )
@@ -1949,6 +1951,7 @@ class ParentSessionDigest(Base):
     talking_points: Mapped[list] = mapped_column(JSON, nullable=False, default=list, server_default="[]")
     biomarkers_snapshot: Mapped[dict] = mapped_column(JSON, nullable=False, default=dict, server_default="{}")
     recommended_interventions: Mapped[list] = mapped_column(JSON, nullable=False, default=list, server_default="[]")
+    milestone_badge: Mapped[dict | None] = mapped_column(JSON, nullable=True, default=None)
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), default=_utcnow, server_default=func.now(), nullable=False
     )
@@ -1981,6 +1984,98 @@ class TeacherShareToken(Base):
     label: Mapped[str] = mapped_column(String(120), nullable=False, default="", server_default="")
     expires_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     revoked_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=_utcnow, server_default=func.now(), nullable=False
+    )
+
+
+class LearnerHabitState(Base):
+    """Longitudinal CURR habit state, Freeze Shields, zero-shame 48h repair & Sparks (DFA-10)."""
+
+    __tablename__ = "learner_habit_state"
+    __table_args__ = (
+        CheckConstraint(
+            "markov_state IN ('new', 'current', 'at_risk_wau', 'reactivated', 'resurrected', 'dormant')",
+            name="ck_learner_habit_state_markov",
+        ),
+        CheckConstraint(
+            "freeze_shields >= 0 AND freeze_shields <= 2",
+            name="ck_learner_habit_state_shields",
+        ),
+        CheckConstraint(
+            "sparks_balance >= 0",
+            name="ck_learner_habit_state_sparks",
+        ),
+    )
+
+    student_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("students.id", ondelete="CASCADE"), primary_key=True
+    )
+    timezone: Mapped[str] = mapped_column(String(64), nullable=False, default="UTC", server_default="UTC")
+    markov_state: Mapped[str] = mapped_column(String(24), nullable=False, default="new", server_default="new")
+    rhythm_streak_days: Mapped[int] = mapped_column(Integer, nullable=False, default=0, server_default="0")
+    longest_streak_days: Mapped[int] = mapped_column(Integer, nullable=False, default=0, server_default="0")
+    total_active_days: Mapped[int] = mapped_column(Integer, nullable=False, default=0, server_default="0")
+    prior_streak_before_break: Mapped[int] = mapped_column(Integer, nullable=False, default=0, server_default="0")
+    last_qualified_date: Mapped[date | None] = mapped_column(Date, nullable=True, default=None)
+    freeze_shields: Mapped[int] = mapped_column(Integer, nullable=False, default=2, server_default="2")
+    repair_eligible_until: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True, default=None)
+    sparks_balance: Mapped[int] = mapped_column(Integer, nullable=False, default=0, server_default="0")
+    unlocked_cosmetics: Mapped[list] = mapped_column(JSON, nullable=False, default=list, server_default="[]")
+    monthly_badges: Mapped[dict] = mapped_column(JSON, nullable=False, default=dict, server_default="{}")
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=_utcnow, server_default=func.now(), nullable=False
+    )
+
+
+class LearnerDailyQuest(Base):
+    """Daily Bronze / Silver / Gold mastery quests per learner local date (DFA-10)."""
+
+    __tablename__ = "learner_daily_quests"
+    __table_args__ = (
+        UniqueConstraint("student_id", "local_date", name="uq_learner_daily_quests_student_date"),
+        Index("ix_learner_daily_quests_student_date", "student_id", "local_date"),
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=uuid.uuid4)
+    student_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("students.id", ondelete="CASCADE"), nullable=False
+    )
+    local_date: Mapped[date] = mapped_column(Date, nullable=False)
+    quests_json: Mapped[dict] = mapped_column(JSON, nullable=False, default=dict, server_default="{}")
+    daily_done_celebrated: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False, server_default="false")
+    quest_points_earned: Mapped[int] = mapped_column(Integer, nullable=False, default=0, server_default="0")
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=_utcnow, server_default=func.now(), nullable=False
+    )
+
+
+class SleepConsolidationChest(Base):
+    """Overnight memory consolidation chest maturing at 06:00 next morning (DFA-10)."""
+
+    __tablename__ = "sleep_consolidation_chests"
+    __table_args__ = (
+        CheckConstraint(
+            "status IN ('maturing', 'ready', 'claimed', 'expired')",
+            name="ck_sleep_consolidation_chests_status",
+        ),
+        Index("ix_sleep_consolidation_chests_student_status", "student_id", "status"),
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=uuid.uuid4)
+    student_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("students.id", ondelete="CASCADE"), nullable=False
+    )
+    goal_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("kc_goals.id", ondelete="CASCADE"), nullable=False
+    )
+    kc_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("kc_nodes.id", ondelete="CASCADE"), nullable=False
+    )
+    status: Mapped[str] = mapped_column(String(20), nullable=False, default="maturing", server_default="maturing")
+    unlocks_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    claimed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True, default=None)
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), default=_utcnow, server_default=func.now(), nullable=False
     )

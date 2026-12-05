@@ -423,6 +423,14 @@ def record_parent_session_digest(
     else:
         summary = f"{name} wrapped up {topic}."
 
+    from app.habit_engine import build_milestone_badge_for_digest
+
+    milestone = build_milestone_badge_for_digest(
+        db,
+        student=student,
+        node_title=topic,
+        verdict=verdict,
+    )
     existing = db.scalar(
         select(ParentSessionDigest).where(ParentSessionDigest.session_id == session.id)
     )
@@ -437,6 +445,7 @@ def record_parent_session_digest(
             talking_points=talking_points,
             biomarkers_snapshot=biomarkers,
             recommended_interventions=recs,
+            milestone_badge=milestone,
         )
         db.add(digest)
     else:
@@ -732,6 +741,7 @@ def get_parent_copilot_summary(db: Session, *, parent_id: uuid.UUID, student_id:
             "talking_points": list(d.talking_points or []),
             "biomarkers_snapshot": dict(d.biomarkers_snapshot or {}),
             "recommended_interventions": list(d.recommended_interventions or []),
+            "milestone_badge": d.milestone_badge,
             "created_at": d.created_at.isoformat() if d.created_at else None,
         }
         for d in digest_rows
@@ -751,7 +761,13 @@ def get_parent_copilot_summary(db: Session, *, parent_id: uuid.UUID, student_id:
             active_misconceptions=total_misc,
         )
 
+    from app.habit_engine import compute_household_coop_summary, get_habit_summary
+    from app.models import Parent
+
     shares = list_teacher_share_tokens(db, parent_id=parent_id, student_id=student.id)
+    parent_row = db.get(Parent, parent_id)
+    coop = compute_household_coop_summary(db, parent_row) if parent_row is not None else None
+    habit_sum = get_habit_summary(db, student)
 
     return {
         "student_id": str(student.id),
@@ -764,6 +780,12 @@ def get_parent_copilot_summary(db: Session, *, parent_id: uuid.UUID, student_id:
         "digests": digests,
         "courses": courses,
         "teacher_shares": shares,
+        "household_coop_quest": coop,
+        "habit_summary": {
+            "rhythm_streak_days": habit_sum["rhythm_streak_days"],
+            "freeze_shields": habit_sum["freeze_shields"],
+            "sparks_balance": habit_sum["sparks_balance"],
+        },
     }
 
 

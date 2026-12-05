@@ -251,6 +251,32 @@ class TeacherShareCreateIn(BaseModel):
     expires_in_days: int = Field(default=DEFAULT_SHARE_TTL_DAYS, ge=1, le=180)
 
 
+class HouseholdCoopQuestIn(BaseModel):
+    enabled: bool = True
+    weekly_target: int = Field(default=6, ge=2, le=30)
+    reward_note: str = Field(default="", max_length=160)
+
+
+@router.post("/parents/{parent_id}/coop-quest")
+def post_parent_coop_quest(
+    parent_id: uuid.UUID,
+    body: HouseholdCoopQuestIn,
+    db: Session = Depends(get_db),
+) -> dict:
+    from app.habit_engine import configure_household_coop_quest
+
+    parent = parent_or_404(db, parent_id)
+    out = configure_household_coop_quest(
+        db,
+        parent,
+        enabled=body.enabled,
+        weekly_target=body.weekly_target,
+        reward_note=body.reward_note,
+    )
+    db.commit()
+    return out
+
+
 @router.get("/parents/{parent_id}/children/{student_id}/copilot")
 def get_parent_child_copilot(
     parent_id: uuid.UUID,

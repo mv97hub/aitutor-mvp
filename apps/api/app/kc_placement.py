@@ -420,9 +420,19 @@ def submit_warmup_check(
     expected_summary = str(check.get("expected_summary") or node.core_truth or node.title)
 
     if passed:
+        from app.habit_engine import record_habit_activity
+
         new_stability = boosted_stability_on_warmup_pass(old_stability)
         state.stability = new_stability
         state.last_practiced = _utcnow()
+        record_habit_activity(
+            db,
+            student=student,
+            event_type="warmup_pass",
+            goal_id=goal.id,
+            kc_id=node.id,
+            was_already_fresh_gold=False,
+        )
         db.flush()
         return {
             "kc_id": str(node.id),

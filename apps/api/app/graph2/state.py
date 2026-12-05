@@ -329,12 +329,24 @@ def apply_sync_close(
 
     # 4. Update synchronous biomarkers (3 sync biomarkers; 4th comes only from judge)
     bio = dict(edu.biomarkers or {})
+    unlocked_any_bio = False
     for key in ("own_words_pass", "hard_recovery_pass", "on_topic_inquiry_before_known"):
         if analysis.biomarkers.get(key):
             bio[key] = int(bio.get(key) or 0) + 1
+            unlocked_any_bio = True
     bio.setdefault("multi_perspective_synthesis", int(bio.get("multi_perspective_synthesis") or 0))
     edu.biomarkers = bio
     edu.updated_at = _utcnow()
+    if unlocked_any_bio:
+        from app.habit_engine import record_habit_activity
+
+        record_habit_activity(
+            db,
+            student=student,
+            event_type="biomarker_unlock",
+            goal_id=goal.id if goal is not None else None,
+            kc_id=node.id,
+        )
 
     # 5. Update course-scoped misconceptions & unlock notes
     if goal is not None:

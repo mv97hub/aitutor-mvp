@@ -7,6 +7,7 @@ import { useRouter } from "next/navigation";
 import { BrandMark } from "@/components/BrandMark";
 import { TutorAvatar } from "@/components/TutorAvatar";
 import { MemoryWarmupCard } from "@/components/learn/MemoryWarmupCard";
+import { LearnerHabitBar } from "@/components/learn/habits/LearnerHabitBar";
 import { PathStoneNode } from "@/components/learn/path/PathStoneNode";
 import { UnitGuidebookDrawer } from "@/components/learn/path/UnitGuidebookDrawer";
 import { UnitJumpModal } from "@/components/learn/path/UnitJumpModal";
@@ -110,7 +111,7 @@ export function CoursePathHub({
         </div>
       </header>
 
-      {habitsBanner}
+      {habitsBanner ?? <LearnerHabitBar studentId={studentId} />}
 
       {warmups.length > 0 ? (
         <section className="dfa-path-warmup-wrap">

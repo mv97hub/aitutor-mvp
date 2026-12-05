@@ -4813,6 +4813,21 @@ def apply_decision(db: Session, session: KcSession, body: dict) -> dict:
     before_results = list(session.block_results or [])
     before_step = index
     prior_tutor_line = next((message.content for message in reversed(messages) if message.role == "assistant"), "")
+    pre_student = db.get(Student, session.student_id)
+    pre_kstate = _state_row(db, pre_student, node)
+    from app.kc_placement import WARMUP_RS_THRESHOLD, retrieval_strength
+
+    pre_rs = (
+        retrieval_strength(pre_kstate.stability, pre_kstate.last_practiced, status=pre_kstate.status)
+        if pre_kstate is not None
+        else None
+    )
+    was_already_fresh_gold = bool(
+        pre_kstate is not None
+        and pre_kstate.status == "known"
+        and pre_rs is not None
+        and pre_rs >= WARMUP_RS_THRESHOLD
+    )
     if safety_flag != "none":
         if pending:
             _add_message(db, session, "user", pending)
@@ -5087,6 +5102,19 @@ def apply_decision(db: Session, session: KcSession, body: dict) -> dict:
     state = _state_row(db, student, node)
     settled = _state_settled(state)
     unit_complete = session.status == "completed"
+    if unit_complete:
+        from app.habit_engine import plant_sleep_chest, record_habit_activity
+
+        record_habit_activity(
+            db,
+            student=student,
+            event_type="stage_complete",
+            goal_id=goal.id,
+            kc_id=node.id,
+            was_already_fresh_gold=was_already_fresh_gold,
+        )
+        if not was_already_fresh_gold:
+            plant_sleep_chest(db, student=student, goal_id=goal.id, kc_id=node.id)
     close_sync = (
         _run_graph2_sync_close(db, session, node, blocks)
         if unit_complete

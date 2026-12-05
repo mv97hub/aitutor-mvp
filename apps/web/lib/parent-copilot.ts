@@ -35,6 +35,11 @@ export type ParentSessionDigestItem = {
   talking_points: string[];
   biomarkers_snapshot: Record<string, number>;
   recommended_interventions: RecommendedIntervention[];
+  milestone_badge?: {
+    kind: string;
+    title: string;
+    dinner_prompt: string;
+  } | null;
   created_at: string | null;
 };
 
@@ -92,6 +97,19 @@ export type ParentCopilotSummary = {
   digests: ParentSessionDigestItem[];
   courses: CopilotCourseRow[];
   teacher_shares: TeacherShareMeta[];
+  household_coop_quest?: {
+    enabled: boolean;
+    weekly_target: number;
+    completed_units: number;
+    goal_reached: boolean;
+    reward_note: string;
+    team_member_count: number;
+  } | null;
+  habit_summary?: {
+    rhythm_streak_days: number;
+    freeze_shields: number;
+    sparks_balance: number;
+  } | null;
 };
 
 export type TeacherSnapshot = {

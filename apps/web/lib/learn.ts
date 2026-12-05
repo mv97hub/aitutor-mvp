@@ -526,6 +526,31 @@ export function rungBadgeForBlock(
   return { rung: 3, label: "Rung 3 · Guided Practice", hardExercise: false };
 }
 
+export function visibleHabitSurfaces(summary: {
+  days_1_to_7_clean_mode: boolean;
+  ready_sleep_chests?: unknown[];
+  repair_eligible?: boolean;
+}) {
+  const clean = Boolean(summary.days_1_to_7_clean_mode);
+  return {
+    showBronzeQuest: true,
+    showSilverGoldQuests: !clean,
+    showWorkshop: !clean,
+    showMonthlyBadge: !clean,
+    showSleepChest: (summary.ready_sleep_chests?.length ?? 0) > 0,
+    showRepairPrompt: Boolean(summary.repair_eligible),
+  };
+}
+
+export function householdCoopPercent(coop: {
+  completed_units: number;
+  weekly_target: number;
+}): number {
+  const target = Math.max(1, Math.floor(coop.weekly_target || 1));
+  const done = Math.max(0, Math.floor(coop.completed_units || 0));
+  return Math.min(100, Math.round((done / target) * 100));
+}
+
 export const STAR_TOOLTIP =
   "10 stars for each finished block, 5 extra for a first-try pass, 25 for a finished topic, and 15 more when a topic is mastered with no reveals.";
 
