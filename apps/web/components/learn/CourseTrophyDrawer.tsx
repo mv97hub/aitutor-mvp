@@ -32,10 +32,12 @@ export function CourseTrophyDrawer({
   onSelectCourse: (courseId: string) => void;
   onClose: () => void;
 }) {
+  const startedCourses = courses.filter((course) => course.started || course.course_complete);
+  const visibleCourses = startedCourses.length > 0 ? startedCourses : courses.slice(0, 6);
   const activeCourse =
-    courses.find((course) => course.id === selectedCourseId) ??
-    courses.find((course) => course.course_complete) ??
-    courses[0] ??
+    visibleCourses.find((course) => course.id === selectedCourseId) ??
+    visibleCourses.find((course) => course.course_complete) ??
+    visibleCourses[0] ??
     null;
 
   const [radar, setRadar] = useState<SkillRadarPayload | null>(null);
@@ -105,10 +107,10 @@ export function CourseTrophyDrawer({
         <div className="prompt-body">
           <SkillRadar radar={radar} heading="Durable Thinking Skills" />
 
-          {courses.length > 0 ? (
+          {visibleCourses.length > 0 ? (
             <section className="dfa-trophy-course-section" aria-label="Course trophies and blind challenges">
               <div className="dfa-trophy-course-tabs">
-                {courses.map((course) => {
+                {visibleCourses.map((course) => {
                   const selected = activeCourse?.id === course.id;
                   return (
                     <button

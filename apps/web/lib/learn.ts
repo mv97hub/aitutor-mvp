@@ -559,8 +559,8 @@ export type WindingTrailSegment = {
 export function buildWindingTrailSegments(
   stones: { offsetPx: number; completed: boolean }[],
   centerX = 160,
-  rowSpacing = 148,
-  topOffset = 44,
+  rowSpacing = 182,
+  topOffset = 78,
 ): WindingTrailSegment[] {
   if (stones.length < 2) return [];
   const segments: WindingTrailSegment[] = [];

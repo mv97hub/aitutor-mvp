@@ -203,7 +203,7 @@ export function CoursePathHub({
                 const segments = buildWindingTrailSegments(
                   stoneMeta.map((m) => ({ offsetPx: m.offset, completed: m.completed })),
                 );
-                const svgHeight = Math.max(120, (unit.stones.length - 1) * 148 + 88);
+                const svgHeight = Math.max(160, (unit.stones.length - 1) * 182 + 120);
                 return (
                   <>
                     {segments.length > 0 ? (

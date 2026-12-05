@@ -58,6 +58,7 @@ export function ChildHome({
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
   const [completedOpen, setCompletedOpen] = useState(false);
+  const [showAllCatalog, setShowAllCatalog] = useState(false);
   const [unlockedCosmetics, setUnlockedCosmetics] = useState<string[]>([]);
   const cosmetics = activeCosmeticClasses(unlockedCosmetics);
 
@@ -229,12 +230,23 @@ export function ChildHome({
       </section>
 
       <section className="learn-section">
-        <h2>Start a new course</h2>
+        <div className="dfa-stage-card-head">
+          <h2>Start a new course</h2>
+          {fresh.length > 6 ? (
+            <button
+              type="button"
+              className="learn-btn ghost"
+              onClick={() => setShowAllCatalog((prev) => !prev)}
+            >
+              {showAllCatalog ? "Show fewer" : `Browse all ${fresh.length} courses →`}
+            </button>
+          ) : null}
+        </div>
         {fresh.length === 0 ? (
           <p className="learn-quiet">Every ready course is already started.</p>
         ) : (
           <div className="learn-catalog">
-            {fresh.map((course) => (
+            {(showAllCatalog ? fresh : fresh.slice(0, 6)).map((course) => (
               <article key={course.id} className="learn-course-card">
                 {course.is_new || course.made_by ? (
                   <p className="learn-card-labels">
