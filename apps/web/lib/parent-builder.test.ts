@@ -132,6 +132,9 @@ test("the builder page calls no model except describe, the outline, the build, a
   assert.match(review, /As a child sees it/);
   assert.match(review, /lesson-type/);
   assert.doesNotMatch(review, /stage: "blueprint"/);
+  assert.match(shell, /This course is published and completed/);
+  assert.match(shell, /parent-builder-done/);
+  assert.doesNotMatch(shell, /An edit on this step is checked/);
   assert.match(shell, /aria-label="Course builder"/);
   assert.match(shell, /aria-current=\{on \? "step" : undefined\}/);
   assert.match(shell, /Step \{stepIndex/);

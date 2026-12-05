@@ -33,4 +33,7 @@ test("the outline page applies a chat change only when the parent asks", () => {
   assert.match(text, /stage: "blueprint"/);
   assert.match(text, /Move up/);
   assert.match(text, /Move down/);
+  const ask = text.indexOf("Ask for a change");
+  const plan = text.indexOf(">By the end<");
+  assert.ok(ask !== -1 && plan !== -1 && ask < plan);
 });

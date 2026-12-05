@@ -257,6 +257,50 @@ export function ParentOutline({
 
   return (
     <div className="parent-outline">
+      <form
+        className="parent-outline-chat"
+        onSubmit={(event) => {
+          event.preventDefault();
+          void sendChat();
+        }}
+      >
+        <label className="learn-field">
+          <span>Ask for a change</span>
+          <textarea
+            rows={3}
+            value={chat}
+            disabled={blocked || !model || !draft}
+            placeholder="For example, split the first unit into two lessons."
+            onChange={(event) => setChat(event.target.value)}
+          />
+        </label>
+        <button className="learn-btn" type="submit" disabled={blocked || !model || !draft || chat.trim().length === 0}>
+          {sending ? "Working…" : "Show the change"}
+        </button>
+        {pending ? (
+          <div className="parent-describe-card" role="status">
+            <p>{pending.reply}</p>
+            {pending.changes.length > 0 ? (
+              <ul>
+                {pending.changes.map((line) => (
+                  <li key={line}>{line}</li>
+                ))}
+              </ul>
+            ) : (
+              <p className="learn-quiet">Nothing in the outline would change.</p>
+            )}
+            <div className="parent-describe-actions">
+              <button className="learn-btn primary" type="button" disabled={sending} onClick={() => void applyChat()}>
+                Apply
+              </button>
+              <button className="learn-btn" type="button" disabled={sending} onClick={() => setPending(null)}>
+                Decline
+              </button>
+            </div>
+          </div>
+        ) : null}
+      </form>
+
       {planning || draft ? (
         <div role="status">
           <p>{outlineProgressLabel(planning ? planned : lessonTotal(draft))}</p>
@@ -436,50 +480,6 @@ export function ParentOutline({
           </button>
         </div>
       ) : null}
-
-      <form
-        className="parent-outline-chat"
-        onSubmit={(event) => {
-          event.preventDefault();
-          void sendChat();
-        }}
-      >
-        <label className="learn-field">
-          <span>Ask for a change</span>
-          <textarea
-            rows={3}
-            value={chat}
-            disabled={blocked || !model || !draft}
-            placeholder="For example, split the first unit into two lessons."
-            onChange={(event) => setChat(event.target.value)}
-          />
-        </label>
-        <button className="learn-btn" type="submit" disabled={blocked || !model || !draft || chat.trim().length === 0}>
-          {sending ? "Working…" : "Show the change"}
-        </button>
-        {pending ? (
-          <div className="parent-describe-card" role="status">
-            <p>{pending.reply}</p>
-            {pending.changes.length > 0 ? (
-              <ul>
-                {pending.changes.map((line) => (
-                  <li key={line}>{line}</li>
-                ))}
-              </ul>
-            ) : (
-              <p className="learn-quiet">Nothing in the outline would change.</p>
-            )}
-            <div className="parent-describe-actions">
-              <button className="learn-btn primary" type="button" disabled={sending} onClick={() => void applyChat()}>
-                Apply
-              </button>
-              <button className="learn-btn" type="button" disabled={sending} onClick={() => setPending(null)}>
-                Decline
-              </button>
-            </div>
-          </div>
-        ) : null}
-      </form>
 
       <div className="parent-courses-actions">
         <button className="learn-btn" type="button" onClick={needsDescribe ? onDescribe : onBack}>

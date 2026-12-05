@@ -356,9 +356,9 @@ export function ParentBuilder({
           </div>
         ) : null}
         {!editable ? (
-          <div className="banner" role="status">
-            <p>This course is on the children&apos;s list. An edit on this step is checked and published again, so it stays there.</p>
-          </div>
+          <p className="parent-builder-done" role="status">
+            This course is published and completed.
+          </p>
         ) : null}
 
         <p className="parent-builder-step-now">
