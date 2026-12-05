@@ -36,8 +36,8 @@ from app.models import (
     Student,
 )
 
-REVISION_ID_053 = "053_learner_habit_engine"
-REVISION_ID_054 = "054_parent_habit_milestones"
+REVISION_ID_056 = "056_learner_habit_engine"
+REVISION_ID_057 = "057_parent_habit_milestones"
 
 SPARKS_BRONZE = 10
 SPARKS_SILVER = 20

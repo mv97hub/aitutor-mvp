@@ -1,7 +1,7 @@
 """Learner Habit Engine: CURR Markov state, Freeze Shields, 3 Daily Quests & Sleep Chests (DFA-10).
 
-Revision ID: 053_learner_habit_engine
-Revises: 052_kc_goals_parent_courses
+Revision ID: 056_learner_habit_engine
+Revises: 055_kc_course_ratings
 Create Date: 2026-12-04
 """
 
@@ -11,8 +11,8 @@ from alembic import op
 import sqlalchemy as sa
 
 
-revision: str = "053_learner_habit_engine"  # 24 chars <= 32
-down_revision: Union[str, Sequence[str], None] = "052_kc_goals_parent_courses"
+revision: str = "056_learner_habit_engine"  # 24 chars <= 32
+down_revision: Union[str, Sequence[str], None] = "055_kc_course_ratings"
 branch_labels: Union[str, Sequence[str], None] = None
 depends_on: Union[str, Sequence[str], None] = None
 

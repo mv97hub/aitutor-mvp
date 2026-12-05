@@ -5,7 +5,7 @@ from __future__ import annotations
 import uuid
 from datetime import date
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Body, Depends, HTTPException
 from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
 
@@ -927,6 +927,25 @@ def _session_or_404(db: Session, session_id: uuid.UUID):
 @router.get("/kc/tutor/sessions/{session_id}")
 def get_tutor_session(session_id: uuid.UUID, db: Session = Depends(get_db)) -> dict:
     return session_out(db, _session_or_404(db, session_id))
+
+
+@router.put("/kc/tutor/sessions/{session_id}/overlay")
+def put_session_overlay(
+    session_id: uuid.UUID,
+    body: dict = Body(...),
+    db: Session = Depends(get_db),
+) -> dict:
+    """Store this chat's levers. The shared tutor profile is not written."""
+    from app.session_overlay import save_session_overlay
+
+    session = _session_or_404(db, session_id)
+    if session.status != "in_progress":
+        raise HTTPException(status_code=422, detail="This session is already finished.")
+    try:
+        save_session_overlay(session, body)
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    return session_out(db, session)
 
 
 @router.get("/kc/tutor/variables")

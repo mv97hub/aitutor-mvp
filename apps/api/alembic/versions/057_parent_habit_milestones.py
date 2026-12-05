@@ -1,7 +1,7 @@
 """Parent Co-Pilot milestone celebrations & optional Household Sibling Co-Op Quests (DFA-12).
 
-Revision ID: 054_parent_habit_milestones
-Revises: 053_learner_habit_engine
+Revision ID: 057_parent_habit_milestones
+Revises: 056_learner_habit_engine
 Create Date: 2026-12-04
 """
 
@@ -11,8 +11,8 @@ from alembic import op
 import sqlalchemy as sa
 
 
-revision: str = "054_parent_habit_milestones"  # 27 chars <= 32
-down_revision: Union[str, Sequence[str], None] = "053_learner_habit_engine"
+revision: str = "057_parent_habit_milestones"  # 27 chars <= 32
+down_revision: Union[str, Sequence[str], None] = "056_learner_habit_engine"
 branch_labels: Union[str, Sequence[str], None] = None
 depends_on: Union[str, Sequence[str], None] = None
 

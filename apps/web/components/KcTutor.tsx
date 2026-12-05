@@ -7,6 +7,7 @@ import { KcDebugPanel } from "@/components/KcDebugPanel";
 import { KcLesson } from "@/components/learn/KcLesson";
 import { LearnCourseBar, LearnQuestPanel, type TutorMood } from "@/components/learn/LearnQuestPanel";
 import { UnitGuidebookDrawer } from "@/components/learn/path/UnitGuidebookDrawer";
+import { SessionPanels } from "@/components/learn/SessionPanels";
 import { TutorAvatar } from "@/components/TutorAvatar";
 import { api } from "@/lib/api";
 import type { KcBlockProgress, KcDebugVariable, KcProgress, KcTutorCourse, KcTutorSession } from "@/lib/kc";
@@ -190,6 +191,8 @@ export function KcTutor({
   const [debugOpen, setDebugOpen] = useState(false);
   const [panelOpen, setPanelOpen] = useState(false);
   const [guidebookOpen, setGuidebookOpen] = useState(false);
+  const [sessionOpen, setSessionOpen] = useState(false);
+  const sessionRailRef = useRef<HTMLElement>(null);
   const [mood, setMood] = useState<TutorMood>("ready");
   const course = courses.find((item) => item.id === courseId) ?? null;
   const learner = students.find((item) => item.id === studentId) ?? null;
@@ -222,6 +225,12 @@ export function KcTutor({
   useEffect(() => {
     setPickedStudent(studentId);
   }, [studentId]);
+
+  useEffect(() => {
+    if (!sessionOpen) return;
+    const rail = sessionRailRef.current;
+    if (rail) rail.scrollTop = 0;
+  }, [sessionOpen]);
 
   useEffect(() => {
     if (tutorProfiles.length > 0) {
@@ -465,7 +474,7 @@ export function KcTutor({
     null;
 
   return (
-    <main className={`ds-shell kc-screen${learnMode ? " learn-course" : ""}${debugOpen ? " is-debug" : ""}${panelOpen ? " is-panel" : ""}`}>
+    <main className={`ds-shell kc-screen${learnMode ? " learn-course" : ""}${debugOpen ? " is-debug" : ""}${panelOpen ? " is-panel" : ""}${sessionOpen ? " is-session" : ""}`}>
       {learnMode ? (
         <LearnCourseBar
           homeHref={homeHref}
@@ -477,8 +486,16 @@ export function KcTutor({
           tutor={activeTutor}
           debugOpen={debugOpen}
           panelOpen={panelOpen}
+          sessionOpen={sessionOpen}
           onDebug={() => setDebugOpen((open) => !open)}
-          onPanel={() => setPanelOpen((open) => !open)}
+          onPanel={() => {
+            setPanelOpen((open) => !open);
+            setSessionOpen(false);
+          }}
+          onSession={() => {
+            setSessionOpen((open) => !open);
+            setPanelOpen(false);
+          }}
           onOpenGuidebook={activePathUnit ? () => setGuidebookOpen(true) : undefined}
         />
       ) : (
@@ -764,6 +781,24 @@ export function KcTutor({
           />
         ) : null}
       </section>
+      {learnMode ? (
+        <aside
+          ref={sessionRailRef}
+          className="learn-session-rail"
+          id="learn-session-sheet"
+          aria-label="This session"
+          inert={debugOpen || undefined}
+        >
+          <SessionPanels
+            progress={progress}
+            course={course}
+            session={session}
+            learner={learner}
+            tutorConfig={"kc_tutor_config" in activeTutor ? activeTutor.kc_tutor_config : undefined}
+            onSaved={() => router.refresh()}
+          />
+        </aside>
+      ) : null}
       {debugOpen ? <KcDebugPanel variables={variables} turns={turns} /> : null}
       {guidebookOpen && activePathUnit ? (
         <UnitGuidebookDrawer unit={activePathUnit} onClose={() => setGuidebookOpen(false)} />

@@ -61,12 +61,12 @@ def _seed_habit_fixture(db, *, is_test: bool = False) -> tuple[Student, KcGoal, 
 
 def test_habit_migration_tables_and_anti_farming_lock() -> None:
     from app.habit_engine import (
-        REVISION_ID_053,
+        REVISION_ID_056,
         record_habit_activity,
     )
     from app.models import LearnerHabitState
 
-    assert len(REVISION_ID_053) <= 32
+    assert len(REVISION_ID_056) <= 32
     schema = inspect(engine)
     assert schema.has_table("learner_habit_state")
     assert schema.has_table("learner_daily_quests")

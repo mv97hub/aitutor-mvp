@@ -83,6 +83,7 @@ from app.kc_prompt import (
 )
 from app.learn_stars import child_status_label, empty_stars, explorer_progress, stars_from_units
 from app.token_usage import session_token_usage
+from app.session_overlay import overlay_tutor_config
 from app.tutor_profile import (
     BLOCK_CONFIG_SPECS,
     PROFILE_ID,
@@ -2496,6 +2497,16 @@ def _start_course_run(db: Session, student_id: uuid.UUID, goal_id: uuid.UUID) ->
     return row
 
 
+def _stamp_run_finished(db: Session, session: KcSession) -> None:
+    """Mark this start finished once. A session with no run is left alone."""
+    if session.course_run_id is None:
+        return
+    run = db.get(KcCourseRun, session.course_run_id)
+    if run is None or run.completed_at is not None:
+        return
+    run.completed_at = _now()
+
+
 def _sessions_for(
     db: Session, student_id: uuid.UUID, goal_id: uuid.UUID, node_ids: list[uuid.UUID]
 ) -> dict[uuid.UUID, list[KcSession]]:
@@ -3589,6 +3600,7 @@ def session_out(db: Session, session: KcSession) -> dict:
         "needs_speech": needs_speech,
         "choice": choice,
         "active_block_card": active_card,
+        "session_overlay": session.session_overlay if isinstance(session.session_overlay, dict) else {},
         "redirect": None
         if redirect is None
         else {"id": str(redirect.id), "code": redirect.code, "title": redirect.title},
@@ -4438,6 +4450,7 @@ def prompt_for(db: Session, session: KcSession, pending_answer: str = "") -> dic
         block_results=list(session.block_results or []),
         safety=read_ai_safety(db),
         frozen_tutor_note=str(getattr(session, "frozen_tutor_note", "") or ""),
+        session_overlay=session.session_overlay if isinstance(getattr(session, "session_overlay", None), dict) else None,
     )
     bundle["recipe"] = session.recipe
     bundle["step"] = session.step
@@ -4798,6 +4811,7 @@ def apply_decision(db: Session, session: KcSession, body: dict) -> dict:
     if affect not in AFFECTS:
         affect = "engaged"
     _profile, goal, messages, fragment, cfg, blocks, index, _block, block_state = _block_context(db, session, node)
+    cfg = overlay_tutor_config(cfg, getattr(session, "session_overlay", None))
     if goal is None:
         goal = _course_or_404(db, session.goal_id)
     if not blocks:
@@ -5121,6 +5135,8 @@ def apply_decision(db: Session, session: KcSession, body: dict) -> dict:
         else {"end_card": None, "judge_pending": False}
     )
     course_complete = bool(unit_complete and settled and _others_known(db, student, goal, node))
+    if course_complete:
+        _stamp_run_finished(db, session)
     result = session_out(db, session)
     result["reply"] = reply
     result["passed"] = resolution.passed

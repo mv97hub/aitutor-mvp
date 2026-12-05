@@ -29,9 +29,11 @@ export function LearnCourseBar({
   debugOpen = false,
   showDebug = false,
   panelOpen,
+  sessionOpen,
   onDebug,
   onPanel,
   onOpenGuidebook,
+  onSession,
 }: {
   homeHref: string;
   coursePathHref?: string;
@@ -43,9 +45,11 @@ export function LearnCourseBar({
   debugOpen?: boolean;
   showDebug?: boolean;
   panelOpen: boolean;
+  sessionOpen?: boolean;
   onDebug?: () => void;
   onPanel: () => void;
   onOpenGuidebook?: () => void;
+  onSession?: () => void;
 }) {
   return (
     <header className="learn-course-bar">
@@ -65,8 +69,18 @@ export function LearnCourseBar({
             📖 Guidebook
           </button>
         ) : null}
-        <button type="button" className="learn-btn ghost learn-panel-toggle" aria-pressed={panelOpen} onClick={onPanel}>
+        <button type="button" className="learn-btn ghost learn-panel-toggle" aria-pressed={panelOpen} aria-expanded={panelOpen} onClick={onPanel}>
           Quest map
+        </button>
+        <button
+          type="button"
+          className="learn-btn ghost learn-session-toggle"
+          aria-pressed={sessionOpen}
+          aria-expanded={sessionOpen}
+          aria-controls="learn-session-sheet"
+          onClick={onSession}
+        >
+          This session
         </button>
         <span className="learn-tutor-chip" title={tutor.description || tutor.name || "Tutor"}>
           <TutorAvatar preset={tutor.avatar_preset} avatarUrl={tutor.avatar_url} name={tutor.name} size="sm" />

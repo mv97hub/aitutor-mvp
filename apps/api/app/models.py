@@ -1131,7 +1131,12 @@ class KcState(Base):
 
 
 class KcSession(Base):
-    """One session is one component. Tutor settings are not copied onto this row."""
+    """One session is one component. Tutor settings are not copied onto this row.
+
+    session_overlay holds only the levers moved in this chat. The shared tutor
+    profile is not written, and an empty object means the chat still reads My
+    Settings and that profile.
+    """
 
     __tablename__ = "kc_sessions"
     __table_args__ = (
@@ -1203,6 +1208,9 @@ class KcSession(Base):
     last_misconception: Mapped[str] = mapped_column(String(240), nullable=False, default="", server_default="")
     frozen_tutor_note: Mapped[str] = mapped_column(Text, nullable=False, default="", server_default="")
     close_end_card: Mapped[dict | None] = mapped_column(JSON, nullable=True)
+    session_overlay: Mapped[dict] = mapped_column(
+        JSON, nullable=False, default=dict, server_default=text("'{}'")
+    )
     graph2_judge_status: Mapped[str] = mapped_column(
         String(16), nullable=False, default="none", server_default="none"
     )
@@ -1242,6 +1250,41 @@ class KcCourseRun(Base):
     )
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), default=_utcnow, server_default=func.now(), nullable=False
+    )
+    # Set once, when every target lesson on this start is settled. A restart
+    # does not clear it. The new start stays empty until that start finishes.
+    completed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+
+
+class KcCourseRating(Base):
+    """One parent's stars and comment on one course.
+
+    One row per parent per course. Saving again replaces the stars and the
+    comment. There is no reply thread.
+    """
+
+    __tablename__ = "kc_course_ratings"
+    __table_args__ = (
+        UniqueConstraint("parent_id", "goal_id", name="uq_kc_course_ratings_parent_goal"),
+        CheckConstraint("stars >= 1 AND stars <= 5", name="ck_kc_course_ratings_stars"),
+        CheckConstraint("char_length(comment) <= 280", name="ck_kc_course_ratings_comment"),
+        Index("ix_kc_course_ratings_goal_id", "goal_id"),
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=uuid.uuid4)
+    goal_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("kc_goals.id", ondelete="CASCADE"), nullable=False
+    )
+    parent_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("parents.id", ondelete="CASCADE"), nullable=False
+    )
+    stars: Mapped[int] = mapped_column(Integer, nullable=False)
+    comment: Mapped[str] = mapped_column(Text, nullable=False, default="", server_default="")
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=_utcnow, server_default=func.now(), nullable=False
+    )
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=_utcnow, onupdate=_utcnow, server_default=func.now(), nullable=False
     )
 
 

@@ -4466,17 +4466,26 @@ def build_kc_prompt(
     moves: object | None = None,
     safety: dict | None = None,
     frozen_tutor_note: str = "",
+    session_overlay: dict | None = None,
 ) -> dict:
     """Assemble the prompt for the active block (`node.blocks[step]`). Safety comes first."""
     del stability
     del moves
     del course_position
+    from app.session_overlay import student_for_overlay
+
+    if session_overlay:
+        student = student_for_overlay(student, session_overlay)
     # Every check below, and the last user message, use the child line just sent.
     last_answer = current_child_line(last_answer)
     from app.ai_safety import normalize_ai_safety, safety_lines
 
     safety_cfg = normalize_ai_safety(safety, strict=False)
     cfg = effective_kc_tutor_config(profile)
+    if session_overlay:
+        from app.session_overlay import overlay_tutor_config
+
+        cfg = overlay_tutor_config(cfg, session_overlay)
     over = cfg.get("overarching") or {}
     blocks = stored_blocks(node)
     if not blocks:

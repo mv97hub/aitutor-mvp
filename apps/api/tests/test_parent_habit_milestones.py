@@ -16,9 +16,9 @@ client = TestClient(app)
 
 
 def test_parent_milestones_household_coop_and_teacher_share_privacy() -> None:
-    from app.habit_engine import REVISION_ID_054
+    from app.habit_engine import REVISION_ID_057
 
-    assert len(REVISION_ID_054) <= 32
+    assert len(REVISION_ID_057) <= 32
     schema = inspect(engine)
     digest_cols = {col["name"] for col in schema.get_columns("parent_session_digests")}
     parent_cols = {col["name"] for col in schema.get_columns("parents")}

@@ -46,7 +46,7 @@ export function knownId(value: string | null | undefined): string | null {
   return knownStudentId(value);
 }
 
-export type ParentSection = "home" | "chats" | "progress" | "courses" | "settings";
+export type ParentSection = "home" | "chats" | "progress" | "courses" | "library" | "settings";
 
 export function parentHome(parentId: string): string {
   return `/parent/${parentId}`;
@@ -69,11 +69,19 @@ export function parentCourses(parentId: string): string {
   return `/parent/${parentId}/courses`;
 }
 
+export function parentLibrary(parentId: string): string {
+  return `/parent/${parentId}/library`;
+}
+
+export function parentLibraryCourse(parentId: string, courseId: string): string {
+  return `/parent/${parentId}/library/${courseId}`;
+}
+
 export function parentBuilder(parentId: string, courseId: string): string {
   return `/parent/${parentId}/courses/${courseId}`;
 }
 
-/** Chats and Progress follow the child. Dashboard, Courses, and Settings stay put. */
+/** Chats and Progress follow the child. Dashboard, Courses, Course Library, and Settings stay put. */
 export function parentChildHref(section: ParentSection, parentId: string, studentId: string): string | null {
   if (section === "chats") return parentChats(parentId, studentId);
   if (section === "progress") return parentProgress(parentId, studentId);
@@ -90,6 +98,7 @@ export function parentTabs(parentId: string, studentId?: string | null): ParentT
     { id: "chats", href: childId ? parentChats(parentId, childId) : null, label: "Chats" },
     { id: "progress", href: childId ? parentProgress(parentId, childId) : null, label: "Progress" },
     { id: "courses", href: parentCourses(parentId), label: "Courses" },
+    { id: "library", href: parentLibrary(parentId), label: "Course Library" },
     { id: "settings", href: parentSettings(parentId), label: "Settings" },
   ];
 }
