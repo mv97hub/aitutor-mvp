@@ -97,9 +97,9 @@ flowchart TD
 | **`DFA-07`** | `P2` | `<100ms` Deterministic Static Block Openings & Opt-In `summary_check` | `DFA-02` *(parallel with `P1`)* | API + Web | None | `PARITY`, `SPOILER` |
 | **`DFA-08`** | `P2` | Unlock Multi-Mode `ChoiceWidget` (`multi`/`order`/`flaw`) & Rung 1–3 Stage Cards | `DFA-07` | API + Web | None | `SPOILER`, `PARITY` |
 | **`DFA-09`** | `P2` | `SplitPassageReader` (Tap-to-Cite), Rung-4 Own-Words Cards & 3-Beat Celebration Cascade | `DFA-06`, `DFA-08` | API + Web | None | `RIGOR`, `FENCE`, `SPOILER` |
-| **`DFA-10`** | `P3` | Habit Engine Schema (`052`) & Anti-Farming `CURR` Service (Streaks, 3 Quests, Sleep Chests) | `DFA-02`, `DFA-04` | DB + API | `052_learner_habit_engine` (`24` chars) | `ETHICS`, `QUARANTINE` |
+| **`DFA-10`** | `P3` | Habit Engine Schema (`053`) & Anti-Farming `CURR` Service (Streaks, 3 Quests, Sleep Chests) | `DFA-02`, `DFA-04` | DB + API | `053_learner_habit_engine` (`24` chars) | `ETHICS`, `QUARANTINE` |
 | **`DFA-11`** | `P3` | Learner Habit UI (`MasteryRhythmPill`, `DailyQuestsStrip`, `OvernightChestBanner`, Workshop) | `DFA-06`, `DFA-09`, `DFA-10` | Web | None | `FENCE`, `ETHICS` |
-| **`DFA-12`** | `P3` | Parent Co-Pilot Milestone Celebrations & Optional Household Sibling Co-Op Quests (`053`) | `DFA-10`, `DFA-11` | DB + API + Web | `053_parent_habit_milestones` (`27` chars) | `QUARANTINE`, `ETHICS` |
+| **`DFA-12`** | `P3` | Parent Co-Pilot Milestone Celebrations & Optional Household Sibling Co-Op Quests (`054`) | `DFA-10`, `DFA-11` | DB + API + Web | `054_parent_habit_milestones` (`27` chars) | `QUARANTINE`, `ETHICS` |
 
 ---
 
@@ -354,14 +354,14 @@ flowchart TD
 
 ---
 
-### `DFA-10` (`P3`): Habit Engine Schema (`052`) & Anti-Farming `CURR` Service (Streaks, Freeze Shields, 3 Quests & Sleep Chests)
+### `DFA-10` (`P3`): Habit Engine Schema (`053`) & Anti-Farming `CURR` Service (Streaks, Freeze Shields, 3 Quests & Sleep Chests)
 
-- **Phase / Effort:** `P3` · ~2 days · **Alembic Migration `052_learner_habit_engine` (`24` chars)**
+- **Phase / Effort:** `P3` · ~2 days · **Alembic Migration `053_learner_habit_engine` (`24` chars)**
 - **Dependencies:** `DFA-02`, `DFA-04`
 - **Unblocks:** `DFA-11`, `DFA-12`
 - **Problem Statement:** `mv97hub/aitutor-mvp` currently has zero longitudinal DAU/WAU habit state (`CURR` Markov state, Streaks, Freeze Shields, Daily Quests, or Sleep-Consolidation Retrieval Chests) in PostgreSQL.
 - **Scope & Files to Touch:**
-  - `apps/api/alembic/versions/052_learner_habit_engine.py` *(new, `down_revision = "051_kc_sessions_affect_enum"`, length `24 <= 32`)*
+  - `apps/api/alembic/versions/053_learner_habit_engine.py` *(new, `down_revision = "052_kc_goals_parent_courses"`, length `24 <= 32`)*
   - `apps/api/app/models.py` (`LearnerHabitState`, `LearnerDailyQuest`, `SleepConsolidationChest`)
   - `apps/api/app/habit_engine.py` *(new)*
   - `apps/api/app/routes/habits.py` *(new, mounted under `/kc/tutor/learners/{student_id}/habits`)*
@@ -418,14 +418,14 @@ flowchart TD
 
 ---
 
-### `DFA-12` (`P3`): Parent Co-Pilot Milestone Celebrations & Optional Household Sibling Co-Op Quests (`053`)
+### `DFA-12` (`P3`): Parent Co-Pilot Milestone Celebrations & Optional Household Sibling Co-Op Quests (`054`)
 
-- **Phase / Effort:** `P3` · ~1.5 days · **Alembic Migration `053_parent_habit_milestones` (`27` chars)**
+- **Phase / Effort:** `P3` · ~1.5 days · **Alembic Migration `054_parent_habit_milestones` (`27` chars)**
 - **Dependencies:** `DFA-10`, `DFA-11`
 - **Unblocks:** Full `P0`–`P3` "Duolingo for Anything" release
 - **Problem Statement:** Academic evidence (`Deci, Koestner & Ryan, 1999`; `Hanus & Fox, 2015`; `Sailer & Homner, 2020`) shows mandatory public XP leaderboards harm child motivation, whereas **cooperative goals** and **real-world caregiver recognition** strongly reinforce intrinsic pride and weekly retention (`WAU`).
 - **Scope & Files to Touch:**
-  - `apps/api/alembic/versions/053_parent_habit_milestones.py` *(new, `down_revision = "052_learner_habit_engine"`, length `27 <= 32`)*
+  - `apps/api/alembic/versions/054_parent_habit_milestones.py` *(new, `down_revision = "053_learner_habit_engine"`, length `27 <= 32`)*
   - `apps/api/app/models.py` (`ParentSessionDigest.milestone_badge`, `Parent.household_coop_quest`)
   - `apps/api/app/parent_copilot.py` & `apps/api/app/routes/parent.py`
   - `apps/web/app/parent/...` (Parent Co-Pilot digest card) & `apps/web/components/learn/habits/HouseholdCoopCard.tsx` *(new)*
