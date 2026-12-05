@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 
 import { ChoiceWidget } from "@/components/LessonBlocks";
 import { StageStimulusCard } from "@/components/learn/blocks/StageStimulusCard";
+import { CheckFeedbackSheet } from "@/components/learn/celebrate/CheckFeedbackSheet";
 import { StageCelebrationModal } from "@/components/learn/celebrate/StageCelebrationModal";
 import { SkillEndCardView } from "@/components/learn/SkillEndCard";
 import type { TutorMood } from "@/components/learn/LearnQuestPanel";
@@ -305,7 +306,12 @@ export function KcLesson({
             <StageStimulusCard
               card={session.active_block_card}
               busy={answering}
+              draftText={draft}
               onQuickSubmit={(text) => void sendAnswer(text)}
+              onInsertStarter={(starter) => {
+                setDraft((prev) => (prev.trim() ? `${prev.trim()} ${starter}` : starter));
+                focusDraft();
+              }}
             />
           ) : null}
           {session.messages.map((message, index) => {
@@ -453,6 +459,29 @@ export function KcLesson({
             </button>
           ))}
         </div>
+      ) : null}
+      {learnMode && (burst || fastTrackToast) ? (
+        <CheckFeedbackSheet
+          award={burst?.award ?? 10}
+          firstTry={burst?.firstTry ?? true}
+          revealed={burst?.revealed ?? false}
+          fastTrackMessage={fastTrackToast}
+          onContinue={() => {
+            setBurst(null);
+            setFastTrackToast(null);
+            focusDraft();
+          }}
+          onAskFollowUp={
+            composerOpen
+              ? () => {
+                  setBurst(null);
+                  setFastTrackToast(null);
+                  setDraft((prev) => prev || "Can you tell me a bit more about ");
+                  focusDraft();
+                }
+              : undefined
+          }
+        />
       ) : null}
       {showComposer ? (
         <form

@@ -551,6 +551,136 @@ export function householdCoopPercent(coop: {
   return Math.min(100, Math.round((done / target) * 100));
 }
 
+export type WindingTrailSegment = {
+  d: string;
+  completed: boolean;
+};
+
+export function buildWindingTrailSegments(
+  stones: { offsetPx: number; completed: boolean }[],
+  centerX = 160,
+  rowSpacing = 148,
+  topOffset = 44,
+): WindingTrailSegment[] {
+  if (stones.length < 2) return [];
+  const segments: WindingTrailSegment[] = [];
+  for (let i = 0; i < stones.length - 1; i += 1) {
+    const a = stones[i];
+    const b = stones[i + 1];
+    const x1 = centerX + a.offsetPx;
+    const y1 = topOffset + i * rowSpacing;
+    const x2 = centerX + b.offsetPx;
+    const y2 = topOffset + (i + 1) * rowSpacing;
+    const midY = (y1 + y2) / 2;
+    segments.push({
+      d: `M ${x1} ${y1} C ${x1} ${midY}, ${x2} ${midY}, ${x2} ${y2}`,
+      completed: Boolean(a.completed && b.completed),
+    });
+  }
+  return segments;
+}
+
+export function activeCosmeticClasses(unlockedCosmetics: string[] | null | undefined): {
+  avatarFrameClass: string;
+  pathTrailClass: string;
+} {
+  const list = Array.isArray(unlockedCosmetics) ? unlockedCosmetics : [];
+  let avatarFrameClass = "";
+  let pathTrailClass = "";
+  for (const item of list) {
+    if (item === "frame_botanical") avatarFrameClass = "dfa-frame-botanical";
+    if (item === "frame_starlight") avatarFrameClass = "dfa-frame-starlight";
+    if (item === "trail_aurora") pathTrailClass = "dfa-trail-aurora";
+  }
+  return { avatarFrameClass, pathTrailClass };
+}
+
+export type CheckFeedbackSheetModel = {
+  tone: "gold" | "teal" | "amber";
+  headline: string;
+  detail: string;
+  award: number;
+  showFollowUpAction: boolean;
+};
+
+export function buildCheckFeedbackSheet(burst: {
+  award: number;
+  firstTry: boolean;
+  revealed: boolean;
+  fastTrackMessage?: string | null;
+}): CheckFeedbackSheetModel {
+  if (burst.fastTrackMessage) {
+    return {
+      tone: "gold",
+      headline: "⚡ Fast-Tracked!",
+      detail: burst.fastTrackMessage,
+      award: burst.award,
+      showFollowUpAction: true,
+    };
+  }
+  if (burst.firstTry && !burst.revealed) {
+    return {
+      tone: "gold",
+      headline: `★ First-Try Pass! +${burst.award} Stars`,
+      detail: "Crisp independent thinking — ready for the next step.",
+      award: burst.award,
+      showFollowUpAction: true,
+    };
+  }
+  if (!burst.revealed) {
+    return {
+      tone: "teal",
+      headline: `✦ Hard Recovery! +${burst.award} Stars`,
+      detail: "You worked through the tricky part in your own words — that builds durable memory!",
+      award: burst.award,
+      showFollowUpAction: true,
+    };
+  }
+  return {
+    tone: "amber",
+    headline: `🧭 Guided Walkthrough Complete`,
+    detail: "We unpacked this step together. You can ask a follow-up or keep moving forward.",
+    award: burst.award,
+    showFollowUpAction: true,
+  };
+}
+
+export function evaluateDraftConceptCoverage(
+  requiredConcepts: string[],
+  draftText: string,
+): { concept: string; covered: boolean }[] {
+  const lower = (draftText || "").toLowerCase();
+  const draftTokens = new Set((lower.match(/[a-z0-9]{3,}/g) ?? []).map((t) => t.slice(0, 5)));
+  return requiredConcepts.map((concept) => {
+    const clean = concept.trim();
+    if (!clean) return { concept: clean, covered: false };
+    const cLower = clean.toLowerCase();
+    if (lower.includes(cLower)) return { concept: clean, covered: true };
+    const words = (cLower.match(/[a-z0-9]{3,}/g) ?? []).filter((w) => !["the", "and", "for", "with", "that"].includes(w));
+    if (words.length === 0) return { concept: clean, covered: false };
+    const hits = words.filter((w) => lower.includes(w) || draftTokens.has(w.slice(0, 5))).length;
+    const needed = words.length <= 2 ? words.length : Math.ceil(words.length * 0.65);
+    return { concept: clean, covered: hits >= needed };
+  });
+}
+
+export function sentenceStartersForRung4(blockType: string): string[] {
+  if (blockType === "teach_back") {
+    return [
+      "Here is why: ",
+      "The key reason is ",
+      "For example, ",
+      "Because of this, ",
+    ];
+  }
+  return [
+    "From one view, ",
+    "On the other hand, ",
+    "The key evidence is ",
+    "A fair balance is ",
+  ];
+}
+
 export const STAR_TOOLTIP =
   "10 stars for each finished block, 5 extra for a first-try pass, 25 for a finished topic, and 15 more when a topic is mastered with no reveals.";
 

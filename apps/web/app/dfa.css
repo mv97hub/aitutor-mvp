@@ -501,3 +501,164 @@
     align-items: flex-start;
   }
 }
+
+/* Winding Path SVG S-Curve Trail Ribbon & Live Workshop Cosmetics */
+.dfa-stones-column {
+  position: relative;
+}
+
+.dfa-trail-svg {
+  position: absolute;
+  top: 0;
+  left: 50%;
+  transform: translateX(-50%);
+  pointer-events: none;
+  z-index: 0;
+  overflow: visible;
+}
+
+.dfa-stone-row {
+  z-index: 1;
+}
+
+.dfa-trail-curve {
+  fill: none;
+  stroke: rgba(110, 102, 92, 0.28);
+  stroke-width: 7;
+  stroke-linecap: round;
+  stroke-dasharray: 10 10;
+  transition: stroke 260ms ease;
+}
+
+.dfa-trail-curve.is-complete {
+  stroke: var(--unit-accent, #1d6b45);
+  stroke-dasharray: none;
+  opacity: 0.72;
+}
+
+.dfa-path-shell.dfa-trail-aurora .dfa-unit-section {
+  background: linear-gradient(155deg, #f3faf7 0%, #f4f1fc 52%, #eef6fb 100%);
+  border-color: rgba(94, 60, 138, 0.22);
+}
+
+.dfa-avatar-frame {
+  display: inline-flex;
+  padding: 4px;
+  border-radius: 999px;
+  transition: box-shadow 220ms ease, background 220ms ease;
+}
+
+.dfa-avatar-frame.dfa-frame-botanical {
+  background: linear-gradient(135deg, #2d8a56, #84c977, #d6b656);
+  box-shadow: 0 4px 14px rgba(29, 107, 69, 0.28);
+}
+
+.dfa-avatar-frame.dfa-frame-starlight {
+  background: linear-gradient(135deg, #4b3d99, #2f8cb8, #f2c14e);
+  box-shadow: 0 4px 16px rgba(75, 61, 153, 0.34);
+}
+
+/* <100ms Slide-Up CheckFeedbackSheet */
+.dfa-check-sheet {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  flex-wrap: wrap;
+  border-radius: 16px;
+  padding: 12px 16px;
+  margin: 8px 12px;
+  border: 1.5px solid var(--line);
+  box-shadow: 0 10px 26px rgba(28, 25, 21, 0.12);
+  animation: dfaSheetRise 140ms ease-out;
+}
+
+@keyframes dfaSheetRise {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.dfa-check-sheet.tone-gold {
+  background: #edf9f1;
+  border-color: #2d8a56;
+}
+
+.dfa-check-sheet.tone-teal {
+  background: #ecf6fb;
+  border-color: #1d6c8a;
+}
+
+.dfa-check-sheet.tone-amber {
+  background: #fff7e8;
+  border-color: #c58a24;
+}
+
+.dfa-check-sheet-copy p {
+  margin: 2px 0 0;
+  font-size: 0.9rem;
+  color: var(--ink-2);
+}
+
+.dfa-check-sheet-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+/* Rung-4 Live Concept Pills & Sentence Starters */
+.dfa-rung4-card {
+  border-left: 4px solid #5e3c8a;
+}
+
+.dfa-rung4-prompt {
+  font-weight: 500;
+  line-height: 1.5;
+}
+
+.dfa-concept-pill.is-covered {
+  background: #e5f5ec;
+  border-color: #2d8a56;
+  color: #12482e;
+  font-weight: 700;
+}
+
+.dfa-starter-row {
+  margin-top: 10px;
+}
+
+.dfa-starter-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 6px;
+}
+
+.dfa-starter-chip {
+  background: #f6f3ee;
+  border: 1px dashed rgba(94, 60, 138, 0.42);
+  color: #3d245d;
+  border-radius: 999px;
+  padding: 5px 12px;
+  font-size: 0.84rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.dfa-starter-chip:hover:not(:disabled) {
+  background: #efe8fb;
+  border-style: solid;
+}
+
+.dfa-celebrate-habits {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+  gap: 8px;
+  margin: 12px 0;
+}

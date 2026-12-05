@@ -6,6 +6,7 @@ import { useRouter } from "next/navigation";
 
 import { KcLesson } from "@/components/learn/KcLesson";
 import { LearnQuestPanel, type TutorMood } from "@/components/learn/LearnQuestPanel";
+import { UnitGuidebookDrawer } from "@/components/learn/path/UnitGuidebookDrawer";
 import type { KcProgress, KcTutorSession } from "@/lib/kc";
 import { friendlyStrength, STAR_TOOLTIP, stageBarPercent, topicStars } from "@/lib/learn";
 import { learnMobileCoursePath, learnMobileHome, nextOpenTopic } from "@/lib/learn-mobile";
@@ -21,6 +22,7 @@ export function LearnMobileTutor({
   error,
   tutor,
   model,
+  coursePathHref,
 }: {
   studentId: string;
   courseId: string;
@@ -31,13 +33,19 @@ export function LearnMobileTutor({
   error: string | null;
   tutor: TutorProfile;
   model: string;
+  coursePathHref?: string;
 }) {
   const router = useRouter();
   const [sheet, setSheet] = useState(false);
+  const [guidebookOpen, setGuidebookOpen] = useState(false);
   const [mood, setMood] = useState<TutorMood>("ready");
   const activeId = session?.kc_id || "";
   const nextTopic = nextOpenTopic(progress?.units ?? [], activeId);
   const currentTopic = (progress?.units ?? []).find((unit) => !unit.patch && unit.id === activeId) ?? null;
+  const activePathUnit =
+    (progress?.path_units ?? []).find((u) => u.stones.some((s) => s.kc_id === activeId)) ??
+    progress?.path_units?.[0] ??
+    null;
   const homeHref = learnMobileHome(studentId);
 
   function openTopic(kcId: string) {
@@ -77,13 +85,23 @@ export function LearnMobileTutor({
   return (
     <main className="learn-mobile-chat ds-shell">
       <header className="learn-mobile-bar">
-        <Link href={homeHref} className="learn-mobile-back">
-          ← Back
+        <Link href={coursePathHref || homeHref} className="learn-mobile-back">
+          {coursePathHref ? "← Path" : "← Back"}
         </Link>
         <h1>{session?.title || courseTitle}</h1>
         <span className="learn-stars" title={STAR_TOOLTIP}>
           ★ {stars}
         </span>
+        {activePathUnit ? (
+          <button
+            type="button"
+            className="learn-mobile-quests"
+            aria-label="Unit Guidebook"
+            onClick={() => setGuidebookOpen(true)}
+          >
+            📖
+          </button>
+        ) : null}
         <button
           type="button"
           className="learn-mobile-quests"
@@ -132,6 +150,7 @@ export function LearnMobileTutor({
             onOpenTopic={openTopic}
             courseDone={Boolean(progress?.course_complete) && session.status === "completed" && !nextTopic}
             hideComposerWhileChoosing
+            coursePathHref={coursePathHref}
           />
         </>
       ) : (
@@ -167,6 +186,9 @@ export function LearnMobileTutor({
             />
           </div>
         </div>
+      ) : null}
+      {guidebookOpen && activePathUnit ? (
+        <UnitGuidebookDrawer unit={activePathUnit} onClose={() => setGuidebookOpen(false)} />
       ) : null}
     </main>
   );

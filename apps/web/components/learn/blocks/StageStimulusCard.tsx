@@ -3,16 +3,20 @@
 import { useState } from "react";
 
 import { SplitPassageReader } from "@/components/learn/blocks/SplitPassageReader";
-import { rungBadgeForBlock } from "@/lib/learn";
+import { evaluateDraftConceptCoverage, rungBadgeForBlock, sentenceStartersForRung4 } from "@/lib/learn";
 
 export function StageStimulusCard({
   card,
   busy,
+  draftText = "",
   onQuickSubmit,
+  onInsertStarter,
 }: {
   card: Record<string, unknown> | null | undefined;
   busy?: boolean;
+  draftText?: string;
   onQuickSubmit: (answer: string) => void;
+  onInsertStarter?: (starter: string) => void;
 }) {
   const [deckIdx, setDeckIdx] = useState(0);
   if (!card || typeof card !== "object") return null;
@@ -137,25 +141,51 @@ export function StageStimulusCard({
 
   if (blockType === "teach_back" || blockType === "socratic") {
     const concepts = Array.isArray(card.required_concepts) ? (card.required_concepts as string[]) : [];
+    const coverage = evaluateDraftConceptCoverage(concepts, draftText);
+    const coveredCount = coverage.filter((c) => c.covered).length;
+    const starters = sentenceStartersForRung4(blockType);
     const promptText =
       blockType === "teach_back"
         ? String(card.peer_follow_up_question || card.peer_persona_prompt || "")
         : String(card.central_dilemma || card.initial_probe || "");
     if (!promptText && concepts.length === 0) return null;
     return (
-      <article className="dfa-stage-card" aria-label="Deep thinking synthesis">
+      <article className="dfa-stage-card dfa-rung4-card" aria-label="Deep thinking synthesis">
         <div className="dfa-stage-card-head">
           <span className="dfa-rung-badge is-rung-4">{badge.label}</span>
+          {concepts.length > 0 ? (
+            <small className="learn-quiet">
+              {coveredCount}/{concepts.length} key ideas woven in
+            </small>
+          ) : null}
         </div>
-        {promptText ? <p>{promptText}</p> : null}
-        {concepts.length > 0 ? (
+        {promptText ? <p className="dfa-rung4-prompt">{promptText}</p> : null}
+        {coverage.length > 0 ? (
           <div>
             <small className="learn-quiet">Ideas to weave into your own words:</small>
             <div className="dfa-concept-pills">
-              {concepts.map((c, idx) => (
-                <span key={idx} className="dfa-concept-pill">
-                  ✦ {c}
+              {coverage.map((item, idx) => (
+                <span key={idx} className={`dfa-concept-pill${item.covered ? " is-covered" : ""}`}>
+                  {item.covered ? "✓" : "✦"} {item.concept}
                 </span>
+              ))}
+            </div>
+          </div>
+        ) : null}
+        {onInsertStarter && starters.length > 0 ? (
+          <div className="dfa-starter-row">
+            <small className="learn-quiet">Optional sentence starters:</small>
+            <div className="dfa-starter-chips">
+              {starters.map((chip) => (
+                <button
+                  key={chip}
+                  type="button"
+                  className="dfa-starter-chip"
+                  disabled={busy}
+                  onClick={() => onInsertStarter(chip)}
+                >
+                  + &ldquo;{chip.trim()}…&rdquo;
+                </button>
               ))}
             </div>
           </div>

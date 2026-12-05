@@ -12,7 +12,14 @@ import { PathStoneNode } from "@/components/learn/path/PathStoneNode";
 import { UnitGuidebookDrawer } from "@/components/learn/path/UnitGuidebookDrawer";
 import { UnitJumpModal } from "@/components/learn/path/UnitJumpModal";
 import type { KcPathStone, KcPathUnit, KcProgress } from "@/lib/kc";
-import { blindExamHref, findFrontierStoneId, learnStagePath, stoneHorizontalOffsetPx } from "@/lib/learn";
+import {
+  activeCosmeticClasses,
+  blindExamHref,
+  buildWindingTrailSegments,
+  findFrontierStoneId,
+  learnStagePath,
+  stoneHorizontalOffsetPx,
+} from "@/lib/learn";
 import type { TutorProfile } from "@/lib/types";
 
 export function CoursePathHub({
@@ -38,6 +45,8 @@ export function CoursePathHub({
   const [guidebookUnit, setGuidebookUnit] = useState<KcPathUnit | null>(null);
   const [jumpUnit, setJumpUnit] = useState<KcPathUnit | null>(null);
   const [showWarmupDrawer, setShowWarmupDrawer] = useState(false);
+  const [unlockedCosmetics, setUnlockedCosmetics] = useState<string[]>([]);
+  const cosmetics = activeCosmeticClasses(unlockedCosmetics);
   const sectionRefs = useRef<(HTMLElement | null)[]>([]);
 
   useEffect(() => {
@@ -86,7 +95,7 @@ export function CoursePathHub({
   let globalStoneIndex = 0;
 
   return (
-    <main className="dfa-path-shell">
+    <main className={`dfa-path-shell${cosmetics.pathTrailClass ? ` ${cosmetics.pathTrailClass}` : ""}`}>
       <header className="dfa-path-topbar">
         <div className="dfa-path-topbar-left">
           <BrandMark />
@@ -111,7 +120,7 @@ export function CoursePathHub({
         </div>
       </header>
 
-      {habitsBanner ?? <LearnerHabitBar studentId={studentId} />}
+      {habitsBanner ?? <LearnerHabitBar studentId={studentId} onCosmeticsChange={setUnlockedCosmetics} />}
 
       {warmups.length > 0 ? (
         <section className="dfa-path-warmup-wrap">
@@ -183,21 +192,51 @@ export function CoursePathHub({
             </header>
 
             <div className="dfa-stones-column">
-              {unit.stones.map((stone) => {
-                const offset = stoneHorizontalOffsetPx(globalStoneIndex);
-                globalStoneIndex += 1;
-                return (
-                  <PathStoneNode
-                    key={stone.id}
-                    stone={stone}
-                    offsetPx={offset}
-                    isFrontier={stone.id === frontierId}
-                    tutor={tutor}
-                    onActivate={() => activateStone(stone)}
-                    onWarmup={stone.needs_warmup ? () => setShowWarmupDrawer(true) : undefined}
-                  />
+              {(() => {
+                const startIdx = globalStoneIndex;
+                const stoneMeta = unit.stones.map((stone, idx) => ({
+                  stone,
+                  offset: stoneHorizontalOffsetPx(startIdx + idx),
+                  completed: stone.status === "completed",
+                }));
+                globalStoneIndex += unit.stones.length;
+                const segments = buildWindingTrailSegments(
+                  stoneMeta.map((m) => ({ offsetPx: m.offset, completed: m.completed })),
                 );
-              })}
+                const svgHeight = Math.max(120, (unit.stones.length - 1) * 148 + 88);
+                return (
+                  <>
+                    {segments.length > 0 ? (
+                      <svg
+                        className="dfa-trail-svg"
+                        viewBox={`0 0 320 ${svgHeight}`}
+                        width={320}
+                        height={svgHeight}
+                        aria-hidden="true"
+                      >
+                        {segments.map((seg, sIdx) => (
+                          <path
+                            key={sIdx}
+                            d={seg.d}
+                            className={`dfa-trail-curve${seg.completed ? " is-complete" : ""}`}
+                          />
+                        ))}
+                      </svg>
+                    ) : null}
+                    {stoneMeta.map(({ stone, offset }) => (
+                      <PathStoneNode
+                        key={stone.id}
+                        stone={stone}
+                        offsetPx={offset}
+                        isFrontier={stone.id === frontierId}
+                        tutor={tutor}
+                        onActivate={() => activateStone(stone)}
+                        onWarmup={stone.needs_warmup ? () => setShowWarmupDrawer(true) : undefined}
+                      />
+                    ))}
+                  </>
+                );
+              })()}
             </div>
           </section>
         ))}

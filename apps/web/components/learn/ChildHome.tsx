@@ -16,6 +16,7 @@ import { shouldOfferPlacementEntry, warmupBadgeLabel } from "@/lib/f5-placement"
 import type { KcProgress, KcTutorCourse, KcWarmupItem } from "@/lib/kc";
 import {
   STAR_TOOLTIP,
+  activeCosmeticClasses,
   childDraftError,
   childWriteBody,
   courseMinutes,
@@ -57,6 +58,8 @@ export function ChildHome({
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
   const [completedOpen, setCompletedOpen] = useState(false);
+  const [unlockedCosmetics, setUnlockedCosmetics] = useState<string[]>([]);
+  const cosmetics = activeCosmeticClasses(unlockedCosmetics);
 
   const stars = sumStars(courses);
   const rank = explorerFor(stars);
@@ -125,12 +128,14 @@ export function ChildHome({
       <BrandMark />
       <header className="learn-home-bar">
         <div className="learn-who">
-          <ChildMark
-            name={student.display_name}
-            preset={student.child_profile?.avatar_preset}
-            avatarUrl={student.child_profile?.avatar_url}
-            size="lg"
-          />
+          <div className={cosmetics.avatarFrameClass ? `dfa-avatar-frame ${cosmetics.avatarFrameClass}` : undefined}>
+            <ChildMark
+              name={student.display_name}
+              preset={student.child_profile?.avatar_preset}
+              avatarUrl={student.child_profile?.avatar_url}
+              size="lg"
+            />
+          </div>
           <div>
             <h1>Hi, {student.display_name}!</h1>
             <p className="learn-quiet">{gradePill(student.age, student.child_profile?.grade_band || student.grade_band)}</p>
@@ -160,7 +165,7 @@ export function ChildHome({
           </button>
         </div>
       </header>
-      {headerSlot ?? <LearnerHabitBar studentId={student.id} />}
+      {headerSlot ?? <LearnerHabitBar studentId={student.id} onCosmeticsChange={setUnlockedCosmetics} />}
 
       <section className="learn-rank" aria-label="Explorer level">
         <div>

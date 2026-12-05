@@ -8,6 +8,17 @@ import { api } from "@/lib/api";
 import type { SkillRadarPayload } from "@/lib/graph2";
 import type { KcTutorSession } from "@/lib/kc";
 
+type CelebrationHabitSnapshot = {
+  rhythm_streak_days: number;
+  sparks_balance: number;
+  daily_workout_complete: boolean;
+  quests: {
+    bronze: { title: string; progress: number; target: number; completed: boolean };
+    silver: { title: string; progress: number; target: number; completed: boolean };
+    gold: { title: string; progress: number; target: number; completed: boolean };
+  };
+};
+
 export function StageCelebrationModal({
   session,
   starsEarned,
@@ -31,6 +42,7 @@ export function StageCelebrationModal({
 }) {
   const [beat, setBeat] = useState<1 | 2 | 3>(1);
   const [radar, setRadar] = useState<SkillRadarPayload | null>(null);
+  const [habits, setHabits] = useState<CelebrationHabitSnapshot | null>(null);
   const [judgeStatus, setJudgeStatus] = useState(session.graph2_judge_status || "none");
 
   useEffect(() => {
@@ -39,6 +51,11 @@ export function StageCelebrationModal({
     void api<SkillRadarPayload>(`/kc/students/${encodeURIComponent(session.student_id)}/radar`)
       .then((res) => {
         if (!cancelled) setRadar(res);
+      })
+      .catch(() => {});
+    void api<CelebrationHabitSnapshot>(`/kc/tutor/learners/${encodeURIComponent(session.student_id)}/habits`)
+      .then((res) => {
+        if (!cancelled) setHabits(res);
       })
       .catch(() => {});
 
@@ -98,8 +115,29 @@ export function StageCelebrationModal({
         <div className="prompt-body">
           {beat === 1 ? (
             <section>
-              <p className="learn-pill">+{starsEarned} ★ Mastery Stars</p>
+              <div className="dfa-rhythm-pills">
+                <span className="learn-pill">+{starsEarned} ★ Mastery Stars</span>
+                {habits ? <span className="learn-pill">🔥 {habits.rhythm_streak_days} Day Rhythm</span> : null}
+                {habits ? <span className="learn-pill">✨ {habits.sparks_balance} Sparks</span> : null}
+              </div>
               <p>{strengthNote}</p>
+              {habits ? (
+                <div className="dfa-celebrate-habits" aria-label="Updated daily quests">
+                  {[habits.quests.bronze, habits.quests.silver, habits.quests.gold].map((q) => (
+                    <div key={q.title} className={`dfa-quest-card${q.completed ? " is-done" : ""}`}>
+                      <strong>
+                        {q.completed ? "✅" : "🎯"} {q.title}
+                      </strong>
+                      <small>
+                        {q.progress}/{q.target}
+                      </small>
+                    </div>
+                  ))}
+                </div>
+              ) : null}
+              <p className="learn-quiet">
+                🎁 An Overnight Memory Chest is maturing for tomorrow morning (6:00 AM) to lock this idea into long-term memory!
+              </p>
               <div className="learn-actions">
                 <span />
                 <button type="button" className="learn-btn primary" onClick={() => setBeat(2)}>

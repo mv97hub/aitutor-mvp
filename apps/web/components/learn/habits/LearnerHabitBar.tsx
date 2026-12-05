@@ -61,7 +61,13 @@ type HabitSummary = {
   } | null;
 };
 
-export function LearnerHabitBar({ studentId }: { studentId: string }) {
+export function LearnerHabitBar({
+  studentId,
+  onCosmeticsChange,
+}: {
+  studentId: string;
+  onCosmeticsChange?: (unlocked: string[]) => void;
+}) {
   const [summary, setSummary] = useState<HabitSummary | null>(null);
   const [workshopOpen, setWorkshopOpen] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -69,9 +75,12 @@ export function LearnerHabitBar({ studentId }: { studentId: string }) {
 
   const load = useCallback(() => {
     void api<HabitSummary>(`/kc/tutor/learners/${encodeURIComponent(studentId)}/habits`)
-      .then((res) => setSummary(res))
+      .then((res) => {
+        setSummary(res);
+        onCosmeticsChange?.(res.unlocked_cosmetics ?? []);
+      })
       .catch(() => {});
-  }, [studentId]);
+  }, [onCosmeticsChange, studentId]);
 
   useEffect(() => {
     load();
