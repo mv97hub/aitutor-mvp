@@ -70,10 +70,10 @@ function lessonsOf(pipeline: KcPipeline | null): { key: string; title: string; u
   return rows;
 }
 
-function activityStatus(lesson: BuildLesson, writingIds: string[]): LessonBuildStatus {
+function activityStatus(lesson: BuildLesson, writingIds: string[], running: boolean): LessonBuildStatus {
   if (writingIds.includes(lesson.id)) return "Writing";
   if (lesson.written) return "Ready";
-  if (lesson.placeholder || lesson.stock_passage) return "Needs another try";
+  if (running) return "Running";
   return "Waiting";
 }
 
@@ -103,7 +103,6 @@ export function ParentBuild({
   const [checking, setChecking] = useState(false);
   const [pushing, setPushing] = useState(false);
   const [failedUnit, setFailedUnit] = useState<number | null>(null);
-  const [failedCheck, setFailedCheck] = useState(false);
   const [error, setError] = useState("");
   const [note, setNote] = useState("");
   const [running, setRunning] = useState(false);
@@ -140,7 +139,6 @@ export function ParentBuild({
     setWritingUnit(active && run.step === "unit" && run.unit != null ? run.unit : null);
     setHeld(run.status === "stopped" && !run.note);
     setFailedUnit(run.status === "stopped" ? run.failed_unit : null);
-    setFailedCheck(run.status === "stopped" && run.failed_check);
     if (run.note) setError(run.note);
     else if (active || run.status === "done" || run.status === "idle") setError("");
   }
@@ -201,7 +199,6 @@ export function ParentBuild({
   function retry(activityModel: string | null = model) {
     if (!activityModel) return;
     setFailedUnit(null);
-    setFailedCheck(false);
     void kick(activityModel);
   }
 
@@ -305,6 +302,8 @@ export function ParentBuild({
   const openLessons = activities?.lessons.filter((lesson) => !lesson.written) ?? [];
   const otherModel = model ? anotherModel(model, models) : null;
   const heldBack = Boolean(activities?.failed.length);
+  const writingNow = writingIds.length > 0 || writingUnit != null;
+  const runLabel = running ? (writingNow ? "Writing" : "Running") : "";
 
   return (
     <div className="parent-build">
@@ -313,7 +312,14 @@ export function ParentBuild({
           <p>Building your course</p>
           <p>{left ? `Step 4 of 5 · ${left}` : "Step 4 of 5"}</p>
         </div>
-        <p className="parent-build-percent">{percent}%</p>
+        <div className="parent-build-meter">
+          <p className="parent-build-percent">{percent}%</p>
+          {runLabel ? (
+            <p className="parent-build-state" role="status">
+              {runLabel}
+            </p>
+          ) : null}
+        </div>
         <progress
           className="parent-build-bar"
           value={pieces.total === 0 ? 0 : bar * pieces.total}
@@ -329,7 +335,7 @@ export function ParentBuild({
           <li>
             <span>Course check</span>
             <small>Gaps, overlap, jumps, capstone, outcomes, reading level</small>
-            <strong>{checking ? "Checking" : failedCheck ? "Needs another try" : snap.checked ? "6 of 6 checks" : "Not started"}</strong>
+            <strong>{checking ? "Checking" : snap.checked ? "6 of 6 checks" : "Not started"}</strong>
           </li>
           <li>
             <span>Lessons added to the course</span>
@@ -350,7 +356,7 @@ export function ParentBuild({
           <li>
             <span>Final check</span>
             <small>Every lesson complete and ready for a child</small>
-            <strong>{snap.finalCheck ? "Done" : heldBack ? "Needs another try" : "Not started"}</strong>
+            <strong>{snap.finalCheck ? "Done" : running && heldBack ? runLabel : "Not started"}</strong>
           </li>
         </ul>
       </div>
@@ -361,7 +367,7 @@ export function ParentBuild({
           <p>{error}</p>
         </div>
       ) : null}
-      <div role="status" className="learn-quiet">
+      <div role={running ? undefined : "status"} className="learn-quiet">
         {running
           ? writingIds.length
             ? `Writing ${writingIds.length === 1 ? "1 lesson" : `${writingIds.length} lessons`}.`
@@ -371,7 +377,7 @@ export function ParentBuild({
                 ? "Adding the lessons."
                 : writingUnit != null
                   ? `Writing unit ${writingUnit + 1}.`
-                  : "Working."
+                  : "Running."
           : snap.finalCheck
             ? "The lessons are ready to review."
             : partOneDone
@@ -392,7 +398,7 @@ export function ParentBuild({
                 <span>
                   {index + 1}. {lesson.title || "Lesson"}
                 </span>
-                <strong>{activityStatus(lesson, writingIds)}</strong>
+                <strong>{activityStatus(lesson, writingIds, running)}</strong>
               </li>
             ))}
           </ol>
@@ -409,6 +415,7 @@ export function ParentBuild({
                 snap.unitsDone,
                 writingUnit,
                 failedUnit,
+                running,
               );
               return (
                 <li key={lesson.key}>

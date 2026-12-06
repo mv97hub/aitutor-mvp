@@ -10,7 +10,7 @@ export type BuildSnapshot = {
   finalCheck: boolean;
 };
 
-export type LessonBuildStatus = "Waiting" | "Writing" | "Ready" | "Needs another try";
+export type LessonBuildStatus = "Waiting" | "Writing" | "Ready" | "Running";
 
 function whole(value: number): number {
   if (!Number.isFinite(value) || value <= 0) return 0;
@@ -48,10 +48,12 @@ export function lessonDescriptionStatus(
   unitsDone: number,
   writingUnit: number | null,
   failedUnit: number | null,
+  running = false,
 ): LessonBuildStatus {
-  if (failedUnit === unitIndex) return "Needs another try";
   if (writingUnit === unitIndex) return "Writing";
   if (unitIndex < unitsDone) return "Ready";
+  if (running) return "Running";
+  if (failedUnit === unitIndex) return "Waiting";
   return "Waiting";
 }
 

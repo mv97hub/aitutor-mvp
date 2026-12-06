@@ -568,6 +568,110 @@ export function ParentReview({
 
   return (
     <div className="parent-review">
+      {open ? (
+        <section className="parent-review-refine" aria-label="Refine with AI">
+          <h2>Refine with AI</h2>
+          <fieldset className="parent-review-scope">
+            <legend>Which lessons</legend>
+            <label>
+              <input
+                type="radio"
+                name="refine-scope"
+                value="lesson"
+                checked={refineScope === "lesson"}
+                onChange={() => setRefineScope("lesson")}
+              />
+              This lesson
+            </label>
+            <label>
+              <input
+                type="radio"
+                name="refine-scope"
+                value="course"
+                checked={refineScope === "course"}
+                onChange={() => setRefineScope("course")}
+              />
+              Every lesson
+            </label>
+          </fieldset>
+          <div className="parent-review-shortcuts">
+            {REFINE_SHORTCUTS.map((shortcut) => (
+              <button key={shortcut.id} className="learn-btn" type="button" onClick={() => setRefineText(shortcut.text)}>
+                {shortcut.label}
+              </button>
+            ))}
+          </div>
+          <label>
+            <span className="parent-review-caption">What should change</span>
+            <textarea
+              aria-label="What should change"
+              value={refineText}
+              rows={3}
+              disabled={!editable || refining}
+              onChange={(event) => setRefineText(event.target.value)}
+            />
+          </label>
+          <button className="learn-btn primary" type="button" disabled={!editable || refining || !refineText.trim()} onClick={() => void propose()}>
+            Show what would change
+          </button>
+          {refining && proposal ? <p className="learn-quiet">Rewriting {chosen.length} lessons.</p> : null}
+          {refineError ? (
+            <div className="banner" role="alert" ref={refineAlert}>
+              <p>{refineError}</p>
+            </div>
+          ) : null}
+          {proposal ? (
+            <div className="parent-review-proposal">
+              {proposal.summary ? <p>{proposal.summary}</p> : null}
+              <ul>
+                {proposal.lessons.map((lesson) => (
+                  <li key={lesson.id}>
+                    <label>
+                      <input
+                        type="checkbox"
+                        checked={ticks[lesson.id] !== false}
+                        onChange={(event) => setTicks((current) => ({ ...current, [lesson.id]: event.target.checked }))}
+                      />
+                      <span>
+                        {lesson.title}: {lesson.change || "This lesson would change."}
+                      </span>
+                    </label>
+                    {lesson.blocks ? (
+                      <p className="learn-quiet">
+                        New activities: {lesson.blocks.map((block) => activityName(block.type)).join(", ")}
+                      </p>
+                    ) : (
+                      <p className="learn-quiet">Written in full when you apply.</p>
+                    )}
+                  </li>
+                ))}
+              </ul>
+              {heldTypes.map((type) => (
+                <button key={type} className="learn-btn" type="button" onClick={() => void allow(type)}>
+                  Switch on {activityName(type)}
+                </button>
+              ))}
+              <div className="parent-describe-actions">
+                <button className="learn-btn primary" type="button" disabled={refining || chosen.length === 0 || heldTypes.length > 0} onClick={() => void applyProposal()}>
+                  Apply
+                </button>
+                <button
+                  className="learn-btn"
+                  type="button"
+                  disabled={refining}
+                  onClick={() => {
+                    setProposal(null);
+                    setRefineError("");
+                  }}
+                >
+                  Decline
+                </button>
+              </div>
+            </div>
+          ) : null}
+        </section>
+      ) : null}
+
       <section className="parent-review-checks" aria-label="Course checks">
         <h2>Course checks</h2>
         <ul>
@@ -726,110 +830,6 @@ export function ParentReview({
               ))}
             </ol>
           </section>
-        </section>
-      ) : null}
-
-      {open ? (
-        <section className="parent-review-refine" aria-label="Refine with AI">
-          <h2>Refine with AI</h2>
-          <fieldset className="parent-review-scope">
-            <legend>Which lessons</legend>
-            <label>
-              <input
-                type="radio"
-                name="refine-scope"
-                value="lesson"
-                checked={refineScope === "lesson"}
-                onChange={() => setRefineScope("lesson")}
-              />
-              This lesson
-            </label>
-            <label>
-              <input
-                type="radio"
-                name="refine-scope"
-                value="course"
-                checked={refineScope === "course"}
-                onChange={() => setRefineScope("course")}
-              />
-              Every lesson
-            </label>
-          </fieldset>
-          <div className="parent-review-shortcuts">
-            {REFINE_SHORTCUTS.map((shortcut) => (
-              <button key={shortcut.id} className="learn-btn" type="button" onClick={() => setRefineText(shortcut.text)}>
-                {shortcut.label}
-              </button>
-            ))}
-          </div>
-          <label>
-            <span className="parent-review-caption">What should change</span>
-            <textarea
-              aria-label="What should change"
-              value={refineText}
-              rows={3}
-              disabled={!editable || refining}
-              onChange={(event) => setRefineText(event.target.value)}
-            />
-          </label>
-          <button className="learn-btn primary" type="button" disabled={!editable || refining || !refineText.trim()} onClick={() => void propose()}>
-            Show what would change
-          </button>
-          {refining && proposal ? <p className="learn-quiet">Rewriting {chosen.length} lessons.</p> : null}
-          {refineError ? (
-            <div className="banner" role="alert" ref={refineAlert}>
-              <p>{refineError}</p>
-            </div>
-          ) : null}
-          {proposal ? (
-            <div className="parent-review-proposal">
-              {proposal.summary ? <p>{proposal.summary}</p> : null}
-              <ul>
-                {proposal.lessons.map((lesson) => (
-                  <li key={lesson.id}>
-                    <label>
-                      <input
-                        type="checkbox"
-                        checked={ticks[lesson.id] !== false}
-                        onChange={(event) => setTicks((current) => ({ ...current, [lesson.id]: event.target.checked }))}
-                      />
-                      <span>
-                        {lesson.title}: {lesson.change || "This lesson would change."}
-                      </span>
-                    </label>
-                    {lesson.blocks ? (
-                      <p className="learn-quiet">
-                        New activities: {lesson.blocks.map((block) => activityName(block.type)).join(", ")}
-                      </p>
-                    ) : (
-                      <p className="learn-quiet">Written in full when you apply.</p>
-                    )}
-                  </li>
-                ))}
-              </ul>
-              {heldTypes.map((type) => (
-                <button key={type} className="learn-btn" type="button" onClick={() => void allow(type)}>
-                  Switch on {activityName(type)}
-                </button>
-              ))}
-              <div className="parent-describe-actions">
-                <button className="learn-btn primary" type="button" disabled={refining || chosen.length === 0 || heldTypes.length > 0} onClick={() => void applyProposal()}>
-                  Apply
-                </button>
-                <button
-                  className="learn-btn"
-                  type="button"
-                  disabled={refining}
-                  onClick={() => {
-                    setProposal(null);
-                    setRefineError("");
-                  }}
-                >
-                  Decline
-                </button>
-              </div>
-            </div>
-          ) : null}
         </section>
       ) : null}
 

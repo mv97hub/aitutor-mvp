@@ -2228,7 +2228,15 @@ def _this_turn(
                 "including any greeting, reaction, and closing question. Merge brief reactions like 'Yes,' or 'Sure,' "
                 "with a comma or dash instead of a standalone exclamation sentence."
             )
-    return _align_this_turn(lines, forecast, ready_check=ready_check)
+    return _align_this_turn(
+        lines,
+        forecast,
+        ready_check=ready_check,
+        block=block,
+        substep=substep,
+        kind=kind,
+        response_length=response_length,
+    )
 
 
 def _is_mcq_wrong_stay(block: dict, substep: str, opening: bool, forecast: object | None) -> bool:
@@ -2273,7 +2281,85 @@ def _worked_reveal_known(forecast: object | None) -> bool:
     return _worked_reveal_stop(forecast) and not getattr(forecast, "depends_on_model", False)
 
 
-def _decision_sentence(turn: object, label: str) -> str:
+def _is_curiosity_bridge_close(turn: object | None, block: dict | None, substep: str) -> bool:
+    """A clean curiosity pass while a later block remains.
+
+    The walk still advances. This reply teaches the bridge before that next
+    activity. A revealed summary and a last-block summary check are not this.
+    """
+    if turn is None or str((block or {}).get("type") or "") != "curiosity":
+        return False
+    if str(substep or "") != "hook_and_predict":
+        return False
+    if str(getattr(turn, "speech", "")) != "close":
+        return False
+    if not getattr(turn, "advance_block", False):
+        return False
+    if getattr(turn, "unit_complete", False) or getattr(turn, "revealed", False):
+        return False
+    return True
+
+
+def _curiosity_bridge_close_body(
+    turn: object | None,
+    block: dict | None,
+    substep: str,
+    *,
+    kind: str,
+    response_length: str,
+) -> str:
+    """Spoken close for that clean pass. Empty on every other turn."""
+    if not _is_curiosity_bridge_close(turn, block, substep):
+        return ""
+    data = block.get("data") if isinstance(block, dict) and isinstance(block.get("data"), dict) else {}
+    bridge = str(data.get("bridge_to_unit") or "").strip()
+    if kind == "time_boxed":
+        if bridge:
+            length = (
+                f"State this bridge: {_finish(bridge)} "
+                "A shorter reply is enough. Do not reduce it to one word."
+            )
+        else:
+            length = (
+                "State the bridge to the unit. A shorter reply is enough. "
+                "Do not reduce it to one word."
+            )
+    elif response_length == "bite_sized":
+        if bridge:
+            length = f"Teach this bridge in two short sentences: {_finish(bridge)}"
+        else:
+            length = "Teach the bridge to the unit in two short sentences."
+    elif bridge:
+        length = f"Teach this bridge in two to four sentences: {_finish(bridge)}"
+    else:
+        length = "Teach the bridge to the unit in two to four sentences."
+    return (
+        f"{length} Ask no question. Do not praise. "
+        f"{_NEVER_SAY_BLOCK} "
+        "Do not open the next part in this reply. The next part arrives in its own message. "
+        "Set block_complete=true."
+    )
+
+
+def _forecast_has_curiosity_bridge_close(forecast: object | None, block: dict, substep: str) -> bool:
+    if not _forecast_applies(forecast):
+        return False
+    if getattr(forecast, "depends_on_model", False):
+        turn = getattr(forecast, "if_correct", None)
+    else:
+        turn = getattr(forecast, "chosen", None)
+    return _is_curiosity_bridge_close(turn, block, substep)
+
+
+def _decision_sentence(
+    turn: object,
+    label: str,
+    *,
+    block: dict | None = None,
+    substep: str = "",
+    kind: str = "",
+    response_length: str = "",
+) -> str:
     """One reply instruction. The order matches the speech.
 
     An advance says advance and does not say stay. A stay says stay and does
@@ -2293,7 +2379,16 @@ def _decision_sentence(turn: object, label: str) -> str:
         body = "This reply ends the unit. Close it. Ask no question. Do not open the next part."
     elif speech == "close":
         order = "Set decision to advance." if getattr(turn, "advance_block", False) else "Set decision to complete."
-        if getattr(turn, "revealed", False):
+        bridge = _curiosity_bridge_close_body(
+            turn,
+            block,
+            substep,
+            kind=kind,
+            response_length=response_length,
+        )
+        if bridge:
+            body = bridge
+        elif getattr(turn, "revealed", False):
             body = (
                 "Close in one sentence. Ask no question. Say plainly that you gave the answer. "
                 f"Do not praise. Do not recap. {_NEVER_SAY_BLOCK} "
@@ -2374,7 +2469,16 @@ def _speech_of(turn: object | None) -> str:
     return str(getattr(turn, "speech", "") or "")
 
 
-def _align_this_turn(lines: list[str], forecast: object | None, *, ready_check: bool) -> list[str]:
+def _align_this_turn(
+    lines: list[str],
+    forecast: object | None,
+    *,
+    ready_check: bool,
+    block: dict | None = None,
+    substep: str = "",
+    kind: str = "",
+    response_length: str = "",
+) -> list[str]:
     """Keep the one branch the dry run chose. A ready check stays as written.
 
     A line that says to repeat the question belongs on a stay branch. It does
@@ -2426,7 +2530,14 @@ def _align_this_turn(lines: list[str], forecast: object | None, *, ready_check: 
         kept.append(line)
 
     def _branch(turn: object, label: str) -> str:
-        sentence = _decision_sentence(turn, label)
+        sentence = _decision_sentence(
+            turn,
+            label,
+            block=block,
+            substep=substep,
+            kind=kind,
+            response_length=response_length,
+        )
         if held_stay and _speech_of(turn) == "stay":
             sentence = f"{sentence} {' '.join(held_stay)}"
         return sentence
@@ -3706,6 +3817,10 @@ def _how_to_teach(
             "If this turn reveals the faded step, do not add that question. "
             "State the missing step and stop."
         )
+    if _forecast_has_curiosity_bridge_close(forecast, block, substep):
+        lines.append(
+            "On a passed curiosity hook, the stance does not ask. Teach the bridge and ask no question."
+        )
     if goal_start in {"explain", "deepen"}:
         lines.append("On this goal-start turn that stance does not ask. Teach only. Do not ask yet.")
     elif goal_start == "clarify":
@@ -3875,6 +3990,11 @@ def _how_to_teach(
                 "Ask the opening question for this goal. One question, and it comes last. Do not answer it."
             )
             lines.append("End a teaching or probing turn with a single clear question.")
+        elif _forecast_has_curiosity_bridge_close(forecast, block, substep):
+            lines.append(
+                "End a teaching or probing turn with a single clear question when this reply stays on the step. "
+                "A reply that teaches the bridge asks no question."
+            )
         else:
             q_line = "End a teaching or probing turn with a single clear question."
             if include_close:
@@ -4275,6 +4395,7 @@ _TURN_BRANCH_PREFIXES = (
     "Key points to weave in:",
     "Name anything missed in one sentence.",
     "On a wrong step",
+    "On a passed curiosity hook",
     "On this faded-step reveal",
     "On this goal-start turn",
     "On this last-topic close",

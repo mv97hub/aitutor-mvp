@@ -14,7 +14,7 @@ import type { KcTutorSession } from "@/lib/kc";
 import { committedButtons } from "@/lib/committed-actions";
 import { goalStartActions } from "@/lib/kc-goal-start";
 import { choiceShowing, lessonComposerVisible, quizFor } from "@/lib/learn-mobile";
-import { fastTrackToastLabel, lessonStepDivider, starBurst, trophyHomeHref } from "@/lib/learn";
+import { fastTrackToastLabel, lessonThreadEntries, starBurst, trophyHomeHref, type HeldChoiceCard } from "@/lib/learn";
 import { getTutorAvatarPreset } from "@/lib/tutor-avatars";
 import type { TutorProfile } from "@/lib/types";
 
@@ -67,7 +67,7 @@ export function KcLesson({
   const [answering, setAnswering] = useState(false);
   const [replyError, setReplyError] = useState<string | null>(null);
   const [pendingLine, setPendingLine] = useState<{ text: string; priorMatches: number } | null>(null);
-  const [settled, setSettled] = useState<{ anchorId: string; ids: string[]; note: string } | null>(null);
+  const [held, setHeld] = useState<HeldChoiceCard[]>([]);
   const [burst, setBurst] = useState<{ award: number; firstTry: boolean; revealed: boolean } | null>(null);
   const [fastTrackToast, setFastTrackToast] = useState<string | null>(null);
   const [celebrationDismissed, setCelebrationDismissed] = useState(false);
@@ -78,12 +78,26 @@ export function KcLesson({
   const tutorFace = getTutorAvatarPreset(session.avatar_preset || activeTutor.avatar_preset);
   const anchor = [...session.messages].reverse().find((message) => message.role === "assistant");
   const quiz = session.choice ? quizFor(session.choice) : null;
-  const activeSettled = settled && anchor && settled.anchorId === anchor.id ? settled : null;
+  const echoedMatches = pendingLine
+    ? session.messages.filter((message) => message.role === "user" && message.content === pendingLine.text).length
+    : 0;
+  const showPendingLine = pendingLine !== null && echoedMatches <= pendingLine.priorMatches;
+  const liveChoice = quiz && anchor ? { anchorId: anchor.id, prompt: quiz.prompt, choices: quiz.choices } : null;
+  const entries = lessonThreadEntries(
+    session.messages,
+    session.block_progress,
+    session.total_blocks,
+    held,
+    showPendingLine && pendingLine ? pendingLine.text : null,
+    liveChoice,
+  );
   const choosing = choiceShowing({
     hasChoice: quiz !== null,
     status: session.status,
     needsSpeech: session.needs_speech,
-    settled: activeSettled !== null,
+    settled: entries.some(
+      (entry) => entry.kind === "choice" && !entry.live && entry.card.anchorId === anchor?.id,
+    ),
   });
   const latestMessageId = session.messages[session.messages.length - 1]?.id ?? "";
   const composerOpen = session.status !== "completed" && !session.needs_speech;
@@ -101,10 +115,6 @@ export function KcLesson({
     choosing,
   });
   const projected = committedButtons(session.actions);
-  const echoedMatches = pendingLine
-    ? session.messages.filter((message) => message.role === "user" && message.content === pendingLine.text).length
-    : 0;
-  const showPendingLine = pendingLine !== null && echoedMatches <= pendingLine.priorMatches;
 
   function focusDraft() {
     const field = draftRef.current;
@@ -231,7 +241,7 @@ export function KcLesson({
     onActivity(active && (active.attempts ?? 0) > 0 ? "retry" : "ready");
   }, [answering, burst, learnMode, onActivity, session.block_progress, speaking]);
 
-  async function sendAnswer(answer: string) {
+  async function sendAnswer(answer: string, options?: { echo?: boolean; choiceAnchorId?: string }) {
     const cleaned = answer.trim();
     if (!cleaned || sending.current) return;
     const priorMatches = session.messages.filter((message) => message.role === "user" && message.content === cleaned).length;
@@ -240,7 +250,8 @@ export function KcLesson({
     sending.current = true;
     setAnswering(true);
     setReplyError(null);
-    setPendingLine({ text: cleaned, priorMatches });
+    if (options?.echo === false) setPendingLine(null);
+    else setPendingLine({ text: cleaned, priorMatches });
     setDraft("");
     focusDraft();
     try {
@@ -262,7 +273,10 @@ export function KcLesson({
       answerTurn.current = null;
       router.refresh();
     } catch (err: unknown) {
-      setSettled(null);
+      if (options?.choiceAnchorId) {
+        const anchorId = options.choiceAnchorId;
+        setHeld((current) => current.filter((card) => card.anchorId !== anchorId));
+      }
       setPendingLine(null);
       setDraft((current) => (current.trim() ? current : cleaned));
       setReplyError(err instanceof Error ? err.message : "The tutor could not answer.");
@@ -314,21 +328,62 @@ export function KcLesson({
               }}
             />
           ) : null}
-          {session.messages.map((message, index) => {
-            const divider = lessonStepDivider(
-              session.messages,
-              index,
-              session.block_progress,
-              session.total_blocks,
-            );
-            return (
-              <div key={message.id}>
-              {divider ? (
-                <div className="kc-step-divider">
-                  <span>{divider}</span>
+          {entries.map((entry) => {
+            if (entry.kind === "chip") {
+              return (
+                <div key={`chip-${entry.id}`} className="kc-step-divider">
+                  <span>{entry.text}</span>
                 </div>
-              ) : null}
+              );
+            }
+            if (entry.kind === "echo") {
+              return (
+                <div key="pending-line" className="bubble user">
+                  <p>{entry.content}</p>
+                </div>
+              );
+            }
+            if (entry.kind === "choice") {
+              const card = entry.card;
+              const cardQuiz = { type: "single" as const, prompt: card.prompt, choices: card.choices, explain: false };
+              return (
+                <article
+                  key={`choice-${card.anchorId}`}
+                  className="bubble assistant widget-message"
+                  aria-label={entry.live ? "Choose an answer" : "Your choice"}
+                >
+                  <ChoiceWidget
+                    quiz={cardQuiz}
+                    busy={answering}
+                    settled={entry.live ? null : { ids: card.selectedIds, note: card.note }}
+                    onSubmit={(choice, explanation, transcript) => {
+                      if (!entry.live) return;
+                      const ids = Array.isArray(choice) ? choice : [choice];
+                      setHeld((current) =>
+                        current.some((item) => item.anchorId === card.anchorId)
+                          ? current
+                          : [
+                              ...current,
+                              {
+                                anchorId: card.anchorId,
+                                prompt: card.prompt,
+                                choices: card.choices,
+                                selectedIds: ids,
+                                note: explanation,
+                              },
+                            ],
+                      );
+                      void sendAnswer(transcript, { echo: false, choiceAnchorId: card.anchorId });
+                    }}
+                  />
+                </article>
+              );
+            }
+            const message = session.messages.find((item) => item.id === entry.id);
+            if (!message) return null;
+            return (
               <div
+                key={message.id}
                 className={`bubble ${message.role === "user" ? "user" : "assistant"}${learnMode && message.role === "assistant" ? " learn-tutor-bubble" : ""}`}
                 style={learnMode && message.role === "assistant" ? { borderColor: tutorFace.fg } : undefined}
               >
@@ -347,31 +402,8 @@ export function KcLesson({
                 ) : null}
                 <p>{message.content}</p>
               </div>
-              {quiz && anchor?.id === message.id ? (
-                <article
-                  className="bubble assistant widget-message"
-                  aria-label={activeSettled ? "Your choice" : "Choose an answer"}
-                >
-                  <ChoiceWidget
-                    quiz={quiz}
-                    busy={answering}
-                    settled={activeSettled}
-                    onSubmit={(choice, explanation, transcript) => {
-                      const ids = Array.isArray(choice) ? choice : [choice];
-                      setSettled({ anchorId: message.id, ids, note: explanation });
-                      void sendAnswer(transcript);
-                    }}
-                  />
-                </article>
-              ) : null}
-              </div>
             );
           })}
-          {showPendingLine && pendingLine ? (
-            <div className="bubble user">
-              <p>{pendingLine.text}</p>
-            </div>
-          ) : null}
           {learnMode && session.status === "completed" ? (
             <article className="learn-next-card">
               <p>Topic complete! · ★ {topicCompleteStars}</p>
