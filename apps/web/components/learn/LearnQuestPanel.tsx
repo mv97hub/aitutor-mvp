@@ -64,6 +64,18 @@ export function LearnCourseBar({
         </span>
       </div>
       <div className="learn-course-tools">
+        {showDebug && onDebug ? (
+          <button
+            type="button"
+            className="learn-btn learn-debug-toggle"
+            aria-pressed={debugOpen}
+            aria-expanded={debugOpen}
+            aria-controls="kc-debug-panel"
+            onClick={onDebug}
+          >
+            {debugOpen ? "Hide Debug" : "Debug"}
+          </button>
+        ) : null}
         {onOpenGuidebook ? (
           <button type="button" className="learn-btn ghost" onClick={onOpenGuidebook}>
             📖 Guidebook
@@ -86,18 +98,6 @@ export function LearnCourseBar({
           <TutorAvatar preset={tutor.avatar_preset} avatarUrl={tutor.avatar_url} name={tutor.name} size="sm" />
           <strong>{tutor.name || "Tutor"}</strong>
         </span>
-        {showDebug && onDebug ? (
-          <button
-            type="button"
-            className="learn-btn"
-            aria-pressed={debugOpen}
-            aria-expanded={debugOpen}
-            aria-controls="kc-debug-panel"
-            onClick={onDebug}
-          >
-            {debugOpen ? "Hide Debug" : "Debug"}
-          </button>
-        ) : null}
       </div>
     </header>
   );
