@@ -485,16 +485,23 @@ export function KcTutor({
           stars={course?.stars ?? progress?.stars ?? 0}
           tutor={activeTutor}
           debugOpen={debugOpen}
+          showDebug
           panelOpen={panelOpen}
           sessionOpen={sessionOpen}
-          onDebug={() => setDebugOpen((open) => !open)}
+          onDebug={() => {
+            setDebugOpen((open) => !open);
+            setPanelOpen(false);
+            setSessionOpen(false);
+          }}
           onPanel={() => {
             setPanelOpen((open) => !open);
             setSessionOpen(false);
+            setDebugOpen(false);
           }}
           onSession={() => {
             setSessionOpen((open) => !open);
             setPanelOpen(false);
+            setDebugOpen(false);
           }}
           onOpenGuidebook={activePathUnit ? () => setGuidebookOpen(true) : undefined}
         />

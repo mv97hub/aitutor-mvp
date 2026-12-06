@@ -3217,6 +3217,7 @@ a.ds-row { text-decoration: none; }
 }
 
 .kc-debug-body {
+  flex: 1 1 auto;
   min-height: 0;
   overflow: auto;
   padding: 4px 12px 16px;
@@ -5553,6 +5554,12 @@ a.ds-row { text-decoration: none; }
   display: none;
 }
 
+.ds-shell.kc-screen.learn-course.is-debug > .kc-debug {
+  grid-column: 3;
+  grid-row: 2;
+  min-height: 0;
+}
+
 .learn-course-bar {
   grid-column: 1 / -1;
   display: flex;
@@ -6142,6 +6149,11 @@ a.ds-row { text-decoration: none; }
   .ds-shell.kc-screen.learn-course.is-panel .learn-quest { display: block; }
   .ds-shell.kc-screen.learn-course.is-debug {
     grid-template-rows: auto minmax(0, 1fr) minmax(9rem, 36vh);
+  }
+  .ds-shell.kc-screen.learn-course.is-debug > .kc-debug {
+    grid-column: 1;
+    grid-row: 3;
+    min-height: 0;
   }
   .ds-shell.kc-screen.learn-course.is-debug.is-panel {
     grid-template-rows: auto minmax(0, 28dvh) minmax(0, 1fr) minmax(9rem, 32vh);

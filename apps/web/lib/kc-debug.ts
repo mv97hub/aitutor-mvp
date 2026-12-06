@@ -1,3 +1,6 @@
+import { api } from "./api.ts";
+import type { KcChatDetail, KcDebugVariable } from "./kc.ts";
+
 export type KcDebugTurn = {
   id: string;
   seq: number;
@@ -41,4 +44,19 @@ export function debugTurns(detail: {
       rubric_met: prompt.rubric_met,
       misconception: prompt.misconception,
     }));
+}
+
+/** The same variable list and stored calls the workbench debug panel reads. */
+export async function loadSessionDebug(sessionId: string): Promise<{
+  variables: KcDebugVariable[];
+  turns: KcDebugTurn[];
+}> {
+  const [variableBody, detail] = await Promise.all([
+    api<{ variables: KcDebugVariable[] }>(`/kc/tutor/variables?session_id=${encodeURIComponent(sessionId)}`),
+    api<KcChatDetail>(`/kc/sessions/${sessionId}`),
+  ]);
+  return {
+    variables: variableBody.variables ?? [],
+    turns: debugTurns(detail),
+  };
 }

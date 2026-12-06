@@ -1,6 +1,7 @@
 import { KcTutor } from "@/components/KcTutor";
 import { api } from "@/lib/api";
-import type { KcChatSummary, KcProgress, KcTutorCourse, KcTutorSession } from "@/lib/kc";
+import type { KcChatSummary, KcDebugVariable, KcProgress, KcTutorCourse, KcTutorSession } from "@/lib/kc";
+import { loadSessionDebug, type KcDebugTurn } from "@/lib/kc-debug";
 import type { Student, TutorProfile } from "@/lib/types";
 
 export const dynamic = "force-dynamic";
@@ -21,6 +22,8 @@ export default async function StageStudioPage({
   let tutorProfiles: TutorProfile[] = [];
   let progress: KcProgress | null = null;
   let session: KcTutorSession | null = null;
+  let variables: KcDebugVariable[] = [];
+  let turns: KcDebugTurn[] = [];
   let error: string | null = query.error ? decodeURIComponent(query.error) : null;
 
   try {
@@ -56,6 +59,16 @@ export default async function StageStudioPage({
         });
       }
     }
+    if (session) {
+      try {
+        const loaded = await loadSessionDebug(session.id);
+        variables = loaded.variables;
+        turns = loaded.turns;
+      } catch {
+        variables = [];
+        turns = [];
+      }
+    }
   } catch (err) {
     error = err instanceof Error ? err.message : "The tutor service is not reachable.";
   }
@@ -73,8 +86,8 @@ export default async function StageStudioPage({
       progress={progress}
       session={session}
       error={error}
-      variables={[]}
-      turns={[]}
+      variables={variables}
+      turns={turns}
       coursePathHref={`/learn/${studentId}/course/${courseId}`}
     />
   );
