@@ -1,8 +1,12 @@
+import { redirect } from "next/navigation";
+
 import { LearnMobileTutor } from "@/components/learn/LearnMobileTutor";
 import { api } from "@/lib/api";
 import type { KcChatSummary, KcProgress, KcTutorCourse, KcTutorSession } from "@/lib/kc";
 import { explicitKcModel, kcModel } from "@/lib/kc-models";
+import { learnStagePath } from "@/lib/learn";
 import { learnMobileCoursePath, tutorForSession } from "@/lib/learn-mobile";
+import { stageSessionAction } from "@/lib/stage-session";
 import type { Student, TutorProfile } from "@/lib/types";
 
 export const dynamic = "force-dynamic";
@@ -24,6 +28,7 @@ export default async function MobileStageStudioPage({
   let progress: KcProgress | null = null;
   let session: KcTutorSession | null = null;
   let error: string | null = query.error ? decodeURIComponent(query.error) : null;
+  let redirectTo: string | null = null;
 
   try {
     [students, courses, tutorProfiles, progress] = await Promise.all([
@@ -39,12 +44,9 @@ export default async function MobileStageStudioPage({
       session = await api<KcTutorSession>(`/kc/tutor/sessions/${query.session}`);
     } else {
       const chats = await api<KcChatSummary[]>(`/kc/sessions?student_id=${encodeURIComponent(studentId)}`);
-      const matches = chats
-        .filter((chat) => chat.kc_id === kcId && chat.course_id === courseId)
-        .sort((a, b) => b.updated_at.localeCompare(a.updated_at));
-      const inProg = matches.find((chat) => chat.status === "in_progress");
-      if (inProg) {
-        session = await api<KcTutorSession>(`/kc/tutor/sessions/${inProg.id}`);
+      const action = stageSessionAction(chats, courseId, kcId);
+      if (action.kind === "load") {
+        session = await api<KcTutorSession>(`/kc/tutor/sessions/${action.sessionId}`);
       } else {
         session = await api<KcTutorSession>("/kc/tutor/sessions", {
           method: "POST",
@@ -57,10 +59,16 @@ export default async function MobileStageStudioPage({
           }),
         });
       }
+      if (session?.id) {
+        redirectTo = learnStagePath("/learn-mobile", studentId, courseId, kcId, session.id);
+        if (query.model) redirectTo += `&model=${encodeURIComponent(query.model)}`;
+      }
     }
   } catch (err) {
     error = err instanceof Error ? err.message : "The tutor service is not reachable.";
+    redirectTo = null;
   }
+  if (redirectTo) redirect(redirectTo);
 
   const learner = students.find((item) => item.id === studentId) ?? null;
   const course = courses.find((item) => item.id === courseId) ?? null;

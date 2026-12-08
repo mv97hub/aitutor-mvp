@@ -65,9 +65,26 @@ def _clean_ids(values: list[str]) -> list[str]:
     return seen
 
 
+_STORED_OPTION_LINE = re.compile(r"^(?:wb_\d+|case-[ab]|line_\d+)\.\s+\S", re.I)
+
+
+def graded_answer_line(answer: str) -> str:
+    """The line to grade. Stored choice options under it are not the reply.
+
+    A selected label is the first line. `wb_`, `case-a`, and `line_` lines under
+    it are the options that were on screen. A typed reply with no option list
+    stays whole.
+    """
+    raw = answer or ""
+    lines = [line.strip() for line in raw.splitlines() if line.strip()]
+    if len(lines) >= 2 and all(_STORED_OPTION_LINE.match(line) for line in lines[1:]):
+        return lines[0]
+    return raw.strip()
+
+
 def match_mcq_choice_index(answer: str, choices: list[dict]) -> int | None:
     """Deterministically resolve which 0-based choice index the learner picked."""
-    cleaned = (answer or "").strip()
+    cleaned = graded_answer_line(answer)
     if not cleaned or not choices:
         return None
     first_line = cleaned.splitlines()[0].strip()
@@ -311,21 +328,99 @@ def learner_asks_question_or_background(answer: str) -> bool:
     return "background" in text or "more context" in text or "some context" in text
 
 
+def _on_curiosity_hook(block: dict | None, substep: str) -> bool:
+    return (
+        isinstance(block, dict)
+        and str(block.get("type") or "").strip() == "curiosity"
+        and str(substep or "") in {"", "hook_and_predict"}
+    )
+
+
+def hook_aside(block: dict | None, substep: str, answer: str) -> bool:
+    """A request on the curiosity hook, not a prediction.
+
+    tell me more, you tell me, a definition, and a one-word question stay.
+    A substantive guess, even one shaped as a question, is not an aside.
+    """
+    if not _on_curiosity_hook(block, substep):
+        return False
+    line = graded_answer_line(answer)
+    if not line:
+        return False
+    text = _proceed_text(line)
+    if not text:
+        return "?" in line
+    if learner_wants_deeper_explanation(line) or text in {"tell me", "you tell me"} or "you tell me" in text:
+        return True
+    if text.startswith(
+        (
+            "what does ",
+            "what is ",
+            "what are ",
+            "whats ",
+            "who is ",
+            "who are ",
+            "what do you mean",
+            "can you ",
+            "could you ",
+            "would you ",
+            "please ",
+        )
+    ):
+        return True
+    if not _substantive(line, 2) and ("?" in line or _opens_as_question(text.split())):
+        return True
+    return False
+
+
+def hook_prediction(block: dict | None, substep: str, answer: str, cfg: dict | None = None) -> bool:
+    """A substantive reply on the curiosity hook, including one phrased as a question."""
+    if not _on_curiosity_hook(block, substep) or hook_aside(block, substep, answer):
+        return False
+    line = graded_answer_line(answer)
+    bcfg = _bcfg(block, cfg or {})
+    minimum = 2 if bool(bcfg.get("require_initial_prediction", True)) else 1
+    return _substantive(line, minimum)
+
+
+def _matches_case_predict(block: dict | None, substep: str, answer: str) -> bool:
+    """A pick of case A or case B, matched the way a multiple-choice pick is matched."""
+    if not isinstance(block, dict) or str(block.get("type") or "").strip() != "case_study":
+        return False
+    if str(substep or "") != "predict":
+        return False
+    data = _data(block)
+    choices = [
+        {"id": "case-a", "text": str(data.get("case_a") or "").strip()},
+        {"id": "case-b", "text": str(data.get("case_b") or "").strip()},
+    ]
+    return match_mcq_choice_index(graded_answer_line(answer), choices) is not None
+
+
 def learner_side_question(answer: str, block: dict | None = None, substep: str = "") -> bool:
     """A who/what/where/why question. Not an attempt, a move-on, or a passage reread.
 
     The topic-goal explain step and explanatory blocks already stay for questions.
     Every other substep uses this to pause without scoring.
+    A prediction on the curiosity hook is the guess, even when it is phrased as a question.
+    Option lines stored under a choice are not part of that question.
     """
-    if not learner_asks_question_or_background(answer):
+    line = graded_answer_line(answer)
+    if block is not None and _matches_case_predict(block, substep, line):
         return False
-    if block is not None and proposed_step_answer(block, substep, answer):
+    if block is not None and hook_prediction(block, substep, line):
+        return False
+    if block is not None and hook_aside(block, substep, line):
+        return True
+    if not learner_asks_question_or_background(line):
+        return False
+    if block is not None and proposed_step_answer(block, substep, line):
         return False
     if block is not None and str(block.get("type") or "").strip() == "passage_ela":
-        if learner_asks_for_passage(answer):
+        if learner_asks_for_passage(line):
             return False
         # Pointing at the span is the citation assist, not a side question.
-        if learner_points_at_span(answer, _data(block)):
+        if learner_points_at_span(line, _data(block)):
             return False
     return True
 
@@ -775,10 +870,13 @@ def answer_addresses_substep(
             return _matches(answer, required) and len((answer or "").split()) >= len(required.split()) + 3
         return _matches(answer, required)
     if btype == "case_study" and substep == "predict":
-        lowered = (answer or "").strip().lower()
+        if _matches_case_predict(block, substep, answer):
+            return True
+        line = graded_answer_line(answer)
+        lowered = line.strip().lower()
         if lowered in {"case-a", "case-b"}:
             return True
-        return _matches(answer, str(data.get("case_a") or "")) or _matches(answer, str(data.get("case_b") or ""))
+        return _matches(line, str(data.get("case_a") or "")) or _matches(line, str(data.get("case_b") or ""))
     if btype == "case_study" and substep == "contrast_and_rule":
         return _matches(answer, str(data.get("invariant_principle") or ""))
     if btype == "case_study" and substep == "transfer":
@@ -794,8 +892,11 @@ def answer_addresses_substep(
             return True
         return _matches(answer, str(data.get("target_synthesis") or ""))
     if btype == "curiosity":
+        if hook_aside(block, substep, answer):
+            return False
+        line = graded_answer_line(answer)
         minimum = 2 if bool(bcfg.get("require_initial_prediction", True)) else 1
-        return _substantive(answer, minimum)
+        return _substantive(line, minimum)
     if btype == "worked_example" and substep == "faded_step":
         steps = data.get("steps") if isinstance(data.get("steps"), list) else []
         index = int(data.get("faded_step_index") or 0)
@@ -1201,7 +1302,11 @@ def is_assessed_stall_turn(
     if btype == "explanation" or step in {"explain", "explain_topic", "summary_check"}:
         return False
     if btype == "curiosity":
-        return bool(off_course)
+        # A real prediction is graded and does not stall. An aside, a request, and
+        # an off-course remark do, so a string of them cannot sit on the hook.
+        if hook_prediction(block, step, answer, cfg) and not off_course:
+            return False
+        return True
     raw = answer or ""
     if not raw.strip() or _gives_up(raw):
         return False
@@ -2109,6 +2214,26 @@ def _unscored_stay(
     )
 
 
+_UNIT_ASK = re.compile(
+    r"\?|\b(?:give me|tell me|show me|say it|your turn|in your own words|one sentence on)\b",
+    re.I,
+)
+
+
+def reply_without_new_question(reply: str) -> str:
+    """A unit-ending reply states the close. It does not ask the child for more."""
+    text = (reply or "").strip()
+    if not text or not _UNIT_ASK.search(text):
+        return text
+    parts = [part.strip() for part in re.split(r"(?<=[.!?])\s+", text) if part.strip()]
+    kept = [part for part in parts if part and not _UNIT_ASK.search(part)]
+    if not kept:
+        return "That's the end of this lesson."
+    if len(kept) == len(parts):
+        return text
+    return " ".join(kept)
+
+
 def reply_is_unreadable(reply: str) -> bool:
     """An empty reply, or one that is only dots, is not something the child can read.
 
@@ -2204,6 +2329,7 @@ def resolve_block_turn(
     broken_kc_code: str = "",
 ) -> BlockResolution:
     tier = hint_tier if hint_tier in HINTS else "nudge"
+    answer = graded_answer_line(answer)
     fresh = _clean_ids(list(rubric_met))
     met = _clean_ids([*stored_rubric, *fresh])
     index = min(max(int(step or 0), 0), len(blocks) - 1)

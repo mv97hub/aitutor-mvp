@@ -425,8 +425,11 @@ export function learnStagePath(
   studentId: string,
   courseId: string,
   kcId: string,
+  sessionId?: string,
 ): string {
-  return `${basePath}/${studentId}/course/${courseId}/stage/${kcId}`;
+  const path = `${basePath}/${studentId}/course/${courseId}/stage/${kcId}`;
+  if (!sessionId) return path;
+  return `${path}?session=${encodeURIComponent(sessionId)}`;
 }
 
 const S_CURVE_OFFSETS = [0, 46, 58, 0, -46, -58] as const;

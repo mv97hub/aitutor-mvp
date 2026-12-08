@@ -1,7 +1,11 @@
+import { redirect } from "next/navigation";
+
 import { KcTutor } from "@/components/KcTutor";
 import { api } from "@/lib/api";
 import type { KcChatSummary, KcDebugVariable, KcProgress, KcTutorCourse, KcTutorSession } from "@/lib/kc";
 import { loadSessionDebug, type KcDebugTurn } from "@/lib/kc-debug";
+import { learnStagePath } from "@/lib/learn";
+import { stageSessionAction } from "@/lib/stage-session";
 import type { Student, TutorProfile } from "@/lib/types";
 
 export const dynamic = "force-dynamic";
@@ -25,6 +29,7 @@ export default async function StageStudioPage({
   let variables: KcDebugVariable[] = [];
   let turns: KcDebugTurn[] = [];
   let error: string | null = query.error ? decodeURIComponent(query.error) : null;
+  let redirectTo: string | null = null;
 
   try {
     [students, courses, tutorProfiles, progress] = await Promise.all([
@@ -40,12 +45,9 @@ export default async function StageStudioPage({
       session = await api<KcTutorSession>(`/kc/tutor/sessions/${query.session}`);
     } else {
       const chats = await api<KcChatSummary[]>(`/kc/sessions?student_id=${encodeURIComponent(studentId)}`);
-      const matches = chats
-        .filter((chat) => chat.kc_id === kcId && chat.course_id === courseId)
-        .sort((a, b) => b.updated_at.localeCompare(a.updated_at));
-      const inProg = matches.find((chat) => chat.status === "in_progress");
-      if (inProg) {
-        session = await api<KcTutorSession>(`/kc/tutor/sessions/${inProg.id}`);
+      const action = stageSessionAction(chats, courseId, kcId);
+      if (action.kind === "load") {
+        session = await api<KcTutorSession>(`/kc/tutor/sessions/${action.sessionId}`);
       } else {
         session = await api<KcTutorSession>("/kc/tutor/sessions", {
           method: "POST",
@@ -57,6 +59,10 @@ export default async function StageStudioPage({
             fast_open: true,
           }),
         });
+      }
+      if (session?.id) {
+        redirectTo = learnStagePath("/learn", studentId, courseId, kcId, session.id);
+        if (query.model) redirectTo += `&model=${encodeURIComponent(query.model)}`;
       }
     }
     if (session) {
@@ -71,7 +77,9 @@ export default async function StageStudioPage({
     }
   } catch (err) {
     error = err instanceof Error ? err.message : "The tutor service is not reachable.";
+    redirectTo = null;
   }
+  if (redirectTo) redirect(redirectTo);
 
   return (
     <KcTutor

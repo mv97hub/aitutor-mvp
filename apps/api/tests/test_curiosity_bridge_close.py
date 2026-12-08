@@ -5,7 +5,8 @@ cap, a revealed summary, and a last-block summary check stay as they are.
 """
 
 from app.block_score import score_supported_turn
-from app.kc_loop import forecast_this_turn, resolve_block_turn
+from app.kc_loop import forecast_this_turn, reply_without_new_question, resolve_block_turn
+from app.kc_prompt import _side_question_reply, block_uses_choice_widget, on_screen_choice
 from app.models import default_kc_tutor_config
 from tests.test_kc_prompt import _goal, _node, _section, _student, _text
 
@@ -230,7 +231,7 @@ def test_a_revealed_summary_and_a_yes_close_stay_one_sentence() -> None:
 
 
 def test_a_side_question_does_not_teach_the_bridge_yet() -> None:
-    text = _prompt("Why does the ice disappear?")
+    text = _prompt("what does melt mean?")
     assert "Teach this bridge" not in text
     assert "Answer the learner's side question" in text or "Answer that question" in text
 
@@ -242,6 +243,238 @@ def test_the_wonder_cap_still_reveals_the_summary() -> None:
     assert missed.next_block_state["substep"] == "summary_check"
     assert missed.next_block_state["revealed_substep"] is True
     assert missed.block_results == []
+
+
+FREE_TIME = "How did people spend their free time in Elizabethan England?"
+WONDER_PAYLOAD = "\n".join(
+    [
+        FREE_TIME,
+        f"wb_1. {FREE_TIME}",
+        "wb_2. What determined a person's social status?",
+        "wb_3. How did religion influence daily life?",
+    ]
+)
+FAST = {**CFG, "opt_in_summary_check": True, "interactive_stage_choices": True}
+
+
+def _fast_wonder() -> dict:
+    data = dict(WONDER["data"])
+    data["wonder_branches"] = [
+        FREE_TIME,
+        "What determined a person's social status?",
+        "How did religion influence daily life?",
+    ]
+    return {"id": "wonder", "type": "curiosity", "data": data}
+
+
+def test_a_question_shaped_wonder_branch_on_a_fast_open_hook_advances() -> None:
+    block = _fast_wonder()
+    blocks = [block, dict(NEXT)]
+    state = {"substep": "hook_and_predict", "fast_open": True}
+    assert block_uses_choice_widget(block, "hook_and_predict", state, FAST) is False
+    assert on_screen_choice(block, "hook_and_predict", state, FAST) is None
+
+    closed = resolve_block_turn(
+        decision="advance",
+        substep_passed=True,
+        block_complete=False,
+        rubric_met=[],
+        stored_rubric=[],
+        matched_wrong="",
+        blocks=blocks,
+        step=0,
+        active_block_state=dict(state),
+        block_results=[],
+        move_attempts=0,
+        hint_tier="nudge",
+        reveals=0,
+        enrichment_turns=0,
+        cfg=FAST,
+        goal=None,
+        last_misconception="",
+        answer=WONDER_PAYLOAD,
+    )
+    assert closed.advance_block is True
+    assert closed.next_step == 1
+    assert closed.next_block_state.get("substep") != "hook_and_predict"
+
+    forecast = forecast_this_turn(
+        blocks=blocks,
+        step=0,
+        active_block_state=dict(state),
+        block_results=[],
+        answer=WONDER_PAYLOAD,
+        cfg=FAST,
+        goal=None,
+        stored_rubric=[],
+        move_attempts=0,
+        hint_tier="nudge",
+        reveals=0,
+        enrichment_turns=0,
+    )
+    assert forecast.depends_on_model is True
+    assert forecast.if_correct is not None
+    assert forecast.if_correct.speech == "close"
+    assert forecast.if_correct.advance_block is True
+    assert forecast.if_not is not None
+    assert forecast.if_not.speech == "stay"
+
+    text = _text(
+        node=_node(blocks=blocks, misconceptions=[]),
+        opening=False,
+        last_answer=WONDER_PAYLOAD,
+        last_messages=f"user: {FREE_TIME}",
+        active_block_state=dict(state),
+        fragment=False,
+    )
+    assert "The child will pick on screen" not in text
+    assert "The child will type" in text
+    assert "Optional wonder branches:" in text
+    assert f"The last answer was: {FREE_TIME}" in text
+    correct = _correct_branch(text)
+    assert "Teach this bridge" in correct
+    assert "Ask no question." in correct
+    assert "Side question:" not in text
+    assert "wb_1" not in text
+
+    asked = _side_question_reply(WONDER_PAYLOAD)
+    assert FREE_TIME in asked
+    assert "wb_1" not in asked
+    assert "wb_2" not in asked
+    assert "wb_3" not in asked
+
+
+def test_a_hook_aside_stays_and_a_string_of_them_closes_the_hook() -> None:
+    block = _fast_wonder()
+    blocks = [block, dict(NEXT)]
+    aside = _text(
+        node=_node(blocks=blocks, misconceptions=[]),
+        opening=False,
+        last_answer="what does leisure mean?",
+        active_block_state={"substep": "hook_and_predict", "fast_open": True},
+        fragment=False,
+    )
+    assert "Teach this bridge" not in aside
+    assert "Answer that question" in aside or "Answer the learner's side question" in aside
+
+    state = {"substep": "hook_and_predict", "fast_open": True}
+    move_attempts = 0
+    reveals = 0
+    for _ in range(6):
+        held = resolve_block_turn(
+            decision="stay",
+            substep_passed=False,
+            block_complete=False,
+            rubric_met=[],
+            stored_rubric=[],
+            matched_wrong="",
+            blocks=blocks,
+            step=0,
+            active_block_state=state,
+            block_results=[],
+            move_attempts=move_attempts,
+            hint_tier="nudge",
+            reveals=reveals,
+            enrichment_turns=0,
+            cfg=FAST,
+            goal=None,
+            last_misconception="",
+            answer="what?",
+        )
+        if held.advance_block or held.unit_complete or held.next_block_state.get("substep") != "hook_and_predict":
+            break
+        state = held.next_block_state
+        move_attempts = held.move_attempts
+        reveals = held.reveals
+    else:
+        raise AssertionError("the stall cap left the hook open")
+    assert held.advance_block or held.unit_complete or held.next_block_state.get("substep") != "hook_and_predict"
+
+
+def test_a_case_predict_pick_leaves_predict_when_the_case_text_asks() -> None:
+    case = {
+        "id": "cases",
+        "type": "case_study",
+        "data": {
+            "case_a": "How did a farm day start?",
+            "case_b": "How does a school day start?",
+            "prediction_prompt": "Which day changed more?",
+            "invariant_principle": "The day still starts with work.",
+        },
+    }
+    state = {"substep": "predict", "fast_open": True}
+    choice = on_screen_choice(case, "predict", state, FAST)
+    assert choice is not None
+    assert [item["id"] for item in choice["choices"]] == ["case-a", "case-b"]
+    assert on_screen_choice(case, "contrast_and_rule", state, FAST) is None
+    assert on_screen_choice(case, "transfer", state, FAST) is None
+    payload = "\n".join(
+        [
+            "How did a farm day start?",
+            "case-a. How did a farm day start?",
+            "case-b. How does a school day start?",
+        ]
+    )
+    moved = resolve_block_turn(
+        decision="stay",
+        substep_passed=False,
+        block_complete=False,
+        rubric_met=[],
+        stored_rubric=[],
+        matched_wrong="",
+        blocks=[case, dict(NEXT)],
+        step=0,
+        active_block_state=dict(state),
+        block_results=[],
+        move_attempts=0,
+        hint_tier="nudge",
+        reveals=0,
+        enrichment_turns=0,
+        cfg=FAST,
+        goal=None,
+        last_misconception="",
+        answer=payload,
+    )
+    assert moved.next_block_state["substep"] == "contrast_and_rule"
+    assert moved.next_step == 0
+
+
+def test_a_unit_ending_reply_drops_the_question() -> None:
+    spoken = (
+        "Right — rank was inherited, not earned. "
+        "Faith was a public duty. "
+        "So give me the whole picture in your own words — one sentence on rank, one on faith, one on learning and leisure. "
+        "Say it the way you'd say it to your friend."
+    )
+    closed = reply_without_new_question(spoken)
+    assert "rank was inherited" in closed
+    assert "Faith was a public duty." in closed
+    assert "give me" not in closed.lower()
+    assert "Say it" not in closed
+    assert "?" not in closed
+    assert reply_without_new_question("You've finished.") == "You've finished."
+
+
+def test_fast_open_curiosity_header_is_not_a_second_substep() -> None:
+    from types import SimpleNamespace
+
+    from app.kc import _session_block_progress
+    from app.kc_prompt import format_active_substep_label
+
+    block = _fast_wonder()
+    assert format_active_substep_label(block, "hook_and_predict", FAST, {"fast_open": True}) == ""
+    plain = format_active_substep_label(block, "hook_and_predict", None, {"substep": "hook_and_predict"})
+    assert "1 of 2" in plain
+    node = SimpleNamespace(title="Elizabethan England", blocks=[block])
+    session = SimpleNamespace(
+        step=0,
+        status="in_progress",
+        active_block_state={"substep": "hook_and_predict", "fast_open": True},
+        block_results=[],
+    )
+    label = _session_block_progress(node, session, FAST)["active_substep_label"]
+    assert label == ""
+    assert "1 of 2" not in label
 
 
 def test_other_blocks_still_close_in_one_sentence() -> None:

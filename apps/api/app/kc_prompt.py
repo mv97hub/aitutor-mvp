@@ -571,9 +571,6 @@ def block_uses_choice_widget(
         return len(labeled) >= 2
     if btype == "case_study" and substep == "predict":
         return bool(str(data.get("case_a") or "").strip() and str(data.get("case_b") or "").strip())
-    if interactive and btype == "curiosity" and substep in {"", "hook_and_predict"}:
-        branches = [str(b).strip() for b in (data.get("wonder_branches") or []) if str(b).strip()]
-        return len(branches) >= 2
     if interactive and btype == "spot_the_flaw" and substep in {"", "critique", "identify"}:
         lines = [ln.strip() for ln in str(data.get("rookie_work") or "").splitlines() if ln.strip()]
         return len(lines) >= 2
@@ -621,15 +618,6 @@ def on_screen_choice(
         if len(choices) < 2 or not stem:
             return None
         return {"type": "single", "prompt": stem, "choices": choices, "explain": False}
-    if btype == "curiosity":
-        branches = [str(b).strip() for b in (data.get("wonder_branches") or []) if str(b).strip()]
-        prompt = str(data.get("prediction_question") or "Pick a hypothesis to test:").strip()
-        return {
-            "type": "single",
-            "prompt": prompt,
-            "choices": [{"id": f"wb_{idx + 1}", "text": b} for idx, b in enumerate(branches)],
-            "explain": False,
-        }
     if btype == "spot_the_flaw":
         lines = [ln.strip() for ln in str(data.get("rookie_work") or "").splitlines() if ln.strip()]
         return {
@@ -1430,7 +1418,9 @@ def _summary_elaboration(block: dict, substep: str, last_answer: str) -> bool:
 
 
 def _side_question_reply(answer: str) -> str:
-    asked = " ".join((answer or "").split())
+    from app.kc_loop import graded_answer_line
+
+    asked = " ".join(graded_answer_line(answer).split())
     return (
         "Side question: The learner asked a question instead of answering the active step. "
         f"Their question: {asked}. "
@@ -4056,9 +4046,12 @@ def current_child_line(last_answer: str) -> str:
     """The child line just sent.
 
     Checks grade this string, and the recent transcript ends on it.
+    A stored choice keeps the selected line. The option list under it is not the reply.
     An empty answer stays empty: the summary and the opening have no new line.
     """
-    return (last_answer or "").strip()
+    from app.kc_loop import graded_answer_line
+
+    return graded_answer_line(last_answer)
 
 
 def _recent_without_last_answer(last_messages: str, last_answer: str) -> str:
