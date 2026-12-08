@@ -3351,7 +3351,7 @@ def _block_context(db: Session, session: KcSession, node: KcNode | None):
     return profile, goal, messages, fragment, cfg, blocks, index, block, state
 
 
-def _session_block_progress(node: KcNode | None, session: KcSession) -> dict:
+def _session_block_progress(node: KcNode | None, session: KcSession, cfg: dict | None = None) -> dict:
     blocks = _public_blocks(node)
     if not blocks or node is None:
         return {}
@@ -3427,7 +3427,10 @@ def _session_block_progress(node: KcNode | None, session: KcSession) -> dict:
     if substep:
         from app.kc_prompt import format_active_substep_label
 
-        sub_label = format_active_substep_label(blocks[active], substep, None, state)
+        label_cfg = dict(cfg) if isinstance(cfg, dict) else {}
+        if bool(state.get("fast_open")):
+            label_cfg["opt_in_summary_check"] = True
+        sub_label = format_active_substep_label(blocks[active], substep, label_cfg, state)
     active_kind = str(blocks[active].get("type") or "")
     return {
         "total_blocks": total,
@@ -3615,7 +3618,7 @@ def session_out(db: Session, session: KcSession) -> dict:
             for message in messages
         ],
         **_tutor_meta_dict(profile),
-        **_session_block_progress(node, session),
+        **_session_block_progress(node, session, cfg),
     }
 
 
@@ -5096,6 +5099,10 @@ def apply_decision(db: Session, session: KcSession, body: dict) -> dict:
     elif _last_block_finished(node, session):
         _close_finished_walk(db, session, node, reply, body, run_graph2=False)
     session.updated_at = _now()
+    if resolution.unit_complete and not blank_reply:
+        from app.kc_loop import reply_without_new_question
+
+        reply = reply_without_new_question(reply)
     if pending:
         # The advance is already on session.step. This line still belongs to the step the reply finishes.
         _add_message(db, session, "user", pending, step=index)
