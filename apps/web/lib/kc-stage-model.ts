@@ -1,9 +1,9 @@
-import { Output, jsonSchema, streamText, type JSONSchema7 } from "ai";
+import { Output, jsonSchema, streamText, wrapLanguageModel, type JSONSchema7 } from "ai";
 
 import { languageModel } from "@/lib/language-model";
 import { isKcModel, missingKeyMessage, modelForCall, usesOpenRouter, type KcModel } from "@/lib/kc-models";
 import type { GenerateInput } from "@/lib/kc-stage";
-import { modelSchema, stageStreamFailure } from "@/lib/kc-stage-schema";
+import { modelSchema, openRouterJsonParams, stageObjectResult, stageStreamFailure } from "@/lib/kc-stage-schema";
 
 export function checkedStageModel(value: string): KcModel {
   const called = modelForCall(value);
@@ -20,8 +20,17 @@ export async function generateStageObject(
   abortSignal?: AbortSignal,
 ): Promise<unknown> {
   let streamError: unknown;
+  const called = languageModel(model);
   const result = streamText({
-    model: languageModel(model),
+    model: usesOpenRouter(model)
+      ? wrapLanguageModel({
+          model: called,
+          middleware: {
+            specificationVersion: "v4",
+            transformParams: async ({ params }) => openRouterJsonParams(params),
+          },
+        })
+      : called,
     output: Output.object({
       schema: jsonSchema(modelSchema(input.schema) as JSONSchema7),
       name: "kc_course_stage",
@@ -44,6 +53,9 @@ export async function generateStageObject(
     if (output == null || typeof output !== "object") throw new Error("The model reply could not be read.");
     return output;
   } catch (error) {
-    throw stageStreamFailure(error, streamError);
+    const surfaced = stageStreamFailure(error, streamError);
+    const decided = stageObjectResult(surfaced);
+    if (decided.ok) return decided.value;
+    throw decided.error;
   }
 }

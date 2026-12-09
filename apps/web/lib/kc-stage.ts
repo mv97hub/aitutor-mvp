@@ -1,4 +1,5 @@
 import type { KcPipeline, KcPipelineStage } from "./kc.ts";
+import { UNREADABLE_OBJECT_REPLY } from "./kc-stage-schema.ts";
 
 /** One lesson's activities. The creator call stops at this many output tokens. */
 export const LESSON_TOKEN_LIMIT = 8000;
@@ -53,6 +54,7 @@ export function parentModelFailure(kind: ProviderErrorKind, error: unknown): str
   if (kind === "key") return "This model could not be used. Please tell the person who runs this site.";
   if (kind === "busy") return "The model is busy right now. You can fill in the form, or try again in a moment.";
   const text = providerErrorText(error).replace(/\s+/g, " ").trim();
+  if (/no object generated|could not parse the response/i.test(text)) return UNREADABLE_OBJECT_REPLY;
   if (!text || text.length > 180 || /\.env|openai_api_key|openrouter_api_key/i.test(text)) {
     return "That reply could not be used. You can fill in the form instead.";
   }

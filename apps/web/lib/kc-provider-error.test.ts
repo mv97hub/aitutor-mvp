@@ -36,6 +36,18 @@ test("provider failures sort into a bad reply, a busy provider, or a bad key", (
   assert.doesNotMatch(parentModelFailure("key", new Error("Copy .env.example")), /\.env|OPENAI_API_KEY/);
   assert.match(parentModelFailure("busy", new Error("429")), /busy/);
   assert.equal(parentModelFailure("reply", new Error("Write the brief as one paragraph of 4 to 7 sentences.")), "Write the brief as one paragraph of 4 to 7 sentences.");
+  assert.equal(
+    parentModelFailure("reply", new Error("No object generated: could not parse the response.")),
+    "The model reply could not be read.",
+  );
+  assert.doesNotMatch(
+    parentModelFailure("reply", "No object generated: could not parse the response."),
+    /No object generated|could not parse/i,
+  );
+  assert.equal(
+    parentModelFailure("reply", new Error("No object generated: response did not match schema.")),
+    "The model reply could not be read.",
+  );
 });
 
 test("a busy provider waits before each retry and does not put that error in the prompt", async () => {
