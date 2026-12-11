@@ -6,6 +6,9 @@ import { useRouter } from "next/navigation";
 
 import { BrandMark } from "@/components/BrandMark";
 import { TutorAvatar } from "@/components/TutorAvatar";
+import { KinderMascot, LearnTutorAvatar } from "@/components/learn/art/KinderCharacters";
+import { BoltIcon, StarIcon, TrophyIcon } from "@/components/learn/art/KinderIcons";
+import { SoundToggleButton } from "@/components/learn/art/SoundToggleButton";
 import { BasicsFields, ChildMark, PersonaFields } from "@/components/learn/ChildFields";
 import { CoursePlacementModal } from "@/components/learn/CoursePlacementModal";
 import { CourseTrophyDrawer } from "@/components/learn/CourseTrophyDrawer";
@@ -27,6 +30,7 @@ import {
   type ChildDraft,
 } from "@/lib/learn";
 import { LEARN_MOBILE } from "@/lib/learn-mobile";
+import { playTap } from "@/lib/learn-sound";
 import type { Student, TutorProfile } from "@/lib/types";
 
 export function ChildHome({
@@ -125,10 +129,10 @@ export function ChildHome({
   }
 
   return (
-    <main className={phone ? "learn-shell learn-mobile-shell" : "learn-shell"}>
-      <BrandMark />
-      <header className="learn-home-bar">
+    <main className={phone ? "learn-shell learn-mobile-shell dfa-home-shell" : "learn-shell dfa-home-shell"}>
+      <header className="learn-home-bar dfa-home-topbar">
         <div className="learn-who">
+          <BrandMark />
           <div className={cosmetics.avatarFrameClass ? `dfa-avatar-frame ${cosmetics.avatarFrameClass}` : undefined}>
             <ChildMark
               name={student.display_name}
@@ -149,162 +153,213 @@ export function ChildHome({
         </div>
         <div className="learn-home-actions">
           <span className="learn-stars" title={STAR_TOOLTIP}>
-            ★ {stars}
+            <StarIcon size={17} />
+            <span>{stars}</span>
           </span>
           <button
             type="button"
             className="learn-btn"
             onClick={() => {
+              playTap();
               setTrophyCourseId(done[0]?.id ?? hero?.id ?? courses[0]?.id ?? null);
               setTrophyOpen(true);
             }}
           >
-            🏆 My Skills &amp; Trophies
+            <TrophyIcon size={17} />
+            <span>My Skills &amp; Trophies</span>
           </button>
-          <button type="button" className="learn-btn" onClick={() => setSettingsOpen(true)}>
+          <SoundToggleButton compact />
+          <button
+            type="button"
+            className="learn-btn ghost"
+            onClick={() => {
+              playTap();
+              setSettingsOpen(true);
+            }}
+          >
             My Settings
           </button>
         </div>
       </header>
-      {headerSlot ?? <LearnerHabitBar studentId={student.id} onCosmeticsChange={setUnlockedCosmetics} />}
 
-      <section className="learn-rank" aria-label="Explorer level">
-        <div>
-          <p className="eyebrow">Mastery stars</p>
-          <h2>
-            Level {rank.explorer_level}: {rank.explorer_rank}
-          </h2>
-        </div>
-        <div className="learn-rank-bar" title={STAR_TOOLTIP}>
-          <span style={{ width: `${rank.explorer_percent}%` }} />
-        </div>
-        <p className="learn-quiet">
-          {rank.explorer_next == null
-            ? `${stars} stars`
-            : `${stars} stars · ${rank.explorer_next - stars} to the next level`}
-        </p>
-      </section>
+      <div className="dfa-path-layout dfa-home-layout">
+        <div className="dfa-path-main">
+          <section className="learn-rank dfa-rank-hero" aria-label="Explorer level">
+            <div className="dfa-rank-mascot">
+              <KinderMascot mood={stars > 0 ? "celebrating" : "curious"} size={84} prop={stars >= 75 ? "crown" : "star"} interactive />
+            </div>
+            <div className="dfa-rank-body">
+              <p className="eyebrow">Mastery stars</p>
+              <h2>
+                Level {rank.explorer_level}: {rank.explorer_rank}
+              </h2>
+              <div className="learn-rank-bar" title={STAR_TOOLTIP}>
+                <span style={{ width: `${rank.explorer_percent}%` }} />
+              </div>
+              <p className="learn-quiet">
+                {rank.explorer_next == null
+                  ? `${stars} stars`
+                  : `${stars} stars · ${rank.explorer_next - stars} to the next level`}
+              </p>
+            </div>
+          </section>
 
-      {error || notice ? (
-        <div className="banner" role="alert">
-          <p>{error || notice}</p>
-        </div>
-      ) : null}
-
-      <section className="learn-section">
-        <h2>Continue learning</h2>
-        {inProgress.length === 0 ? (
-          <p className="learn-quiet">No courses in progress yet. Start one below.</p>
-        ) : (
-          <div className="learn-continue">
-            {hero ? (
-              <CourseCard
-                studentId={student.id}
-                course={hero}
-                hero
-                busy={busy}
-                onContinue={() => void continueCourse(hero.id)}
-                onChangeTutor={() => setPicker({ course: hero, mode: "change" })}
-                onOpenTrophy={() => {
-                  setTrophyCourseId(hero.id);
-                  setTrophyOpen(true);
-                }}
-              />
-            ) : null}
-            {rest.map((course) => (
-              <CourseCard
-                key={course.id}
-                studentId={student.id}
-                course={course}
-                busy={busy}
-                onContinue={() => void continueCourse(course.id)}
-                onChangeTutor={() => setPicker({ course, mode: "change" })}
-                onOpenTrophy={() => {
-                  setTrophyCourseId(course.id);
-                  setTrophyOpen(true);
-                }}
-              />
-            ))}
-          </div>
-        )}
-      </section>
-
-      <section className="learn-section">
-        <div className="dfa-stage-card-head">
-          <h2>Start a new course</h2>
-          {fresh.length > 6 ? (
-            <button
-              type="button"
-              className="learn-btn ghost"
-              onClick={() => setShowAllCatalog((prev) => !prev)}
-            >
-              {showAllCatalog ? "Show fewer" : `Browse all ${fresh.length} courses →`}
-            </button>
+          {error || notice ? (
+            <div className="banner" role="alert">
+              <p>{error || notice}</p>
+            </div>
           ) : null}
-        </div>
-        {fresh.length === 0 ? (
-          <p className="learn-quiet">Every ready course is already started.</p>
-        ) : (
-          <div className="learn-catalog">
-            {(showAllCatalog ? fresh : fresh.slice(0, 6)).map((course) => (
-              <article key={course.id} className="learn-course-card">
-                {course.is_new || course.made_by ? (
-                  <p className="learn-card-labels">
-                    {course.is_new ? <span className="learn-card-label">New</span> : null}
-                    {course.made_by ? <span className="learn-card-label is-made">Made by {course.made_by}</span> : null}
-                  </p>
+
+          <section className="learn-section">
+            <h2>Continue learning</h2>
+            {inProgress.length === 0 ? (
+              <p className="learn-quiet">No courses in progress yet. Start one below.</p>
+            ) : (
+              <div className="learn-continue">
+                {hero ? (
+                  <CourseCard
+                    studentId={student.id}
+                    course={hero}
+                    hero
+                    busy={busy}
+                    onContinue={() => {
+                      playTap();
+                      void continueCourse(hero.id);
+                    }}
+                    onChangeTutor={() => {
+                      playTap();
+                      setPicker({ course: hero, mode: "change" });
+                    }}
+                    onOpenTrophy={() => {
+                      playTap();
+                      setTrophyCourseId(hero.id);
+                      setTrophyOpen(true);
+                    }}
+                  />
                 ) : null}
-                <h3>{course.title}</h3>
-                <p>{course.description || "A new set of topics to explore."}</p>
-                <p className="learn-meta">
-                  {(course.component_count ?? 0) === 1 ? "1 topic" : `${course.component_count ?? 0} topics`} · ~{courseMinutes(course)} min
-                </p>
+                {rest.map((course) => (
+                  <CourseCard
+                    key={course.id}
+                    studentId={student.id}
+                    course={course}
+                    busy={busy}
+                    onContinue={() => {
+                      playTap();
+                      void continueCourse(course.id);
+                    }}
+                    onChangeTutor={() => {
+                      playTap();
+                      setPicker({ course, mode: "change" });
+                    }}
+                    onOpenTrophy={() => {
+                      playTap();
+                      setTrophyCourseId(course.id);
+                      setTrophyOpen(true);
+                    }}
+                  />
+                ))}
+              </div>
+            )}
+          </section>
+
+          <section className="learn-section">
+            <div className="dfa-stage-card-head">
+              <h2>Start a new course</h2>
+              {fresh.length > 6 ? (
                 <button
                   type="button"
-                  className="learn-btn primary"
-                  disabled={busy}
-                  onClick={() => setPicker({ course, mode: "start" })}
+                  className="learn-btn ghost"
+                  onClick={() => {
+                    playTap();
+                    setShowAllCatalog((prev) => !prev);
+                  }}
                 >
-                  Choose tutor & start
+                  {showAllCatalog ? "Show fewer" : `Browse all ${fresh.length} courses →`}
                 </button>
-              </article>
-            ))}
-          </div>
-        )}
-      </section>
-
-      {done.length > 0 ? (
-        <section className="learn-section">
-          <button type="button" className="learn-disclosure" onClick={() => setCompletedOpen((open) => !open)}>
-            Completed courses ({done.length})
-          </button>
-          {completedOpen ? (
-            <ul className="learn-done-list">
-              {done.map((course) => (
-                <li key={course.id}>
-                  <strong>{course.title}</strong>
-                  <span>Finished · ★ {course.stars ?? 0}</span>
-                  <div className="learn-actions">
+              ) : null}
+            </div>
+            {fresh.length === 0 ? (
+              <p className="learn-quiet">Every ready course is already started.</p>
+            ) : (
+              <div className="learn-catalog">
+                {(showAllCatalog ? fresh : fresh.slice(0, 6)).map((course) => (
+                  <article key={course.id} className="learn-course-card">
+                    {course.is_new || course.made_by ? (
+                      <p className="learn-card-labels">
+                        {course.is_new ? <span className="learn-card-label">New</span> : null}
+                        {course.made_by ? <span className="learn-card-label is-made">Made by {course.made_by}</span> : null}
+                      </p>
+                    ) : null}
+                    <h3>{course.title}</h3>
+                    <p>{course.description || "A new set of topics to explore."}</p>
+                    <p className="learn-meta">
+                      {(course.component_count ?? 0) === 1 ? "1 topic" : `${course.component_count ?? 0} topics`} · ~{courseMinutes(course)} min
+                    </p>
                     <button
                       type="button"
                       className="learn-btn primary"
+                      disabled={busy}
                       onClick={() => {
-                        setTrophyCourseId(course.id);
-                        setTrophyOpen(true);
+                        playTap();
+                        setPicker({ course, mode: "start" });
                       }}
                     >
-                      🏆 Trophy &amp; Exam
+                      Choose tutor &amp; start
                     </button>
-                    <button type="button" className="learn-btn" disabled={busy} onClick={() => void continueCourse(course.id)}>
-                      Review Path
-                    </button>
-                  </div>
-                </li>
-              ))}
-            </ul>
+                  </article>
+                ))}
+              </div>
+            )}
+          </section>
+
+          {done.length > 0 ? (
+            <section className="learn-section">
+              <button type="button" className="learn-disclosure" onClick={() => setCompletedOpen((open) => !open)}>
+                Completed courses ({done.length})
+              </button>
+              {completedOpen ? (
+                <ul className="learn-done-list">
+                  {done.map((course) => (
+                    <li key={course.id}>
+                      <strong>{course.title}</strong>
+                      <span className="dfa-inline-eyebrow">
+                        Finished · <StarIcon size={15} /> {course.stars ?? 0}
+                      </span>
+                      <div className="learn-actions">
+                        <button
+                          type="button"
+                          className="learn-btn primary"
+                          onClick={() => {
+                            playTap();
+                            setTrophyCourseId(course.id);
+                            setTrophyOpen(true);
+                          }}
+                        >
+                          <TrophyIcon size={16} />
+                          <span>Trophy &amp; Exam</span>
+                        </button>
+                        <button type="button" className="learn-btn" disabled={busy} onClick={() => void continueCourse(course.id)}>
+                          Review Path
+                        </button>
+                      </div>
+                    </li>
+                  ))}
+                </ul>
+              ) : null}
+            </section>
           ) : null}
-        </section>
-      ) : null}
+        </div>
+
+        <aside className="dfa-path-rail" aria-label="Daily quests and rhythm">
+          {headerSlot ?? (
+            <LearnerHabitBar
+              studentId={student.id}
+              variant="rail"
+              onCosmeticsChange={setUnlockedCosmetics}
+            />
+          )}
+        </aside>
+      </div>
 
       {settingsOpen ? (
         <SettingsModal
@@ -401,21 +456,25 @@ function CourseCard({
       {warmupNote ? <span className="learn-warmup-pill">{warmupNote}</span> : null}
       {course.tutor ? (
         <p className="learn-guided">
-          <TutorAvatar
+          <LearnTutorAvatar
             preset={course.tutor.avatar_preset}
             avatarUrl={course.tutor.avatar_url}
             name={course.tutor.name}
             size="sm"
           />
-          Guided by {course.tutor.name}
+          Guided by {course.tutor.name === "Default" ? "Kinder" : course.tutor.name}
         </p>
       ) : null}
       {topic ? <p className="learn-meta">Currently on: {topic}</p> : null}
       <div className="learn-progress" aria-hidden="true">
         <span style={{ width: `${percent}%` }} />
       </div>
-      <p className="learn-meta">
-        {completed} of {total} {total === 1 ? "topic" : "topics"} complete · {percent}% · ★ {course.stars ?? 0}
+      <p className="learn-meta dfa-inline-eyebrow">
+        <span>
+          {completed} of {total} {total === 1 ? "topic" : "topics"} complete · {percent}% ·
+        </span>
+        <StarIcon size={15} />
+        <span>{course.stars ?? 0}</span>
       </p>
       {warmups && warmups.length > 0 ? (
         <MemoryWarmupCard
@@ -435,9 +494,13 @@ function CourseCard({
             type="button"
             className="learn-btn"
             disabled={busy || loadingWarmups}
-            onClick={() => void openInlineWarmup()}
+            onClick={() => {
+              playTap();
+              void openInlineWarmup();
+            }}
           >
-            {loadingWarmups ? "Loading boost…" : warmups ? "Hide boost" : "⚡ Boost Memory (2 min)"}
+            <BoltIcon size={15} />
+            <span>{loadingWarmups ? "Loading boost…" : warmups ? "Hide boost" : "Boost Memory (2 min)"}</span>
           </button>
         ) : null}
         <button type="button" className="learn-btn" disabled={busy} onClick={onChangeTutor}>

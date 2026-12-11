@@ -2,9 +2,11 @@
 
 import { useEffect, useState } from "react";
 
+import { KinderMascot } from "@/components/learn/art/KinderCharacters";
 import { api } from "@/lib/api";
 import { placementProbeCountLabel } from "@/lib/f5-placement";
 import type { KcPlacementProbe, KcPlacementStepResponse, KcTutorCourse } from "@/lib/kc";
+import { playCelebration, playTap } from "@/lib/learn-sound";
 
 export function CoursePlacementModal({
   studentId,
@@ -51,6 +53,7 @@ export function CoursePlacementModal({
   }
 
   async function handleStartPlacement() {
+    playTap();
     setBusy(true);
     setError(null);
     try {
@@ -59,6 +62,7 @@ export function CoursePlacementModal({
         body: JSON.stringify({ student_id: studentId }),
       });
       if (res.status === "completed") {
+        playCelebration();
         setDoneResult(res);
         setStage("done");
       } else if (res.probe) {
@@ -74,6 +78,7 @@ export function CoursePlacementModal({
 
   async function submitProbe(payload: { choice_id?: string; answer?: string; unsure?: boolean }) {
     if (!probe || busy) return;
+    playTap();
     setBusy(true);
     setError(null);
     try {
@@ -88,6 +93,7 @@ export function CoursePlacementModal({
       setOpenAnswer("");
       if (res.step_feedback) setFeedback(res.step_feedback);
       if (res.status === "completed") {
+        playCelebration();
         setDoneResult(res);
         setProbe(null);
         setStage("done");
@@ -125,21 +131,28 @@ export function CoursePlacementModal({
         onMouseDown={(event) => event.stopPropagation()}
       >
         <header>
-          <div>
-            <h2 id="placement-modal-title">
-              {stage === "choose"
-                ? `How would you like to start ${course.title}?`
-                : stage === "probe"
-                  ? `Find your starting spot · ${course.title}`
-                  : "Your starting spot is ready!"}
-            </h2>
-            <p>
-              {stage === "choose"
-                ? "Start from Topic 1, or answer a few everyday questions so you can skip what you already know."
-                : stage === "probe" && probe
-                  ? `Question ${probe.probe_number} of up to ${probe.max_probes} · No grades, no pressure.`
-                  : "We found the best place to jump in."}
-            </p>
+          <div className="dfa-dialog-title-with-mascot">
+            <KinderMascot
+              size={58}
+              mood={stage === "done" ? "celebrating" : stage === "probe" ? "curious" : "idle"}
+              prop={stage === "done" ? "star" : "none"}
+            />
+            <div>
+              <h2 id="placement-modal-title">
+                {stage === "choose"
+                  ? `How would you like to start ${course.title}?`
+                  : stage === "probe"
+                    ? `Find your starting spot · ${course.title}`
+                    : "Your starting spot is ready!"}
+              </h2>
+              <p>
+                {stage === "choose"
+                  ? "Start from Topic 1, or answer a few everyday questions so you can skip what you already know."
+                  : stage === "probe" && probe
+                    ? `Question ${probe.probe_number} of up to ${probe.max_probes} · No grades, no pressure.`
+                    : "We found the best place to jump in."}
+              </p>
+            </div>
           </div>
           <button type="button" className="learn-btn ghost" disabled={busy} onClick={onClose}>
             Close

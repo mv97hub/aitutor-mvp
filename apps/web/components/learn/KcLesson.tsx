@@ -4,6 +4,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 
 import { ChoiceWidget } from "@/components/LessonBlocks";
+import { LearnTutorAvatar } from "@/components/learn/art/KinderCharacters";
 import { StageStimulusCard } from "@/components/learn/blocks/StageStimulusCard";
 import { CheckFeedbackSheet } from "@/components/learn/celebrate/CheckFeedbackSheet";
 import { StageCelebrationModal } from "@/components/learn/celebrate/StageCelebrationModal";
@@ -304,14 +305,20 @@ export function KcLesson({
         <div className="ds-column">
           {learnMode && (session.completed_blocks ?? 0) === 0 && session.status !== "completed" ? (
             <article className="learn-topic-banner">
-              <TutorAvatar
+              <LearnTutorAvatar
                 preset={session.avatar_preset || activeTutor.avatar_preset}
                 avatarUrl={session.avatar_url ?? activeTutor.avatar_url}
                 name={session.tutor_name || activeTutor.name}
                 size="md"
+                mood="curious"
               />
               <div>
-                <strong>{session.tutor_name || activeTutor.name || "Your tutor"} is ready</strong>
+                <strong>
+                  {(session.tutor_name || activeTutor.name || "Kinder") === "Default"
+                    ? "Kinder"
+                    : session.tutor_name || activeTutor.name || "Kinder"}{" "}
+                  is ready
+                </strong>
                 <p>Let&apos;s explore {session.title}, one step at a time.</p>
               </div>
             </article>
@@ -389,14 +396,25 @@ export function KcLesson({
               >
                 {message.role === "assistant" ? (
                   <div className="bubble-tutor-head">
-                    <TutorAvatar
-                      preset={session.avatar_preset || activeTutor.avatar_preset}
-                      avatarUrl={session.avatar_url ?? activeTutor.avatar_url}
-                      name={session.tutor_name || activeTutor.name || "Default"}
-                      size={learnMode ? "md" : "sm"}
-                    />
+                    {learnMode ? (
+                      <LearnTutorAvatar
+                        preset={session.avatar_preset || activeTutor.avatar_preset}
+                        avatarUrl={session.avatar_url ?? activeTutor.avatar_url}
+                        name={session.tutor_name || activeTutor.name || "Kinder"}
+                        size="sm"
+                      />
+                    ) : (
+                      <TutorAvatar
+                        preset={session.avatar_preset || activeTutor.avatar_preset}
+                        avatarUrl={session.avatar_url ?? activeTutor.avatar_url}
+                        name={session.tutor_name || activeTutor.name || "Default"}
+                        size="sm"
+                      />
+                    )}
                     <strong className="bubble-tutor-name">
-                      {session.tutor_name || activeTutor.name || "Default"}
+                      {learnMode && (session.tutor_name || activeTutor.name || "Default") === "Default"
+                        ? "Kinder"
+                        : session.tutor_name || activeTutor.name || "Default"}
                     </strong>
                   </div>
                 ) : null}

@@ -2,8 +2,11 @@
 
 import { useEffect, useState } from "react";
 
+import { KinderMascot } from "@/components/learn/art/KinderCharacters";
+import { RocketIcon } from "@/components/learn/art/KinderIcons";
 import { api } from "@/lib/api";
 import type { KcPlacementProbe } from "@/lib/kc";
+import { playCelebration, playTap } from "@/lib/learn-sound";
 
 type UnitJumpStep = {
   status: "in_progress" | "completed";
@@ -61,6 +64,7 @@ export function UnitJumpModal({
 
   async function submit(payload: { choice_id?: string; answer?: string; unsure?: boolean }) {
     if (!step?.probe || busy) return;
+    playTap();
     setBusy(true);
     setError(null);
     try {
@@ -74,6 +78,9 @@ export function UnitJumpModal({
       });
       setStep(res);
       setAnswer("");
+      if (res.status === "completed" && res.unlocked) {
+        playCelebration();
+      }
     } catch (err) {
       setError(err instanceof Error ? err.message : "Could not check that answer.");
     } finally {
@@ -91,9 +98,18 @@ export function UnitJumpModal({
         onMouseDown={(event) => event.stopPropagation()}
       >
         <header>
-          <div>
-            <p className="eyebrow">🚀 Jump Ahead Check</p>
-            <h2 id="dfa-unit-jump-title">Jump to {unitTitle}?</h2>
+          <div className="dfa-dialog-title-with-mascot">
+            <KinderMascot
+              size={58}
+              mood={step?.status === "completed" && step.unlocked ? "celebrating" : "curious"}
+            />
+            <div>
+              <p className="eyebrow dfa-inline-eyebrow">
+                <RocketIcon size={15} />
+                <span>Jump Ahead Check</span>
+              </p>
+              <h2 id="dfa-unit-jump-title">Jump to {unitTitle}?</h2>
+            </div>
           </div>
           <button type="button" className="learn-btn ghost" onClick={onClose}>
             Close
@@ -172,7 +188,10 @@ export function UnitJumpModal({
                 <button
                   type="button"
                   className="learn-btn primary"
-                  onClick={() => onCompleted(step.starting_component?.id ?? null, Boolean(step.unlocked))}
+                  onClick={() => {
+                    playTap();
+                    onCompleted(step.starting_component?.id ?? null, Boolean(step.unlocked));
+                  }}
                 >
                   {step.unlocked ? "Start Unit Now →" : "Go to Recommended Stage →"}
                 </button>

@@ -2,11 +2,24 @@
 
 import { useEffect, useState } from "react";
 
+import { ConfettiBurst } from "@/components/learn/art/ConfettiBurst";
+import { KinderMascot } from "@/components/learn/art/KinderCharacters";
+import {
+  CheckBadgeIcon,
+  ChestIcon,
+  CrownIcon,
+  FlameIcon,
+  SilverMedalIcon,
+  SparkIcon,
+  StarIcon,
+  TargetIcon,
+} from "@/components/learn/art/KinderIcons";
 import { SkillEndCardView } from "@/components/learn/SkillEndCard";
 import { SkillRadar } from "@/components/progress/SkillRadar";
 import { api } from "@/lib/api";
 import type { SkillRadarPayload } from "@/lib/graph2";
 import type { KcTutorSession } from "@/lib/kc";
+import { playCelebration, playTap } from "@/lib/learn-sound";
 
 type CelebrationHabitSnapshot = {
   rhythm_streak_days: number;
@@ -44,6 +57,10 @@ export function StageCelebrationModal({
   const [radar, setRadar] = useState<SkillRadarPayload | null>(null);
   const [habits, setHabits] = useState<CelebrationHabitSnapshot | null>(null);
   const [judgeStatus, setJudgeStatus] = useState(session.graph2_judge_status || "none");
+
+  useEffect(() => {
+    playCelebration();
+  }, []);
 
   useEffect(() => {
     if (!session.student_id) return;
@@ -100,12 +117,24 @@ export function StageCelebrationModal({
         aria-labelledby="dfa-celebrate-title"
         onMouseDown={(e) => e.stopPropagation()}
       >
+        {beat === 1 ? <ConfettiBurst active count={30} /> : null}
         <header>
-          <div>
-            <p className="eyebrow">
-              Beat {beat} of 3 · {isGold ? "👑 Gold Crown Mastered!" : "🥈 Stage Completed!"}
-            </p>
-            <h2 id="dfa-celebrate-title">{session.title}</h2>
+          <div className="dfa-dialog-title-with-mascot">
+            <KinderMascot
+              size={66}
+              mood="celebrating"
+              prop={isGold ? "crown" : "star"}
+              interactive
+            />
+            <div>
+              <p className="eyebrow dfa-inline-eyebrow">
+                {isGold ? <CrownIcon size={16} /> : <SilverMedalIcon size={16} />}
+                <span>
+                  Beat {beat} of 3 · {isGold ? "Gold Crown Mastered!" : "Stage Completed!"}
+                </span>
+              </p>
+              <h2 id="dfa-celebrate-title">{session.title}</h2>
+            </div>
           </div>
           <button type="button" className="learn-btn ghost" onClick={onClose}>
             Review Chat
@@ -114,33 +143,57 @@ export function StageCelebrationModal({
 
         <div className="prompt-body">
           {beat === 1 ? (
-            <section>
+            <section className="dfa-celebrate-beat">
               <div className="dfa-rhythm-pills">
-                <span className="learn-pill">+{starsEarned} ★ Mastery Stars</span>
-                {habits ? <span className="learn-pill">🔥 {habits.rhythm_streak_days} Day Rhythm</span> : null}
-                {habits ? <span className="learn-pill">✨ {habits.sparks_balance} Sparks</span> : null}
+                <span className="dfa-stat-chip is-gold">
+                  <StarIcon size={17} />
+                  <strong>+{starsEarned} Mastery Stars</strong>
+                </span>
+                {habits ? (
+                  <span className="dfa-stat-chip is-gold">
+                    <FlameIcon size={17} />
+                    <strong>{habits.rhythm_streak_days} Day Rhythm</strong>
+                  </span>
+                ) : null}
+                {habits ? (
+                  <span className="dfa-stat-chip is-blue">
+                    <SparkIcon size={16} />
+                    <strong>{habits.sparks_balance} Sparks</strong>
+                  </span>
+                ) : null}
               </div>
               <p>{strengthNote}</p>
               {habits ? (
                 <div className="dfa-celebrate-habits" aria-label="Updated daily quests">
                   {[habits.quests.bronze, habits.quests.silver, habits.quests.gold].map((q) => (
-                    <div key={q.title} className={`dfa-quest-card${q.completed ? " is-done" : ""}`}>
-                      <strong>
-                        {q.completed ? "✅" : "🎯"} {q.title}
+                    <div key={q.title} className={`dfa-quest-card${q.completed ? " is-complete" : ""}`}>
+                      <strong className="dfa-inline-eyebrow">
+                        {q.completed ? <CheckBadgeIcon size={16} /> : <TargetIcon size={16} />}
+                        <span>{q.title}</span>
                       </strong>
-                      <small>
+                      <small className="learn-quiet">
                         {q.progress}/{q.target}
                       </small>
                     </div>
                   ))}
                 </div>
               ) : null}
-              <p className="learn-quiet">
-                🎁 An Overnight Memory Chest is maturing for tomorrow morning (6:00 AM) to lock this idea into long-term memory!
-              </p>
+              <div className="dfa-chest-maturing-note">
+                <ChestIcon size={32} />
+                <p className="learn-quiet">
+                  An Overnight Memory Chest is maturing for tomorrow morning (6:00 AM) to lock this idea into long-term memory!
+                </p>
+              </div>
               <div className="learn-actions">
                 <span />
-                <button type="button" className="learn-btn primary" onClick={() => setBeat(2)}>
+                <button
+                  type="button"
+                  className="learn-btn primary"
+                  onClick={() => {
+                    playTap();
+                    setBeat(2);
+                  }}
+                >
                   See What You Proved →
                 </button>
               </div>
@@ -148,14 +201,28 @@ export function StageCelebrationModal({
           ) : null}
 
           {beat === 2 ? (
-            <section>
+            <section className="dfa-celebrate-beat">
               <SkillEndCardView endCard={session.end_card} />
               {!session.end_card ? <p>{strengthNote}</p> : null}
               <div className="learn-actions">
-                <button type="button" className="learn-btn ghost" onClick={() => setBeat(1)}>
+                <button
+                  type="button"
+                  className="learn-btn ghost"
+                  onClick={() => {
+                    playTap();
+                    setBeat(1);
+                  }}
+                >
                   ← Back
                 </button>
-                <button type="button" className="learn-btn primary" onClick={() => setBeat(3)}>
+                <button
+                  type="button"
+                  className="learn-btn primary"
+                  onClick={() => {
+                    playTap();
+                    setBeat(3);
+                  }}
+                >
                   Check Thinking Radar →
                 </button>
               </div>
@@ -163,7 +230,7 @@ export function StageCelebrationModal({
           ) : null}
 
           {beat === 3 ? (
-            <section>
+            <section className="dfa-celebrate-beat">
               {judgeStatus === "pending" ? (
                 <p className="learn-quiet">Updating thinking skill spokes…</p>
               ) : null}
@@ -175,7 +242,14 @@ export function StageCelebrationModal({
                   </a>
                 ) : null}
                 {nextTopic && onOpenNextTopic ? (
-                  <button type="button" className="learn-btn" onClick={() => onOpenNextTopic(nextTopic.id)}>
+                  <button
+                    type="button"
+                    className="learn-btn"
+                    onClick={() => {
+                      playTap();
+                      onOpenNextTopic(nextTopic.id);
+                    }}
+                  >
                     Next Stage: {nextTopic.title} →
                   </button>
                 ) : courseDone ? (

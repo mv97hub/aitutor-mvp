@@ -4,6 +4,7 @@ import { useEffect, useRef, useState, type FormEvent } from "react";
 
 import { KcBanner } from "@/components/KcBanner";
 import { KcDebugPanel } from "@/components/KcDebugPanel";
+import { LearnTutorAvatar } from "@/components/learn/art/KinderCharacters";
 import { KcLesson } from "@/components/learn/KcLesson";
 import { LearnCourseBar, LearnQuestPanel, type TutorMood } from "@/components/learn/LearnQuestPanel";
 import { UnitGuidebookDrawer } from "@/components/learn/path/UnitGuidebookDrawer";
@@ -735,7 +736,7 @@ export function KcTutor({
         ) : null}
         {session && learnMode ? (
           <header className="ds-header learn-topic-head">
-            <TutorAvatar
+            <LearnTutorAvatar
               preset={session.avatar_preset || activeTutor.avatar_preset}
               avatarUrl={session.avatar_url ?? activeTutor.avatar_url}
               name={session.tutor_name || activeTutor.name}

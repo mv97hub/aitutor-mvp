@@ -2,6 +2,14 @@
 
 import { useEffect } from "react";
 
+import {
+  CompassIcon,
+  GuidebookIcon,
+  IdeaIcon,
+  SparkIcon,
+  TargetIcon,
+  WarningIcon,
+} from "@/components/learn/art/KinderIcons";
 import type { KcPathUnit } from "@/lib/kc";
 
 export function UnitGuidebookDrawer({
@@ -32,7 +40,10 @@ export function UnitGuidebookDrawer({
       >
         <header className="dfa-guidebook-header">
           <div>
-            <p className="eyebrow">📖 Unit {unit.unit_index + 1} Guidebook</p>
+            <p className="eyebrow dfa-inline-eyebrow">
+              <GuidebookIcon size={16} />
+              <span>Unit {unit.unit_index + 1} Guidebook</span>
+            </p>
             <h2 id="dfa-guidebook-title">{unit.title}</h2>
             {unit.description ? <p>{unit.description}</p> : null}
           </div>
@@ -44,7 +55,10 @@ export function UnitGuidebookDrawer({
         <div className="prompt-body dfa-guidebook-body">
           {unit.can_do_statements.length > 0 ? (
             <section className="dfa-guidebook-section">
-              <h3>🎯 What You&apos;ll Be Able To Do</h3>
+              <h3 className="dfa-inline-heading">
+                <TargetIcon size={18} />
+                <span>What You&apos;ll Be Able To Do</span>
+              </h3>
               <ul className="dfa-cando-list">
                 {unit.can_do_statements.map((stmt, idx) => (
                   <li key={idx}>{stmt}</li>
@@ -55,7 +69,10 @@ export function UnitGuidebookDrawer({
 
           {guidebook.core_ideas.length > 0 ? (
             <section className="dfa-guidebook-section">
-              <h3>💡 Key Concepts</h3>
+              <h3 className="dfa-inline-heading">
+                <IdeaIcon size={18} />
+                <span>Key Concepts</span>
+              </h3>
               <div className="dfa-guidebook-cards">
                 {guidebook.core_ideas.map((idea) => (
                   <article key={idea.kc_id} className="dfa-guidebook-card">
@@ -69,14 +86,17 @@ export function UnitGuidebookDrawer({
 
           {guidebook.explanation_cards.length > 0 ? (
             <section className="dfa-guidebook-section">
-              <h3>🔍 Closer Look &amp; Analogies</h3>
+              <h3 className="dfa-inline-heading">
+                <SparkIcon size={18} />
+                <span>Closer Look &amp; Analogies</span>
+              </h3>
               <div className="dfa-guidebook-cards">
                 {guidebook.explanation_cards.map((card, idx) => (
                   <article key={`${card.title}-${idx}`} className="dfa-guidebook-card">
                     <span className="eyebrow">{card.stage_title}</span>
                     <strong>{card.title}</strong>
                     <p>{card.explanation}</p>
-                    {card.analogy ? <p className="dfa-analogy-note">✨ Think of it like: {card.analogy}</p> : null}
+                    {card.analogy ? <p className="dfa-analogy-note">Think of it like: {card.analogy}</p> : null}
                   </article>
                 ))}
               </div>
@@ -85,7 +105,10 @@ export function UnitGuidebookDrawer({
 
           {guidebook.worked_examples.length > 0 ? (
             <section className="dfa-guidebook-section">
-              <h3>🧭 Worked Step Preview</h3>
+              <h3 className="dfa-inline-heading">
+                <CompassIcon size={18} />
+                <span>Worked Step Preview</span>
+              </h3>
               {guidebook.worked_examples.map((we, idx) => (
                 <article key={idx} className="dfa-guidebook-card">
                   <strong>{we.problem_statement}</strong>
@@ -101,7 +124,10 @@ export function UnitGuidebookDrawer({
 
           {guidebook.watch_out_for.length > 0 ? (
             <section className="dfa-guidebook-section">
-              <h3>⚠️ Common Traps to Watch Out For</h3>
+              <h3 className="dfa-inline-heading">
+                <WarningIcon size={18} />
+                <span>Common Traps to Watch Out For</span>
+              </h3>
               <ul className="dfa-pitfall-list">
                 {guidebook.watch_out_for.map((trap, idx) => (
                   <li key={idx}>{trap}</li>

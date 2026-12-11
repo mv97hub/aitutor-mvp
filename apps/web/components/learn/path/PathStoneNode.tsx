@@ -2,8 +2,19 @@
 
 import { useState } from "react";
 
-import { TutorAvatar } from "@/components/TutorAvatar";
+import { LearnTutorAvatar } from "@/components/learn/art/KinderCharacters";
+import {
+  BoltIcon,
+  CompassIcon,
+  CrownIcon,
+  LockIcon,
+  SilverMedalIcon,
+  SparkIcon,
+  StarIcon,
+  TrophyIcon,
+} from "@/components/learn/art/KinderIcons";
 import type { KcPathStone } from "@/lib/kc";
+import { playRetry, playTap } from "@/lib/learn-sound";
 import type { TutorProfile } from "@/lib/types";
 
 export function PathStoneNode({
@@ -26,25 +37,27 @@ export function PathStoneNode({
   const segTotal = Math.max(stone.ring_segments?.total ?? 1, 1);
   const segDone = Math.min(stone.ring_segments?.done ?? 0, segTotal);
   const pct = stone.status === "completed" ? 100 : Math.round((segDone / segTotal) * 100);
-  const radius = 38;
+  const radius = 42;
   const circumference = 2 * Math.PI * radius;
   const dashOffset = circumference - (pct / 100) * circumference;
 
-  const icon = locked
-    ? "🔒"
-    : stone.stone_type === "pre_exam"
-      ? "🧭"
-      : stone.stone_type === "post_exam"
-        ? "🏆"
-        : stone.stone_type === "patch"
-          ? "⚡"
-          : stone.crown_tier === "gold_independent"
-            ? "👑"
-            : stone.crown_tier === "silver_guided"
-              ? "🥈"
-              : stone.stone_type === "synthesis"
-                ? "🌟"
-                : "✦";
+  const coreIcon = locked ? (
+    <LockIcon size={28} />
+  ) : stone.stone_type === "pre_exam" ? (
+    <CompassIcon size={32} />
+  ) : stone.stone_type === "post_exam" ? (
+    <TrophyIcon size={32} />
+  ) : stone.stone_type === "patch" ? (
+    <BoltIcon size={30} />
+  ) : stone.crown_tier === "gold_independent" ? (
+    <CrownIcon size={34} />
+  ) : stone.crown_tier === "silver_guided" ? (
+    <SilverMedalIcon size={32} />
+  ) : stone.stone_type === "synthesis" ? (
+    <StarIcon size={30} />
+  ) : (
+    <SparkIcon size={30} />
+  );
 
   return (
     <div
@@ -63,11 +76,12 @@ export function PathStoneNode({
       <div className="dfa-stone-anchor">
         {isFrontier ? (
           <div className="dfa-stone-companion" aria-hidden="true">
-            <TutorAvatar
+            <LearnTutorAvatar
               preset={tutor.avatar_preset}
               avatarUrl={tutor.avatar_url}
               name={tutor.name}
               size="md"
+              mood="curious"
             />
           </div>
         ) : null}
@@ -79,18 +93,21 @@ export function PathStoneNode({
           aria-label={`${stone.title} (${stone.child_status})`}
           onClick={() => {
             if (locked) {
+              playRetry();
               setLockPopover((prev) => !prev);
               return;
             }
+            playTap();
             onActivate();
           }}
         >
-          <svg className="dfa-stone-ring" viewBox="0 0 88 88" aria-hidden="true">
-            <circle cx="44" cy="44" r={radius} className="dfa-stone-ring-track" />
+          <span className="dfa-stone-gloss" aria-hidden="true" />
+          <svg className="dfa-stone-ring" viewBox="0 0 96 96" aria-hidden="true">
+            <circle cx="48" cy="48" r={radius} className="dfa-stone-ring-track" />
             {pct > 0 ? (
               <circle
-                cx="44"
-                cy="44"
+                cx="48"
+                cy="48"
                 r={radius}
                 className="dfa-stone-ring-fill"
                 strokeDasharray={circumference}
@@ -98,12 +115,20 @@ export function PathStoneNode({
               />
             ) : null}
           </svg>
-          <span className="dfa-stone-core">{icon}</span>
+          <span className="dfa-stone-core">{coreIcon}</span>
         </button>
 
         {stone.needs_warmup && onWarmup ? (
-          <button type="button" className="dfa-stone-warmup-chip" onClick={onWarmup}>
-            🏋️ {stone.freshness_pct}% · 2-Min Boost
+          <button
+            type="button"
+            className="dfa-stone-warmup-chip"
+            onClick={() => {
+              playTap();
+              onWarmup();
+            }}
+          >
+            <BoltIcon size={15} />
+            <span>{stone.freshness_pct}% · 2-Min Boost</span>
           </button>
         ) : null}
       </div>

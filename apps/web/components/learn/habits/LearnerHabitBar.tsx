@@ -2,8 +2,21 @@
 
 import { useCallback, useEffect, useState } from "react";
 
+import { ConfettiBurst } from "@/components/learn/art/ConfettiBurst";
+import {
+  CheckBadgeIcon,
+  ChestIcon,
+  FamilyIcon,
+  FlameIcon,
+  QuestTierIcon,
+  ShieldIcon,
+  SparkIcon,
+  TrophyIcon,
+  WorkshopIcon,
+} from "@/components/learn/art/KinderIcons";
 import { api } from "@/lib/api";
 import { householdCoopPercent, visibleHabitSurfaces } from "@/lib/learn";
+import { playCelebration, playCorrect, playTap } from "@/lib/learn-sound";
 
 type QuestTierItem = {
   tier: "bronze" | "silver" | "gold";
@@ -63,15 +76,18 @@ type HabitSummary = {
 
 export function LearnerHabitBar({
   studentId,
+  variant = "home",
   onCosmeticsChange,
 }: {
   studentId: string;
+  variant?: "home" | "rail";
   onCosmeticsChange?: (unlocked: string[]) => void;
 }) {
   const [summary, setSummary] = useState<HabitSummary | null>(null);
   const [workshopOpen, setWorkshopOpen] = useState(false);
   const [busy, setBusy] = useState(false);
   const [toast, setToast] = useState<string | null>(null);
+  const [chestCelebration, setChestCelebration] = useState<number | null>(null);
 
   const load = useCallback(() => {
     void api<HabitSummary>(`/kc/tutor/learners/${encodeURIComponent(studentId)}/habits`)
@@ -100,7 +116,10 @@ export function LearnerHabitBar({
         `/kc/tutor/learners/${encodeURIComponent(studentId)}/habits/chests/${encodeURIComponent(chestId)}/claim`,
         { method: "POST", body: JSON.stringify({}) },
       );
-      setToast(`🎁 Overnight Memory Chest opened! +${res.sparks_awarded} Sparks`);
+      playCelebration();
+      setChestCelebration(res.sparks_awarded);
+      setToast(`Overnight Memory Chest opened! +${res.sparks_awarded} Sparks`);
+      window.setTimeout(() => setChestCelebration(null), 2600);
       load();
     } catch {
       // non-blocking
@@ -117,7 +136,8 @@ export function LearnerHabitBar({
         `/kc/tutor/learners/${encodeURIComponent(studentId)}/habits/repair`,
         { method: "POST", body: JSON.stringify({}) },
       );
-      setToast(`🔥 Mastery Rhythm restored to ${res.rhythm_streak_days} days!`);
+      playCorrect();
+      setToast(`Mastery Rhythm restored to ${res.rhythm_streak_days} days!`);
       load();
     } catch {
       // non-blocking
@@ -134,7 +154,8 @@ export function LearnerHabitBar({
         method: "POST",
         body: JSON.stringify({ item_id: itemId }),
       });
-      setToast("✨ Unlocked in Scholar Workshop!");
+      playCorrect();
+      setToast("Unlocked in Scholar Workshop!");
       load();
     } catch (err) {
       setToast(err instanceof Error ? err.message : "Could not unlock item.");
@@ -144,36 +165,66 @@ export function LearnerHabitBar({
   }
 
   return (
-    <section className="dfa-habits-bar" aria-label="Daily learning rhythm and quests">
+    <section
+      className={`dfa-habits-bar is-${variant}`}
+      aria-label="Daily learning rhythm and quests"
+    >
       {toast ? (
-        <p className="learn-star-burst" role="status">
-          {toast}
-        </p>
+        <div className="learn-star-burst dfa-chest-toast" role="status">
+          {chestCelebration !== null ? <ConfettiBurst active count={22} /> : null}
+          <SparkIcon size={18} />
+          <span>{toast}</span>
+        </div>
       ) : null}
 
       <div className="dfa-rhythm-row">
         <div className="dfa-rhythm-pills">
-          <span className="learn-pill">
-            🔥 {summary.rhythm_streak_days} Day Rhythm
+          <span className="dfa-stat-chip is-gold">
+            <FlameIcon size={18} />
+            <strong>{summary.rhythm_streak_days} Day Rhythm</strong>
           </span>
-          <span className="learn-pill" title="Freeze Shields protect your rhythm if you miss a busy day">
-            🛡️ {summary.freeze_shields}/2 Shields
+          <span
+            className="dfa-stat-chip is-blue"
+            title="Freeze Shields protect your rhythm if you miss a busy day"
+          >
+            <ShieldIcon size={18} />
+            <strong>{summary.freeze_shields}/2 Shields</strong>
           </span>
-          <span className="learn-pill">✨ {summary.sparks_balance} Sparks</span>
+          <span className="dfa-stat-chip is-gold">
+            <SparkIcon size={17} />
+            <strong>{summary.sparks_balance} Sparks</strong>
+          </span>
           {vis.showMonthlyBadge ? (
-            <span className="learn-pill">🏅 Month Quests: {summary.monthly_quest_points}/20</span>
+            <span className="dfa-stat-chip is-green">
+              <TrophyIcon size={17} />
+              <strong>Month Quests: {summary.monthly_quest_points}/20</strong>
+            </span>
           ) : null}
         </div>
 
-        <div className="dfa-rhythm-pills">
+        <div className="dfa-rhythm-actions">
           {vis.showRepairPrompt ? (
-            <button type="button" className="learn-btn primary" disabled={busy} onClick={() => void repairRhythm()}>
-              🤝 Restore Rhythm (Zero Penalty)
+            <button
+              type="button"
+              className="learn-btn primary"
+              disabled={busy}
+              onClick={() => void repairRhythm()}
+            >
+              <ShieldIcon size={16} />
+              <span>Restore Rhythm (Zero Penalty)</span>
             </button>
           ) : null}
           {vis.showWorkshop ? (
-            <button type="button" className="learn-btn" onClick={() => setWorkshopOpen(true)}>
-              🎨 Scholar Workshop
+            <button
+              type="button"
+              className="learn-btn dfa-workshop-trigger"
+              onClick={() => {
+                playTap();
+                setWorkshopOpen(true);
+              }}
+            >
+              <WorkshopIcon size={18} />
+              <span>Scholar Workshop</span>
             </button>
           ) : null}
         </div>
@@ -182,50 +233,94 @@ export function LearnerHabitBar({
       {vis.showSleepChest
         ? summary.ready_sleep_chests.map((chest) => (
             <div key={chest.id} className="dfa-chest-banner">
-              <div>
-                <strong>🌅 Overnight Memory Chest Ready · {chest.title}</strong>
-                <p className="learn-quiet">Sleep locked this idea in — open for +{chest.sparks_reward} Sparks (2x boost)!</p>
+              <div className="dfa-chest-lead">
+                <ChestIcon size={44} open={chestCelebration !== null} />
+                <div>
+                  <p className="eyebrow">Overnight Memory Chest Ready</p>
+                  <strong>{chest.title}</strong>
+                  <p className="learn-quiet">
+                    Sleep locked this idea in — open for +{chest.sparks_reward} Sparks (2x boost)!
+                  </p>
+                </div>
               </div>
-              <button type="button" className="learn-btn primary" disabled={busy} onClick={() => void claimChest(chest.id)}>
+              <button
+                type="button"
+                className="learn-btn gold"
+                disabled={busy}
+                onClick={() => void claimChest(chest.id)}
+              >
                 Open Chest →
               </button>
             </div>
           ))
         : null}
 
-      <div className="dfa-quests-grid">
-        {questRows.map((quest) => {
-          const pct = Math.min(100, Math.round((quest.progress / Math.max(quest.target, 1)) * 100));
-          return (
-            <article key={quest.tier} className={`dfa-quest-card${quest.completed ? " is-complete" : ""}`}>
-              <p className="eyebrow">
-                {quest.tier === "gold" ? "🥇 Gold Quest" : quest.tier === "silver" ? "🥈 Silver Quest" : "🥉 Daily Goal"}{" "}
-                · +{quest.sparks} ✨
-              </p>
-              <strong>{quest.completed ? `✓ ${quest.title}` : quest.title}</strong>
-              <p className="learn-quiet">{quest.subtitle}</p>
-              <div className="learn-progress" aria-hidden="true">
-                <span style={{ width: `${pct}%` }} />
-              </div>
-            </article>
-          );
-        })}
+      <div className={`dfa-quests-card-group${variant === "rail" ? " is-stacked" : ""}`}>
+        <div className="dfa-quests-grid">
+          {questRows.map((quest) => {
+            const pct = Math.min(100, Math.round((quest.progress / Math.max(quest.target, 1)) * 100));
+            return (
+              <article
+                key={quest.tier}
+                className={`dfa-quest-card${quest.completed ? " is-complete" : ""}`}
+              >
+                <div className="dfa-quest-head">
+                  <span className="dfa-quest-tier">
+                    {quest.completed ? (
+                      <CheckBadgeIcon size={17} />
+                    ) : (
+                      <QuestTierIcon tier={quest.tier} size={17} />
+                    )}
+                    <span className="eyebrow">
+                      {quest.tier === "gold"
+                        ? "Gold Quest"
+                        : quest.tier === "silver"
+                          ? "Silver Quest"
+                          : "Daily Goal"}
+                    </span>
+                  </span>
+                  <span className="dfa-quest-reward">
+                    +{quest.sparks}
+                    <SparkIcon size={14} />
+                  </span>
+                </div>
+                <strong>{quest.completed ? `✓ ${quest.title}` : quest.title}</strong>
+                <p className="learn-quiet">{quest.subtitle}</p>
+                <div className="learn-progress" aria-hidden="true">
+                  <span style={{ width: `${pct}%` }} />
+                </div>
+              </article>
+            );
+          })}
+        </div>
       </div>
 
       {summary.daily_workout_complete ? (
         <div className="dfa-feedback-sheet" role="status">
-          <span>🎉 <strong>Today&apos;s Brain Workout Complete!</strong> Feel proud to wrap up or explore a bonus stage anytime.</span>
+          <CheckBadgeIcon size={20} />
+          <span>
+            <strong>Today&apos;s Brain Workout Complete!</strong> Feel proud to wrap up or explore a bonus stage anytime.
+          </span>
         </div>
       ) : null}
 
       {summary.household_coop && summary.household_coop.enabled ? (
-        <article className="dfa-quest-card" aria-label="Household Cooperative Quest">
-          <p className="eyebrow">🏡 Family Team Quest ({summary.household_coop.team_member_count} Explorers Together)</p>
+        <article className="dfa-quest-card dfa-coop-card" aria-label="Household Cooperative Quest">
+          <div className="dfa-quest-head">
+            <span className="dfa-quest-tier">
+              <FamilyIcon size={18} />
+              <span className="eyebrow">
+                Family Team Quest ({summary.household_coop.team_member_count} Explorers Together)
+              </span>
+            </span>
+          </div>
           <strong>
             {summary.household_coop.completed_units} / {summary.household_coop.weekly_target} Weekly Quests Together
           </strong>
-          {summary.household_coop.reward_note ? <p className="learn-quiet">Team Goal: {summary.household_coop.reward_note}</p> : null}
-          <div className="learn-progress" aria-hidden="true">
+          {summary.household_coop.reward_note ? (
+            <p className="learn-quiet">Team Goal: {summary.household_coop.reward_note}</p>
+          ) : null}
+          <div className="learn-progress is-gold" aria-hidden="true">
             <span style={{ width: `${householdCoopPercent(summary.household_coop)}%` }} />
           </div>
         </article>
@@ -242,7 +337,10 @@ export function LearnerHabitBar({
           >
             <header>
               <div>
-                <p className="eyebrow">✨ {summary.sparks_balance} Sparks Available</p>
+                <p className="eyebrow dfa-inline-eyebrow">
+                  <SparkIcon size={15} />
+                  <span>{summary.sparks_balance} Sparks Available</span>
+                </p>
                 <h2 id="dfa-workshop-title">Scholar Workshop</h2>
                 <p>Spend earned Sparks on Freeze Shields or calm trail themes (100% earned by learning).</p>
               </div>
@@ -255,16 +353,18 @@ export function LearnerHabitBar({
                 const owned = item.kind === "cosmetic" && summary.unlocked_cosmetics.includes(item.id);
                 const fullShields = item.kind === "shield" && summary.freeze_shields >= 2;
                 return (
-                  <article key={item.id} className="dfa-guidebook-card">
-                    <strong>{item.title}</strong>
-                    <p className="learn-quiet">Cost: {item.cost} ✨ Sparks</p>
+                  <article key={item.id} className="dfa-guidebook-card dfa-workshop-item">
+                    <div>
+                      <strong>{item.title}</strong>
+                      <p className="learn-quiet">Cost: {item.cost} Sparks</p>
+                    </div>
                     <button
                       type="button"
                       className="learn-btn primary"
                       disabled={busy || owned || fullShields || summary.sparks_balance < item.cost}
                       onClick={() => void unlockWorkshop(item.id)}
                     >
-                      {owned ? "Unlocked ✓" : fullShields ? "Shields Full (2/2)" : `Unlock (${item.cost} ✨)`}
+                      {owned ? "Unlocked ✓" : fullShields ? "Shields Full (2/2)" : `Unlock (${item.cost})`}
                     </button>
                   </article>
                 );
