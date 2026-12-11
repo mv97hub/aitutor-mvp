@@ -3,10 +3,12 @@
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 
+import { BoltIcon } from "@/components/learn/art/KinderIcons";
 import { api } from "@/lib/api";
 import { retentionPercent } from "@/lib/f5-placement";
 import type { KcWarmupItem, KcWarmupSubmitResponse } from "@/lib/kc";
 import { advanceWarmupIndex } from "@/lib/learn";
+import { playCorrect, playRetry, playTap } from "@/lib/learn-sound";
 
 export function MemoryWarmupCard({
   studentId,
@@ -49,6 +51,11 @@ export function MemoryWarmupCard({
       );
       setResult(res);
       setAnswer("");
+      if (res.passed) {
+        playCorrect();
+      } else {
+        playRetry();
+      }
       if (res.passed && warmups.length === 1) {
         setAllDone(true);
         router.refresh();
@@ -96,7 +103,14 @@ export function MemoryWarmupCard({
               ? `${warmups.length} quick recalls keep your memory locked in!`
               : "One quick recall keeps it locked in!"}
           </p>
-          <button type="button" className="learn-btn primary" onClick={() => setExpanded(true)}>
+          <button
+            type="button"
+            className="learn-btn primary"
+            onClick={() => {
+              playTap();
+              setExpanded(true);
+            }}
+          >
             {warmups.length > 1 ? `Start ${warmups.length} memory boosts` : "Do 2-min boost"}
           </button>
         </div>
@@ -150,9 +164,12 @@ export function MemoryWarmupCard({
 
       {result ? (
         <div className="learn-warmup-result">
-          <p>
-            {result.passed ? "⚡ Memory recharged to 100%! " : ""}
-            {result.feedback}
+          <p className="dfa-inline-eyebrow">
+            {result.passed ? <BoltIcon size={16} /> : null}
+            <span>
+              {result.passed ? "Memory recharged to 100%! " : ""}
+              {result.feedback}
+            </span>
           </p>
           {!result.passed ? (
             <button

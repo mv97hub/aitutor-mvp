@@ -3,6 +3,8 @@
 import Link from "next/link";
 import { useEffect, useState } from "react";
 
+import { KinderMascot } from "@/components/learn/art/KinderCharacters";
+import { CompassIcon, CrownIcon, StarIcon, TrophyIcon } from "@/components/learn/art/KinderIcons";
 import { SkillRadar } from "@/components/progress/SkillRadar";
 import { api } from "@/lib/api";
 import type { SkillRadarPayload } from "@/lib/graph2";
@@ -95,9 +97,12 @@ export function CourseTrophyDrawer({
         onMouseDown={(event) => event.stopPropagation()}
       >
         <header>
-          <div>
-            <p className="eyebrow">My Skills &amp; Trophies</p>
-            <h2 id="dfa-trophy-drawer-title">{studentName}&apos;s Mastery Showcase</h2>
+          <div className="dfa-dialog-title-with-mascot">
+            <KinderMascot size={56} mood="celebrating" prop="crown" />
+            <div>
+              <p className="eyebrow">My Skills &amp; Trophies</p>
+              <h2 id="dfa-trophy-drawer-title">{studentName}&apos;s Mastery Showcase</h2>
+            </div>
           </div>
           <button type="button" className="learn-btn ghost" onClick={onClose}>
             Close
@@ -119,8 +124,8 @@ export function CourseTrophyDrawer({
                       className={`learn-btn${selected ? " primary" : " ghost"}`}
                       onClick={() => onSelectCourse(course.id)}
                     >
-                      {course.course_complete ? "🏆 " : "🧭 "}
-                      {course.title}
+                      {course.course_complete ? <TrophyIcon size={16} /> : <CompassIcon size={16} />}
+                      <span>{course.title}</span>
                     </button>
                   );
                 })}
@@ -132,9 +137,14 @@ export function CourseTrophyDrawer({
                     {activeCourse.course_complete ? "Course Trophy Unlocked" : "Course Journey"}
                   </p>
                   <h3>{activeCourse.title}</h3>
-                  <p className="learn-meta">
-                    ★ {activeCourse.stars ?? 0} Stars · 👑 {activeCourse.crown_topic_count ?? 0} Gold Crowns ·{" "}
-                    {activeCourse.completed_count ?? 0} of {activeCourse.component_count ?? 0} Stages Complete
+                  <p className="learn-meta dfa-inline-eyebrow">
+                    <StarIcon size={15} />
+                    <span>{activeCourse.stars ?? 0} Stars ·</span>
+                    <CrownIcon size={15} />
+                    <span>
+                      {activeCourse.crown_topic_count ?? 0} Gold Crowns · {activeCourse.completed_count ?? 0} of{" "}
+                      {activeCourse.component_count ?? 0} Stages Complete
+                    </span>
                   </p>
                   {hakeG !== null ? (
                     <p className="learn-pill">

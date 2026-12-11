@@ -4,6 +4,8 @@ import { useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 
+import { GuidebookIcon, StarIcon } from "@/components/learn/art/KinderIcons";
+import { SoundToggleButton } from "@/components/learn/art/SoundToggleButton";
 import { KcLesson } from "@/components/learn/KcLesson";
 import { LearnQuestPanel, type TutorMood } from "@/components/learn/LearnQuestPanel";
 import { UnitGuidebookDrawer } from "@/components/learn/path/UnitGuidebookDrawer";
@@ -90,8 +92,10 @@ export function LearnMobileTutor({
         </Link>
         <h1>{session?.title || courseTitle}</h1>
         <span className="learn-stars" title={STAR_TOOLTIP}>
-          ★ {stars}
+          <StarIcon size={15} />
+          <span>{stars}</span>
         </span>
+        <SoundToggleButton compact />
         {activePathUnit ? (
           <button
             type="button"
@@ -99,7 +103,7 @@ export function LearnMobileTutor({
             aria-label="Unit Guidebook"
             onClick={() => setGuidebookOpen(true)}
           >
-            📖
+            <GuidebookIcon size={16} />
           </button>
         ) : null}
         <button

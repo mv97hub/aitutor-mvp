@@ -2,7 +2,9 @@
 
 import { useMemo, useState } from "react";
 
+import { ScrollIcon, TargetIcon } from "@/components/learn/art/KinderIcons";
 import { splitPassageIntoParagraphSentences } from "@/lib/learn";
+import { playTap } from "@/lib/learn-sound";
 
 export function SplitPassageReader({
   title,
@@ -30,12 +32,18 @@ export function SplitPassageReader({
   return (
     <section className="dfa-passage-reader" aria-label={title || "Reading passage"}>
       <header className="dfa-stage-card-head">
-        <div>
-          <span className="eyebrow">{genre ? `📜 ${genre}` : "📜 Close Reading"}</span>
-          <strong> {title || "Reading Passage"}</strong>
+        <div className="dfa-passage-title-row">
+          <ScrollIcon size={18} />
+          <div>
+            <span className="eyebrow">{genre || "Close Reading"}</span>
+            <strong>{title || "Reading Passage"}</strong>
+          </div>
         </div>
         {tapToCiteActive ? (
-          <span className="dfa-rung-badge">👆 Tap a sentence to cite evidence</span>
+          <span className="dfa-rung-badge">
+            <TargetIcon size={15} />
+            <span>Tap a sentence to cite evidence</span>
+          </span>
         ) : null}
       </header>
 
@@ -56,10 +64,14 @@ export function SplitPassageReader({
                   role="button"
                   tabIndex={0}
                   className={`dfa-passage-sentence${cited ? " is-cited" : ""}`}
-                  onClick={() => setSelectedQuote(sentence)}
+                  onClick={() => {
+                    playTap();
+                    setSelectedQuote(sentence);
+                  }}
                   onKeyDown={(e) => {
                     if (e.key === "Enter" || e.key === " ") {
                       e.preventDefault();
+                      playTap();
                       setSelectedQuote(sentence);
                     }
                   }}
@@ -79,7 +91,10 @@ export function SplitPassageReader({
             type="button"
             className="learn-btn primary"
             disabled={busy}
-            onClick={() => onCiteSentence(selectedQuote)}
+            onClick={() => {
+              playTap();
+              onCiteSentence(selectedQuote);
+            }}
           >
             Submit Cited Evidence →
           </button>

@@ -3,10 +3,20 @@
 import Link from "next/link";
 
 import { BrandMark } from "@/components/BrandMark";
+import { LearnTutorAvatar, type MascotMood } from "@/components/learn/art/KinderCharacters";
+import {
+  BoltIcon,
+  CrownIcon,
+  GuidebookIcon,
+  LockIcon,
+  SilverMedalIcon,
+  StarIcon,
+} from "@/components/learn/art/KinderIcons";
+import { SoundToggleButton } from "@/components/learn/art/SoundToggleButton";
 import { MemoryWarmupCard } from "@/components/learn/MemoryWarmupCard";
-import { TutorAvatar } from "@/components/TutorAvatar";
 import type { KcBlockProgress, KcProgress, KcTutorSession } from "@/lib/kc";
 import { crownTierForUnit, displayChildStatus, isTopicLocked, patchCardsForProgress, topicStars } from "@/lib/learn";
+import { playTap } from "@/lib/learn-sound";
 import type { TutorProfile } from "@/lib/types";
 
 export type TutorMood = "ready" | "thinking" | "first_try" | "retry";
@@ -17,6 +27,13 @@ const MOOD_LINE: Record<TutorMood, string> = {
   first_try: "Boom! Nailed it on the first try!",
   retry: "Let's break this down step by step.",
 };
+
+function mascotMoodFor(mood: TutorMood): MascotMood {
+  if (mood === "thinking") return "thinking";
+  if (mood === "first_try") return "celebrating";
+  if (mood === "retry") return "encouraging";
+  return "idle";
+}
 
 export function LearnCourseBar({
   homeHref,
@@ -51,6 +68,7 @@ export function LearnCourseBar({
   onOpenGuidebook?: () => void;
   onSession?: () => void;
 }) {
+  const displayName = tutor.name === "Default" ? "Kinder" : tutor.name || "Kinder";
   return (
     <header className="learn-course-bar">
       <BrandMark />
@@ -59,8 +77,12 @@ export function LearnCourseBar({
           {coursePathHref ? "← Course Path" : "← Back to My Courses"}
         </Link>
         <h1>{title}</h1>
-        <span className="learn-pill">
-          {done}/{total} Topics Done · ★ {stars}
+        <span className="learn-pill dfa-inline-eyebrow">
+          <span>
+            {done}/{total} Topics Done ·
+          </span>
+          <StarIcon size={14} />
+          <span>{stars}</span>
         </span>
       </div>
       <div className="learn-course-tools">
@@ -77,8 +99,16 @@ export function LearnCourseBar({
           </button>
         ) : null}
         {onOpenGuidebook ? (
-          <button type="button" className="learn-btn ghost" onClick={onOpenGuidebook}>
-            📖 Guidebook
+          <button
+            type="button"
+            className="learn-btn ghost"
+            onClick={() => {
+              playTap();
+              onOpenGuidebook();
+            }}
+          >
+            <GuidebookIcon size={16} />
+            <span>Guidebook</span>
           </button>
         ) : null}
         <button type="button" className="learn-btn ghost learn-panel-toggle" aria-pressed={panelOpen} aria-expanded={panelOpen} onClick={onPanel}>
@@ -94,9 +124,10 @@ export function LearnCourseBar({
         >
           This session
         </button>
-        <span className="learn-tutor-chip" title={tutor.description || tutor.name || "Tutor"}>
-          <TutorAvatar preset={tutor.avatar_preset} avatarUrl={tutor.avatar_url} name={tutor.name} size="sm" />
-          <strong>{tutor.name || "Tutor"}</strong>
+        <SoundToggleButton compact />
+        <span className="learn-tutor-chip" title={tutor.description || displayName}>
+          <LearnTutorAvatar preset={tutor.avatar_preset} avatarUrl={tutor.avatar_url} name={displayName} size="sm" />
+          <strong>{displayName}</strong>
         </span>
       </div>
     </header>
@@ -128,11 +159,20 @@ export function LearnQuestPanel({
   const patchCards = patchCardsForProgress(progress);
   const discovered = topics.filter((unit) => unit.status === "completed" && (unit.core_truth || "").trim());
   const warmups = progress?.warmups ?? [];
+  const displayName = tutor.name === "Default" ? "Kinder" : tutor.name || "Kinder";
+
   return (
     <div className="learn-quest-stack">
-      <article className={`learn-companion${mood === "thinking" ? " is-thinking" : ""}`}>
-        <TutorAvatar preset={tutor.avatar_preset} avatarUrl={tutor.avatar_url} name={tutor.name} size="lg" />
-        <h2>{tutor.name || "Tutor"}</h2>
+      <article className={`learn-companion is-mood-${mood}${mood === "thinking" ? " is-thinking" : ""}`}>
+        <LearnTutorAvatar
+          preset={tutor.avatar_preset}
+          avatarUrl={tutor.avatar_url}
+          name={displayName}
+          size="lg"
+          mood={mascotMoodFor(mood)}
+          interactive
+        />
+        <h2>{displayName}</h2>
         <p>{tutor.description || "Your guide for this course."}</p>
         <p className="learn-mood" role="status">
           {MOOD_LINE[mood]}
@@ -142,12 +182,22 @@ export function LearnQuestPanel({
         <article key={card.id} className="learn-warmup-card dfa-patch-card" aria-label="2-Min Foundation Boost">
           <div className="learn-warmup-head">
             <div>
-              <p className="eyebrow">⚡ 2-Min Foundation Boost</p>
+              <p className="eyebrow dfa-inline-eyebrow">
+                <BoltIcon size={15} />
+                <span>2-Min Foundation Boost</span>
+              </p>
               <strong>{card.title}</strong>
             </div>
           </div>
           <p className="learn-quiet">{card.reason}</p>
-          <button type="button" className="learn-btn primary" onClick={() => onOpenTopic(card.id)}>
+          <button
+            type="button"
+            className="learn-btn primary"
+            onClick={() => {
+              playTap();
+              onOpenTopic(card.id);
+            }}
+          >
             Start Foundation Boost →
           </button>
         </article>
@@ -168,11 +218,11 @@ export function LearnQuestPanel({
               ? `Locked · Requires: ${prereqNames.join(", ")}`
               : "Locked"
             : crown === "gold_independent"
-              ? "👑 Mastered"
+              ? "Mastered · Gold Crown"
               : crown === "silver_guided"
                 ? unit.practice_bonus
-                  ? "🥈 Completed · Guided (Bonus Ready)"
-                  : "🥈 Completed · Guided"
+                  ? "Completed · Guided (Bonus Ready)"
+                  : "Completed · Guided"
                 : label;
           const active = unit.id === activeId;
           const stars = topicStars(unit);
@@ -184,11 +234,22 @@ export function LearnQuestPanel({
                 aria-disabled={locked}
                 title={locked && prereqNames.length > 0 ? `Requires: ${prereqNames.join(", ")}` : undefined}
                 onClick={() => {
-                  if (!locked) onOpenTopic(unit.id);
+                  if (!locked) {
+                    playTap();
+                    onOpenTopic(unit.id);
+                  }
                 }}
               >
                 <span className="learn-trail-index">
-                  {locked ? "🔒" : crown === "gold_independent" ? "👑" : crown === "silver_guided" ? "🥈" : index + 1}
+                  {locked ? (
+                    <LockIcon size={15} />
+                  ) : crown === "gold_independent" ? (
+                    <CrownIcon size={17} />
+                  ) : crown === "silver_guided" ? (
+                    <SilverMedalIcon size={16} />
+                  ) : (
+                    index + 1
+                  )}
                 </span>
                 <span>
                   <strong>Topic {index + 1}</strong>

@@ -2,8 +2,10 @@
 
 import { useState } from "react";
 
+import { CheckBadgeIcon, IdeaIcon, SparkIcon } from "@/components/learn/art/KinderIcons";
 import { SplitPassageReader } from "@/components/learn/blocks/SplitPassageReader";
 import { evaluateDraftConceptCoverage, rungBadgeForBlock, sentenceStartersForRung4 } from "@/lib/learn";
+import { playTap } from "@/lib/learn-sound";
 
 export function StageStimulusCard({
   card,
@@ -24,12 +26,16 @@ export function StageStimulusCard({
   const blockType = String(card.block_type || "");
   const substep = String(card.substep || "");
   const badge = rungBadgeForBlock(blockType, substep);
+  const cleanBadgeLabel = badge.label.replace(/^🧠\s*/, "");
 
   if (blockType === "passage_ela") {
     return (
       <div className="dfa-stage-card">
         <div className="dfa-stage-card-head">
-          <span className={`dfa-rung-badge${badge.hardExercise ? " is-rung-4" : ""}`}>{badge.label}</span>
+          <span className={`dfa-rung-badge${badge.hardExercise ? " is-rung-4" : ""}`}>
+            {badge.hardExercise ? <IdeaIcon size={15} /> : null}
+            <span>{cleanBadgeLabel}</span>
+          </span>
         </div>
         <SplitPassageReader
           title={String(card.passage_title || "")}
@@ -52,21 +58,29 @@ export function StageStimulusCard({
     return (
       <article className="dfa-stage-card" aria-label="Interactive concept deck">
         <div className="dfa-stage-card-head">
-          <span className="dfa-rung-badge">{badge.label}</span>
-          <small>
+          <span className="dfa-rung-badge">{cleanBadgeLabel}</span>
+          <small className="learn-quiet">
             Card {safeIdx + 1} of {topics.length}
           </small>
         </div>
         {active?.title ? <h3>{active.title}</h3> : null}
         {active?.explanation ? <p>{active.explanation}</p> : null}
-        {active?.analogy ? <p className="dfa-analogy-note">✨ {active.analogy}</p> : null}
+        {active?.analogy ? (
+          <p className="dfa-analogy-note dfa-inline-eyebrow">
+            <SparkIcon size={15} />
+            <span>{active.analogy}</span>
+          </p>
+        ) : null}
         {topics.length > 1 ? (
           <div className="learn-actions">
             <button
               type="button"
               className="learn-btn ghost"
               disabled={safeIdx === 0}
-              onClick={() => setDeckIdx((i) => Math.max(0, i - 1))}
+              onClick={() => {
+                playTap();
+                setDeckIdx((i) => Math.max(0, i - 1));
+              }}
             >
               ← Prev card
             </button>
@@ -74,7 +88,10 @@ export function StageStimulusCard({
               type="button"
               className="learn-btn"
               disabled={safeIdx >= topics.length - 1}
-              onClick={() => setDeckIdx((i) => Math.min(topics.length - 1, i + 1))}
+              onClick={() => {
+                playTap();
+                setDeckIdx((i) => Math.min(topics.length - 1, i + 1));
+              }}
             >
               Next card →
             </button>
@@ -91,7 +108,10 @@ export function StageStimulusCard({
     return (
       <article className="dfa-stage-card" aria-label="Case comparison">
         <div className="dfa-stage-card-head">
-          <span className={`dfa-rung-badge${badge.hardExercise ? " is-rung-4" : ""}`}>{badge.label}</span>
+          <span className={`dfa-rung-badge${badge.hardExercise ? " is-rung-4" : ""}`}>
+            {badge.hardExercise ? <IdeaIcon size={15} /> : null}
+            <span>{cleanBadgeLabel}</span>
+          </span>
         </div>
         <div className="dfa-case-split-grid">
           <div className="dfa-case-box">
@@ -119,7 +139,7 @@ export function StageStimulusCard({
     return (
       <article className="dfa-stage-card" aria-label="Worked example workbench">
         <div className="dfa-stage-card-head">
-          <span className="dfa-rung-badge">{badge.label}</span>
+          <span className="dfa-rung-badge">{cleanBadgeLabel}</span>
           <strong>{substep === "solo_solve" ? "Solo Turn" : "Complete the Missing Step"}</strong>
         </div>
         {card.problem_statement ? <p><strong>Problem:</strong> {String(card.problem_statement)}</p> : null}
@@ -152,7 +172,10 @@ export function StageStimulusCard({
     return (
       <article className="dfa-stage-card dfa-rung4-card" aria-label="Deep thinking synthesis">
         <div className="dfa-stage-card-head">
-          <span className="dfa-rung-badge is-rung-4">{badge.label}</span>
+          <span className="dfa-rung-badge is-rung-4">
+            <IdeaIcon size={15} />
+            <span>{cleanBadgeLabel}</span>
+          </span>
           {concepts.length > 0 ? (
             <small className="learn-quiet">
               {coveredCount}/{concepts.length} key ideas woven in
@@ -166,7 +189,8 @@ export function StageStimulusCard({
             <div className="dfa-concept-pills">
               {coverage.map((item, idx) => (
                 <span key={idx} className={`dfa-concept-pill${item.covered ? " is-covered" : ""}`}>
-                  {item.covered ? "✓" : "✦"} {item.concept}
+                  {item.covered ? <CheckBadgeIcon size={14} /> : <SparkIcon size={14} />}
+                  <span>{item.concept}</span>
                 </span>
               ))}
             </div>
@@ -182,7 +206,10 @@ export function StageStimulusCard({
                   type="button"
                   className="dfa-starter-chip"
                   disabled={busy}
-                  onClick={() => onInsertStarter(chip)}
+                  onClick={() => {
+                    playTap();
+                    onInsertStarter(chip);
+                  }}
                 >
                   + &ldquo;{chip.trim()}…&rdquo;
                 </button>
