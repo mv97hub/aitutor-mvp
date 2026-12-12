@@ -235,9 +235,17 @@ def deterministic_block_opening_speech(
         ca = _clean(data.get("case_a"))
         cb = _clean(data.get("case_b"))
         pred = _clean(data.get("prediction_prompt")) or "Compare Case A and Case B — what do you predict?"
+        cases = f"Compare these two cases:\n• Case A: {ca}\n• Case B: {cb}"
         if substep == "contrast_and_rule":
             return f"Case A: {ca}\nCase B: {cb}\n\nWhat general rule explains the difference?"
-        return f"Compare these two cases:\n• Case A: {ca}\n• Case B: {cb}\n\n{pred}".strip()
+        if substep in {"", "predict"}:
+            from app.kc_prompt import case_predict_mounts_card
+
+            # The card asks a one-case question. A prompt that needs both cases is asked here.
+            if case_predict_mounts_card(block):
+                return cases.strip()
+            return f"{cases}\n\n{_clean(data.get('prediction_prompt')) or pred}".strip()
+        return f"{cases}\n\n{pred}".strip()
 
     if btype == "spot_the_flaw":
         rookie = _clean(data.get("rookie_work"))

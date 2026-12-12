@@ -15,6 +15,7 @@ from app.kc_blocks import learner_asks_for_passage, quote_in_text
 from app.kc_prompt import (
     HINTS,
     block_evidence_id,
+    case_predict_is_single_pick,
     default_substep_for_block,
     explanation_topic_index,
     explanation_topics,
@@ -383,13 +384,32 @@ def hook_prediction(block: dict | None, substep: str, answer: str, cfg: dict | N
     return _substantive(line, minimum)
 
 
+def _case_predict_hits(block: dict, answer: str) -> tuple[bool, bool]:
+    """Whether the reply meets case A and whether it meets case B."""
+    line = graded_answer_line(answer)
+    data = _data(block)
+    lowered = " ".join(line.strip().lower().split())
+    case_a = str(data.get("case_a") or "").strip()
+    case_b = str(data.get("case_b") or "").strip()
+    hit_a = lowered in {"case-a", "case a"} or (bool(case_a) and _matches(line, case_a))
+    hit_b = lowered in {"case-b", "case b"} or (bool(case_b) and _matches(line, case_b))
+    return hit_a, hit_b
+
+
 def _matches_case_predict(block: dict | None, substep: str, answer: str) -> bool:
-    """A pick of case A or case B, matched the way a multiple-choice pick is matched."""
+    """A committed prediction, matched the way a multiple-choice pick is matched.
+
+    A one-case card accepts either case. A prompt that needs both cases accepts
+    a reply that meets both, so one case is not that prediction.
+    """
     if not isinstance(block, dict) or str(block.get("type") or "").strip() != "case_study":
         return False
     if str(substep or "") != "predict":
         return False
     data = _data(block)
+    if not case_predict_is_single_pick(str(data.get("prediction_prompt") or "")):
+        hit_a, hit_b = _case_predict_hits(block, answer)
+        return hit_a and hit_b
     choices = [
         {"id": "case-a", "text": str(data.get("case_a") or "").strip()},
         {"id": "case-b", "text": str(data.get("case_b") or "").strip()},
@@ -870,13 +890,16 @@ def answer_addresses_substep(
             return _matches(answer, required) and len((answer or "").split()) >= len(required.split()) + 3
         return _matches(answer, required)
     if btype == "case_study" and substep == "predict":
-        if _matches_case_predict(block, substep, answer):
-            return True
-        line = graded_answer_line(answer)
-        lowered = line.strip().lower()
-        if lowered in {"case-a", "case-b"}:
-            return True
-        return _matches(line, str(data.get("case_a") or "")) or _matches(line, str(data.get("case_b") or ""))
+        if case_predict_is_single_pick(str(data.get("prediction_prompt") or "")):
+            if _matches_case_predict(block, substep, answer):
+                return True
+            line = graded_answer_line(answer)
+            lowered = line.strip().lower()
+            if lowered in {"case-a", "case-b"}:
+                return True
+            return _matches(line, str(data.get("case_a") or "")) or _matches(line, str(data.get("case_b") or ""))
+        hit_a, hit_b = _case_predict_hits(block, answer)
+        return hit_a and hit_b
     if btype == "case_study" and substep == "contrast_and_rule":
         return _matches(answer, str(data.get("invariant_principle") or ""))
     if btype == "case_study" and substep == "transfer":
@@ -2706,6 +2729,18 @@ def resolve_block_turn(
         model_pass = _contextual_citation_met(data, answer, bcfg, bool(substep_passed))
     # Keyword overlap is only the fallback. A model pass on a real answer stands.
     addressed = model_pass or literal
+    if btype == "case_study" and substep == "predict" and not case_predict_is_single_pick(
+        str(data.get("prediction_prompt") or "")
+    ):
+        # One case is one half. It does not pass, even when the model marks it passed.
+        hit_a, hit_b = _case_predict_hits(block, answer)
+        if hit_a != hit_b:
+            literal = False
+            model_pass = False
+            addressed = False
+        elif hit_a and hit_b:
+            literal = True
+            addressed = True
     if btype == "socratic" and substep == "counterexample_probe" and _repeats_thesis(answer, state):
         # Repeating the thesis does not answer the probe, even when the model marks it passed.
         addressed = False
