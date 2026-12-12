@@ -35,6 +35,7 @@ export function KcLesson({
   topicCompleteStars = 0,
   topicStrength = "You finished this topic.",
   onOpenTopic,
+  onReplyInFlight,
   courseDone = false,
   hideComposerWhileChoosing = false,
   coursePathHref,
@@ -49,6 +50,7 @@ export function KcLesson({
   topicCompleteStars?: number;
   topicStrength?: string;
   onOpenTopic?: (kcId: string) => void;
+  onReplyInFlight?: (inFlight: boolean) => void;
   courseDone?: boolean;
   hideComposerWhileChoosing?: boolean;
   coursePathHref?: string;
@@ -122,6 +124,10 @@ export function KcLesson({
     if (!field || field.disabled) return;
     field.focus({ preventScroll: true });
   }
+
+  useEffect(() => {
+    onReplyInFlight?.(speaking || answering || showPendingLine || session.needs_speech);
+  }, [answering, onReplyInFlight, session.needs_speech, showPendingLine, speaking]);
 
   useLayoutEffect(() => {
     const node = threadRef.current;

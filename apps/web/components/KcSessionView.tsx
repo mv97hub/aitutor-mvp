@@ -4,6 +4,12 @@ import { useEffect, useState, type ReactNode } from "react";
 
 import type { KcChatDetail, KcTokenTurn, KcTokenUsage } from "@/lib/kc";
 import { promptsOnTranscript } from "@/lib/kc-chat-prompts";
+import {
+  placeTesterNotes,
+  TESTER_FEEDBACK_BEFORE,
+  testerNoteGroup,
+  type TesterNote,
+} from "@/lib/tester-feedback";
 
 type KcPrompt = KcChatDetail["prompts"][number];
 
@@ -18,6 +24,7 @@ export type ChatViewData = Pick<
   component: { code: string; title: string };
   prompts?: KcPrompt[];
   token_usage?: KcTokenUsage;
+  tester_notes?: TesterNote[];
 };
 
 export function when(iso: string) {
@@ -140,11 +147,91 @@ function scoreCountLabel(score: number | null) {
   return score == null ? "None yet" : "1 score";
 }
 
+function NoteIcon() {
+  return (
+    <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true">
+      <path
+        fill="currentColor"
+        d="M3 2.5h7.1L13 5.4V13.5H3V2.5Zm6.4 1.1V5.4H11.8L9.4 3.6ZM4.6 7h6.8v1.1H4.6V7Zm0 2.3h6.8v1.1H4.6V9.3Zm0 2.3h4.2v1.1H4.6v-1.1Z"
+      />
+    </svg>
+  );
+}
+
+function TesterNoteButton({ count, label, onClick }: { count: number; label: string; onClick: () => void }) {
+  return (
+    <button type="button" className="prompt-icon tester-note-btn" aria-label={label} onClick={onClick}>
+      <NoteIcon />
+      {count > 1 ? <span className="tester-note-count">{count}</span> : null}
+    </button>
+  );
+}
+
+function TesterNoteDialog({
+  notes,
+  subtitle,
+  onClose,
+}: {
+  notes: TesterNote[];
+  subtitle: string;
+  onClose: () => void;
+}) {
+  useEffect(() => {
+    function onKey(event: KeyboardEvent) {
+      if (event.key === "Escape") onClose();
+    }
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [onClose]);
+
+  return (
+    <div className="prompt-backdrop" role="presentation" onMouseDown={onClose}>
+      <div
+        className="prompt-dialog"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="tester-note-title"
+        onMouseDown={(event) => event.stopPropagation()}
+      >
+        <header>
+          <div>
+            <h2 id="tester-note-title">Tester feedback</h2>
+            <p>{subtitle}</p>
+          </div>
+          <button type="button" className="ghost" onClick={onClose}>
+            Close
+          </button>
+        </header>
+        <div className="prompt-body">
+          {notes.map((note) => (
+            <section key={note.id} id={`tester-note-${note.id}`}>
+              <p className="meta">
+                {note.display_name} · {when(note.created_at)}
+                {note.step_label ? ` · ${note.step_label}` : ""}
+              </p>
+              <h3>What feedback they want to provide</h3>
+              <p className="tester-note-text">{note.note}</p>
+              {note.suggestion ? (
+                <>
+                  <h3>What they would suggest be changed</h3>
+                  <p className="tester-note-text">{note.suggestion}</p>
+                </>
+              ) : null}
+              {note.reply_in_flight ? <p className="meta">A reply was still on the way.</p> : null}
+            </section>
+          ))}
+        </div>
+      </div>
+    </div>
+  );
+}
+
 export function SessionView({
   session,
   debug = false,
   actions = null,
   heading = "desk",
+  focusFeedbackId = null,
 }: {
   session: ChatViewData;
   /** Admin only. A parent view passes false and never receives prompts. */
@@ -153,12 +240,18 @@ export function SessionView({
   actions?: ReactNode;
   /** Parent chats use the shared work-area heading. Admin keeps the desk title. */
   heading?: "desk" | "work";
+  /** Open this note when the admin chat was opened from the feedback list. */
+  focusFeedbackId?: string | null;
 }) {
   const [prompt, setPrompt] = useState<KcPrompt | null>(null);
   const [scoresOpen, setScoresOpen] = useState(false);
+  const [openGroup, setOpenGroup] = useState<string | null>(null);
   const { placed, leftover } = debug
     ? promptsOnTranscript(session.messages, session.prompts ?? [])
     : { placed: new Map<string, KcPrompt>(), leftover: [] as KcPrompt[] };
+  const notePlacement = debug
+    ? placeTesterNotes(session.messages, session.tester_notes ?? [])
+    : { byMessageId: new Map<string, TesterNote[]>(), before: [] as TesterNote[] };
   const usage = debug ? session.token_usage : undefined;
   const usageByMessage = new Map<string, KcTokenTurn[]>();
   const usageUnmatched: KcTokenTurn[] = [];
@@ -174,7 +267,23 @@ export function SessionView({
   useEffect(() => {
     setPrompt(null);
     setScoresOpen(false);
-  }, [session.id]);
+    if (!debug || !focusFeedbackId) {
+      setOpenGroup(null);
+      return;
+    }
+    const note = (session.tester_notes ?? []).find((item) => item.id === focusFeedbackId);
+    setOpenGroup(note ? testerNoteGroup(note, session.messages) : null);
+  }, [debug, focusFeedbackId, session.id, session.messages, session.tester_notes]);
+  useEffect(() => {
+    if (!focusFeedbackId || !openGroup) return;
+    document.getElementById(openGroup)?.scrollIntoView({ block: "center" });
+  }, [focusFeedbackId, openGroup, session.id]);
+  const openNotes =
+    openGroup === TESTER_FEEDBACK_BEFORE
+      ? notePlacement.before
+      : openGroup
+        ? (notePlacement.byMessageId.get(openGroup) ?? [])
+        : [];
   const now = session.status === "completed" ? "component finished" : `now on ${session.step_label}`;
   const deskTitle = (
     <>
@@ -259,12 +368,27 @@ export function SessionView({
         </div>
       ) : null}
       <h3>Transcript</h3>
+      {debug && notePlacement.before.length > 0 ? (
+        <div id={TESTER_FEEDBACK_BEFORE} className="tester-note-before">
+          <TesterNoteButton
+            count={notePlacement.before.length}
+            label={
+              notePlacement.before.length > 1
+                ? `Tester feedback from before the first line, ${notePlacement.before.length}`
+                : "Tester feedback from before the first line"
+            }
+            onClick={() => setOpenGroup(TESTER_FEEDBACK_BEFORE)}
+          />
+          <span>Feedback from before the first line</span>
+        </div>
+      ) : null}
       {session.messages.length === 0 ? <p className="help">No messages stored yet.</p> : null}
       <ol className="transcript-list">
         {session.messages.map((message) => {
           const turnPrompt = placed.get(message.id);
+          const lineNotes = notePlacement.byMessageId.get(message.id) ?? [];
           return (
-            <li key={message.id} className={message.role}>
+            <li key={message.id} id={message.id} className={message.role}>
               <div className="transcript-line">
                 <div>
                   <strong>{message.role === "user" ? session.student.display_name : "Tutor"}</strong>
@@ -276,10 +400,21 @@ export function SessionView({
                     </p>
                   ))}
                 </div>
-                {turnPrompt ? (
-                  <button type="button" className="ds-debug" onClick={() => setPrompt(turnPrompt)}>
-                    View full prompt to debug
-                  </button>
+                {lineNotes.length > 0 || turnPrompt ? (
+                  <div className="transcript-tools">
+                    {lineNotes.length > 0 ? (
+                      <TesterNoteButton
+                        count={lineNotes.length}
+                        label={lineNotes.length > 1 ? `Tester feedback, ${lineNotes.length}` : "Tester feedback"}
+                        onClick={() => setOpenGroup(message.id)}
+                      />
+                    ) : null}
+                    {turnPrompt ? (
+                      <button type="button" className="ds-debug" onClick={() => setPrompt(turnPrompt)}>
+                        View full prompt to debug
+                      </button>
+                    ) : null}
+                  </div>
                 ) : null}
               </div>
             </li>
@@ -322,6 +457,13 @@ export function SessionView({
           prompt={prompt}
           subtitle={`${session.student.display_name} · ${session.component.title}`}
           onClose={() => setPrompt(null)}
+        />
+      ) : null}
+      {openNotes.length > 0 ? (
+        <TesterNoteDialog
+          notes={openNotes}
+          subtitle={`${session.student.display_name} · ${session.component.title}`}
+          onClose={() => setOpenGroup(null)}
         />
       ) : null}
     </article>

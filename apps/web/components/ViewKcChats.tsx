@@ -26,16 +26,20 @@ function messageOf(error: unknown) {
 export function ViewKcChats({
   initialStudents,
   initialError,
+  initialSessionId = null,
+  initialFeedbackId = null,
 }: {
   initialStudents: Student[];
   initialError: string | null;
+  initialSessionId?: string | null;
+  initialFeedbackId?: string | null;
 }) {
   const [students] = useState(initialStudents);
   const [studentFilter, setStudentFilter] = useState("");
   const [showTestChildren, setShowTestChildren] = useState(false);
   const [unreviewedOnly, setUnreviewedOnly] = useState(false);
   const [sessions, setSessions] = useState<KcChatSummary[]>([]);
-  const [sessionId, setSessionId] = useState<string | null>(null);
+  const [sessionId, setSessionId] = useState<string | null>(initialSessionId);
   const [session, setSession] = useState<KcChatDetail | null>(null);
   const [safetyChat, setSafetyChat] = useState<KcChatSummary | null>(null);
   const [refreshKey, setRefreshKey] = useState(0);
@@ -51,7 +55,9 @@ export function ViewKcChats({
       .then((next) => {
         if (!cancelled) {
           setSessions(next);
-          if (next.length > 0 && (!sessionId || !next.some((item) => item.id === sessionId))) {
+          if (!sessionId) {
+            if (next[0]) setSessionId(next[0].id);
+          } else if (!next.some((item) => item.id === sessionId) && sessionId !== initialSessionId && next[0]) {
             setSessionId(next[0].id);
           }
         }
@@ -62,7 +68,7 @@ export function ViewKcChats({
     return () => {
       cancelled = true;
     };
-  }, [studentFilter, showTestChildren, sessionId, refreshKey]);
+  }, [studentFilter, showTestChildren, sessionId, refreshKey, initialSessionId]);
 
   useEffect(() => {
     if (!sessionId) return;
@@ -162,6 +168,7 @@ export function ViewKcChats({
         <SessionView
           session={session}
           debug
+          focusFeedbackId={session.id === initialSessionId ? initialFeedbackId : null}
           actions={
             <button type="button" className="ghost" onClick={() => downloadKcChat(session)}>
               Download

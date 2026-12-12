@@ -584,6 +584,53 @@ textarea { min-height: 88px; resize: vertical; }
 
 .prompt-icon:hover { background: var(--paper); color: var(--ink); }
 
+.tester-note-btn {
+  width: auto;
+  min-width: 32px;
+  padding: 0 6px;
+  gap: 2px;
+  color: #0f6e6b;
+}
+
+.tester-note-count { font-size: 12px; font-weight: 700; }
+
+.tester-note-before {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 8px;
+}
+
+.transcript-tools {
+  display: flex;
+  flex: none;
+  align-items: flex-start;
+  gap: 4px;
+}
+
+.tester-note-text { margin: 0; white-space: pre-wrap; }
+
+.tester-feedback-form { display: grid; gap: 14px; }
+
+.tester-feedback-form label {
+  display: grid;
+  gap: 6px;
+  font-weight: 700;
+}
+
+.tester-feedback-form textarea {
+  width: 100%;
+  min-height: 96px;
+  resize: vertical;
+  font: inherit;
+  font-weight: 500;
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+}
+
+.tester-feedback-form .optional { font-weight: 500; color: var(--ink-soft); }
+
 .prompt-backdrop {
   position: fixed;
   inset: 0;

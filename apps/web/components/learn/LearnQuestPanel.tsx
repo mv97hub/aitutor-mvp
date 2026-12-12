@@ -45,8 +45,10 @@ export function LearnCourseBar({
   tutor,
   debugOpen = false,
   showDebug = false,
+  feedbackSaved = false,
   panelOpen,
   sessionOpen,
+  onFeedback,
   onDebug,
   onPanel,
   onOpenGuidebook,
@@ -61,8 +63,10 @@ export function LearnCourseBar({
   tutor: { name?: string; avatar_preset?: string; avatar_url?: string | null; description?: string };
   debugOpen?: boolean;
   showDebug?: boolean;
+  feedbackSaved?: boolean;
   panelOpen: boolean;
   sessionOpen?: boolean;
+  onFeedback?: () => void;
   onDebug?: () => void;
   onPanel: () => void;
   onOpenGuidebook?: () => void;
@@ -86,6 +90,16 @@ export function LearnCourseBar({
         </span>
       </div>
       <div className="learn-course-tools">
+        {onFeedback ? (
+          <button
+            type="button"
+            className="learn-btn learn-feedback-toggle"
+            aria-haspopup="dialog"
+            onClick={onFeedback}
+          >
+            <span aria-live="polite">{feedbackSaved ? "Saved" : "Feedback"}</span>
+          </button>
+        ) : null}
         {showDebug && onDebug ? (
           <button
             type="button"

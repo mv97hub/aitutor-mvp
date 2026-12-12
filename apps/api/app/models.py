@@ -1397,6 +1397,66 @@ class KcMessage(Base):
     session: Mapped[KcSession] = relationship(back_populates="messages")
 
 
+class KcTesterNote(Base):
+    """Product feedback written during a lesson. Not a grade, and not a chat line.
+
+    The note points at the session and the last stored message. It does not
+    copy the transcript, and the tutor does not read it on the next turn.
+    """
+
+    __tablename__ = "kc_tester_notes"
+    __table_args__ = (
+        CheckConstraint(
+            "char_length(note) >= 1 AND char_length(note) <= 2000",
+            name="ck_kc_tester_notes_note",
+        ),
+        CheckConstraint(
+            "char_length(suggestion) <= 2000",
+            name="ck_kc_tester_notes_suggestion",
+        ),
+        Index("ix_kc_tester_notes_session_id", "session_id"),
+        Index("ix_kc_tester_notes_student_id", "student_id"),
+        Index("ix_kc_tester_notes_goal_id", "goal_id"),
+        Index("ix_kc_tester_notes_created_at", "created_at"),
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=uuid.uuid4)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=_utcnow, server_default=func.now(), nullable=False
+    )
+    session_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("kc_sessions.id", ondelete="CASCADE"), nullable=False
+    )
+    anchor_message_id: Mapped[uuid.UUID | None] = mapped_column(
+        ForeignKey("kc_messages.id", ondelete="SET NULL"), nullable=True
+    )
+    anchor_seq: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    student_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("students.id", ondelete="CASCADE"), nullable=False
+    )
+    display_name: Mapped[str] = mapped_column(String(120), nullable=False)
+    goal_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("kc_goals.id", ondelete="CASCADE"), nullable=False
+    )
+    kc_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("kc_nodes.id", ondelete="CASCADE"), nullable=False
+    )
+    step_label: Mapped[str] = mapped_column(Text, nullable=False, default="", server_default="")
+    active_block_type: Mapped[str] = mapped_column(String(80), nullable=False, default="", server_default="")
+    active_substep_label: Mapped[str] = mapped_column(Text, nullable=False, default="", server_default="")
+    reply_in_flight: Mapped[bool] = mapped_column(
+        Boolean, nullable=False, default=False, server_default="false"
+    )
+    note: Mapped[str] = mapped_column(Text, nullable=False)
+    suggestion: Mapped[str] = mapped_column(Text, nullable=False, default="", server_default="")
+    tutor_profile_id: Mapped[str | None] = mapped_column(
+        String(120),
+        ForeignKey("tutor_profiles.id", ondelete="SET NULL"),
+        nullable=True,
+    )
+    tutor_model: Mapped[str] = mapped_column(String(120), nullable=False, default="", server_default="")
+
+
 class KcModelPrompt(Base):
     """One model call for a component session: the system prompt and the messages sent."""
 
