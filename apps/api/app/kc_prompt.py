@@ -16,6 +16,8 @@ model cannot bundle topics, jump ahead, or close the unit early.
 
 from __future__ import annotations
 
+import re
+
 from app.engine.choices import (
     HUMOR_MODES,
     INTEREST_WEAVING_MODES,
@@ -545,6 +547,82 @@ def _cached_generated_mcq(active_block_state: dict | None) -> dict | None:
     return None
 
 
+_SECOND_DEMAND = re.compile(
+    r"\band(?:\s+then)?\s+(?:which|what|why|how|who|where|when|explain|describe|match|assign)\b"
+)
+_LATER_DEMAND = re.compile(
+    r"^(?:which|what|why|how|who|where|when|explain|describe|match|assign|compare)\b"
+)
+_BOTH_CASE_PHRASES = (
+    "both cases",
+    "both descriptions",
+    "shared factor",
+    "in common",
+    "stays the same",
+    "stay the same",
+    "what they share",
+    "they share",
+    "cases share",
+    "each case",
+    "each description",
+    "match each",
+    "assign each",
+    "which is which",
+    "who is who",
+)
+
+
+def _prompt_text(prompt: str) -> str:
+    return " ".join(re.sub(r"[^a-z0-9]+", " ", str(prompt or "").lower()).split())
+
+
+def case_predict_needs_both(prompt: str) -> bool:
+    """True when the prediction asks for both cases, not one of them.
+
+    That includes a second which, a pick plus another demand, what the cases
+    share, and matching each case to a name.
+    """
+    text = _prompt_text(prompt)
+    if not text:
+        return False
+    if len(re.findall(r"\bwhich\b", text)) >= 2:
+        return True
+    if _SECOND_DEMAND.search(text):
+        return True
+    if any(phrase in text for phrase in _BOTH_CASE_PHRASES) or re.search(r"\bshared\b", text):
+        return True
+    clauses = [part.strip() for part in re.split(r"[?.!;]+", str(prompt or "").lower()) if part.strip()]
+    if len(clauses) >= 2:
+        for clause in clauses[1:]:
+            if _LATER_DEMAND.match(_prompt_text(clause)):
+                return True
+    return False
+
+
+def case_predict_is_single_pick(prompt: str) -> bool:
+    """True when predict asks the learner to choose one of the two cases.
+
+    An empty prompt is the card's "Which case fits?" question. A prompt that
+    also assigns, matches, or explains the other case is not a single pick.
+    """
+    text = _prompt_text(prompt)
+    if not text:
+        return True
+    if case_predict_needs_both(prompt):
+        return False
+    return bool(re.search(r"\b(?:which|pick|choose|select)\b", text))
+
+
+def case_predict_mounts_card(block: dict | None) -> bool:
+    """The predict card lists the two case texts and asks for one of them."""
+    if not isinstance(block, dict) or str(block.get("type") or "").strip() != "case_study":
+        return False
+    data = block.get("data") if isinstance(block.get("data"), dict) else {}
+    if not str(data.get("case_a") or "").strip() or not str(data.get("case_b") or "").strip():
+        return False
+    return case_predict_is_single_pick(str(data.get("prediction_prompt") or ""))
+
+
 def block_uses_choice_widget(
     block: dict,
     substep: str,
@@ -570,7 +648,7 @@ def block_uses_choice_widget(
         ]
         return len(labeled) >= 2
     if btype == "case_study" and substep == "predict":
-        return bool(str(data.get("case_a") or "").strip() and str(data.get("case_b") or "").strip())
+        return case_predict_mounts_card(block)
     if interactive and btype == "spot_the_flaw" and substep in {"", "critique", "identify"}:
         lines = [ln.strip() for ln in str(data.get("rookie_work") or "").splitlines() if ln.strip()]
         return len(lines) >= 2
@@ -2905,11 +2983,26 @@ def _what_to_teach(
         lines.append(f"Case A: {_finish(case_a)}")
         lines.append(f"Case B: {_finish(case_b)}")
         if substep == "predict":
-            lines.append(f"Active substep (predict): Present Case A and Case B with prediction prompt: {_finish(pred)}")
-            lines.append(
-                "Do not reveal the invariant principle yet. Once the learner predicts (substep_passed=true), "
-                "ask them to contrast the two cases and state the underlying invariant principle."
-            )
+            lines.append("Active substep (predict): Both cases stay on screen.")
+            if case_predict_mounts_card(block):
+                asked = pred or "Which case fits?"
+                lines.append(f"The choice card asks: {_finish(asked)} Do not ask that question again beside the card.")
+                lines.append(
+                    "Do not reveal the invariant principle yet. Once the learner picks a case (substep_passed=true), "
+                    "acknowledge the case they chose and ask them to contrast the two cases and state the underlying invariant principle. "
+                    "Do not say that pick is right, and do not fill in the other case as if both halves were answered."
+                )
+            else:
+                lines.append(f"The prediction question, asked once, is: {_finish(pred)}")
+                lines.append(
+                    "The learner types one reply that covers both halves. "
+                    "Overlap with only one case is not a pass, so substep_passed stays false. "
+                    "Do not announce the mapping for both cases until that reply is in, "
+                    "or until retries run out and the prediction is supplied. "
+                    "Do not reveal the invariant principle yet. "
+                    "Once the learner covers both halves (substep_passed=true), "
+                    "ask them to contrast the two cases and state the underlying invariant principle."
+                )
         elif substep == "transfer":
             lines.append(f"Active substep (transfer): Present transfer scenario: {_finish(t_prompt)}")
             lines.append(f"Expected transfer application: {_finish(t_exp or principle)}")
@@ -3283,7 +3376,7 @@ def _block_config_rules(
         if pres == "side_by_side_single_turn":
             lines.append("Show both cases in the same turn and ask for the rule that fits both.")
         else:
-            lines.append("Show one case at a time. Ask for a prediction, then contrast the cases and ask for the rule.")
+            lines.append("Show both cases together. Ask for a prediction, then contrast the cases and ask for the rule.")
         lines.append(f"How to explain the contrast: {_depth_sentence(depth)}")
         lines.append(_retry_sentence(retries, "the principle"))
         if req_trans:
