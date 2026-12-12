@@ -6,7 +6,12 @@ export const dynamic = "force-dynamic";
 
 export const metadata = { title: "KC View Chats · Administration · AI Tutor" };
 
-export default async function AdminPage() {
+export default async function AdminPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ session?: string; feedback?: string }>;
+}) {
+  const query = await searchParams;
   let students: Student[] = [];
   let error: string | null = null;
   try {
@@ -14,5 +19,12 @@ export default async function AdminPage() {
   } catch (err) {
     error = err instanceof Error ? err.message : "The tutor service is not reachable.";
   }
-  return <ViewKcChats initialStudents={students} initialError={error} />;
+  return (
+    <ViewKcChats
+      initialStudents={students}
+      initialError={error}
+      initialSessionId={query.session ?? null}
+      initialFeedbackId={query.feedback ?? null}
+    />
+  );
 }

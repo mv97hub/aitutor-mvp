@@ -7,6 +7,7 @@ import { KcDebugPanel } from "@/components/KcDebugPanel";
 import { LearnTutorAvatar } from "@/components/learn/art/KinderCharacters";
 import { KcLesson } from "@/components/learn/KcLesson";
 import { LearnCourseBar, LearnQuestPanel, type TutorMood } from "@/components/learn/LearnQuestPanel";
+import { TesterFeedbackDialog } from "@/components/learn/TesterFeedbackDialog";
 import { UnitGuidebookDrawer } from "@/components/learn/path/UnitGuidebookDrawer";
 import { SessionPanels } from "@/components/learn/SessionPanels";
 import { TutorAvatar } from "@/components/TutorAvatar";
@@ -190,6 +191,9 @@ export function KcTutor({
 }) {
   const learnMode = variant === "learn";
   const [debugOpen, setDebugOpen] = useState(false);
+  const [feedbackOpen, setFeedbackOpen] = useState(false);
+  const [feedbackSaved, setFeedbackSaved] = useState(false);
+  const [replyInFlight, setReplyInFlight] = useState(false);
   const [panelOpen, setPanelOpen] = useState(false);
   const [guidebookOpen, setGuidebookOpen] = useState(false);
   const [sessionOpen, setSessionOpen] = useState(false);
@@ -201,6 +205,15 @@ export function KcTutor({
   const activeModel =
     explicitModel || kcModel(learner?.tutor_model || learner?.child_profile?.tutor_model || session?.tutor_model);
   const router = useRouter();
+  useEffect(() => {
+    setReplyInFlight(false);
+    setFeedbackSaved(false);
+  }, [session?.id]);
+  useEffect(() => {
+    if (!feedbackSaved) return;
+    const timer = window.setTimeout(() => setFeedbackSaved(false), 2500);
+    return () => window.clearTimeout(timer);
+  }, [feedbackSaved]);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [savingSettings, setSavingSettings] = useState(false);
   const [settingsNotice, setSettingsNotice] = useState<string | null>(null);
@@ -487,7 +500,9 @@ export function KcTutor({
           tutor={activeTutor}
           debugOpen={debugOpen}
           showDebug
+          feedbackSaved={feedbackSaved}
           panelOpen={panelOpen}
+          onFeedback={() => setFeedbackOpen(true)}
           sessionOpen={sessionOpen}
           onDebug={() => {
             setDebugOpen((open) => !open);
@@ -779,6 +794,7 @@ export function KcTutor({
             activeTutor={activeTutor}
             learnMode={learnMode}
             onActivity={setMood}
+            onReplyInFlight={learnMode ? setReplyInFlight : undefined}
             nextTopic={nextTopic ? { id: nextTopic.id, title: nextTopic.title } : null}
             homeHref={homeHref}
             topicCompleteStars={currentTopic ? topicStars(currentTopic) : 0}
@@ -810,6 +826,17 @@ export function KcTutor({
       {debugOpen ? <KcDebugPanel variables={variables} turns={turns} /> : null}
       {guidebookOpen && activePathUnit ? (
         <UnitGuidebookDrawer unit={activePathUnit} onClose={() => setGuidebookOpen(false)} />
+      ) : null}
+      {learnMode && feedbackOpen ? (
+        <TesterFeedbackDialog
+          session={session}
+          replyInFlight={replyInFlight}
+          onClose={() => setFeedbackOpen(false)}
+          onSaved={() => {
+            setFeedbackOpen(false);
+            setFeedbackSaved(true);
+          }}
+        />
       ) : null}
     </main>
   );

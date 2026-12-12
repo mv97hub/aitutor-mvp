@@ -254,6 +254,7 @@ def parent_chat_detail(
     detail = kc_chat_detail(db, session_id)
     detail.pop("prompts", None)
     detail.pop("token_usage", None)
+    detail.pop("tester_notes", None)
     detail["student"] = {"id": detail["student"]["id"], "display_name": detail["student"]["display_name"]}
     return ParentChatDetail(**detail)
 

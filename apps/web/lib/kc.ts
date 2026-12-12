@@ -1,4 +1,5 @@
 import type { SkillEndCard } from "./graph2";
+import type { TesterNote } from "./tester-feedback";
 
 export type KcType = "factual" | "procedural" | "conceptual" | "causal" | "synthesis";
 
@@ -596,6 +597,7 @@ export type KcChatDetail = {
   course: { id: string; code: string; title: string };
   component: { id: string; code: string; title: string; kc_type: string | null };
   messages: { id: string; role: "user" | "assistant"; content: string; seq: number; created_at: string }[];
+  tester_notes?: TesterNote[];
   prompts: {
     id: string;
     session_id: string;

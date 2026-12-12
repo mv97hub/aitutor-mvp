@@ -110,6 +110,7 @@ from app.models import (
     KcRequirement,
     KcSession,
     KcState,
+    KcTesterNote,
     KcTurnReceipt,
     KcVisit,
     Student,
@@ -5315,7 +5316,119 @@ def kc_chat_detail(db: Session, session_id: uuid.UUID) -> dict:
         ],
         "prompts": [kc_prompt_out(row) for row in session.prompts],
         "token_usage": session_token_usage(db, session.id),
+        "tester_notes": tester_notes_for_session(db, session),
     }
+
+
+def tester_note_out(row: KcTesterNote, *, course_title: str = "", kc_title: str = "") -> dict:
+    return {
+        "id": row.id,
+        "created_at": row.created_at,
+        "session_id": row.session_id,
+        "anchor_message_id": row.anchor_message_id,
+        "anchor_seq": row.anchor_seq,
+        "student_id": row.student_id,
+        "display_name": row.display_name,
+        "goal_id": row.goal_id,
+        "course_title": course_title,
+        "kc_id": row.kc_id,
+        "kc_title": kc_title,
+        "step_label": row.step_label,
+        "active_block_type": row.active_block_type,
+        "active_substep_label": row.active_substep_label,
+        "reply_in_flight": bool(row.reply_in_flight),
+        "note": row.note,
+        "suggestion": row.suggestion or "",
+        "tutor_profile_id": row.tutor_profile_id,
+        "tutor_model": row.tutor_model or "",
+    }
+
+
+def tester_notes_for_session(db: Session, session: KcSession) -> list[dict]:
+    rows = db.scalars(
+        select(KcTesterNote)
+        .where(KcTesterNote.session_id == session.id)
+        .order_by(KcTesterNote.created_at, KcTesterNote.id)
+    ).all()
+    goal = session.goal
+    node = session.component
+    course_title = goal.title if goal is not None else ""
+    kc_title = node.title if node is not None else ""
+    return [tester_note_out(row, course_title=course_title, kc_title=kc_title) for row in rows]
+
+
+def save_tester_note(
+    db: Session,
+    session: KcSession,
+    *,
+    note: str,
+    suggestion: str = "",
+    anchor_message_id: uuid.UUID | None = None,
+    reply_in_flight: bool = False,
+) -> dict:
+    """Store one tester note on this lesson. The transcript is left unchanged."""
+    student = db.get(Student, session.student_id)
+    if student is None:
+        raise HTTPException(status_code=404, detail="That child was not found.")
+    anchor = None
+    if anchor_message_id is not None:
+        anchor = db.get(KcMessage, anchor_message_id)
+        if anchor is None or anchor.session_id != session.id:
+            raise HTTPException(status_code=400, detail="That message is not part of this chat.")
+    live = session_out(db, session)
+    row = KcTesterNote(
+        session_id=session.id,
+        anchor_message_id=anchor.id if anchor is not None else None,
+        anchor_seq=anchor.seq if anchor is not None else None,
+        student_id=session.student_id,
+        display_name=student.display_name,
+        goal_id=session.goal_id,
+        kc_id=session.kc_id,
+        step_label=str(live.get("step_label") or ""),
+        active_block_type=str(live.get("active_block_type") or ""),
+        active_substep_label=str(live.get("active_substep_label") or ""),
+        reply_in_flight=reply_in_flight,
+        note=note,
+        suggestion=suggestion,
+        tutor_profile_id=session.tutor_profile_id,
+        tutor_model=str(live.get("tutor_model") or ""),
+    )
+    db.add(row)
+    db.flush()
+    goal = db.get(KcGoal, session.goal_id)
+    node = db.get(KcNode, session.kc_id)
+    return tester_note_out(
+        row,
+        course_title=goal.title if goal is not None else "",
+        kc_title=node.title if node is not None else "",
+    )
+
+
+def list_tester_notes(
+    db: Session,
+    *,
+    student_id: uuid.UUID | None = None,
+    course_id: uuid.UUID | None = None,
+    include_test: bool = True,
+) -> list[dict]:
+    stmt = (
+        select(KcTesterNote, KcGoal.title, KcNode.title)
+        .join(KcGoal, KcGoal.id == KcTesterNote.goal_id)
+        .join(KcNode, KcNode.id == KcTesterNote.kc_id)
+        .order_by(KcTesterNote.created_at.desc(), KcTesterNote.id.desc())
+    )
+    if student_id is not None:
+        stmt = stmt.where(KcTesterNote.student_id == student_id)
+    if course_id is not None:
+        stmt = stmt.where(KcTesterNote.goal_id == course_id)
+    if not include_test:
+        real_ids = select(Student.id).where(Student.is_test.is_(False))
+        stmt = stmt.where(KcTesterNote.student_id.in_(real_ids))
+    rows = db.execute(stmt).all()
+    return [
+        tester_note_out(note, course_title=course_title or "", kc_title=kc_title or "")
+        for note, course_title, kc_title in rows
+    ]
 
 
 def append_kc_model_prompt(

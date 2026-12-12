@@ -687,6 +687,47 @@ class TokenUsageIn(BaseModel):
     message_id: UUID | None = None
 
 
+class TesterNoteIn(BaseModel):
+    """What a person watching the lesson wants changed. Not a grade of the child."""
+
+    note: str = Field(min_length=1, max_length=2000)
+    suggestion: str = Field(default="", max_length=2000)
+    anchor_message_id: UUID | None = None
+    reply_in_flight: bool = False
+
+    @model_validator(mode="after")
+    def cleaned(self) -> "TesterNoteIn":
+        note = self.note.strip()
+        suggestion = self.suggestion.strip()
+        if not note:
+            raise ValueError("Say what feedback you want to provide.")
+        if len(note) > 2000 or len(suggestion) > 2000:
+            raise ValueError("Keep each field under 2,000 characters.")
+        return self.model_copy(update={"note": note, "suggestion": suggestion})
+
+
+class TesterNoteOut(BaseModel):
+    id: UUID
+    created_at: datetime
+    session_id: UUID
+    anchor_message_id: UUID | None = None
+    anchor_seq: int | None = None
+    student_id: UUID
+    display_name: str
+    goal_id: UUID
+    course_title: str = ""
+    kc_id: UUID
+    kc_title: str = ""
+    step_label: str = ""
+    active_block_type: str = ""
+    active_substep_label: str = ""
+    reply_in_flight: bool = False
+    note: str
+    suggestion: str = ""
+    tutor_profile_id: str | None = None
+    tutor_model: str = ""
+
+
 class KcChatDetail(BaseModel):
     id: UUID
     status: str
@@ -710,6 +751,7 @@ class KcChatDetail(BaseModel):
     messages: list[KcChatMessage]
     prompts: list[ModelPromptOut] = Field(default_factory=list)
     token_usage: SessionTokenUsage = Field(default_factory=SessionTokenUsage)
+    tester_notes: list[TesterNoteOut] = Field(default_factory=list)
 
 
 StudioDepth = Literal["survey", "standard", "go_deep"]

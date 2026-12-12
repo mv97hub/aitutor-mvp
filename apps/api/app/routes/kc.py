@@ -32,6 +32,8 @@ from app.kc import (
     kc_chat_detail,
     kc_chat_summaries,
     kc_prompt_out,
+    list_tester_notes,
+    save_tester_note,
     mark_node_complete,
     mark_ready,
     network,
@@ -107,7 +109,16 @@ from app.kc_placement import (
     start_unit_jump_placement,
     submit_warmup_check,
 )
-from app.schemas import KcChatDetail, KcChatSummary, ModelPromptIn, ModelPromptOut, TokenUsageIn, TokenUsageTurn
+from app.schemas import (
+    KcChatDetail,
+    KcChatSummary,
+    ModelPromptIn,
+    ModelPromptOut,
+    TesterNoteIn,
+    TesterNoteOut,
+    TokenUsageIn,
+    TokenUsageTurn,
+)
 from app.token_usage import record_token_usage, usage_out, usage_report
 
 router = APIRouter()
@@ -1040,6 +1051,32 @@ def list_kc_chats(
 @router.get("/kc/sessions/{session_id}", response_model=KcChatDetail)
 def get_kc_chat(session_id: uuid.UUID, db: Session = Depends(get_db)) -> KcChatDetail:
     return kc_chat_detail(db, session_id)
+
+
+@router.post("/kc/tutor/sessions/{session_id}/tester-notes", response_model=TesterNoteOut)
+def post_tester_note(
+    session_id: uuid.UUID, body: TesterNoteIn, db: Session = Depends(get_db)
+) -> dict:
+    return save_tester_note(
+        db,
+        _session_or_404(db, session_id),
+        note=body.note,
+        suggestion=body.suggestion,
+        anchor_message_id=body.anchor_message_id,
+        reply_in_flight=body.reply_in_flight,
+    )
+
+
+@router.get("/kc/tester-notes", response_model=list[TesterNoteOut])
+def get_tester_notes(
+    student_id: uuid.UUID | None = None,
+    course_id: uuid.UUID | None = None,
+    include_test: bool = True,
+    db: Session = Depends(get_db),
+) -> list[dict]:
+    return list_tester_notes(
+        db, student_id=student_id, course_id=course_id, include_test=include_test
+    )
 
 
 @router.post("/kc/prompt-tester")

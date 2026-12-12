@@ -34,6 +34,7 @@ export const menuSections: readonly MenuSection[] = [
     links: [
       { href: "/admin", label: "Admin" },
       { href: "/admin/kc-chats", label: "KC View Chats" },
+      { href: "/admin/tester-feedback", label: "Tester feedback" },
       { href: "/admin/agent-customizations", label: "AI Tutor Configurations" },
       { href: "/admin/ai-safety", label: "AI Safety" },
       { href: "/admin/token-usage", label: "Token usage" },

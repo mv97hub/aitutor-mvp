@@ -52,6 +52,7 @@ test("menu sections keep every destination under the six headers", () => {
   assert.deepEqual(byTitle["Administration"], [
     ["Admin", "/admin"],
     ["KC View Chats", "/admin/kc-chats"],
+    ["Tester feedback", "/admin/tester-feedback"],
     ["AI Tutor Configurations", "/admin/agent-customizations"],
     ["AI Safety", "/admin/ai-safety"],
     ["Token usage", "/admin/token-usage"],
