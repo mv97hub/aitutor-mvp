@@ -77,6 +77,7 @@ def _apply_child_profile_updates(student: Student, body, provided: set[str], *, 
         "challenge_appetite",
         "communication_tone",
         "learning_support",
+        "speech_mode",
         "interest_tags",
         "tutor_model",
     ):

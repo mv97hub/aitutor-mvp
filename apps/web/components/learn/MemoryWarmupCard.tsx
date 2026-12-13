@@ -1,10 +1,14 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 
 import { BoltIcon } from "@/components/learn/art/KinderIcons";
+import { ListenButton } from "@/components/learn/speech/ListenButton";
+import { VoiceComposerControls } from "@/components/learn/speech/VoiceComposerControls";
+import { useTutorSpeech } from "@/components/learn/speech/useTutorSpeech";
 import { api } from "@/lib/api";
+import { tutorAudioManager } from "@/lib/audio-manager";
 import { retentionPercent } from "@/lib/f5-placement";
 import type { KcWarmupItem, KcWarmupSubmitResponse } from "@/lib/kc";
 import { advanceWarmupIndex } from "@/lib/learn";
@@ -31,6 +35,17 @@ export function MemoryWarmupCard({
   const [result, setResult] = useState<KcWarmupSubmitResponse | null>(null);
   const [allDone, setAllDone] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const speech = useTutorSpeech({
+    studentId,
+    courseId,
+    surface: "warmup",
+  });
+
+  useEffect(() => {
+    return () => {
+      tutorAudioManager.stop();
+    };
+  }, []);
 
   if (!warmups.length) return null;
   const safeIndex = Math.min(currentIndex, warmups.length - 1);
@@ -39,6 +54,7 @@ export function MemoryWarmupCard({
 
   async function submit(payload: { choice_id?: string; answer?: string }) {
     if (busy || !active) return;
+    tutorAudioManager.stop();
     setBusy(true);
     setError(null);
     try {
@@ -69,6 +85,7 @@ export function MemoryWarmupCard({
   }
 
   function nextWarmup() {
+    tutorAudioManager.stop();
     const step = advanceWarmupIndex(warmups.length, safeIndex);
     setResult(null);
     setError(null);
@@ -118,7 +135,25 @@ export function MemoryWarmupCard({
 
       {expanded && !result && !allDone ? (
         <div className="learn-warmup-body">
-          <p className="learn-warmup-prompt">{active.prompt}</p>
+          {speech.audioToast ? (
+            <p className="speech-toast" role="status" data-testid="speech-toast">
+              {speech.audioToast}
+            </p>
+          ) : null}
+          <div className="speech-prompt-row">
+            <p className="learn-warmup-prompt">{active.prompt}</p>
+            <ListenButton
+              id={`warmup-${active.kc_id}-${safeIndex}`}
+              text={active.prompt}
+              ttsAvailable={speech.ttsAvailable}
+              studentId={studentId}
+              courseId={courseId}
+              surface="warmup"
+              presetId={speech.voicePreset}
+              cacheScope="shared_static"
+              compact
+            />
+          </div>
           {error ? (
             <p className="learn-warmup-error" role="alert">
               {error}
@@ -150,9 +185,28 @@ export function MemoryWarmupCard({
               <input
                 type="text"
                 value={answer}
-                onChange={(event) => setAnswer(event.target.value)}
+                onChange={(event) => {
+                  tutorAudioManager.stop();
+                  setAnswer(event.target.value);
+                }}
                 placeholder="Type what you remember…"
                 disabled={busy}
+              />
+              <VoiceComposerControls
+                asrAvailable={speech.asrAvailable}
+                studentId={studentId}
+                courseId={courseId}
+                surface="warmup"
+                disabled={busy}
+                allowAutoSend={false}
+                compact
+                onTranscript={(spoken) => {
+                  const trimmed = spoken.trim();
+                  if (!trimmed) return answer;
+                  const next = answer.trim() ? `${answer.trimEnd()} ${trimmed}` : trimmed;
+                  setAnswer(next);
+                  return next;
+                }}
               />
               <button type="submit" className="learn-btn primary" disabled={busy || !answer.trim()}>
                 {busy ? "Checking…" : "Check"}
@@ -164,13 +218,28 @@ export function MemoryWarmupCard({
 
       {result ? (
         <div className="learn-warmup-result">
-          <p className="dfa-inline-eyebrow">
-            {result.passed ? <BoltIcon size={16} /> : null}
-            <span>
-              {result.passed ? "Memory recharged to 100%! " : ""}
-              {result.feedback}
-            </span>
-          </p>
+          <div className="speech-prompt-row">
+            <p className="dfa-inline-eyebrow">
+              {result.passed ? <BoltIcon size={16} /> : null}
+              <span>
+                {result.passed ? "Memory recharged to 100%! " : ""}
+                {result.feedback}
+              </span>
+            </p>
+            {result.feedback ? (
+              <ListenButton
+                id={`warmup-feedback-${active.kc_id}-${safeIndex}`}
+                text={result.feedback}
+                ttsAvailable={speech.ttsAvailable}
+                studentId={studentId}
+                courseId={courseId}
+                surface="warmup"
+                presetId={speech.voicePreset}
+                cacheScope="ephemeral_turn"
+                compact
+              />
+            ) : null}
+          </div>
           {!result.passed ? (
             <button
               type="button"

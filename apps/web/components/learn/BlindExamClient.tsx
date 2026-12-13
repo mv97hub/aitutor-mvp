@@ -4,6 +4,10 @@ import { useEffect, useState } from "react";
 import Link from "next/link";
 
 import { BrandMark } from "@/components/BrandMark";
+import { ListenButton } from "@/components/learn/speech/ListenButton";
+import { VoiceComposerControls } from "@/components/learn/speech/VoiceComposerControls";
+import { useTutorSpeech } from "@/components/learn/speech/useTutorSpeech";
+import { tutorAudioManager } from "@/lib/audio-manager";
 import {
   formatExamPercent,
   formatHakeGain,
@@ -40,6 +44,17 @@ export function BlindExamClient({
   const [error, setError] = useState<string | null>(null);
   const [answers, setAnswers] = useState<Record<string, string>>({});
   const [result, setResult] = useState<BlindExamAttemptSummary | null>(null);
+  const speech = useTutorSpeech({
+    studentId,
+    courseId,
+    surface: "blind_exam",
+  });
+
+  useEffect(() => {
+    return () => {
+      tutorAudioManager.stop();
+    };
+  }, []);
 
   useEffect(() => {
     if (exam) return;
@@ -81,6 +96,7 @@ export function BlindExamClient({
   async function handleSubmit(event: React.FormEvent) {
     event.preventDefault();
     if (!exam || submitting) return;
+    tutorAudioManager.stop();
     setSubmitting(true);
     setError(null);
     try {
@@ -125,6 +141,12 @@ export function BlindExamClient({
       </header>
 
       <p className="blind-exam-sub">{subtitle}</p>
+
+      {speech.audioToast ? (
+        <p className="speech-toast" role="status" data-testid="speech-toast">
+          {speech.audioToast}
+        </p>
+      ) : null}
 
       {error ? (
         <div className="banner" role="alert">
@@ -200,15 +222,56 @@ export function BlindExamClient({
               <legend className="blind-exam-q-num">
                 Question {idx + 1} of {totalItems}
               </legend>
-              <p className="blind-exam-prompt">{item.prompt}</p>
-              {item.kind === "short_transfer" ? (
-                <textarea
-                  className="blind-exam-textarea"
-                  rows={3}
-                  placeholder="Write 1–3 clear sentences in your own words…"
-                  value={answers[item.id] ?? ""}
-                  onChange={(e) => setAnswers((prev) => ({ ...prev, [item.id]: e.target.value }))}
+              <div className="speech-prompt-row">
+                <p className="blind-exam-prompt">{item.prompt}</p>
+                <ListenButton
+                  id={`exam-${exam.id}-${item.id}`}
+                  text={item.prompt}
+                  ttsAvailable={speech.ttsAvailable}
+                  studentId={studentId}
+                  courseId={courseId}
+                  surface="blind_exam"
+                  presetId={speech.voicePreset}
+                  cacheScope="shared_static"
+                  compact
                 />
+              </div>
+              {item.kind === "short_transfer" ? (
+                <>
+                  <textarea
+                    className="blind-exam-textarea"
+                    rows={3}
+                    placeholder="Write 1–3 clear sentences in your own words…"
+                    value={answers[item.id] ?? ""}
+                    onChange={(e) => {
+                      tutorAudioManager.stop();
+                      setAnswers((prev) => ({ ...prev, [item.id]: e.target.value }));
+                    }}
+                  />
+                  <div className="speech-exam-voice">
+                    <VoiceComposerControls
+                      asrAvailable={speech.asrAvailable}
+                      studentId={studentId}
+                      courseId={courseId}
+                      surface="blind_exam"
+                      disabled={submitting}
+                      allowAutoSend={false}
+                      compact
+                      onTranscript={(spoken) => {
+                        const trimmed = spoken.trim();
+                        let merged = answers[item.id] ?? "";
+                        if (trimmed) {
+                          setAnswers((prev) => {
+                            const existing = prev[item.id] ?? "";
+                            merged = existing.trim() ? `${existing.trimEnd()} ${trimmed}` : trimmed;
+                            return { ...prev, [item.id]: merged };
+                          });
+                        }
+                        return merged;
+                      }}
+                    />
+                  </div>
+                </>
               ) : (
                 <div className="blind-exam-choices" role="radiogroup" aria-label={`Question ${idx + 1}`}>
                   {item.choices.map((choice) => {
@@ -223,7 +286,10 @@ export function BlindExamClient({
                           name={item.id}
                           value={choice.id}
                           checked={checked}
-                          onChange={() => setAnswers((prev) => ({ ...prev, [item.id]: choice.id }))}
+                          onChange={() => {
+                            tutorAudioManager.stop();
+                            setAnswers((prev) => ({ ...prev, [item.id]: choice.id }));
+                          }}
                         />
                         <span>
                           <strong>{choice.id.toUpperCase()}.</strong> {choice.text}

@@ -13,6 +13,7 @@ from sqlalchemy import (
     ForeignKey,
     Index,
     Integer,
+    LargeBinary,
     String,
     Text,
     TypeDecorator,
@@ -74,6 +75,12 @@ LEARNING_SUPPORTS = (
     "ell_language_support",
     "math_or_test_anxiety",
 )
+SPEECH_MODES = (
+    "two_way",
+    "listen_only",
+    "off",
+)
+DEFAULT_SPEECH_MODE = "two_way"
 INTEREST_TAGS = (
     "sports_and_games",
     "video_games",
@@ -186,6 +193,11 @@ def normalize_tutor_model(raw: object) -> str:
     return chosen if chosen in TUTOR_MODELS else DEFAULT_TUTOR_MODEL
 
 
+def normalize_speech_mode(raw: object) -> str:
+    val = str(raw or "").strip().lower()
+    return val if val in SPEECH_MODES else DEFAULT_SPEECH_MODE
+
+
 def default_child_profile(age: int | None = 10) -> dict:
     return {
         "tutor_model": DEFAULT_TUTOR_MODEL,
@@ -197,6 +209,7 @@ def default_child_profile(age: int | None = 10) -> dict:
         "challenge_appetite": "steady",
         "communication_tone": "warm_and_encouraging",
         "learning_support": "none",
+        "speech_mode": DEFAULT_SPEECH_MODE,
         "interest_tags": [],
         "interests": "",
         "avatar_preset": "",
@@ -255,6 +268,8 @@ def normalize_child_profile(
     supp = str(src.get("learning_support") or src.get("learning_accommodation") or "").strip()
     if supp in LEARNING_SUPPORTS:
         base["learning_support"] = supp
+
+    base["speech_mode"] = normalize_speech_mode(src.get("speech_mode"))
 
     base["interest_tags"] = normalize_interest_tags(src.get("interest_tags"))
 
@@ -1491,7 +1506,14 @@ class TutorTokenUsage(Base):
 
     __tablename__ = "tutor_token_usage"
     __table_args__ = (
-        CheckConstraint("kind IN ('speak', 'answer', 'judge')", name="ck_tutor_token_usage_kind"),
+        CheckConstraint(
+            "kind IN ('speak', 'answer', 'judge', 'tts', 'asr')",
+            name="ck_tutor_token_usage_kind",
+        ),
+        CheckConstraint(
+            "(kind IN ('speak', 'answer', 'judge') AND session_id IS NOT NULL) OR kind IN ('tts', 'asr')",
+            name="ck_tutor_token_usage_session_for_chat",
+        ),
         Index("ix_tutor_token_usage_student_created", "student_id", "created_at"),
         Index("ix_tutor_token_usage_created_at", "created_at"),
         Index("ix_tutor_token_usage_session_id", "session_id"),
@@ -1504,8 +1526,8 @@ class TutorTokenUsage(Base):
     student_id: Mapped[uuid.UUID] = mapped_column(
         ForeignKey("students.id", ondelete="CASCADE"), nullable=False
     )
-    session_id: Mapped[uuid.UUID] = mapped_column(
-        ForeignKey("kc_sessions.id", ondelete="CASCADE"), nullable=False
+    session_id: Mapped[uuid.UUID | None] = mapped_column(
+        ForeignKey("kc_sessions.id", ondelete="CASCADE"), nullable=True
     )
     course_id: Mapped[uuid.UUID | None] = mapped_column(
         ForeignKey("kc_goals.id", ondelete="SET NULL"), nullable=True
@@ -1519,6 +1541,34 @@ class TutorTokenUsage(Base):
     output_tokens: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
     cached_tokens: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
     total_tokens: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+
+
+class TtsAudioCache(Base):
+    """Tier-2 shared static curriculum TTS audio cache (zero child PII, bounded LRU)."""
+
+    __tablename__ = "tts_audio_cache"
+    __table_args__ = (
+        CheckConstraint(
+            "byte_length > 0 AND byte_length <= 524288",
+            name="ck_tts_audio_cache_byte_length",
+        ),
+        Index("ix_tts_audio_cache_last_accessed", "last_accessed_at"),
+    )
+
+    cache_key: Mapped[str] = mapped_column(String(64), primary_key=True)
+    model: Mapped[str] = mapped_column(String(120), nullable=False)
+    voice_preset: Mapped[str] = mapped_column(String(40), nullable=False)
+    speed: Mapped[str] = mapped_column(String(8), nullable=False)
+    mime_type: Mapped[str] = mapped_column(String(32), nullable=False, default="audio/mpeg")
+    byte_length: Mapped[int] = mapped_column(Integer, nullable=False)
+    audio_bytes: Mapped[bytes] = mapped_column(LargeBinary, nullable=False)
+    hit_count: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=_utcnow, server_default=func.now(), nullable=False
+    )
+    last_accessed_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=_utcnow, server_default=func.now(), nullable=False
+    )
 
 
 class KcCreatorMessage(Base):

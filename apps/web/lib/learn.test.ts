@@ -57,13 +57,16 @@ test("a new learner write includes the avatar, the persona fields, and the tutor
     interest_tags: string[];
     interests: string;
     tutor_model: string;
+    speech_mode: string;
   };
   assert.equal(profile.avatar_preset, "fox");
   assert.deepEqual(profile.interest_tags, ["space_and_science", "video_games"]);
   assert.equal(profile.interests, "rockets");
   assert.equal(profile.tutor_model, "gpt-4.1");
   assert.equal(body.tutor_model, "gpt-4.1");
-  assert.equal(Object.keys(profile).length, 13);
+  assert.equal(profile.speech_mode, "two_way");
+  assert.equal(body.speech_mode, "two_way");
+  assert.equal(Object.keys(profile).length, 14);
 });
 
 test("topic stars and a passed block use the child star rules", () => {

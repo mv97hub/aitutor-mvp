@@ -14,6 +14,7 @@ export type ParentPolicyLocks = {
   gentler_socratic?: boolean;
   stretch_challenge?: boolean;
   anchor_in_interest?: string;
+  speech_mode?: "two_way" | "listen_only" | "off" | null;
 };
 
 export type RecommendedIntervention = {
@@ -171,6 +172,9 @@ export function activeLockLabels(locks: ParentPolicyLocks | undefined | null): s
   if (locks.gentler_socratic) out.push("Gentler Socratic challenge");
   if (locks.stretch_challenge) out.push("Stretch challenge");
   if (locks.anchor_in_interest) out.push(`Anchor in ${locks.anchor_in_interest}`);
+  if (locks.speech_mode === "two_way") out.push("Voice: Two-way");
+  else if (locks.speech_mode === "listen_only") out.push("Voice: Read-aloud only");
+  else if (locks.speech_mode === "off") out.push("Voice: Off");
   return out;
 }
 

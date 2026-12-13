@@ -77,6 +77,7 @@ def student_out(student) -> StudentOut:
         challenge_appetite=cp["challenge_appetite"],
         communication_tone=cp["communication_tone"],
         learning_support=cp["learning_support"],
+        speech_mode=cp["speech_mode"],
         interest_tags=list(cp["interest_tags"]),
         tutor_model=cp["tutor_model"],
         child_profile=cp,

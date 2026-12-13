@@ -27,6 +27,7 @@ from app.graph2.state import (
     is_harness_student_or_session,
 )
 from app.models import (
+    SPEECH_MODES,
     KcGoal,
     KcNode,
     KcSession,
@@ -80,6 +81,7 @@ ALLOWED_LOCK_KEYS = {
     "gentler_socratic",
     "stretch_challenge",
     "anchor_in_interest",
+    "speech_mode",
 }
 
 
@@ -150,6 +152,18 @@ def normalize_parent_locks(raw: dict | None, existing: dict | None = None) -> di
         else:
             cleaned = " ".join(str(val).split())[:MAX_INTEREST_LEN]
             merged["anchor_in_interest"] = cleaned
+    if "speech_mode" in raw:
+        val = raw["speech_mode"]
+        if val is None or str(val).strip() == "":
+            merged.pop("speech_mode", None)
+        else:
+            mode = str(val).strip().lower()
+            if mode not in SPEECH_MODES:
+                raise HTTPException(
+                    status_code=422,
+                    detail="speech_mode must be two_way, listen_only, or off.",
+                )
+            merged["speech_mode"] = mode
     return merged
 
 

@@ -97,6 +97,51 @@ def record_token_usage(
     return row
 
 
+def record_speech_usage(
+    db: Session,
+    *,
+    student_id: uuid.UUID,
+    kind: str,
+    model: str,
+    input_tokens: object,
+    output_tokens: object,
+    cached_tokens: object = 0,
+    session_id: uuid.UUID | None = None,
+    course_id: uuid.UUID | None = None,
+) -> TutorTokenUsage:
+    if kind not in {"tts", "asr"}:
+        raise HTTPException(status_code=422, detail="Speech usage kind must be tts or asr.")
+    student = db.get(Student, student_id)
+    if student is None:
+        raise HTTPException(status_code=404, detail="That child was not found.")
+    resolved_session_id: uuid.UUID | None = None
+    resolved_course_id = course_id
+    if session_id is not None:
+        sess = db.get(KcSession, session_id)
+        if sess is not None and sess.student_id == student_id:
+            resolved_session_id = sess.id
+            if resolved_course_id is None:
+                resolved_course_id = sess.goal_id
+    incoming = _count(input_tokens)
+    outgoing = _count(output_tokens)
+    cached = _count(cached_tokens)
+    row = TutorTokenUsage(
+        student_id=student_id,
+        session_id=resolved_session_id,
+        course_id=resolved_course_id,
+        message_id=None,
+        kind=kind,
+        model=(model or "").strip()[:120],
+        input_tokens=incoming,
+        output_tokens=outgoing,
+        cached_tokens=cached,
+        total_tokens=incoming + outgoing,
+    )
+    db.add(row)
+    db.flush()
+    return row
+
+
 def usage_out(row: TutorTokenUsage) -> dict:
     return {
         "id": row.id,
@@ -146,6 +191,9 @@ MODEL_TOKEN_PRICES: dict[str, tuple[Decimal, Decimal, Decimal]] = {
     "gpt-6.1-sol": (Decimal("2"), Decimal("0.10"), Decimal("10")),
     "~deepseek/deepseek-flash-latest": (Decimal("0.022"), Decimal("0.004"), Decimal("0.40")),
     "deepseek/deepseek-flash-latest": (Decimal("0.022"), Decimal("0.004"), Decimal("0.40")),
+    "qwen/qwen-audio-3.1-tts-next": (Decimal("0.93"), Decimal("0.93"), Decimal("1.87")),
+    "qwen/qwen-audio-3.1-tts-flash": (Decimal("0.23"), Decimal("0.23"), Decimal("1.87")),
+    "qwen/qwen-audio-3.1-asr-flash": (Decimal("0.15"), Decimal("0.15"), Decimal("0.47")),
 }
 
 
