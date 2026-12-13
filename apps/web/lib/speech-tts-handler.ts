@@ -14,8 +14,8 @@ import { embeddedDesktopForbiddenResponse, isEmbeddedDesktopRequest } from "./sp
 import { EPHEMERAL_TURN_TTL_MS, TtsLruCache, sharedTtsLruCache } from "./tts-lru-cache.ts";
 
 const OPENROUTER_SPEECH_URL = "https://openrouter.ai/api/v1/audio/speech";
-const PRIMARY_TIMEOUT_MS = 12_000;
-const FALLBACK_TIMEOUT_MS = 8_000;
+const PRIMARY_TIMEOUT_MS = 8_000;
+const FALLBACK_TIMEOUT_MS = 12_000;
 const MAX_PG_CACHE_BYTES = 512 * 1024;
 
 export type TtsHandlerDeps = {
@@ -193,12 +193,11 @@ export async function handleTtsPost(req: Request, deps: TtsHandlerDeps = {}): Pr
     const timeoutMs = isFallback
       ? (deps.fallbackTimeoutMs ?? FALLBACK_TIMEOUT_MS)
       : (deps.primaryTimeoutMs ?? PRIMARY_TIMEOUT_MS);
-    const payload = isFallback
+    const isPromptDrivenNext = model.includes("tts-next");
+    const payload = isPromptDrivenNext
       ? {
           model,
-          voice: preset.flashVoice,
-          instructions: preset.stylePrompt,
-          input: cleanText,
+          input: buildTtsNextInput(preset, cleanText),
           response_format: "mp3",
           speed,
           stream_format: "audio",
@@ -206,7 +205,9 @@ export async function handleTtsPost(req: Request, deps: TtsHandlerDeps = {}): Pr
         }
       : {
           model,
-          input: buildTtsNextInput(preset, cleanText),
+          voice: preset.flashVoice,
+          instructions: preset.stylePrompt,
+          input: cleanText,
           response_format: "mp3",
           speed,
           stream_format: "audio",

@@ -97,7 +97,9 @@ test("test_tts_sends_data_collection_deny_and_streams_audio: sanitizes text, cal
   assert.deepEqual(bytes, FAKE_MP3);
 
   assert.equal(openRouterBodies.length, 1);
-  assert.equal(openRouterBodies[0].model, "qwen/qwen-audio-3.1-tts-next");
+  assert.equal(openRouterBodies[0].model, "qwen/qwen-audio-3.1-tts-flash");
+  assert.equal(openRouterBodies[0].voice, "Luna_v3.1");
+  assert.equal(typeof openRouterBodies[0].instructions, "string");
   assert.equal(openRouterBodies[0].response_format, "mp3");
   assert.equal(openRouterBodies[0].stream_format, "audio");
   assert.deepEqual(openRouterBodies[0].provider, { data_collection: "deny", allow_fallbacks: false });
@@ -188,9 +190,9 @@ test("test_tts_shared_static_two_tier_cache_hit: Tier-1 RAM hit and Tier-2 Postg
   );
 });
 
-test("test_tts_failover_to_tts_flash_and_clean_503: primary 502 retries once on tts-flash; dual failure returns 503 TTS_UNAVAILABLE", async () => {
+test("test_tts_failover_to_fallback_and_clean_503: primary 502 retries once on tts-next; dual failure returns 503 TTS_UNAVAILABLE", async () => {
   const seenModels: string[] = [];
-  let flashSucceeds = true;
+  let fallbackSucceeds = true;
 
   const mockFetch = (async (input: string | URL | Request, init?: RequestInit) => {
     const url = String(input);
@@ -198,21 +200,21 @@ test("test_tts_failover_to_tts_flash_and_clean_503: primary 502 retries once on 
     if (url === "https://openrouter.ai/api/v1/audio/speech") {
       const payload = JSON.parse(String(init?.body || "{}"));
       seenModels.push(String(payload.model));
-      if (payload.model === "qwen/qwen-audio-3.1-tts-next") {
-        return new Response("upstream bad gateway", { status: 502 });
-      }
       if (payload.model === "qwen/qwen-audio-3.1-tts-flash") {
-        if (!flashSucceeds) return new Response("flash down", { status: 503 });
         assert.equal(payload.voice, "Eric_v3.1");
         assert.equal(typeof payload.instructions, "string");
-        assert.equal(String(payload.input).includes("[Speaker style:"), false);
+        return new Response("upstream bad gateway", { status: 502 });
+      }
+      if (payload.model === "qwen/qwen-audio-3.1-tts-next") {
+        if (!fallbackSucceeds) return new Response("next down", { status: 503 });
+        assert.equal(String(payload.input).includes("[Speaker style:"), true);
         return new Response(FAKE_MP3, { status: 200, headers: { "Content-Type": "audio/mpeg" } });
       }
     }
     return Response.json({ ok: true });
   }) as typeof fetch;
 
-  // 1. Primary 502 -> automatic single fallback to tts-flash succeeds
+  // 1. Primary 502 -> automatic single fallback to tts-next succeeds
   const r1 = await handleTtsPost(
     new Request("http://localhost:3000/api/kc/speech/tts", {
       method: "POST",
@@ -223,10 +225,10 @@ test("test_tts_failover_to_tts_flash_and_clean_503: primary 502 retries once on 
   );
   assert.equal(r1.status, 200);
   assert.equal(r1.headers.get("X-TTS-Fallback"), "1");
-  assert.deepEqual(seenModels, ["qwen/qwen-audio-3.1-tts-next", "qwen/qwen-audio-3.1-tts-flash"]);
+  assert.deepEqual(seenModels, ["qwen/qwen-audio-3.1-tts-flash", "qwen/qwen-audio-3.1-tts-next"]);
 
   // 2. Dual failure -> structured 503 TTS_UNAVAILABLE
-  flashSucceeds = false;
+  fallbackSucceeds = false;
   const r2 = await handleTtsPost(
     new Request("http://localhost:3000/api/kc/speech/tts", {
       method: "POST",

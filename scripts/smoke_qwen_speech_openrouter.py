@@ -23,7 +23,7 @@ import urllib.error
 import urllib.request
 
 OPENROUTER_BASE = os.environ.get("OPENROUTER_BASE_URL", "https://openrouter.ai/api/v1").rstrip("/")
-TTS_MODEL = os.environ.get("SPEECH_TTS_MODEL", "qwen/qwen-audio-3.1-tts-next")
+TTS_MODEL = os.environ.get("SPEECH_TTS_MODEL", "qwen/qwen-audio-3.1-tts-flash")
 ASR_MODEL = os.environ.get("SPEECH_ASR_MODEL", "qwen/qwen-audio-3.1-asr-flash")
 
 
@@ -36,7 +36,9 @@ def main() -> int:
     phrase = "Welcome back! Let us explore how plants turn sunlight into food."
     tts_payload = {
         "model": TTS_MODEL,
-        "input": f"[Speaker style: Warm, upbeat human learning coach for a curious kid.]\n{phrase}",
+        "voice": "Eric_v3.1",
+        "instructions": "Friendly, upbeat human learning coach for a curious kid.",
+        "input": phrase,
         "response_format": "mp3",
         "speed": 1.0,
         "stream_format": "audio",

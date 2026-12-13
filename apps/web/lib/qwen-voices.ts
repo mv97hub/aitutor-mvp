@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto";
 
-export const QWEN_TTS_PRIMARY_MODEL = "qwen/qwen-audio-3.1-tts-next";
-export const QWEN_TTS_FALLBACK_MODEL = "qwen/qwen-audio-3.1-tts-flash";
+export const QWEN_TTS_PRIMARY_MODEL = "qwen/qwen-audio-3.1-tts-flash";
+export const QWEN_TTS_FALLBACK_MODEL = "qwen/qwen-audio-3.1-tts-next";
 export const QWEN_ASR_MODEL = "qwen/qwen-audio-3.1-asr-flash";
 export const MAX_TTS_INPUT_CHARS = 1600;
 
