@@ -30,6 +30,7 @@ class StudentOut(BaseModel):
     challenge_appetite: str = "steady"
     communication_tone: str = "warm_and_encouraging"
     learning_support: str = "none"
+    speech_mode: str = "two_way"
     interest_tags: list[str] = Field(default_factory=list)
     tutor_model: str = "gpt-4.1"
     child_profile: dict = Field(default_factory=dict)
@@ -58,6 +59,7 @@ class StudentCreate(BaseModel):
     challenge_appetite: str | None = None
     communication_tone: str | None = None
     learning_support: str | None = None
+    speech_mode: str | None = None
     interest_tags: list[str] | None = None
     tutor_model: str | None = None
     child_profile: dict | None = None
@@ -83,6 +85,7 @@ class StudentPatch(BaseModel):
     challenge_appetite: str | None = None
     communication_tone: str | None = None
     learning_support: str | None = None
+    speech_mode: str | None = None
     interest_tags: list[str] | None = None
     tutor_model: str | None = None
     child_profile: dict | None = None

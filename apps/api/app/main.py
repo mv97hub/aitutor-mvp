@@ -20,6 +20,7 @@ from app.routes.catalog import router as catalog_router
 from app.routes.kc import router as kc_router
 from app.routes.parents import router as parents_router
 from app.routes.sessions import router as sessions_router
+from app.routes.speech import router as speech_router
 from app.routes.studio import router as studio_router
 from app.routes.teacher_share import router as teacher_share_router
 from app.routes.tutor_profile import router as tutor_profile_router
@@ -38,6 +39,7 @@ app.include_router(sessions_router)
 app.include_router(tutor_profile_router)
 app.include_router(studio_router)
 app.include_router(kc_router)
+app.include_router(speech_router)
 app.include_router(habits_router)
 app.include_router(graph2_router)
 app.include_router(blind_exam_router)
