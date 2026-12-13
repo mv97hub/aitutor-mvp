@@ -1,7 +1,7 @@
 # Two-Way Speech in Tutor (`Qwen Audio 3.1` ASR + Prompt-Driven TTS) — Architecture & E2E TDD Engineering Scope
 
 - **Date:** 2026-12-12
-- **Status:** Owner-Scoped Specification (Ready for Review & E2E TDD Implementation)
+- **Status:** Owner-Approved Specification (Approved 2026-12-13 · Ready for E2E TDD Implementation)
 - **Target Repository:** `mv97hub/aitutor-mvp` (*"Duolingo for Anything"* — Web & Mobile Tutor)
 - **Models Selected (via OpenRouter):**
   - **Speech Production (TTS Primary):** `qwen/qwen-audio-3.1-tts-next` (`POST https://openrouter.ai/api/v1/audio/speech`, `$0.93/M` input · `$1.87/M` output)
