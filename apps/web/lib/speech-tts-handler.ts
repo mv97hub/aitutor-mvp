@@ -14,8 +14,8 @@ import { embeddedDesktopForbiddenResponse, isEmbeddedDesktopRequest } from "./sp
 import { EPHEMERAL_TURN_TTL_MS, TtsLruCache, sharedTtsLruCache } from "./tts-lru-cache.ts";
 
 const OPENROUTER_SPEECH_URL = "https://openrouter.ai/api/v1/audio/speech";
-const PRIMARY_TIMEOUT_MS = 3500;
-const FALLBACK_TIMEOUT_MS = 2500;
+const PRIMARY_TIMEOUT_MS = 12_000;
+const FALLBACK_TIMEOUT_MS = 8_000;
 const MAX_PG_CACHE_BYTES = 512 * 1024;
 
 export type TtsHandlerDeps = {
@@ -182,11 +182,14 @@ export async function handleTtsPost(req: Request, deps: TtsHandlerDeps = {}): Pr
   if (!apiKey) {
     return Response.json(
       { detail: "Voice playback is temporarily resting — keep reading below!", code: "TTS_UNAVAILABLE" },
-      { status: 503 },
+      { status: 503, headers: { "X-TTS-Failure-Stage": "missing-key" } },
     );
   }
 
-  const callOpenRouterTts = async (model: string, isFallback: boolean): Promise<Response | null> => {
+  const callOpenRouterTts = async (
+    model: string,
+    isFallback: boolean,
+  ): Promise<{ res: Response | null; reason: string }> => {
     const timeoutMs = isFallback
       ? (deps.fallbackTimeoutMs ?? FALLBACK_TIMEOUT_MS)
       : (deps.primaryTimeoutMs ?? PRIMARY_TIMEOUT_MS);
@@ -194,6 +197,7 @@ export async function handleTtsPost(req: Request, deps: TtsHandlerDeps = {}): Pr
       ? {
           model,
           voice: preset.flashVoice,
+          instructions: preset.stylePrompt,
           input: cleanText,
           response_format: "mp3",
           speed,
@@ -221,26 +225,39 @@ export async function handleTtsPost(req: Request, deps: TtsHandlerDeps = {}): Pr
         body: JSON.stringify(payload),
         signal: AbortSignal.timeout(timeoutMs),
       });
-      if (!res.ok) return null;
-      return res;
-    } catch {
-      return null;
+      if (!res.ok) {
+        const errHint = (await res.text().catch(() => "")).slice(0, 120).replace(/\s+/g, " ");
+        console.warn("[speech/tts] upstream error", { model, status: res.status, errHint });
+        return { res: null, reason: `http-${res.status}` };
+      }
+      return { res, reason: "ok" };
+    } catch (err) {
+      const reason = err instanceof Error && (err.name === "TimeoutError" || err.name === "AbortError") ? "timeout" : "network";
+      console.warn("[speech/tts] upstream exception", { model, reason });
+      return { res: null, reason };
     }
   };
 
   let usedModel = QWEN_TTS_PRIMARY_MODEL;
   let usedFallback = false;
-  let upstream = await callOpenRouterTts(QWEN_TTS_PRIMARY_MODEL, false);
+  const primaryAttempt = await callOpenRouterTts(QWEN_TTS_PRIMARY_MODEL, false);
+  let upstream = primaryAttempt.res;
+  let fallbackReason = "skipped";
   if (!upstream) {
     usedModel = QWEN_TTS_FALLBACK_MODEL;
     usedFallback = true;
-    upstream = await callOpenRouterTts(QWEN_TTS_FALLBACK_MODEL, true);
+    const fallbackAttempt = await callOpenRouterTts(QWEN_TTS_FALLBACK_MODEL, true);
+    upstream = fallbackAttempt.res;
+    fallbackReason = fallbackAttempt.reason;
   }
 
   if (!upstream) {
     return Response.json(
       { detail: "Voice playback is temporarily resting — keep reading below!", code: "TTS_UNAVAILABLE" },
-      { status: 503 },
+      {
+        status: 503,
+        headers: { "X-TTS-Failure-Stage": `primary:${primaryAttempt.reason},fallback:${fallbackReason}` },
+      },
     );
   }
 

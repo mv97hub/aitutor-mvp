@@ -36,12 +36,10 @@ def main() -> int:
     phrase = "Welcome back! Let us explore how plants turn sunlight into food."
     tts_payload = {
         "model": TTS_MODEL,
-        "input": phrase,
-        "voice": "Ethan",
+        "input": f"[Speaker style: Warm, upbeat human learning coach for a curious kid.]\n{phrase}",
         "response_format": "mp3",
         "speed": 1.0,
-        "seed": 4102,
-        "instructions": "Speak as a warm, upbeat coach for a curious kid.",
+        "stream_format": "audio",
         "provider": {"data_collection": "deny", "allow_fallbacks": False},
     }
 

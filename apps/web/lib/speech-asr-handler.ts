@@ -166,9 +166,11 @@ export async function handleAsrPost(req: Request, deps: AsrHandlerDeps = {}): Pr
     });
 
     if (!upstream.ok) {
+      const errHint = (await upstream.text().catch(() => "")).slice(0, 120).replace(/\s+/g, " ");
+      console.warn("[speech/asr] upstream error", { status: upstream.status, errHint });
       return Response.json(
         { detail: "Could not hear that clearly — try again or type your answer!", code: "ASR_UPSTREAM_ERROR" },
-        { status: 503 },
+        { status: 503, headers: { "X-ASR-Failure-Stage": `http-${upstream.status}` } },
       );
     }
 
@@ -180,10 +182,12 @@ export async function handleAsrPost(req: Request, deps: AsrHandlerDeps = {}): Pr
     const est = estimateAsrTokens(durationMs, transcript);
     inputTokens = Number(parsed.usage?.input_tokens ?? parsed.usage?.prompt_tokens ?? est.inputTokens) || est.inputTokens;
     outputTokens = Number(parsed.usage?.output_tokens ?? parsed.usage?.completion_tokens ?? est.outputTokens) || est.outputTokens;
-  } catch {
+  } catch (err) {
+    const reason = err instanceof Error && (err.name === "TimeoutError" || err.name === "AbortError") ? "timeout" : "network";
+    console.warn("[speech/asr] upstream exception", { reason });
     return Response.json(
       { detail: "Could not hear that clearly — try again or type your answer!", code: "ASR_UPSTREAM_ERROR" },
-      { status: 503 },
+      { status: 503, headers: { "X-ASR-Failure-Stage": reason } },
     );
   } finally {
     // Wipe ephemeral child audio buffer from RAM immediately.

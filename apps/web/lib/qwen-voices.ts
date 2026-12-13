@@ -27,7 +27,7 @@ export const QWEN_VOICE_PRESETS: Record<VoicePresetId, VoicePresetSpec> = {
     seed: 4101,
     stylePrompt:
       "Warm, calm, reassuring human tutor voice; unhurried cadence, gentle encouraging inflection, zero sharp emphasis or theatrical urgency, clear articulation for a young learner.",
-    flashVoice: "Cherry",
+    flashVoice: "Emily_v3.1",
   },
   warm_coach: {
     id: "warm_coach",
@@ -35,7 +35,7 @@ export const QWEN_VOICE_PRESETS: Record<VoicePresetId, VoicePresetSpec> = {
     seed: 4102,
     stylePrompt:
       "Friendly, upbeat human learning coach; clear natural conversational warmth, steady supportive energy, crisp consonants, encouraging without sounding childish.",
-    flashVoice: "Ethan",
+    flashVoice: "Eric_v3.1",
   },
   calm_mentor: {
     id: "calm_mentor",
@@ -43,7 +43,7 @@ export const QWEN_VOICE_PRESETS: Record<VoicePresetId, VoicePresetSpec> = {
     seed: 4103,
     stylePrompt:
       "Thoughtful, composed academic mentor; clear measured pacing, warm intellectual curiosity, natural pauses at clause boundaries.",
-    flashVoice: "Serena",
+    flashVoice: "Luna_v3.1",
   },
   storyteller: {
     id: "storyteller",
@@ -51,7 +51,7 @@ export const QWEN_VOICE_PRESETS: Record<VoicePresetId, VoicePresetSpec> = {
     seed: 4104,
     stylePrompt:
       "Expressive, engaging audiobook narrator for young readers; vivid warmth, clear sentence rhythm, natural wonder on questions without exaggerated cartoon voices.",
-    flashVoice: "Chelsie",
+    flashVoice: "Ava_v3.1",
   },
   curious_explorer: {
     id: "curious_explorer",
@@ -59,7 +59,7 @@ export const QWEN_VOICE_PRESETS: Record<VoicePresetId, VoicePresetSpec> = {
     seed: 4105,
     stylePrompt:
       "Bright, curious science and field-guide companion; observant friendly tone, crisp diction on technical terms, inviting and collaborative.",
-    flashVoice: "Cherry",
+    flashVoice: "Luca_v3.1",
   },
 };
 

@@ -41,7 +41,7 @@ VOICE_PRESETS: dict[str, dict[str, object]] = {
             "Warm, calm, reassuring human tutor voice; unhurried cadence, gentle encouraging "
             "inflection, zero sharp emphasis or theatrical urgency, clear articulation for a young learner."
         ),
-        "flash_voice": "Cherry",
+        "flash_voice": "Emily_v3.1",
     },
     "warm_coach": {
         "id": "warm_coach",
@@ -51,7 +51,7 @@ VOICE_PRESETS: dict[str, dict[str, object]] = {
             "Friendly, upbeat human learning coach; clear natural conversational warmth, steady "
             "supportive energy, crisp consonants, encouraging without sounding childish."
         ),
-        "flash_voice": "Ethan",
+        "flash_voice": "Eric_v3.1",
     },
     "calm_mentor": {
         "id": "calm_mentor",
@@ -61,7 +61,7 @@ VOICE_PRESETS: dict[str, dict[str, object]] = {
             "Thoughtful, composed academic mentor; clear measured pacing, warm intellectual "
             "curiosity, natural pauses at clause boundaries."
         ),
-        "flash_voice": "Serena",
+        "flash_voice": "Luna_v3.1",
     },
     "storyteller": {
         "id": "storyteller",
@@ -71,7 +71,7 @@ VOICE_PRESETS: dict[str, dict[str, object]] = {
             "Expressive, engaging audiobook narrator for young readers; vivid warmth, clear "
             "sentence rhythm, natural wonder on questions without exaggerated cartoon voices."
         ),
-        "flash_voice": "Chelsie",
+        "flash_voice": "Ava_v3.1",
     },
     "curious_explorer": {
         "id": "curious_explorer",
@@ -81,7 +81,7 @@ VOICE_PRESETS: dict[str, dict[str, object]] = {
             "Bright, curious science and field-guide companion; observant friendly tone, crisp "
             "diction on technical terms, inviting and collaborative."
         ),
-        "flash_voice": "Cherry",
+        "flash_voice": "Luca_v3.1",
     },
 }
 

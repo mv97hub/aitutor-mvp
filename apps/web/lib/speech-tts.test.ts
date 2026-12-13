@@ -203,7 +203,8 @@ test("test_tts_failover_to_tts_flash_and_clean_503: primary 502 retries once on 
       }
       if (payload.model === "qwen/qwen-audio-3.1-tts-flash") {
         if (!flashSucceeds) return new Response("flash down", { status: 503 });
-        assert.equal(payload.voice, "Ethan");
+        assert.equal(payload.voice, "Eric_v3.1");
+        assert.equal(typeof payload.instructions, "string");
         assert.equal(String(payload.input).includes("[Speaker style:"), false);
         return new Response(FAKE_MP3, { status: 200, headers: { "Content-Type": "audio/mpeg" } });
       }
