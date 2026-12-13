@@ -9153,3 +9153,247 @@ textarea.lib-comment-box:disabled,
   .lib-blank td::before,
   .lib-blank td::after { content: none; }
 }
+
+
+/* --------------------------------------------------------------------------
+ * Two-Way Qwen Audio 3.1 Speech UI (Deck Cool Palette: #2367D8 / #2F9D62 / #F4BF12)
+ * -------------------------------------------------------------------------- */
+
+.dfa-stage-card-head-right {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.speech-listen-group {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin-left: auto;
+}
+
+.speech-listen-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 4px 10px;
+  border-radius: 999px;
+  border: 1.5px solid #d5e2f5;
+  background: #fbfdff;
+  color: #142034;
+  font-size: 0.78rem;
+  font-weight: 700;
+  cursor: pointer;
+  transition: background 140ms ease, border-color 140ms ease, transform 120ms ease;
+}
+
+.speech-listen-btn:hover {
+  background: #edf4ff;
+  border-color: #2367d8;
+  color: #2367d8;
+}
+
+.speech-listen-btn.is-playing {
+  background: #2367d8;
+  border-color: #1b52ad;
+  color: #ffffff;
+}
+
+.speech-listen-btn.is-loading {
+  opacity: 0.8;
+  cursor: wait;
+}
+
+.speech-speed-pill {
+  padding: 3px 8px;
+  border-radius: 999px;
+  border: 1.5px solid #2367d8;
+  background: #eef4ff;
+  color: #1b52ad;
+  font-size: 0.72rem;
+  font-weight: 800;
+  cursor: pointer;
+}
+
+.speech-composer-controls {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin-right: auto;
+}
+
+.speech-mic-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 7px 13px;
+  border-radius: 999px;
+  border: 1.5px solid #c9daf6;
+  border-bottom-width: 3px;
+  background: #fbfdff;
+  color: #2367d8;
+  font-size: 0.84rem;
+  font-weight: 700;
+  cursor: pointer;
+  transition: background 140ms ease, transform 100ms ease;
+}
+
+.speech-mic-btn:hover:not(:disabled) {
+  background: #eef4ff;
+}
+
+.speech-mic-btn:active:not(:disabled) {
+  transform: translateY(1px);
+}
+
+.speech-mic-btn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.speech-recording-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 5px 10px;
+  border-radius: 999px;
+  border: 1.5px solid #2367d8;
+  background: #edf4ff;
+  color: #142034;
+  font-size: 0.8rem;
+  font-weight: 700;
+}
+
+.speech-pulse-dot {
+  width: 9px;
+  height: 9px;
+  border-radius: 999px;
+  background: #2367d8;
+  animation: speech-dot-pulse 1.1s ease-in-out infinite;
+}
+
+@keyframes speech-dot-pulse {
+  0%, 100% { transform: scale(1); opacity: 1; }
+  50% { transform: scale(1.35); opacity: 0.55; }
+}
+
+.speech-timer {
+  font-variant-numeric: tabular-nums;
+  color: #1b52ad;
+}
+
+.speech-stop-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 4px 10px;
+  border-radius: 999px;
+  border: none;
+  background: #2f9d62;
+  color: #ffffff;
+  font-size: 0.78rem;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.speech-cancel-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 4px 8px;
+  border-radius: 999px;
+  border: 1px solid #cbd5e1;
+  background: #ffffff;
+  color: #475569;
+  font-size: 0.75rem;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.speech-transcribing-pill {
+  display: inline-flex;
+  align-items: center;
+  padding: 6px 12px;
+  border-radius: 999px;
+  background: #edf4ff;
+  color: #1b52ad;
+  font-size: 0.8rem;
+  font-weight: 700;
+}
+
+.speech-autosend-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 5px 11px;
+  border-radius: 999px;
+  border: 1.5px solid #2f9d62;
+  background: #effaf3;
+  color: #166534;
+  font-size: 0.79rem;
+  font-weight: 700;
+}
+
+.speech-handsfree-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 6px 11px;
+  border-radius: 999px;
+  border: 1.5px solid #d5e2f5;
+  background: #ffffff;
+  color: #475569;
+  font-size: 0.78rem;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.speech-handsfree-btn.is-active {
+  border-color: #2f9d62;
+  background: #effaf3;
+  color: #166534;
+}
+
+.speech-inline-error {
+  font-size: 0.78rem;
+  font-weight: 600;
+  color: #b45309;
+}
+
+.speech-toast {
+  margin: 0 auto 8px;
+  padding: 7px 14px;
+  border-radius: 999px;
+  border: 1px solid #f4bf12;
+  background: #fffbeb;
+  color: #142034;
+  font-size: 0.82rem;
+  font-weight: 600;
+  text-align: center;
+  width: fit-content;
+}
+
+.speech-mode-segmented {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.speech-mode-option {
+  padding: 6px 12px;
+  border-radius: 999px;
+  border: 1.5px solid #cbd5e1;
+  background: #ffffff;
+  color: #142034;
+  font-size: 0.82rem;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.speech-mode-option.is-selected {
+  border-color: #2367d8;
+  background: #edf4ff;
+  color: #1b52ad;
+}

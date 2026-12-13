@@ -9,8 +9,12 @@ import { StageStimulusCard } from "@/components/learn/blocks/StageStimulusCard";
 import { CheckFeedbackSheet } from "@/components/learn/celebrate/CheckFeedbackSheet";
 import { StageCelebrationModal } from "@/components/learn/celebrate/StageCelebrationModal";
 import { SkillEndCardView } from "@/components/learn/SkillEndCard";
+import { ListenButton } from "@/components/learn/speech/ListenButton";
+import { VoiceComposerControls } from "@/components/learn/speech/VoiceComposerControls";
+import { useTutorSpeech } from "@/components/learn/speech/useTutorSpeech";
 import type { TutorMood } from "@/components/learn/LearnQuestPanel";
 import { TutorAvatar } from "@/components/TutorAvatar";
+import { tutorAudioManager } from "@/lib/audio-manager";
 import type { KcTutorSession } from "@/lib/kc";
 import { committedButtons } from "@/lib/committed-actions";
 import { goalStartActions } from "@/lib/kc-goal-start";
@@ -64,6 +68,9 @@ export function KcLesson({
   const sending = useRef(false);
   const awaitingReply = useRef(false);
   const [draft, setDraft] = useState("");
+  const draftValueRef = useRef("");
+  draftValueRef.current = draft;
+  const [cancelAutoSendSignal, setCancelAutoSendSignal] = useState(0);
   const [speakError, setSpeakError] = useState<string | null>(null);
   const [attempt, setAttempt] = useState(0);
   const [speaking, setSpeaking] = useState(false);
@@ -76,6 +83,14 @@ export function KcLesson({
   const [celebrationDismissed, setCelebrationDismissed] = useState(false);
   const seenBlocks = useRef<string[] | null>(null);
   const seenFastTrackCount = useRef<number | null>(null);
+  const lastAutoPlayedId = useRef<string>("");
+  const speech = useTutorSpeech({
+    studentId: session.student_id,
+    courseId: session.course_id,
+    sessionId: session.id,
+    surface: "lesson",
+    enabled: learnMode,
+  });
   const answerTurn = useRef<{ text: string; id: string } | null>(null);
   const speechTurns = useRef<Record<string, string>>({});
   const tutorFace = getTutorAvatarPreset(session.avatar_preset || activeTutor.avatar_preset);
@@ -248,9 +263,51 @@ export function KcLesson({
     onActivity(active && (active.attempts ?? 0) > 0 ? "retry" : "ready");
   }, [answering, burst, learnMode, onActivity, session.block_progress, speaking]);
 
+  useEffect(() => {
+    return () => {
+      tutorAudioManager.stop();
+    };
+  }, []);
+
+  // Smart UDL Auto-Play & Hands-Free Auto-Play for newly arriving assistant replies
+  useEffect(() => {
+    if (!learnMode || !speech.ttsAvailable) return;
+    if (!speech.autoPlayReplies && !speech.handsFree) return;
+    const latestAssistant = [...session.messages].reverse().find((m) => m.role === "assistant");
+    if (!latestAssistant || !latestAssistant.content.trim()) return;
+    if (lastAutoPlayedId.current === latestAssistant.id) return;
+    lastAutoPlayedId.current = latestAssistant.id;
+    const isOpening = session.messages.filter((m) => m.role === "assistant").length === 1;
+    void tutorAudioManager.play({
+      id: `msg-${latestAssistant.id}`,
+      text: latestAssistant.content,
+      studentId: session.student_id,
+      courseId: session.course_id,
+      sessionId: session.id,
+      surface: "lesson",
+      presetId: speech.voicePreset,
+      speed: speech.speed,
+      cacheScope: isOpening ? "shared_static" : "ephemeral_turn",
+      explicitUserIntent: false,
+    });
+  }, [
+    learnMode,
+    session.course_id,
+    session.id,
+    session.messages,
+    session.student_id,
+    speech.autoPlayReplies,
+    speech.handsFree,
+    speech.speed,
+    speech.ttsAvailable,
+    speech.voicePreset,
+  ]);
+
   async function sendAnswer(answer: string, options?: { echo?: boolean; choiceAnchorId?: string }) {
     const cleaned = answer.trim();
     if (!cleaned || sending.current) return;
+    tutorAudioManager.stop();
+    setCancelAutoSendSignal((n) => n + 1);
     const priorMatches = session.messages.filter((message) => message.role === "user" && message.content === cleaned).length;
     const turnId = answerTurn.current?.text === cleaned ? answerTurn.current.id : crypto.randomUUID();
     answerTurn.current = { text: cleaned, id: turnId };
@@ -307,6 +364,11 @@ export function KcLesson({
           {burst.revealed && !burst.firstTry ? " · Guided Walkthrough Complete" : ""}
         </p>
       ) : null}
+      {speech.audioToast ? (
+        <p className="speech-toast" role="status" data-testid="speech-toast">
+          {speech.audioToast}
+        </p>
+      ) : null}
       <div ref={threadRef} className="ds-scroll" role="log" aria-live="polite" aria-relevant="additions">
         <div className="ds-column">
           {learnMode && (session.completed_blocks ?? 0) === 0 && session.status !== "completed" ? (
@@ -334,6 +396,17 @@ export function KcLesson({
               card={session.active_block_card}
               busy={answering}
               draftText={draft}
+              speech={
+                speech.ttsAvailable
+                  ? {
+                      ttsAvailable: speech.ttsAvailable,
+                      studentId: session.student_id,
+                      courseId: session.course_id,
+                      sessionId: session.id,
+                      voicePreset: speech.voicePreset,
+                    }
+                  : undefined
+              }
               onQuickSubmit={(text) => void sendAnswer(text)}
               onInsertStarter={(starter) => {
                 setDraft((prev) => (prev.trim() ? `${prev.trim()} ${starter}` : starter));
@@ -422,6 +495,20 @@ export function KcLesson({
                         ? "Kinder"
                         : session.tutor_name || activeTutor.name || "Default"}
                     </strong>
+                    {learnMode && speech.ttsAvailable ? (
+                      <ListenButton
+                        id={`msg-${message.id}`}
+                        text={message.content}
+                        ttsAvailable={speech.ttsAvailable}
+                        studentId={session.student_id}
+                        courseId={session.course_id}
+                        sessionId={session.id}
+                        surface="lesson"
+                        presetId={speech.voicePreset}
+                        cacheScope={session.messages[0]?.id === message.id ? "shared_static" : "ephemeral_turn"}
+                        compact
+                      />
+                    ) : null}
                   </div>
                 ) : null}
                 <p>{message.content}</p>
@@ -560,8 +647,15 @@ export function KcLesson({
               aria-label="Your answer"
               disabled={choosing}
               maxLength={2000}
-              onChange={(event) => setDraft(event.target.value)}
+              onFocus={() => setCancelAutoSendSignal((n) => n + 1)}
+              onChange={(event) => {
+                tutorAudioManager.stop();
+                setCancelAutoSendSignal((n) => n + 1);
+                setDraft(event.target.value);
+              }}
               onKeyDown={(event) => {
+                tutorAudioManager.stop();
+                setCancelAutoSendSignal((n) => n + 1);
                 if (event.key === "Enter" && !event.shiftKey) {
                   event.preventDefault();
                   if (!choosing) event.currentTarget.form?.requestSubmit();
@@ -569,6 +663,30 @@ export function KcLesson({
               }}
             />
             <div className="ds-card-row">
+              {learnMode && speech.asrAvailable ? (
+                <VoiceComposerControls
+                  asrAvailable={speech.asrAvailable}
+                  studentId={session.student_id}
+                  courseId={session.course_id}
+                  sessionId={session.id}
+                  surface="lesson"
+                  disabled={choosing || answering}
+                  handsFree={speech.handsFree}
+                  onToggleHandsFree={speech.setHandsFree}
+                  allowAutoSend
+                  cancelSignal={cancelAutoSendSignal}
+                  onTranscript={(spoken) => {
+                    const base = draftValueRef.current.trim();
+                    const merged = base ? `${base} ${spoken}` : spoken;
+                    draftValueRef.current = merged;
+                    setDraft(merged);
+                    return merged;
+                  }}
+                  onAutoSend={(finalText) => {
+                    void sendAnswer(finalText);
+                  }}
+                />
+              ) : null}
               <button className="ds-send" type="submit" aria-label="Send" disabled={choosing || answering || draft.trim().length === 0}>
                 ↑
               </button>

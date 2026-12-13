@@ -24,7 +24,7 @@ export function downsampleTo16k(samples: Float32Array, inputSampleRate: number):
 }
 
 /** Encode mono Float32 samples (-1..1) into a standard RIFF/WAVE 16-bit PCM Uint8Array. */
-export function encodeMonoPcmWav(samples: Float32Array, sampleRate = TARGET_ASR_SAMPLE_RATE): Uint8Array {
+export function encodeMonoPcmWav(samples: Float32Array, sampleRate = TARGET_ASR_SAMPLE_RATE): Uint8Array<ArrayBuffer> {
   const numChannels = 1;
   const bitsPerSample = 16;
   const bytesPerSample = bitsPerSample / 8;
