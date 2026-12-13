@@ -9397,3 +9397,44 @@ textarea.lib-comment-box:disabled,
   background: #edf4ff;
   color: #1b52ad;
 }
+
+.speech-prompt-row {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.speech-prompt-row > p {
+  flex: 1 1 auto;
+  margin: 0;
+}
+
+.speech-exam-voice {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 6px;
+}
+
+.speech-parent-row {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.speech-copilot-row {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-top: 12px;
+  padding-top: 12px;
+  border-top: 1px solid #e2eaf6;
+}
+
+.speech-copilot-label {
+  font-size: 0.84rem;
+  font-weight: 700;
+  color: #142034;
+}

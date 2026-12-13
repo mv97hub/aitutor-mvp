@@ -304,8 +304,8 @@ export function VoiceComposerControls({
           className="speech-mic-btn"
           data-testid="speech-mic-btn"
           disabled={disabled}
-          aria-label="Speak your answer"
-          title="Speak your answer (up to 60s)"
+          aria-label="Dictate by voice"
+          title="Dictate by voice (up to 60s)"
           onClick={() => void startRecording()}
         >
           <MicIcon size={16} />

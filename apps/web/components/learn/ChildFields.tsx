@@ -17,9 +17,11 @@ import {
 } from "@/lib/kc-layer-fields";
 import { KC_MODEL_OPTIONS } from "@/lib/kc-models";
 import {
+  SPEECH_MODE_SELECT_OPTIONS,
   challengeChoices,
   explanationChoices,
   initials,
+  normalizeSpeechModeValue,
   toneChoices,
   withChildAvatarPreset,
   withChildAvatarUrl,
@@ -281,6 +283,12 @@ export function BasicsFields({
         value={draft.tutor_model}
         options={KC_MODEL_OPTIONS}
         onChange={(tutor_model) => onChange({ ...draft, tutor_model })}
+      />
+      <SelectField
+        label="Voice & Read-Aloud"
+        value={normalizeSpeechModeValue(draft.speech_mode)}
+        options={SPEECH_MODE_SELECT_OPTIONS}
+        onChange={(speech_mode) => onChange({ ...draft, speech_mode: normalizeSpeechModeValue(speech_mode) })}
       />
       <div className="learn-field">
         <span>Interest tags</span>

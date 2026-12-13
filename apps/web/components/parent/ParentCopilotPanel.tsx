@@ -371,6 +371,45 @@ export function ParentCopilotPanel({
             </button>
           </div>
 
+          <div className="speech-copilot-row">
+            <span className="speech-copilot-label">Voice &amp; Read-Aloud Override (this course)</span>
+            <div
+              className="speech-mode-segmented"
+              role="group"
+              aria-label={`Voice override for ${selectedCourse.title}`}
+              data-testid="copilot-course-speech-mode"
+            >
+              {(
+                [
+                  { value: null, label: "Child Default" },
+                  { value: "two_way", label: "Two-Way Voice" },
+                  { value: "listen_only", label: "Read-Aloud Only" },
+                  { value: "off", label: "Off" },
+                ] as const
+              ).map((opt) => {
+                const current = currentLocks.speech_mode ?? null;
+                const active = current === opt.value;
+                return (
+                  <button
+                    key={opt.label}
+                    type="button"
+                    className={`speech-mode-option${active ? " is-selected" : ""}`}
+                    aria-pressed={active}
+                    disabled={savingLocks}
+                    onClick={() =>
+                      void saveIntervention({
+                        courseId: selectedCourse.course_id,
+                        locks: { speech_mode: opt.value },
+                      })
+                    }
+                  >
+                    {opt.label}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+
           {activeLockLabels(currentLocks).length > 0 ? (
             <p className="learn-quiet">Active locks: {activeLockLabels(currentLocks).join(" · ")}</p>
           ) : null}

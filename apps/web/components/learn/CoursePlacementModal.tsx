@@ -3,7 +3,11 @@
 import { useEffect, useState } from "react";
 
 import { KinderMascot } from "@/components/learn/art/KinderCharacters";
+import { ListenButton } from "@/components/learn/speech/ListenButton";
+import { VoiceComposerControls } from "@/components/learn/speech/VoiceComposerControls";
+import { useTutorSpeech } from "@/components/learn/speech/useTutorSpeech";
 import { api } from "@/lib/api";
+import { tutorAudioManager } from "@/lib/audio-manager";
 import { placementProbeCountLabel } from "@/lib/f5-placement";
 import type { KcPlacementProbe, KcPlacementStepResponse, KcTutorCourse } from "@/lib/kc";
 import { playCelebration, playTap } from "@/lib/learn-sound";
@@ -28,10 +32,24 @@ export function CoursePlacementModal({
   const [doneResult, setDoneResult] = useState<KcPlacementStepResponse | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const speech = useTutorSpeech({
+    studentId,
+    courseId: course.id,
+    surface: "placement",
+  });
+
+  useEffect(() => {
+    return () => {
+      tutorAudioManager.stop();
+    };
+  }, []);
 
   useEffect(() => {
     function onKey(event: KeyboardEvent) {
-      if (event.key === "Escape" && !busy) onClose();
+      if (event.key === "Escape" && !busy) {
+        tutorAudioManager.stop();
+        onClose();
+      }
     }
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
@@ -78,6 +96,7 @@ export function CoursePlacementModal({
 
   async function submitProbe(payload: { choice_id?: string; answer?: string; unsure?: boolean }) {
     if (!probe || busy) return;
+    tutorAudioManager.stop();
     playTap();
     setBusy(true);
     setError(null);
@@ -191,8 +210,26 @@ export function CoursePlacementModal({
 
           {stage === "probe" && probe ? (
             <div className="learn-placement-probe">
+              {speech.audioToast ? (
+                <p className="speech-toast" role="status" data-testid="speech-toast">
+                  {speech.audioToast}
+                </p>
+              ) : null}
               {feedback ? <p className="learn-placement-feedback">{feedback}</p> : null}
-              <p className="learn-placement-prompt">{probe.prompt}</p>
+              <div className="speech-prompt-row">
+                <p className="learn-placement-prompt">{probe.prompt}</p>
+                <ListenButton
+                  id={`placement-${probe.kc_id}-${probe.probe_number}`}
+                  text={probe.prompt}
+                  ttsAvailable={speech.ttsAvailable}
+                  studentId={studentId}
+                  courseId={course.id}
+                  surface="placement"
+                  presetId={speech.voicePreset}
+                  cacheScope="shared_static"
+                  compact
+                />
+              </div>
 
               {probe.input_mode === "choice" && probe.choices.length > 0 ? (
                 <div className="learn-placement-choices">
@@ -225,10 +262,31 @@ export function CoursePlacementModal({
                   <textarea
                     rows={3}
                     value={openAnswer}
-                    onChange={(event) => setOpenAnswer(event.target.value)}
+                    onChange={(event) => {
+                      tutorAudioManager.stop();
+                      setOpenAnswer(event.target.value);
+                    }}
                     placeholder="Share your quick idea in your own words…"
                     disabled={busy}
                   />
+                  <div className="speech-exam-voice">
+                    <VoiceComposerControls
+                      asrAvailable={speech.asrAvailable}
+                      studentId={studentId}
+                      courseId={course.id}
+                      surface="placement"
+                      disabled={busy}
+                      allowAutoSend={false}
+                      compact
+                      onTranscript={(spoken) => {
+                        const trimmed = spoken.trim();
+                        if (!trimmed) return openAnswer;
+                        const next = openAnswer.trim() ? `${openAnswer.trimEnd()} ${trimmed}` : trimmed;
+                        setOpenAnswer(next);
+                        return next;
+                      }}
+                    />
+                  </div>
                   <div className="learn-actions">
                     <button
                       type="button"
@@ -249,7 +307,22 @@ export function CoursePlacementModal({
 
           {stage === "done" && doneResult ? (
             <div className="learn-placement-summary">
-              <p className="learn-placement-prompt">{doneResult.message}</p>
+              <div className="speech-prompt-row">
+                <p className="learn-placement-prompt">{doneResult.message}</p>
+                {doneResult.message ? (
+                  <ListenButton
+                    id={`placement-done-${course.id}`}
+                    text={doneResult.message}
+                    ttsAvailable={speech.ttsAvailable}
+                    studentId={studentId}
+                    courseId={course.id}
+                    surface="placement"
+                    presetId={speech.voicePreset}
+                    cacheScope="ephemeral_turn"
+                    compact
+                  />
+                ) : null}
+              </div>
               {doneResult.surmised_count ? (
                 <p className="learn-quiet">
                   Credited {doneResult.surmised_count} earlier topic{doneResult.surmised_count === 1 ? "" : "s"} in{" "}

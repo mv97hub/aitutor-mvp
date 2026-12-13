@@ -1,5 +1,7 @@
 import type { KcTutorConfig } from "./kc-tutor-config";
 
+export type SpeechMode = "two_way" | "listen_only" | "off";
+
 export type ChildProfile = {
   grade_band: string;
   reading_level: string;
@@ -14,6 +16,7 @@ export type ChildProfile = {
   avatar_preset?: string;
   avatar_url?: string;
   tutor_model?: string;
+  speech_mode?: SpeechMode;
 };
 
 export type Student = {
@@ -34,6 +37,7 @@ export type Student = {
   learning_support?: string;
   interest_tags?: string[];
   tutor_model?: string;
+  speech_mode?: SpeechMode;
   child_profile?: ChildProfile;
   tutor_persona: string;
   tutor_lexicon: string;

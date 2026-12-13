@@ -30,9 +30,12 @@ test("activeLockLabels and absoluteShareUrl format parent policy locks and share
       more_guided_examples: true,
       gentler_socratic: false,
       anchor_in_interest: "dogs",
+      speech_mode: "listen_only",
     }),
-    ["More guided examples", "Anchor in dogs"],
+    ["More guided examples", "Anchor in dogs", "Voice: Read-aloud only"],
   );
+  assert.deepEqual(activeLockLabels({ speech_mode: "off" }), ["Voice: Off"]);
+  assert.deepEqual(activeLockLabels({ speech_mode: "two_way" }), ["Voice: Two-way"]);
   assert.deepEqual(activeLockLabels(undefined), []);
   assert.equal(
     absoluteShareUrl("/teacher/share/abc123", "https://aitutor-mvp-web.onrender.com/"),

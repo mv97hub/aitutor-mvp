@@ -10,7 +10,18 @@ import { api } from "@/lib/api";
 import { KC_MODEL_OPTIONS, kcModel } from "@/lib/kc-models";
 import { gradePill } from "@/lib/learn";
 import { parentHome, toggledIds, type Parent } from "@/lib/parent";
-import type { Student } from "@/lib/types";
+import type { SpeechMode, Student } from "@/lib/types";
+
+const SPEECH_MODE_OPTIONS: ReadonlyArray<{ value: SpeechMode; label: string }> = [
+  { value: "two_way", label: "Two-Way Voice" },
+  { value: "listen_only", label: "Read-Aloud Only" },
+  { value: "off", label: "Off" },
+];
+
+function normalizeSpeechMode(raw: string | undefined | null): SpeechMode {
+  if (raw === "listen_only" || raw === "off") return raw;
+  return "two_way";
+}
 
 export function ParentSettings({
   parent,
@@ -29,6 +40,11 @@ export function ParentSettings({
   const [models, setModels] = useState<Record<string, string>>(() =>
     Object.fromEntries(students.map((student) => [student.id, kcModel(student.tutor_model || student.child_profile?.tutor_model)])),
   );
+  const [speechModes, setSpeechModes] = useState<Record<string, SpeechMode>>(() =>
+    Object.fromEntries(
+      students.map((student) => [student.id, normalizeSpeechMode(student.speech_mode || student.child_profile?.speech_mode)]),
+    ),
+  );
   const [menuChild, setMenuChild] = useState<string | null>(linkedIds.length === 1 ? linkedIds[0] : null);
   const [saving, setSaving] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
@@ -42,14 +58,21 @@ export function ParentSettings({
     setNotice(null);
     try {
       for (const student of students) {
-        const next = kcModel(models[student.id]);
-        const current = kcModel(student.tutor_model || student.child_profile?.tutor_model);
-        if (next === current) continue;
+        const nextModel = kcModel(models[student.id]);
+        const currentModel = kcModel(student.tutor_model || student.child_profile?.tutor_model);
+        const nextSpeech = normalizeSpeechMode(speechModes[student.id]);
+        const currentSpeech = normalizeSpeechMode(student.speech_mode || student.child_profile?.speech_mode);
+        if (nextModel === currentModel && nextSpeech === currentSpeech) continue;
         await api<Student>(`/students/${student.id}`, {
           method: "PATCH",
           body: JSON.stringify({
-            tutor_model: next,
-            child_profile: { ...(student.child_profile ?? {}), tutor_model: next },
+            tutor_model: nextModel,
+            speech_mode: nextSpeech,
+            child_profile: {
+              ...(student.child_profile ?? {}),
+              tutor_model: nextModel,
+              speech_mode: nextSpeech,
+            },
           }),
         });
       }
@@ -138,6 +161,36 @@ export function ParentSettings({
                     ))}
                   </select>
                 </label>
+                <div className="learn-field speech-parent-row">
+                  <span>Voice &amp; Read-Aloud</span>
+                  <div
+                    className="speech-mode-segmented"
+                    role="group"
+                    aria-label={`Voice and Read-Aloud for ${student.display_name}`}
+                    data-testid={`parent-speech-mode-${student.id}`}
+                  >
+                    {SPEECH_MODE_OPTIONS.map((opt) => {
+                      const active = (speechModes[student.id] ?? "two_way") === opt.value;
+                      return (
+                        <button
+                          key={opt.value}
+                          type="button"
+                          className={`speech-mode-option${active ? " is-selected" : ""}`}
+                          aria-pressed={active}
+                          disabled={saving}
+                          onClick={() =>
+                            setSpeechModes((current) => ({ ...current, [student.id]: opt.value }))
+                          }
+                        >
+                          {opt.label}
+                        </button>
+                      );
+                    })}
+                  </div>
+                  <span className="learn-quiet">
+                    Web &amp; mobile only. Voice audio is processed in memory and never stored.
+                  </span>
+                </div>
               </li>
             );
           })}

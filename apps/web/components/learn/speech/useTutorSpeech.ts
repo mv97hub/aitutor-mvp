@@ -101,11 +101,12 @@ export function useTutorSpeech({
       })
       .catch(() => {
         if (cancelled) return;
-        // Degrade safely on transient error: keep TTS/ASR available in standalone browser if backend is busy
+        // Fail closed when parent speech policy cannot be verified so disabled mic/audio never flashes open.
         setPolicy((prev) => ({
           ...prev,
-          tts_enabled: true,
-          asr_enabled: true,
+          tts_enabled: false,
+          asr_enabled: false,
+          auto_play_replies: false,
         }));
       })
       .finally(() => {

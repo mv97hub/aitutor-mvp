@@ -8,7 +8,18 @@ import {
 } from "./kc-layer-fields.ts";
 import type { KcTutorCourse } from "./kc.ts";
 import { DEFAULT_KC_MODEL, kcModel } from "./kc-models.ts";
-import type { Student, TutorProfile } from "./types.ts";
+import type { SpeechMode, Student, TutorProfile } from "./types.ts";
+
+export const SPEECH_MODE_SELECT_OPTIONS: ReadonlyArray<readonly [SpeechMode, string]> = [
+  ["two_way", "Two-Way Voice (Default)"],
+  ["listen_only", "Read-Aloud Only (No Mic)"],
+  ["off", "Off"],
+];
+
+export function normalizeSpeechModeValue(raw: string | undefined | null): SpeechMode {
+  if (raw === "listen_only" || raw === "off") return raw;
+  return "two_way";
+}
 
 /** Keep these thresholds aligned with apps/api/app/learn_stars.py. */
 export const EXPLORER_RANKS = [
@@ -64,6 +75,7 @@ export type ChildDraft = {
   avatar_preset: string;
   avatar_url: string;
   tutor_model: string;
+  speech_mode?: SpeechMode;
 };
 
 export type LearnerCard = {
@@ -157,6 +169,7 @@ export function blankChildDraft(): ChildDraft {
     avatar_preset: "",
     avatar_url: "",
     tutor_model: DEFAULT_KC_MODEL,
+    speech_mode: "two_way",
   };
 }
 
@@ -179,6 +192,7 @@ export function draftFromStudent(student: Student): ChildDraft {
     avatar_preset: cp?.avatar_preset || "",
     avatar_url: cp?.avatar_url || "",
     tutor_model: kcModel(student.tutor_model || cp?.tutor_model),
+    speech_mode: normalizeSpeechModeValue(student.speech_mode || cp?.speech_mode),
   };
 }
 
@@ -216,6 +230,7 @@ export function childWriteBody(draft: ChildDraft, opts: { includeName: boolean }
   const favorites = draft.interests.trim().slice(0, 120);
   const tags = draft.interest_tags.slice(0, 4);
   const tutorModel = kcModel(draft.tutor_model);
+  const speechMode = normalizeSpeechModeValue(draft.speech_mode);
   const profile = {
     grade_band: draft.grade_band || gradeBandForAge(age),
     reading_level: draft.reading_level || "on_grade",
@@ -230,6 +245,7 @@ export function childWriteBody(draft: ChildDraft, opts: { includeName: boolean }
     avatar_preset: draft.avatar_preset,
     avatar_url: draft.avatar_url.trim(),
     tutor_model: tutorModel,
+    speech_mode: speechMode,
   };
   const interests = favorites
     .split(",")
@@ -249,6 +265,7 @@ export function childWriteBody(draft: ChildDraft, opts: { includeName: boolean }
     interest_tags: tags,
     interests,
     tutor_model: tutorModel,
+    speech_mode: speechMode,
     child_profile: profile,
   };
   if (opts.includeName) body.display_name = draft.name.trim();
