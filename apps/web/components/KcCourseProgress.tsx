@@ -17,6 +17,7 @@ import {
 import type { SkillRadarPayload } from "@/lib/graph2";
 import { api } from "@/lib/api";
 import type { KcNetwork, KcProgress, KcTutorCourse } from "@/lib/kc";
+import { componentDepthLabel, depthReachedLabel, finishDepthLabel } from "@/lib/kc-items";
 import { friendlyStrength, learnCoursePath } from "@/lib/learn";
 import {
   blockRows,
@@ -71,10 +72,15 @@ function GoalPriorityList({
           <div key={unit.id}>
             <h3>{unit.title}</h3>
             <p>Key success</p>
+            <p>
+              Component depth: {unit.component_depth_label || componentDepthLabel(unit.goals ?? [])}
+              {finishDepthLabel(unit.finish_depth) ? ` · Finish depth: ${finishDepthLabel(unit.finish_depth)}` : ""}
+            </p>
             <ul>
               {(unit.goals ?? []).map((goal) => (
                 <li key={goal.id}>
                   <strong>{goal.text}</strong>
+                  <span>{depthReachedLabel(goal)}</span>
                   <span>
                     {goal.status === "shown"
                       ? "Got it · on their own"

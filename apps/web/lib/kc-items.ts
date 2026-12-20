@@ -40,7 +40,15 @@ export type KcItemsPayload = {
   offered_wonder?: { text: string } | null;
   finished?: {
     verdict: string;
-    goals: { id: string; text: string; status: string; level_shown: number; depth_shown?: string; child_view: string }[];
+    goals: {
+      id: string;
+      text: string;
+      status: string;
+      level_shown: number;
+      depth_shown?: string;
+      depth_label?: string;
+      child_view: string;
+    }[];
   };
 };
 
@@ -63,6 +71,13 @@ export function goalStateLabel(status: string): string {
   return "Not yet";
 }
 
+export function depthRank(depth: string | undefined): number {
+  if (depth === "basic") return 1;
+  if (depth === "deeper") return 2;
+  if (depth === "expert") return 3;
+  return 0;
+}
+
 export function depthReachedLabel(goal: { depth_shown?: string; depth_label?: string }): string {
   if (goal.depth_label) return goal.depth_label;
   if (goal.depth_shown === "basic") return "Basic";
@@ -76,6 +91,30 @@ export function finishDepthLabel(depth: string | undefined): string {
   if (depth === "expert") return "Expert";
   if (depth === "basic") return "Basic";
   return "";
+}
+
+export function finishDepthMet(
+  goal: { depth_shown?: string },
+  finishDepth: string | undefined,
+): boolean {
+  const need = depthRank(finishDepth);
+  return need > 0 && depthRank(goal.depth_shown) >= need;
+}
+
+export function canGoDeeper(goal: { depth_shown?: string }, finishDepth: string | undefined): boolean {
+  return finishDepthMet(goal, finishDepth) && depthRank(goal.depth_shown) < 3;
+}
+
+export function componentDepthLabel(
+  goals: { priority?: string; depth_shown?: string; depth_label?: string }[],
+): string {
+  const core = goals.filter((goal) => goal.priority !== "stretch");
+  if (!core.length) return "Not yet";
+  const lowest = Math.min(...core.map((goal) => depthRank(goal.depth_shown)));
+  if (lowest === 1) return "Basic";
+  if (lowest === 2) return "Deeper";
+  if (lowest === 3) return "Expert";
+  return "Not yet";
 }
 
 export function isPlaceholderQuestion(text: string): boolean {

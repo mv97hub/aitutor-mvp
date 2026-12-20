@@ -1,4 +1,4 @@
-import { goalStateLabel, howOutcomeWasMet, type KcItemsPayload } from "@/lib/kc-items";
+import { depthReachedLabel, finishDepthLabel, howOutcomeWasMet, type KcItemsPayload } from "@/lib/kc-items";
 
 export function TopicComplete({
   items,
@@ -10,15 +10,17 @@ export function TopicComplete({
   const finished = items.finished;
   if (!finished) return null;
   const helped = finished.goals.some((goal) => goal.status === "shown_with_help");
+  const finish = finishDepthLabel(items.finish_depth);
   return (
     <section className="il-complete" aria-label="Topic complete">
       <h2>{helped ? "You met every outcome, some with a hint" : "You met every outcome"}</h2>
+      {finish ? <p className="il-finish-depth">Finish depth: {finish}</p> : null}
       <ul>
         {finished.goals.map((goal) => (
           <li key={goal.id}>
             <strong>{goal.text}</strong>
             <span>
-              {goalStateLabel(goal.status)} · {howOutcomeWasMet(goal.status)}
+              {depthReachedLabel(goal)} · {howOutcomeWasMet(goal.status)}
             </span>
             {goal.child_view ? <span>You said you were {goal.child_view.replace("_", " ")}</span> : null}
           </li>

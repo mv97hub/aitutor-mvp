@@ -390,6 +390,7 @@ def item_session_out(db: Session, session: KcSession) -> dict:
                     "status": goal["status"],
                     "level_shown": int(((state.get("goals") or {}).get(goal["id"]) or {}).get("level_shown") or 0),
                     "depth_shown": depth_word(((state.get("goals") or {}).get(goal["id"]) or {}).get("depth_shown")),
+                    "depth_label": depth_label(((state.get("goals") or {}).get(goal["id"]) or {}).get("depth_shown")),
                     "child_view": goal["child_view"],
                 }
                 for goal in goals_out

@@ -8,8 +8,11 @@ import {
   answeredCheckCard,
   asksForQuestion,
   chatEntries,
+  canGoDeeper,
+  componentDepthLabel,
   depthReachedLabel,
   finishDepthLabel,
+  finishDepthMet,
   goalStateLabel,
   isPlaceholderQuestion,
   lessonThread,
@@ -31,6 +34,12 @@ test("goal helpers label states and place goal lines after their message", () =>
   assert.equal(depthReachedLabel({ depth_shown: "deeper" }), "Deeper");
   assert.equal(depthReachedLabel({ depth_shown: "expert" }), "Expert");
   assert.equal(finishDepthLabel("basic"), "Basic");
+  assert.equal(finishDepthMet({ depth_shown: "basic" }, "basic"), true);
+  assert.equal(finishDepthMet({ depth_shown: "basic" }, "deeper"), false);
+  assert.equal(canGoDeeper({ depth_shown: "basic" }, "basic"), true);
+  assert.equal(canGoDeeper({ depth_shown: "expert" }, "basic"), false);
+  assert.equal(componentDepthLabel([{ priority: "core", depth_shown: "deeper" }, { priority: "core", depth_shown: "basic" }]), "Basic");
+  assert.equal(componentDepthLabel([{ priority: "core" }, { priority: "stretch", depth_shown: "expert" }]), "Not yet");
   const entries = chatEntries(
     [
       { id: "a", role: "assistant", content: "Hello", seq: 1 },
@@ -154,17 +163,28 @@ test("the child screen shows key success, reply buttons, and the wonder offer", 
   assert.match(always, /Quiz me/);
   assert.match(always, /I wonder/);
   assert.match(finish, /howOutcomeWasMet/);
+  assert.match(finish, /depthReachedLabel/);
   assert.match(parent, /aria-label="Key success"/);
   assert.match(parent, /Got it with a hint/);
+  assert.match(parent, /depthReachedLabel/);
+  assert.match(parent, /Component depth/);
   assert.match(parent, /className="progress-goals"/);
   assert.match(css, /\.progress-goals li \{ display: grid;/);
   assert.match(panel, /depthReachedLabel/);
   assert.match(panel, /Finish depth/);
+  assert.match(panel, /Go deeper/);
+  assert.match(panel, /Finish depth met/);
   assert.doesNotMatch(panel, /Medium/);
   assert.doesNotMatch(panel, /Advanced/);
   const strip = readFileSync(join(webRoot, "components/learn/items/GoalsStrip.tsx"), "utf8");
+  const mobile = readFileSync(join(webRoot, "components/learn/LearnMobileTutor.tsx"), "utf8");
+  const tutor = readFileSync(join(webRoot, "components/KcTutor.tsx"), "utf8");
   assert.match(strip, /depthReachedLabel/);
-  assert.match(css, /\.learn-session-rail \.il-panel \{ position: sticky;/);
+  assert.match(mobile, /learn-mobile-key-success-sheet/);
+  assert.match(mobile, /Key success and progress/);
+  assert.match(tutor, /learn-session-close/);
+  assert.match(css, /\.learn-session-rail \.il-panel \{ position: static;/);
+  assert.match(css, /learn-course\.is-session \.learn-session-rail \{[\s\S]*position: fixed;/);
 });
 
 test("question and dig-deeper cards do not reuse the outcome sentence", () => {

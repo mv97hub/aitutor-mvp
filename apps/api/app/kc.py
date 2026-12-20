@@ -2835,8 +2835,7 @@ def _lesson_goals_for_parent(
     if goal.lesson_format != "items":
         return []
     from app.item_memory import priority_overrides
-
-    from app.item_spec import read_spec
+    from app.item_spec import depth_label, depth_word, read_spec
 
     spec = read_spec(node.learning_spec if isinstance(node.learning_spec, dict) else {})
     overrides = priority_overrides(db, student, goal, node)
@@ -2847,15 +2846,38 @@ def _lesson_goals_for_parent(
         if isinstance(item, dict):
             goal_id = str(item.get("id") or "")
             stored = state_goals.get(goal_id) if isinstance(state_goals.get(goal_id), dict) else {}
+            shown = depth_word(stored.get("depth_shown") or stored.get("level_shown"))
             rows.append(
                 {
                     "id": goal_id,
                     "text": str(item.get("text") or item.get("child_text") or ""),
                     "priority": overrides.get(goal_id, str(item.get("priority") or "core")),
                     "status": str(stored.get("status") or "not_yet"),
+                    "depth_shown": shown,
+                    "depth_label": depth_label(shown) if shown else "Not yet",
                 }
             )
     return rows
+
+
+def _lesson_finish_depth(goal: KcGoal, node: KcNode) -> str:
+    if goal.lesson_format != "items":
+        return ""
+    from app.item_spec import finish_depth_of, read_spec
+
+    spec = read_spec(node.learning_spec if isinstance(node.learning_spec, dict) else {})
+    return finish_depth_of(spec)
+
+
+def _component_depth_for_parent(rows: list[dict]) -> tuple[str, str]:
+    from app.item_spec import depth_label, depth_rank, depth_word
+
+    core = [row for row in rows if str(row.get("priority") or "core") != "stretch"]
+    if not core:
+        return "", "Not yet"
+    lowest = min(depth_rank(row.get("depth_shown")) for row in core)
+    word = depth_word(lowest)
+    return word, depth_label(lowest) if lowest else "Not yet"
 
 
 def progress(db: Session, goal: KcGoal, student: Student) -> dict:
@@ -3058,6 +3080,8 @@ def progress(db: Session, goal: KcGoal, student: Student) -> dict:
             if state is not None
             else None
         )
+        lesson_goals = _lesson_goals_for_parent(db, student, goal, node, chosen)
+        component_depth, component_depth_label = _component_depth_for_parent(lesson_goals)
 
         return {
             "id": str(node.id),
@@ -3106,7 +3130,10 @@ def progress(db: Session, goal: KcGoal, student: Student) -> dict:
             "block_details": b_details,
             "rubric": derive_rubric_from_blocks(stored_blocks(node)),
             "result": None if state is None else state.result,
-            "goals": _lesson_goals_for_parent(db, student, goal, node, chosen),
+            "goals": lesson_goals,
+            "finish_depth": _lesson_finish_depth(goal, node),
+            "component_depth": component_depth,
+            "component_depth_label": component_depth_label,
         }
 
     unit_rows = [unit_row(node) for node in everyone]

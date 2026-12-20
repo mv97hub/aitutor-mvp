@@ -15,6 +15,7 @@ import { WonderJar } from "@/components/learn/items/WonderJar";
 import { LearnQuestPanel, type TutorMood } from "@/components/learn/LearnQuestPanel";
 import { UnitGuidebookDrawer } from "@/components/learn/path/UnitGuidebookDrawer";
 import type { KcProgress, KcTutorSession } from "@/lib/kc";
+import type { KcItemGoal } from "@/lib/kc-items";
 import { friendlyStrength, STAR_TOOLTIP, stageBarPercent, topicStars } from "@/lib/learn";
 import { learnMobileCoursePath, learnMobileHome, nextOpenTopic } from "@/lib/learn-mobile";
 import type { TutorProfile } from "@/lib/types";
@@ -44,6 +45,7 @@ export function LearnMobileTutor({
 }) {
   const router = useRouter();
   const [sheet, setSheet] = useState(false);
+  const [goDeeper, setGoDeeper] = useState<KcItemGoal | null>(null);
   const [guidebookOpen, setGuidebookOpen] = useState(false);
   const [mood, setMood] = useState<TutorMood>("ready");
   const [session, setSession] = useState(initialSession);
@@ -158,6 +160,8 @@ export function LearnMobileTutor({
               model={model}
               courseHref={coursePathHref || learnMobileCoursePath(studentId, courseId)}
               onSession={(next) => setSession(next)}
+              goDeeper={goDeeper}
+              onGoDeeperHandled={() => setGoDeeper(null)}
             />
           ) : (
           <KcLesson
@@ -178,7 +182,7 @@ export function LearnMobileTutor({
           />
           )}
           {session.recipe === "item_walk" && session.items ? (
-            <button type="button" onClick={() => setSheet(true)}>
+            <button type="button" className="learn-mobile-key-success" onClick={() => setSheet(true)}>
               Key success and progress
             </button>
           ) : null}
@@ -190,9 +194,31 @@ export function LearnMobileTutor({
       )}
       {sheet && session?.recipe === "item_walk" && session.items ? (
         <div className="learn-mobile-sheet-root">
-            <button type="button" className="learn-mobile-sheet-backdrop" aria-label="Close key success" onClick={() => setSheet(false)} />
-          <div className="learn-mobile-sheet">
-            <GoalsPanel items={session.items} />
+          <button type="button" className="learn-mobile-sheet-backdrop" aria-label="Close key success" onClick={() => setSheet(false)} />
+          <div
+            id="learn-mobile-key-success-sheet"
+            className="learn-mobile-sheet"
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="learn-mobile-key-success-title"
+          >
+            <header>
+              <h2 id="learn-mobile-key-success-title">Key success and progress</h2>
+              <button type="button" className="learn-btn" onClick={() => setSheet(false)}>
+                Close
+              </button>
+            </header>
+            <GoalsPanel
+              items={session.items}
+              onGoDeeper={
+                session.status === "completed"
+                  ? undefined
+                  : (goal) => {
+                      setGoDeeper(goal);
+                      setSheet(false);
+                    }
+              }
+            />
             <WonderJar items={session.items} />
             <ProgressCard items={session.items} />
           </div>

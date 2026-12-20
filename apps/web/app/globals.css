@@ -5811,11 +5811,13 @@ a.ds-row { text-decoration: none; }
   grid-row: 2;
   min-width: 0;
   min-height: 0;
-  overflow: hidden;
+  overflow-x: hidden;
+  overflow-y: auto;
   padding: 14px;
   background: #f7f1e6;
   border-left: 1px solid rgba(0, 0, 0, 0.06);
 }
+.learn-session-close { display: none; }
 
 .learn-session-stack {
   display: grid;
@@ -6260,9 +6262,26 @@ a.ds-row { text-decoration: none; }
   }
   .ds-shell.kc-screen.learn-course.is-session .learn-session-rail {
     display: flex;
-    z-index: 4;
+    position: fixed;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    z-index: 40;
+    grid-column: 1;
     grid-row: 2 / -1;
+    height: min(78dvh, 640px);
+    max-height: min(78dvh, 640px);
+    overflow-x: hidden;
+    overflow-y: auto;
     border-left: 0;
+    border-radius: 20px 20px 0 0;
+    box-shadow: 0 -8px 24px rgba(15, 17, 21, 0.18);
+  }
+  .learn-session-close {
+    display: inline-flex;
+    align-self: flex-end;
+    min-height: 40px;
+    padding: 0.35rem 0.8rem;
   }
   .ds-shell.kc-screen.learn-course.is-debug .learn-session-rail,
   .ds-shell.kc-screen.learn-course.is-debug.is-session .learn-session-rail {
@@ -9573,4 +9592,8 @@ textarea.lib-comment-box:disabled,
 .il-panel { padding: 0.8rem; background: var(--paper-2); }
 .il-panel li { display: grid; gap: 0.2rem; margin: 0.4rem 0; }
 .il-finish-depth { margin: 0; color: var(--ink-soft); font-size: 0.9rem; }
-.learn-session-rail .il-panel { position: sticky; top: 0; }
+.il-go-deeper { justify-self: start; }
+.il-finish-bar { display: grid; gap: 0.5rem; }
+.il-finish-bar p { margin: 0; }
+.learn-mobile-key-success { flex: none; }
+.learn-session-rail .il-panel { position: static; }
