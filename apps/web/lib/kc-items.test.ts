@@ -46,3 +46,16 @@ test("a new quick check starts with no pick", () => {
   assert.match(lesson, /<QuickCheckCard\s+key=\{items\.open_check\.id\}/);
   assert.match(card, /if \(choice\) onAnswer\(picked, item\.id, choice\)/);
 });
+
+test("goals lesson scrolls inside the clipped lesson shell", () => {
+  const css = readFileSync(join(webRoot, "app/globals.css"), "utf8");
+  const rule = css.match(/\.ds-stage > \.il-lesson,\s*\.learn-mobile-chat > \.il-lesson \{[^}]+\}/)?.[0] ?? "";
+  assert.match(rule, /flex:\s*1 1 0%/);
+  assert.match(rule, /min-height:\s*0/);
+  assert.match(rule, /overflow-y:\s*auto/);
+  assert.match(rule, /-webkit-overflow-scrolling:\s*touch/);
+  const tutor = readFileSync(join(webRoot, "components/KcTutor.tsx"), "utf8");
+  const mobile = readFileSync(join(webRoot, "components/learn/LearnMobileTutor.tsx"), "utf8");
+  assert.match(tutor, /<ItemLesson/);
+  assert.match(mobile, /<ItemLesson/);
+});
