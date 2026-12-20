@@ -326,6 +326,7 @@ def item_session_out(db: Session, session: KcSession) -> dict:
             "correct_index": check.get("key_index"),
             "counted": "void" if check.get("void") else "yes",
             "sureness": str(check.get("sureness") or ""),
+            "answered_seq": int(check.get("answered_seq") or 0),
         }
     signals = state.get("signals") if isinstance(state.get("signals"), dict) else {}
     items = {
@@ -500,7 +501,10 @@ def steering_notes(state: dict, spec: dict, rule: dict) -> list[str]:
         notes.append("The curiosity budget is used. Save new side questions to the Wonder Jar.")
     if int(state.get("child_turns") or 0) >= int(rule.get("turn_box") or 30):
         notes.append("This has been a long session. Offer to pause.")
-    return notes[:3]
+    intent = str(state.get("last_intent") or "")
+    if intent == "deeper":
+        notes.insert(0, "The child asked to dig deeper. Answer the question you just asked if there was one, then add one harder layer. Do not restate an outcome the child already met. Leave one next step.")
+    return notes[:4]
 
 
 def validate_buttons(raw: object, state: dict, spec: dict, reading_level: str) -> list[dict]:
@@ -705,6 +709,13 @@ def opening_buttons(spec: dict, state: dict, reading_level: str) -> list[dict]:
     return validate_buttons(suggestions, state, spec, reading_level)
 
 
+def next_step_buttons(spec: dict, state: dict, reading_level: str) -> list[dict]:
+    """One next step when a deeper turn left the child with no reply buttons."""
+    fallback = opening_buttons(spec, state, reading_level)
+    teaching = [button for button in fallback if button.get("intent") in {"check", "deeper", "again", "wonder"}]
+    return teaching[:1]
+
+
 def wonder_offer_buttons(*, explore: bool) -> list[dict]:
     buttons = []
     if explore:
@@ -720,9 +731,16 @@ def item_turn(db: Session, session: KcSession, body: dict) -> dict:
     from app.turn_receipt import claim_answer
 
     del reply_is_unreadable
+    from app.item_wonder import is_placeholder_question, is_real_child_question
+
     answer = str(body.get("answer") or "").strip()
     if not answer:
         raise HTTPException(status_code=422, detail="Write an answer first.")
+    intent_hint = str(body.get("intent") or "")
+    if intent_hint == "explain":
+        intent_hint = "again"
+    if is_placeholder_question(answer) and intent_hint in {"", "wonder"}:
+        raise HTTPException(status_code=422, detail="Write your question first.")
     turn_id = str(body.get("turn_id") or "").strip()
     claimed = None
     if turn_id:
@@ -780,8 +798,9 @@ def item_turn(db: Session, session: KcSession, body: dict) -> dict:
         offered = state.get("offered_wonder") if isinstance(state.get("offered_wonder"), dict) else {}
         student = db.get(Student, session.student_id)
         goal = db.get(KcGoal, session.goal_id)
-        if student is not None and goal is not None and offered.get("text"):
-            save_wonder(db, student, goal, text=str(offered.get("text") or ""), source="child", node=node, session=session)
+        offered_text = str(offered.get("text") or "")
+        if student is not None and goal is not None and is_real_child_question(offered_text):
+            save_wonder(db, student, goal, text=offered_text, source="child", node=node, session=session)
         state["offered_wonder"] = None
     if intent == "explore_wonder":
         from app.item_wonder import save_wonder, set_status
@@ -789,8 +808,9 @@ def item_turn(db: Session, session: KcSession, body: dict) -> dict:
         offered = state.get("offered_wonder") if isinstance(state.get("offered_wonder"), dict) else {}
         student = db.get(Student, session.student_id)
         goal = db.get(KcGoal, session.goal_id)
-        if student is not None and goal is not None and offered.get("text"):
-            saved = save_wonder(db, student, goal, text=str(offered.get("text") or ""), source="child", node=node, session=session)
+        offered_text = str(offered.get("text") or "")
+        if student is not None and goal is not None and is_real_child_question(offered_text):
+            saved = save_wonder(db, student, goal, text=offered_text, source="child", node=node, session=session)
             if saved is not None:
                 set_status(db, uuid.UUID(saved["id"]), "explored")
         state["last_intent"] = "explore_wonder"
@@ -981,9 +1001,19 @@ def apply_item_decision(db: Session, session: KcSession, body: dict) -> dict:
     reading = effective_child_profile(student).get("reading_level") or ""
     buttons = validate_buttons(decision.get("suggestions"), state, spec, reading)
     buttons.extend(_code_buttons(state))
+    from app.item_wonder import is_real_child_question
+
     wonder = str(((decision.get("seen") or {}) if isinstance(decision.get("seen"), dict) else {}).get("wonder") or "").strip()
     child_text = "" if child is None else child.content
-    if wonder and wonder.casefold() in child_text.casefold():
+    last_intent = str(state.get("last_intent") or "")
+    asked_placeholder = last_intent == "wonder" and not is_real_child_question(child_text)
+    if (
+        wonder
+        and is_real_child_question(wonder)
+        and is_real_child_question(child_text)
+        and wonder.casefold() in child_text.casefold()
+        and not asked_placeholder
+    ):
         state["offered_wonder"] = {"text": wonder}
         goal_row = db.get(KcGoal, session.goal_id)
         budget = int(done_rule_of(goal_row).get("wonder_turns") or 2) if goal_row is not None else 2
@@ -992,6 +1022,9 @@ def apply_item_decision(db: Session, session: KcSession, body: dict) -> dict:
         buttons = wonder_offer_buttons(explore=explore) + kept
     else:
         state["offered_wonder"] = None
+    teaching = [button for button in buttons if button.get("intent") not in {"dispute", "retry"}]
+    if str(state.get("last_intent") or "") == "deeper" and not teaching:
+        buttons = next_step_buttons(spec, state, reading) + [button for button in buttons if button.get("intent") in {"dispute", "retry"}]
     state["buttons"] = buttons
     attached = bool(state.get("open_check_id")) and not open_id
     if move in {"explanation", "worked_example", "chat"} and not attached:

@@ -9524,6 +9524,7 @@ textarea.lib-comment-box:disabled,
 }
 .il-thread { display: grid; gap: 0.5rem; }
 .il-tutor, .il-child, .il-goal-line { margin: 0; padding: 0.6rem 0.8rem; border-radius: 0.6rem; background: var(--paper-2); }
+.il-waiting { color: var(--ink-soft); font-style: italic; }
 .il-child { justify-self: end; }
 .il-goal-line { color: var(--ink-soft); }
 .il-replies, .il-always, .il-sure, .il-strip, .il-chips { display: flex; flex-wrap: wrap; gap: 0.4rem; }

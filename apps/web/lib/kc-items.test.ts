@@ -4,7 +4,16 @@ import { dirname, join } from "node:path";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
 
-import { answeredCheckCard, chatEntries, goalStateLabel, ringFraction } from "./kc-items.ts";
+import {
+  answeredCheckCard,
+  asksForQuestion,
+  chatEntries,
+  goalStateLabel,
+  isPlaceholderQuestion,
+  lessonThread,
+  replySubtitle,
+  ringFraction,
+} from "./kc-items.ts";
 
 const webRoot = join(dirname(fileURLToPath(import.meta.url)), "..");
 
@@ -71,6 +80,7 @@ test("an answered quick check stays on the card with the pick and the mark", () 
   const lesson = readFileSync(join(webRoot, "components/learn/items/ItemLesson.tsx"), "utf8");
   const card = readFileSync(join(webRoot, "components/learn/items/QuickCheckCard.tsx"), "utf8");
   assert.match(lesson, /answeredCheckCard\(items\?\.last_check\)/);
+  assert.match(lesson, /lessonThread\(/);
   assert.match(card, /answered\.correct \? "Right\." : "Wrong\."/);
   assert.match(card, /How sure are you\?/);
   assert.match(card, /Asked before marking/);
@@ -121,8 +131,13 @@ test("the child screen shows key success, reply buttons, and the wonder offer", 
   assert.doesNotMatch(panel, /key_items/);
   assert.match(replies, /What next\? Pick one, or just type\./);
   assert.match(replies, /il-reply-outcome/);
+  assert.match(replies, /asksForQuestion/);
+  assert.match(replies, /replySubtitle/);
   assert.match(lesson, /<ReplyButtons/);
   assert.match(lesson, /goals=\{items\.goals\}/);
+  assert.match(lesson, /What's your question\?/);
+  assert.match(lesson, /The tutor is thinking/);
+  assert.match(lesson, /asksForQuestion\(button\)/);
   assert.match(always, /Quiz me/);
   assert.match(always, /I wonder/);
   assert.match(finish, /howOutcomeWasMet/);
@@ -130,6 +145,50 @@ test("the child screen shows key success, reply buttons, and the wonder offer", 
   assert.match(parent, /Got it with a hint/);
   assert.match(parent, /className="progress-goals"/);
   assert.match(css, /\.progress-goals li \{ display: grid;/);
+  assert.match(panel, /goalStateLabel/);
+  assert.doesNotMatch(panel, /Basic/);
+  assert.doesNotMatch(panel, /Medium/);
+  assert.doesNotMatch(panel, /Advanced/);
+});
+
+test("question and dig-deeper cards do not reuse the outcome sentence", () => {
+  assert.equal(isPlaceholderQuestion("I have a question"), true);
+  assert.equal(isPlaceholderQuestion("Why did the German states want to unite?"), false);
+  assert.equal(asksForQuestion({ intent: "wonder", label: "I have a question" }), true);
+  assert.equal(
+    replySubtitle({ intent: "deeper", item_id: "g1", label: "How does rain form?" }, [{ id: "g1", text: "Explain evaporation." }]),
+    "",
+  );
+  assert.equal(
+    replySubtitle({ intent: "check", item_id: "g1", label: "Quiz me" }, [{ id: "g1", text: "Explain evaporation." }]),
+    "Explain evaporation.",
+  );
+});
+
+test("a marked check sits in thread order before the tutor follow-up", () => {
+  const entries = lessonThread(
+    [
+      { id: "a", role: "assistant", content: "Here is a quick check.", seq: 1 },
+      { id: "b", role: "user", content: "The conditioned stimulus", seq: 2 },
+      { id: "c", role: "assistant", content: "Right. Now explain it in your own words.", seq: 3 },
+    ],
+    [],
+    {
+      id: "chk_1",
+      question: "After training, what is the bell?",
+      options: ["The conditioned stimulus", "Food", "The bell ringer"],
+      picked_index: 0,
+      correct: true,
+      correct_index: 0,
+      counted: "yes",
+      answered_seq: 2,
+    },
+    undefined,
+  );
+  assert.deepEqual(
+    entries.map((entry) => (entry.kind === "message" ? entry.content : entry.kind)),
+    ["Here is a quick check.", "The conditioned stimulus", "check", "Right. Now explain it in your own words."],
+  );
 });
 
 test("goals lesson scrolls inside the clipped lesson shell", () => {

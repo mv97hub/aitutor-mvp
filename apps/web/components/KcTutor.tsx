@@ -172,7 +172,7 @@ export function KcTutor({
   kcId,
   model,
   progress,
-  session,
+  session: initialSession,
   error,
   variables,
   turns,
@@ -204,12 +204,16 @@ export function KcTutor({
   const [sessionOpen, setSessionOpen] = useState(false);
   const sessionRailRef = useRef<HTMLElement>(null);
   const [mood, setMood] = useState<TutorMood>("ready");
+  const [session, setSession] = useState(initialSession);
   const course = courses.find((item) => item.id === courseId) ?? null;
   const learner = students.find((item) => item.id === studentId) ?? null;
   const explicitModel = explicitKcModel(model);
   const activeModel =
     explicitModel || kcModel(learner?.tutor_model || learner?.child_profile?.tutor_model || session?.tutor_model);
   const router = useRouter();
+  useEffect(() => {
+    setSession(initialSession);
+  }, [initialSession]);
   useEffect(() => {
     setReplyInFlight(false);
     setFeedbackSaved(false);
@@ -798,7 +802,7 @@ export function KcTutor({
             session={session}
             model={activeModel}
             courseHref={coursePathHref || (learnMode ? `/learn/${studentId}/course/${courseId}` : "/learn")}
-            onSession={() => router.refresh()}
+            onSession={(next) => setSession(next)}
           />
         ) : session ? (
           <KcLesson

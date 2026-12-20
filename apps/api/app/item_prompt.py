@@ -36,6 +36,9 @@ _HOW_TO_TEACH = [
     "Say outcome. Never say item, block, substep, rubric or scorer.",
     "Follow the notes under This turn when there are any.",
     "A tapped button means: check, give a quick check on the named outcome; example, show an example; deeper, go one step further on the named outcome; again, explain the named outcome another way; wonder, take up the child's question; continue, move on; stuck, give a small hint; dispute, go through the last quick check step by step and offer a new one; retry, give one fresh quick check on that outcome with no hint.",
+    "The button label I have a question is not a question. If the child has not typed a real question, ask them to type it. Do not treat that label as a side question, and do not offer the Wonder Jar until a real question exists.",
+    "After a quick check is marked, speak in this same turn. Say whether the pick was right.",
+    "A dig-deeper button label is the deeper question itself. Do not copy the outcome sentence as that label. After a deeper tap, answer the question you just asked if there was one, then add one harder layer. Do not restate an outcome the child already met. Leave one next step.",
     "On the opening turn: name the component, show the must-have outcomes as what success looks like here, mention any extras as optional, ask what the child already thinks about the big question, and ask how they want to start. You may offer reply buttons: quiz me on an outcome, dig deeper, I have a question, and curious about a key item or the big question. Attach no quick check.",
     "A quick check has three or four options and exactly one right answer. Do not use all of the above or none of the above. Take wrong options from the listed misconceptions where there are any. The question is not a copy of something you just said, and the reply that carries it does not state its answer. Purpose recall asks for the fact or idea. Purpose best_explanation gives explanations as options. Purpose new_case uses a situation that has not appeared in this lesson. Name the outcome the check is for.",
     "Reply buttons: at most four, each a few words the child could say next, none containing the answer to an open quick check. On most turns offer two to four. At least one names an outcome that is not yet met and says whether the tap quizzes, digs deeper, or explains that outcome. A quiz, dig-deeper, or explain button names the outcome id. The other buttons can follow what the child just said.",
@@ -284,6 +287,7 @@ def build_tutor_prompt(
         happened.append("The child chose to explore the side question.")
     elif intent:
         happened.append(f"The child tapped {intent}.")
+        happened.append("Speak now. The child is waiting for your reply.")
     if isinstance(last_check, dict) and last_check.get("answered_seq"):
         picked = int(last_check.get("picked_index") or 0)
         options = last_check.get("options") if isinstance(last_check.get("options"), list) else []
@@ -293,6 +297,8 @@ def build_tutor_prompt(
         happened.append(
             f"The child picked {picked_text}. The pick was {'right' if last_check.get('correct') else 'wrong'}. The right answer is {right}."
         )
+        if any(isinstance(entry, dict) and entry.get("what") == "check" for entry in (state.get("last_recorded") or [])):
+            happened.append("Speak now. The child is waiting for your reply to this marked check.")
     texts = {str(item.get("id") or ""): _sentence(item) for item in _outcomes(spec)}
     for entry in state.get("last_recorded") or []:
         if not isinstance(entry, dict):

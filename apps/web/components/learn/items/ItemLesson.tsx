@@ -8,7 +8,7 @@ import { QuickCheckCard } from "@/components/learn/items/QuickCheckCard";
 import { ReplyButtons } from "@/components/learn/items/ReplyButtons";
 import { TopicComplete } from "@/components/learn/items/TopicComplete";
 import type { KcTutorSession } from "@/lib/kc";
-import { answeredCheckCard, chatEntries } from "@/lib/kc-items";
+import { answeredCheckCard, asksForQuestion, isPlaceholderQuestion, lessonThread } from "@/lib/kc-items";
 
 export function ItemLesson({
   session,
@@ -25,12 +25,19 @@ export function ItemLesson({
   const [draft, setDraft] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  const [askOpen, setAskOpen] = useState(false);
   const started = useRef("");
+  const answerRef = useRef<HTMLTextAreaElement>(null);
   const items = live.items;
 
   useEffect(() => {
     setLive(session);
   }, [session]);
+
+  useEffect(() => {
+    if (!askOpen) return;
+    answerRef.current?.focus();
+  }, [askOpen]);
 
   useEffect(() => {
     if (!live.needs_speech || started.current === live.id) return;
@@ -51,11 +58,33 @@ export function ItemLesson({
       .finally(() => setBusy(false));
   }, [live.id, live.needs_speech, live.revision, model, onSession]);
 
+  function publish(next: KcTutorSession) {
+    setLive(next);
+    onSession(next);
+  }
+
   async function send(answer: string, extra: Record<string, unknown> = {}) {
     const cleaned = answer.trim();
     if (!cleaned || busy) return;
+    if (extra.intent === "wonder" && isPlaceholderQuestion(cleaned)) {
+      setAskOpen(true);
+      setDraft("");
+      return;
+    }
     setBusy(true);
     setError("");
+    setAskOpen(false);
+    if (extra.intent === "save_wonder" && live.items?.offered_wonder?.text && live.items) {
+      const text = live.items.offered_wonder.text;
+      const wonders = [...(live.items.wonders ?? [])];
+      if (!wonders.some((wonder) => wonder.text === text)) {
+        wonders.push({ id: `pending-${text}`, text, source: "child", status: "saved" });
+      }
+      publish({
+        ...live,
+        items: { ...live.items, wonders, offered_wonder: null },
+      });
+    }
     try {
       const response = await fetch("/api/kc/tutor/answer", {
         method: "POST",
@@ -71,8 +100,7 @@ export function ItemLesson({
       });
       if (!response.ok) throw new Error((await response.text()).trim() || "The tutor could not answer.");
       const next = (await response.json()) as KcTutorSession;
-      setLive(next);
-      onSession(next);
+      publish(next);
       setDraft("");
     } catch (err: unknown) {
       setError(err instanceof Error ? err.message : "The tutor could not answer.");
@@ -92,8 +120,7 @@ export function ItemLesson({
       });
       if (!response.ok) throw new Error((await response.text()).trim() || "The topic could not be finished.");
       const next = (await response.json()) as KcTutorSession;
-      setLive(next);
-      onSession(next);
+      publish(next);
     } catch (err: unknown) {
       setError(err instanceof Error ? err.message : "The topic could not be finished.");
     } finally {
@@ -106,10 +133,11 @@ export function ItemLesson({
     void send(draft);
   }
 
-  const entries = chatEntries(live.messages, items?.notes ?? []);
+  const entries = lessonThread(live.messages, items?.notes ?? [], items?.last_check, items?.open_check);
   const lastAssistant = [...live.messages].reverse().find((message) => message.role === "assistant");
   const answeredCheck = items?.open_check ? null : answeredCheckCard(items?.last_check);
-  const showReplies = Boolean(items && lastAssistant && live.status !== "completed" && !items.open_check);
+  const showReplies = Boolean(items && lastAssistant && live.status !== "completed" && !items.open_check && !busy);
+  const waiting = busy && !live.needs_speech;
 
   return (
     <div className="il-lesson">
@@ -122,11 +150,20 @@ export function ItemLesson({
         {entries.map((entry) =>
           entry.kind === "note" ? (
             <GoalLine key={`note-${entry.seq}-${entry.text}`} text={entry.text} />
-          ) : (
+          ) : entry.kind === "check" && answeredCheck ? (
+            <QuickCheckCard
+              key={answeredCheck.id}
+              check={answeredCheck}
+              last={items?.last_check}
+              goals={items?.goals ?? []}
+              disabled
+              onAnswer={() => undefined}
+            />
+          ) : entry.kind === "message" ? (
             <p key={entry.id} className={entry.role === "user" ? "il-child" : "il-tutor"}>
               {entry.content}
             </p>
-          ),
+          ) : null,
         )}
         {items?.open_check && live.status !== "completed" ? (
           <QuickCheckCard
@@ -139,22 +176,25 @@ export function ItemLesson({
               void send(text, { checkId: items.open_check?.id, choiceIndex, sureness })
             }
           />
-        ) : answeredCheck && live.status !== "completed" ? (
-          <QuickCheckCard
-            key={answeredCheck.id}
-            check={answeredCheck}
-            last={items?.last_check}
-            goals={items?.goals ?? []}
-            disabled
-            onAnswer={() => undefined}
-          />
+        ) : null}
+        {waiting || (live.needs_speech && busy) ? (
+          <p className="il-tutor il-waiting" aria-live="polite">
+            The tutor is thinking…
+          </p>
         ) : null}
         {showReplies && items ? (
           <ReplyButtons
             buttons={items.buttons}
             goals={items.goals}
             disabled={busy}
-            onPick={(button) => void send(button.label, { intent: button.intent, itemId: button.item_id || undefined })}
+            onPick={(button) => {
+              if (asksForQuestion(button)) {
+                setAskOpen(true);
+                setDraft("");
+                return;
+              }
+              void send(button.label, { intent: button.intent, itemId: button.item_id || undefined });
+            }}
           />
         ) : null}
       </div>
@@ -170,6 +210,7 @@ export function ItemLesson({
             disabled={busy}
             onPick={(label, intent) => {
               if (intent === "wonder") {
+                setAskOpen(true);
                 setDraft("I wonder ");
                 return;
               }
@@ -179,7 +220,13 @@ export function ItemLesson({
           <form onSubmit={submit}>
             <label>
               Your answer
-              <textarea value={draft} onChange={(event) => setDraft(event.target.value)} disabled={busy} />
+              <textarea
+                ref={answerRef}
+                value={draft}
+                onChange={(event) => setDraft(event.target.value)}
+                disabled={busy}
+                placeholder={askOpen ? "What's your question?" : undefined}
+              />
             </label>
             <button type="submit" disabled={busy || !draft.trim()}>
               Send
