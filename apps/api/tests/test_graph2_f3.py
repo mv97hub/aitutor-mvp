@@ -46,6 +46,7 @@ from app.models import (
     StudentEducationalState,
 )
 from app.studio import DELETE_PASSWORD
+from tests.blocks_course import make_blocks_course
 
 client = TestClient(app)
 
@@ -668,17 +669,7 @@ def _cleanup_student_and_courses(student_id: uuid.UUID, *course_codes: str, pare
 
 
 def _create_f3_course(code: str, components: list[dict]) -> tuple[str, list[str]]:
-    created = client.post(
-        "/kc/courses",
-        json={
-            "code": code,
-            "title": f"ZZ F3 {code}",
-            "description": "F3 integration test course.",
-            "audience": "9-11",
-            "kind": "mastery",
-            "minutes": None,
-        },
-    )
+    created = make_blocks_course(code=code, title=f"ZZ F3 {code}", description="F3 integration test course.", audience="9-11", kind="mastery", minutes=None)
     assert created.status_code == 200, created.text
     course_id = created.json()["id"]
     pushed = client.post(

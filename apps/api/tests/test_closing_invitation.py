@@ -10,6 +10,7 @@ from app.kc_loop import summary_needs_learner_question
 from app.studio import DELETE_PASSWORD
 from tests.test_kc import _decide, _ready, _spec, _storm, client
 from tests.test_kc_prompt import _node, _section, _text
+from tests.blocks_course import make_blocks_course
 
 INVITE = "Do you have a question for me before we finish?"
 BLOCK = {"id": "rate", "type": "topic_goal", "data": {
@@ -36,9 +37,7 @@ def test_successful_reply_invites_the_learner_to_ask():
 ])
 def test_summary_acceptance_waits_for_a_question_and_closes_once(invite, accept, finish):
     code = f"zz-closing-{uuid4().hex[:8]}"
-    created = client.post("/kc/courses", json={
-        "code": code, "title": "Read a graph", "description": "Reading an index.", "audience": "12-14", "kind": "mastery",
-    })
+    created = make_blocks_course(code=code, title="Read a graph", description="Reading an index.", audience="12-14", kind="mastery")
     assert created.status_code == 200, created.text
     course_id = created.json()["id"]
     try:

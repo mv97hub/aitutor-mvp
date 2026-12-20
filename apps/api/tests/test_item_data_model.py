@@ -15,6 +15,7 @@ from app.studio import DELETE_PASSWORD
 from app.token_usage import record_token_usage
 from tests.test_kc import _wipe_zz
 from tests.test_kc_course_io import _file
+from tests.blocks_course import make_blocks_course
 
 client = TestClient(app)
 
@@ -58,7 +59,7 @@ def _student_id() -> str:
         db.close()
 
 
-def test_course_created_without_lesson_format_is_blocks() -> None:
+def test_course_created_without_lesson_format_is_items() -> None:
     _wipe_zz()
     created = client.post(
         "/kc/courses",
@@ -67,13 +68,13 @@ def test_course_created_without_lesson_format_is_blocks() -> None:
     assert created.status_code == 200, created.text
     try:
         body = created.json()
-        assert body["lesson_format"] == "blocks"
+        assert body["lesson_format"] == "items"
         assert body["steering_mode"] == "tutor_proposes"
         db = SessionLocal()
         try:
             goal = db.get(KcGoal, uuid.UUID(body["id"]))
             assert goal is not None
-            assert goal.lesson_format == "blocks"
+            assert goal.lesson_format == "items"
             assert goal.steering_mode == "tutor_proposes"
         finally:
             db.close()
@@ -103,6 +104,21 @@ def test_course_created_with_items_is_items() -> None:
         _wipe_zz()
 
 
+def test_blocks_cannot_be_created() -> None:
+    blocked = client.post(
+        "/kc/courses",
+        json={
+            "code": "zz-fmt-blocks",
+            "title": "ZZ format blocks",
+            "audience": "9-11",
+            "kind": "mastery",
+            "lesson_format": "blocks",
+        },
+    )
+    assert blocked.status_code == 422
+    assert blocked.json()["detail"] == "New courses use learning goals."
+
+
 def test_unknown_lesson_format_is_422() -> None:
     created = client.post(
         "/kc/courses",
@@ -119,10 +135,7 @@ def test_unknown_lesson_format_is_422() -> None:
 
 def test_course_out_for_a_blocks_course_keeps_old_keys_and_adds_four() -> None:
     _wipe_zz()
-    created = client.post(
-        "/kc/courses",
-        json={"code": "zz-fmt-keys", "title": "ZZ format keys", "audience": "9-11", "kind": "mastery"},
-    )
+    created = make_blocks_course(code="zz-fmt-keys", title="ZZ format keys", audience="9-11", kind="mastery")
     assert created.status_code == 200, created.text
     try:
         body = created.json()
@@ -138,10 +151,7 @@ def test_course_out_for_a_blocks_course_keeps_old_keys_and_adds_four() -> None:
 def test_record_token_usage_accepts_score_and_rejects_unknown_kind() -> None:
     student_id = _student_id()
     code = f"zz-score-{uuid.uuid4().hex[:8]}"
-    created = client.post(
-        "/kc/courses",
-        json={"code": code, "title": "ZZ score usage", "audience": "9-11", "kind": "mastery"},
-    )
+    created = make_blocks_course(code=code, title="ZZ score usage", audience="9-11", kind="mastery")
     assert created.status_code == 200, created.text
     course_id = created.json()["id"]
     try:

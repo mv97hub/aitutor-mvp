@@ -32,7 +32,7 @@ class StudentOut(BaseModel):
     learning_support: str = "none"
     speech_mode: str = "two_way"
     interest_tags: list[str] = Field(default_factory=list)
-    tutor_model: str = "gpt-4.1"
+    tutor_model: str = "gpt-6-luna"
     child_profile: dict = Field(default_factory=dict)
     tutor_persona: str = ""
     tutor_lexicon: str = ""
@@ -631,7 +631,7 @@ class KcChatSummary(BaseModel):
     message_count: int
     safety_event_count: int = 0
     unreviewed_safety_count: int = 0
-    tutor_model: str = "gpt-4.1"
+    tutor_model: str = "gpt-6-luna"
 
 
 class KcChatCourse(BaseModel):
@@ -747,7 +747,7 @@ class KcChatDetail(BaseModel):
     attempts: int
     created_at: datetime
     updated_at: datetime
-    tutor_model: str = "gpt-4.1"
+    tutor_model: str = "gpt-6-luna"
     student: StudentOut
     course: KcChatCourse
     component: KcChatComponent

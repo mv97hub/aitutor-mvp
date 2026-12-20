@@ -6,6 +6,7 @@ import { BasicsFields, LearnStyleFields, PersonaFields } from "@/components/lear
 import { TRAIT_FIELDS, listedTestChildren, traitSentence, type HarnessPersona } from "@/lib/harness";
 import { api } from "@/lib/api";
 import type { ChildDraft } from "@/lib/learn";
+import { DEFAULT_KC_MODEL } from "@/lib/kc-models";
 
 function draftFrom(persona: HarnessPersona | null): ChildDraft {
   const profile = persona?.child_profile ?? {};
@@ -24,7 +25,7 @@ function draftFrom(persona: HarnessPersona | null): ChildDraft {
     interests: String(profile.interests || ""),
     avatar_preset: "",
     avatar_url: "",
-    tutor_model: String(profile.tutor_model || "gpt-4.1"),
+    tutor_model: String(profile.tutor_model || DEFAULT_KC_MODEL),
   };
 }
 

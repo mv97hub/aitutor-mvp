@@ -93,7 +93,7 @@ class PromptTesterIn(BaseModel):
     course_position: str = ""
     display_name: str = ""
     age: int | None = None
-    tutor_model: str = "gpt-4.1"
+    tutor_model: str = "gpt-6-luna"
     grade_band: str = ""
     reading_level: str = ""
     response_length: str = ""

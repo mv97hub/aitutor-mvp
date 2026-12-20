@@ -61,22 +61,22 @@ test("the syllabus paste is counted in the browser", () => {
   assert.match(syllabusCountLabel(huge), /100,000 characters/);
 });
 
-test("the model follows the keys, and gpt-4.1 stays the default", () => {
-  assert.deepEqual(builderModelChoice(null, both), { model: "gpt-4.1", note: "" });
+test("the model follows the keys, and GPT-6 Luna stays the default", () => {
+  assert.deepEqual(builderModelChoice(null, both), { model: "gpt-6-luna", note: "" });
   assert.deepEqual(builderModelChoice("gpt-4o-mini", both), { model: "gpt-4o-mini", note: "" });
   assert.deepEqual(builderModelChoice("~deepseek/deepseek-flash-latest", both), {
     model: "~deepseek/deepseek-flash-latest",
     note: "",
   });
-  assert.deepEqual(builderModelChoice(null, openaiOnly), { model: "gpt-4.1", note: "" });
+  assert.deepEqual(builderModelChoice(null, openaiOnly), { model: "gpt-6-luna", note: "" });
   assert.deepEqual(builderModelChoice("gpt-4o", openaiOnly), { model: "gpt-4o", note: "" });
   const onlyRouter = builderModelChoice("gpt-4.1", routerOnly);
   assert.equal(onlyRouter.model, "~deepseek/deepseek-flash-latest");
   assert.match(onlyRouter.note, /gpt-4.1 is not set up/);
   const missingRouter = builderModelChoice("~deepseek/deepseek-flash-latest", openaiOnly);
-  assert.equal(missingRouter.model, "gpt-4.1");
-  assert.match(missingRouter.note, /not set up, so this course uses gpt-4.1/);
-  assert.deepEqual(builderModelChoice("gpt-9", both), { model: "gpt-4.1", note: "" });
+  assert.equal(missingRouter.model, "gpt-6-luna");
+  assert.match(missingRouter.note, /not set up, so this course uses GPT-6 Luna/);
+  assert.deepEqual(builderModelChoice("gpt-9", both), { model: "gpt-6-luna", note: "" });
   assert.deepEqual(builderModelChoice("gpt-4.1", none), { model: null, note: "" });
   const fallback = builderModelChoice("gpt-4.1", routerOnly).model ?? "";
   assert.match(modelMenuNote("gpt-4.1", fallback, routerOnly), /gpt-4.1 is not set up/);

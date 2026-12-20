@@ -34,9 +34,10 @@ type Lesson = {
   title: string;
   mastery_spec?: { archetype?: string; claims?: { id: string; statement: string }[] };
   blocks?: Activity[];
+  learning_spec?: { big_question?: string; items?: { id?: string; statement?: string }[] };
 };
 
-type CourseBody = { allowed_block_types?: string[]; components?: Lesson[] };
+type CourseBody = { allowed_block_types?: string[]; components?: Lesson[]; lesson_format?: "blocks" | "items" };
 
 type ProposalLesson = {
   id: string;
@@ -91,6 +92,7 @@ export function ParentReview({
   onAllowType?: (type: string) => void;
 }) {
   const [lessons, setLessons] = useState<Lesson[]>([]);
+  const [lessonFormat, setLessonFormat] = useState<"blocks" | "items">("items");
   const [allowed, setAllowed] = useState<string[]>([]);
   const [checks, setChecks] = useState(() => reviewChecks(null));
   const [addType, setAddType] = useState("explanation");
@@ -127,6 +129,7 @@ export function ParentReview({
     ]);
     const rows = course.components ?? [];
     setLessons(rows);
+    setLessonFormat(course.lesson_format === "blocks" ? "blocks" : "items");
     setAllowed(course.allowed_block_types ?? []);
     setChecks(reviewChecks(pipeline.review?.checks));
     setUnitsTotal(pipeline.units_total ?? 0);
@@ -717,6 +720,18 @@ export function ParentReview({
               </button>
             ) : null}
           </div>
+          {lessonFormat === "items" ? (
+            <div className="parent-review-goals">
+              <p>{open.learning_spec?.big_question || "This lesson has no big question yet."}</p>
+              <ol>
+                {(open.learning_spec?.items ?? []).map((item, index) => (
+                  <li key={item.id || index}>{item.statement || "Goal"}</li>
+                ))}
+              </ol>
+              {(open.learning_spec?.items ?? []).length === 0 ? <p>This lesson has no learning goals yet.</p> : null}
+            </div>
+          ) : (
+            <>
           <label className="parent-review-type">
             <span>Lesson type</span>
             <select
@@ -830,6 +845,8 @@ export function ParentReview({
               ))}
             </ol>
           </section>
+            </>
+          )}
         </section>
       ) : null}
 

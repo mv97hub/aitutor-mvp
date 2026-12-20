@@ -12,6 +12,7 @@ from app.main import app
 from app.models import AiSafetyEvent, KcGoal, KcNode, KcSession, Student, TutorProfile
 from app.seed import seed
 from app.studio import DELETE_PASSWORD
+from tests.blocks_course import make_blocks_course
 
 client = TestClient(app)
 
@@ -148,17 +149,7 @@ def _attempts(session_id: str) -> tuple[int, int | None, str]:
 
 
 def _open(student_id: uuid.UUID, code: str) -> str:
-    created = client.post(
-        "/kc/courses",
-        json={
-            "code": code,
-            "title": "ZZ safety",
-            "description": "A safety check.",
-            "audience": "9-11",
-            "kind": "mastery",
-            "minutes": None,
-        },
-    )
+    created = make_blocks_course(code=code, title="ZZ safety", description="A safety check.", audience="9-11", kind="mastery", minutes=None)
     assert created.status_code == 200, created.text
     course_id = created.json()["id"]
     pushed = client.post(

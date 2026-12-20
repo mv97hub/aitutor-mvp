@@ -136,7 +136,7 @@ class CourseIn(BaseModel):
     code: str | None = None
     allowed_block_types: list[str] | None = None
     intake: dict | None = None
-    lesson_format: str = "blocks"
+    lesson_format: str = "items"
 
 
 class CoursePatch(BaseModel):
@@ -376,6 +376,8 @@ def list_courses(db: Session = Depends(get_db)) -> list[dict]:
 
 @router.post("/kc/courses")
 def post_course(body: CourseIn, db: Session = Depends(get_db)) -> dict:
+    if body.lesson_format != "items":
+        raise HTTPException(status_code=422, detail="New courses use learning goals.")
     goal = create_course(
         db,
         title=body.title,

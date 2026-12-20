@@ -182,11 +182,11 @@ TUTOR_MODELS = (
     "gpt-6-luna",
     DEEPSEEK_FLASH_MODEL,
 )
-DEFAULT_TUTOR_MODEL = "gpt-4.1"
+DEFAULT_TUTOR_MODEL = "gpt-6-luna"
 
 
 def normalize_tutor_model(raw: object) -> str:
-    """The child tutor model. Unknown ids fall back to gpt-4.1. The legacy DeepSeek id maps to the tilde alias."""
+    """The child tutor model. Unknown ids fall back to gpt-6-luna. The legacy DeepSeek id maps to the tilde alias."""
     chosen = str(raw or "").strip()
     if chosen == LEGACY_DEEPSEEK_FLASH_MODEL:
         chosen = DEEPSEEK_FLASH_MODEL
