@@ -9572,3 +9572,5 @@ textarea.lib-comment-box:disabled,
 }
 .il-panel { padding: 0.8rem; background: var(--paper-2); }
 .il-panel li { display: grid; gap: 0.2rem; margin: 0.4rem 0; }
+.il-finish-depth { margin: 0; color: var(--ink-soft); font-size: 0.9rem; }
+.learn-session-rail .il-panel { position: sticky; top: 0; }

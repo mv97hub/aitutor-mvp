@@ -143,31 +143,40 @@ def test_scripted_lesson_reaches_known_and_the_course_page_shows_it_complete() -
             assert marked["messages"][-1]["role"] == "assistant"
             assert marked["messages"][-1]["content"] == "That check is marked."
 
-        turn_no += 1
-        own = "The bell is paired with food until the dog salivates when it hears the bell alone."
-        _turn(session_id, own, f"play-{turn_no}")
-        decided = _decide(
-            session_id,
-            f"play-{turn_no}",
-            "Say a little more if you want.",
-            {
-                "reply": "Say a little more if you want.",
-                "move": "chat",
-                "seen": {
-                    "goals": [
-                        {
-                            "item_id": "g2",
-                            "checks_met": [True, True],
-                            "own_words_met": True,
-                            "quote": "paired with food",
-                            "misconception_id": "",
-                            "level": 2,
-                        }
-                    ]
+        deeper_turns = [
+            ("g1", [True, True], "The food is the unconditioned stimulus, the bell is the conditioned stimulus, and the watering is the learned response.", "conditioned stimulus"),
+            ("g2", [True, True], "The bell is paired with food until the dog salivates when it hears the bell alone.", "paired with food"),
+            ("g3", [True], "If the bell keeps ringing and dinner never comes, the watering weakens because the signal no longer predicts food.", "watering weakens"),
+        ]
+        decided = None
+        for goal, checks_met, child, quote in deeper_turns:
+            turn_no += 1
+            _turn(session_id, child, f"play-{turn_no}")
+            decided = _decide(
+                session_id,
+                f"play-{turn_no}",
+                "Say a little more if you want.",
+                {
+                    "reply": "Say a little more if you want.",
+                    "move": "chat",
+                    "seen": {
+                        "goals": [
+                            {
+                                "item_id": goal,
+                                "checks_met": checks_met,
+                                "own_words_met": True,
+                                "quote": quote,
+                                "misconception_id": "",
+                                "level": 2,
+                                "depth": "deeper",
+                            }
+                        ]
+                    },
                 },
-            },
-        )
+            )
+        assert decided is not None
         assert decided["items"]["ready_to_close"] is True
+        assert all(goal["depth_shown"] == "deeper" for goal in decided["items"]["goals"] if goal["priority"] != "stretch")
         finished = client.post(f"/kc/tutor/sessions/{session_id}/items/finish", json={"revision": decided["revision"]})
         assert finished.status_code == 200, finished.text
         assert finished.json()["items"]["finished"]["verdict"] == "known"
@@ -323,6 +332,7 @@ def test_tutor_yes_without_a_check_never_closes_and_help_makes_fragile() -> None
                             "own_words_met": True,
                             "quote": "paired with food",
                             "level": 2,
+                            "depth": "deeper",
                         }
                     ]
                 },
@@ -361,7 +371,7 @@ def test_blank_reply_safety_replay_and_dropped_checks() -> None:
             session_id,
             "hold-2",
             "I cannot continue that topic.",
-            {"reply": "I cannot continue that topic.", "seen": {"goals": [{"item_id": "g1", "own_words_met": True, "checks_met": [True, True], "quote": "dinner", "level": 1}]}},
+            {"reply": "I cannot continue that topic.", "seen": {"goals": [{"item_id": "g1", "own_words_met": True, "checks_met": [True, True], "quote": "dinner", "level": 1, "depth": "basic"}]}},
             safety_flag="distress",
         )
         assert held["safety_flag"] == "distress"
@@ -571,12 +581,143 @@ def test_question_button_label_is_not_a_wonder_and_deeper_leaves_a_next_step() -
         marked = _decide(session_id, "q-3", "You got the check. Next, explain it in your own words.", {"reply": "You got the check. Next, explain it in your own words.", "seen": {}})
         goal = next(item for item in marked["items"]["goals"] if item["id"] == "g2")
         assert goal["status"] == "working"
-        assert "Basic" not in str(goal)
+        assert goal["depth_shown"] == "basic"
+        assert goal["depth_label"] == "Basic"
         prompt = client.get(f"/kc/tutor/sessions/{session_id}/prompt")
         assert "Speak now" in prompt.json()["system_prompt"]
         _turn(session_id, "I want to go one step further on pairing.", "q-4", intent="deeper", item_id="g2")
         deeper = _decide(session_id, "q-4", "Pairing is repeated until the bell alone causes the response.", {"reply": "Pairing is repeated until the bell alone causes the response.", "suggestions": [], "seen": {}})
         assert deeper["items"]["buttons"]
         assert deeper["messages"][-1]["content"].startswith("Pairing is repeated")
+    finally:
+        _wipe_zz()
+
+
+def _ready_basic(code: str = "zz-item-basic") -> tuple[str, str]:
+    created = client.post(
+        "/kc/courses",
+        json={"code": code, "title": "ZZ item basic", "audience": "9-11", "kind": "mastery", "lesson_format": "items"},
+    )
+    assert created.status_code == 200, created.text
+    course_id = created.json()["id"]
+    assert client.put(f"/kc/courses/{course_id}/outcomes", json={"outcomes": OUTCOMES}).status_code == 200
+    node_id = _push(course_id, f"{code}-1", "Classical conditioning")
+    spec = _spec()
+    spec["finish_depth"] = "basic"
+    stored = client.post(f"/kc/nodes/{node_id}/lesson", json={"result": spec})
+    assert stored.status_code == 200, stored.text
+    ready = client.post(f"/kc/courses/{course_id}/ready")
+    assert ready.status_code == 200, ready.text
+    return course_id, node_id
+
+
+def test_a_basic_lesson_can_finish_at_basic_and_later_rise_to_deeper() -> None:
+    _wipe_zz()
+    storm = _storm()
+    _clear_progress(storm.id)
+    course_id, node_id = _ready_basic("zz-item-basic-finish")
+    try:
+        session_id = _open(course_id, node_id)["id"]
+        opened = client.get(f"/kc/tutor/sessions/{session_id}").json()
+        assert opened["items"]["finish_depth"] == "basic"
+        assert all(goal["depth_label"] == "Not yet" for goal in opened["items"]["goals"])
+        _speak(session_id)
+        checks = [
+            ("g1", "recall", "After training, what is the bell in this lesson?", "The conditioned stimulus"),
+            ("g2", "recall", "What happens when the bell is paired with food?", "The bell comes to cause the response"),
+            ("g3", "recall", "What happens if the bell keeps ringing and dinner never comes?", "The response weakens over time"),
+        ]
+        turn_no = 0
+        marked = None
+        for goal, purpose, question, answer in checks:
+            turn_no += 1
+            _turn(session_id, f"Quiz me on {goal} please.", f"basic-{turn_no}")
+            decided = _decide(
+                session_id,
+                f"basic-{turn_no}",
+                "Here is a quick check.",
+                {"reply": "Here is a quick check.", "move": "mcq", "item_ids": [goal], "quick_check": _check(goal, purpose, question, answer), "seen": {}},
+            )
+            check = decided["items"]["open_check"]
+            picked = check["options"].index(answer)
+            turn_no += 1
+            _turn(session_id, answer, f"basic-{turn_no}", check_id=check["id"], choice_index=picked, sureness="pretty_sure")
+            marked = _decide(session_id, f"basic-{turn_no}", "That check is marked.", {"reply": "That check is marked.", "move": "chat", "seen": {}})
+        assert marked is not None
+        assert marked["items"]["ready_to_close"] is True
+        assert all(goal["depth_shown"] == "basic" for goal in marked["items"]["goals"])
+        own = "The pairing is repeated until the bell predicts food, so the signal itself starts to cause the response."
+        turn_no += 1
+        _turn(session_id, own, f"basic-{turn_no}")
+        raised = _decide(
+            session_id,
+            f"basic-{turn_no}",
+            "That is a fuller picture.",
+            {
+                "reply": "That is a fuller picture.",
+                "move": "chat",
+                "seen": {
+                    "goals": [
+                        {
+                            "item_id": "g2",
+                            "checks_met": [True, True],
+                            "own_words_met": True,
+                            "quote": "pairing is repeated",
+                            "misconception_id": "",
+                            "level": 2,
+                            "depth": "deeper",
+                        }
+                    ]
+                },
+            },
+        )
+        g2 = next(goal for goal in raised["items"]["goals"] if goal["id"] == "g2")
+        assert g2["depth_shown"] == "deeper"
+        assert raised["items"]["ready_to_close"] is True
+        finished = client.post(f"/kc/tutor/sessions/{session_id}/items/finish", json={"revision": raised["revision"]})
+        assert finished.status_code == 200, finished.text
+    finally:
+        _wipe_zz()
+
+
+def test_a_quiz_alone_does_not_raise_an_outcome_to_expert() -> None:
+    _wipe_zz()
+    storm = _storm()
+    _clear_progress(storm.id)
+    created = client.post(
+        "/kc/courses",
+        json={"code": "zz-item-expert", "title": "ZZ item expert", "audience": "12-14", "kind": "mastery", "lesson_format": "items"},
+    )
+    assert created.status_code == 200, created.text
+    course_id = created.json()["id"]
+    assert client.put(f"/kc/courses/{course_id}/outcomes", json={"outcomes": OUTCOMES}).status_code == 200
+    node_id = _push(course_id, "zz-item-expert-1", "Classical conditioning")
+    spec = _spec()
+    spec["finish_depth"] = "expert"
+    stored = client.post(f"/kc/nodes/{node_id}/lesson", json={"result": spec})
+    assert stored.status_code == 200, stored.text
+    ready = client.post(f"/kc/courses/{course_id}/ready")
+    assert ready.status_code == 200, ready.text
+    try:
+        session_id = _open(course_id, node_id)["id"]
+        _speak(session_id)
+        _turn(session_id, "Quiz me on the new kennel bell.", "ex-1")
+        decided = _decide(
+            session_id,
+            "ex-1",
+            "Here is a quick check.",
+            {
+                "reply": "Here is a quick check.",
+                "quick_check": _check("g3", "new_case", "A new kennel bell rings and dinner never comes. What happens next?", "The response weakens over time"),
+            },
+        )
+        check = decided["items"]["open_check"]
+        picked = check["options"].index("The response weakens over time")
+        _turn(session_id, "The response weakens over time", "ex-2", check_id=check["id"], choice_index=picked, sureness="certain")
+        marked = _decide(session_id, "ex-2", "That check is marked.", {"reply": "That check is marked.", "seen": {}})
+        g3 = next(goal for goal in marked["items"]["goals"] if goal["id"] == "g3")
+        assert g3["depth_shown"] == "basic"
+        assert g3["status"] != "shown"
+        assert marked["items"]["ready_to_close"] is False
     finally:
         _wipe_zz()

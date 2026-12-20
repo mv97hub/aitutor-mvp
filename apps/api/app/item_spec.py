@@ -39,6 +39,7 @@ _FINISH_DEPTH_WORDS = {
     "deeper": "deeper",
     "expert": "expert",
 }
+_DEPTH_LABELS = {"basic": "Basic", "deeper": "Deeper", "expert": "Expert"}
 _AGE_START = re.compile(r"(\d+)")
 _RECALL_VERBS = frozenset(
     {"name", "identify", "list", "recall", "state", "label", "match", "tell", "choose", "select", "find"}
@@ -152,6 +153,34 @@ def depth_from_verb(sentence: str) -> int:
     if word in _USE_VERBS:
         return 3
     return 2
+
+
+def depth_rank(value: object) -> int:
+    """0 for not yet, then 1 Basic, 2 Deeper, 3 Expert."""
+    if isinstance(value, bool):
+        return 0
+    if isinstance(value, int) and value in (1, 2, 3):
+        return value
+    word = _trim(value).lower()
+    if word in _FINISH_DEPTH_WORDS:
+        return FINISH_DEPTHS.index(_FINISH_DEPTH_WORDS[word]) + 1
+    return 0
+
+
+def depth_word(value: object) -> str:
+    rank = depth_rank(value)
+    if 1 <= rank <= 3:
+        return FINISH_DEPTHS[rank - 1]
+    return ""
+
+
+def depth_label(value: object) -> str:
+    return _DEPTH_LABELS.get(depth_word(value), "Not yet")
+
+
+def finish_depth_of(spec: object, audience: object = None) -> str:
+    body = spec if isinstance(spec, dict) else {}
+    return _finish_depth(body.get("finish_depth"), audience)
 
 
 def finish_depth_from_audience(audience: object) -> str:
@@ -364,6 +393,31 @@ def read_spec(raw: object, audience: object = None) -> dict:
     runtime["outcomes"] = outcomes
     runtime["items"] = outcomes
     runtime["key_items"] = [key_item_text(item) for item in stored.get("key_items") or [] if key_item_text(item)]
+    if "fixed_check" not in runtime:
+        runtime["fixed_check"] = _clean_fixed_check({})
+    return runtime
+
+
+def tutor_spec(raw: object, audience: object = None) -> dict:
+    """Lesson spec for the tutor and the turn loop. Key items keep the three depth lines."""
+    stored = store_spec(raw, audience=audience)
+    if not stored:
+        return {
+            "version": SPEC_VERSION,
+            "big_question": "",
+            "hooks": [],
+            "finish_depth": _finish_depth("", audience),
+            "outcomes": [],
+            "key_items": [],
+            "material": [],
+            "items": [],
+        }
+    outcomes = [_alias_outcome(item) for item in stored.get("outcomes") or [] if isinstance(item, dict)]
+    runtime = dict(stored)
+    runtime["outcomes"] = outcomes
+    runtime["items"] = outcomes
+    runtime["key_items"] = list(stored.get("key_items") or [])
+    runtime["finish_depth"] = stored.get("finish_depth") or _finish_depth("", audience)
     if "fixed_check" not in runtime:
         runtime["fixed_check"] = _clean_fixed_check({})
     return runtime

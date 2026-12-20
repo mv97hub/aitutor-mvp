@@ -8,6 +8,8 @@ import {
   answeredCheckCard,
   asksForQuestion,
   chatEntries,
+  depthReachedLabel,
+  finishDepthLabel,
   goalStateLabel,
   isPlaceholderQuestion,
   lessonThread,
@@ -24,6 +26,11 @@ test("goal helpers label states and place goal lines after their message", () =>
   assert.equal(goalStateLabel("shown_with_help"), "Got it with a hint");
   assert.equal(goalStateLabel("working"), "Working on it");
   assert.equal(goalStateLabel("not_yet"), "Not yet");
+  assert.equal(depthReachedLabel({}), "Not yet");
+  assert.equal(depthReachedLabel({ depth_shown: "basic" }), "Basic");
+  assert.equal(depthReachedLabel({ depth_shown: "deeper" }), "Deeper");
+  assert.equal(depthReachedLabel({ depth_shown: "expert" }), "Expert");
+  assert.equal(finishDepthLabel("basic"), "Basic");
   const entries = chatEntries(
     [
       { id: "a", role: "assistant", content: "Hello", seq: 1 },
@@ -151,10 +158,13 @@ test("the child screen shows key success, reply buttons, and the wonder offer", 
   assert.match(parent, /Got it with a hint/);
   assert.match(parent, /className="progress-goals"/);
   assert.match(css, /\.progress-goals li \{ display: grid;/);
-  assert.match(panel, /goalStateLabel/);
-  assert.doesNotMatch(panel, /Basic/);
+  assert.match(panel, /depthReachedLabel/);
+  assert.match(panel, /Finish depth/);
   assert.doesNotMatch(panel, /Medium/);
   assert.doesNotMatch(panel, /Advanced/);
+  const strip = readFileSync(join(webRoot, "components/learn/items/GoalsStrip.tsx"), "utf8");
+  assert.match(strip, /depthReachedLabel/);
+  assert.match(css, /\.learn-session-rail \.il-panel \{ position: sticky;/);
 });
 
 test("question and dig-deeper cards do not reuse the outcome sentence", () => {
