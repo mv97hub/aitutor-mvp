@@ -40,7 +40,8 @@ def test_save_list_explore_and_a_wonder_changes_no_goal() -> None:
         assert labels[:3] == ["Explore it now", "Save it to my Wonder Jar", "Back to the lesson"]
         assert labels.count("Save it to my Wonder Jar") == 1
         assert "Save it for later" not in labels
-        _turn(session_id, "Save it to my Wonder Jar", "w-2", intent="save_wonder")
+        saved_turn = _turn(session_id, "Save it to my Wonder Jar", "w-2", intent="save_wonder")
+        assert saved_turn["items"]["wonders"][0]["text"] == "why dogs dream at night"
         listed = client.get(f"/kc/students/{storm.id}/courses/{course_id}/wonders")
         assert listed.status_code == 200, listed.text
         assert listed.json()[0]["text"] == "why dogs dream at night"
@@ -188,4 +189,32 @@ def test_a_test_child_writes_no_wonder() -> None:
             db.commit()
         finally:
             db.close()
+        _wipe_zz()
+
+
+def test_placeholder_question_is_not_offered_or_listed() -> None:
+    _wipe_zz()
+    storm = _storm()
+    _clear_progress(storm.id)
+    course_id, node_id = _ready("zz-wonder-placeholder")
+    try:
+        session_id = _open(course_id, node_id)["id"]
+        _speak(session_id)
+        refused = client.post(
+            f"/kc/tutor/sessions/{session_id}/wonders",
+            json={"text": "I have a question", "source": "child"},
+        )
+        assert refused.status_code == 422
+        _turn(session_id, "The bell means dinner is coming soon.", "p-1")
+        decided = _decide(
+            session_id,
+            "p-1",
+            "What is your question?",
+            {"reply": "What is your question?", "seen": {"wonder": "I have a question", "question_asked": True, "goals": []}},
+        )
+        assert not decided["items"].get("offered_wonder")
+        assert all(button["intent"] != "save_wonder" for button in decided["items"]["buttons"])
+        listed = client.get(f"/kc/tutor/sessions/{session_id}").json()["items"]["wonders"]
+        assert listed == []
+    finally:
         _wipe_zz()

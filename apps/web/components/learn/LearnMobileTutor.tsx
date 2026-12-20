@@ -25,7 +25,7 @@ export function LearnMobileTutor({
   courseTitle,
   stars,
   progress,
-  session,
+  session: initialSession,
   error,
   tutor,
   model,
@@ -46,6 +46,7 @@ export function LearnMobileTutor({
   const [sheet, setSheet] = useState(false);
   const [guidebookOpen, setGuidebookOpen] = useState(false);
   const [mood, setMood] = useState<TutorMood>("ready");
+  const [session, setSession] = useState(initialSession);
   const activeId = session?.kc_id || "";
   const nextTopic = nextOpenTopic(progress?.units ?? [], activeId);
   const currentTopic = (progress?.units ?? []).find((unit) => !unit.patch && unit.id === activeId) ?? null;
@@ -60,6 +61,10 @@ export function LearnMobileTutor({
     router.push(learnMobileCoursePath(studentId, courseId, { kc: kcId }));
     router.refresh();
   }
+
+  useEffect(() => {
+    setSession(initialSession);
+  }, [initialSession]);
 
   useEffect(() => {
     if (!sheet) return;
@@ -152,7 +157,7 @@ export function LearnMobileTutor({
               session={session}
               model={model}
               courseHref={coursePathHref || learnMobileCoursePath(studentId, courseId)}
-              onSession={() => router.refresh()}
+              onSession={(next) => setSession(next)}
             />
           ) : (
           <KcLesson

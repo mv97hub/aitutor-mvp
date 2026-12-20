@@ -25,6 +25,7 @@ export type KcItemsPayload = {
     correct_index: number;
     counted: string;
     sureness?: string;
+    answered_seq?: number;
   };
   buttons: { id: string; label: string; intent: string; item_id: string }[];
   signals: { key: string; label: string; value: number }[];
@@ -59,6 +60,36 @@ export function goalStateLabel(status: string): string {
   return "Not yet";
 }
 
+export function isPlaceholderQuestion(text: string): boolean {
+  const cleaned = text.trim().replace(/\s+/g, " ");
+  if (!cleaned) return true;
+  const folded = cleaned.toLocaleLowerCase().replace(/[.!?…]+$/g, "");
+  if (
+    folded === "i have a question" ||
+    folded === "i have a new question" ||
+    folded === "i'm curious" ||
+    folded === "im curious" ||
+    folded === "i wonder" ||
+    folded === "curious" ||
+    folded === "question"
+  ) {
+    return true;
+  }
+  return folded.startsWith("i have a question") && !cleaned.includes("?") && folded.length < 28;
+}
+
+export function asksForQuestion(button: { intent: string; label: string }): boolean {
+  return button.intent === "wonder" && isPlaceholderQuestion(button.label);
+}
+
+export function replySubtitle(
+  button: { intent: string; item_id: string; label: string },
+  goals: { id: string; text: string }[],
+): string {
+  if (button.intent === "deeper" || button.intent === "wonder") return "";
+  return outcomeText(goals, button.item_id ? [button.item_id] : []);
+}
+
 export function howOutcomeWasMet(status: string): string {
   if (status === "shown") return "On your own";
   if (status === "shown_with_help") return "With a hint";
@@ -91,7 +122,8 @@ export function wonderOfferOpen(buttons: { intent: string }[]): boolean {
 
 export type ChatEntry =
   | { kind: "message"; seq: number; role: string; content: string; id: string }
-  | { kind: "note"; seq: number; text: string };
+  | { kind: "note"; seq: number; text: string }
+  | { kind: "check"; seq: number; id: string };
 
 export function chatEntries(
   messages: { id: string; role: string; content: string; seq: number }[],
@@ -109,7 +141,26 @@ export function chatEntries(
   }
   return entries.sort((left, right) => {
     if (left.seq !== right.seq) return left.seq - right.seq;
-    if (left.kind === right.kind) return 0;
-    return left.kind === "message" ? -1 : 1;
+    const order = { message: 0, note: 1, check: 2 };
+    return order[left.kind] - order[right.kind];
   });
+}
+
+export function lessonThread(
+  messages: { id: string; role: string; content: string; seq: number }[],
+  notes: { after_seq: number; text: string }[],
+  lastCheck: KcItemsPayload["last_check"] | undefined,
+  openCheck: KcItemsPayload["open_check"] | undefined,
+): ChatEntry[] {
+  const entries = chatEntries(messages, notes);
+  if (!openCheck && lastCheck?.question && lastCheck.options?.length) {
+    const seq = lastCheck.answered_seq || messages.filter((message) => message.role === "user").at(-1)?.seq || 0;
+    entries.push({ kind: "check", seq, id: lastCheck.id });
+    entries.sort((left, right) => {
+      if (left.seq !== right.seq) return left.seq - right.seq;
+      const order = { message: 0, note: 1, check: 2 };
+      return order[left.kind] - order[right.kind];
+    });
+  }
+  return entries;
 }

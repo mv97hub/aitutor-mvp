@@ -11,6 +11,37 @@ from sqlalchemy.orm import Session
 
 from app.models import KcGoal, KcNode, KcSession, LearnerCuriosityNode, Student
 
+_PLACEHOLDER_QUESTIONS = {
+    "i have a question",
+    "i have a new question",
+    "i'm curious",
+    "im curious",
+    "i wonder",
+    "curious",
+    "question",
+}
+
+
+def clean_question(text: object) -> str:
+    return " ".join(str(text or "").split())
+
+
+def is_placeholder_question(text: object) -> bool:
+    cleaned = clean_question(text)
+    if not cleaned:
+        return True
+    folded = cleaned.casefold().rstrip(".!?…")
+    if folded in _PLACEHOLDER_QUESTIONS:
+        return True
+    return folded.startswith("i have a question") and "?" not in cleaned and len(folded) < 28
+
+
+def is_real_child_question(text: object) -> bool:
+    cleaned = clean_question(text)
+    if len(cleaned) < 8 or is_placeholder_question(cleaned):
+        return False
+    return True
+
 
 def _out(row: LearnerCuriosityNode) -> dict:
     return {
@@ -33,8 +64,10 @@ def save_wonder(
     node: KcNode | None = None,
     session: KcSession | None = None,
 ) -> dict | None:
-    cleaned = " ".join(str(text or "").split())
+    cleaned = clean_question(text)
     if not cleaned or source not in {"child", "tutor"}:
+        raise HTTPException(status_code=422, detail="Write the question to save.")
+    if source == "child" and not is_real_child_question(cleaned):
         raise HTTPException(status_code=422, detail="Write the question to save.")
     if student.is_test:
         return None
@@ -58,7 +91,7 @@ def list_wonders(db: Session, student_id: uuid.UUID, course_id: uuid.UUID) -> li
         .where(LearnerCuriosityNode.student_id == student_id, LearnerCuriosityNode.goal_id == course_id)
         .order_by(LearnerCuriosityNode.created_at)
     )
-    return [_out(row) for row in rows]
+    return [_out(row) for row in rows if is_real_child_question(row.text)]
 
 
 def set_status(db: Session, wonder_id: uuid.UUID, status: str) -> dict:
@@ -85,4 +118,4 @@ def wonders_for_open(db: Session, student: Student, goal: KcGoal, node: KcNode) 
         )
         .order_by(LearnerCuriosityNode.created_at.desc())
     )
-    return [_out(row) for row in list(rows)[:2]]
+    return [_out(row) for row in rows if is_real_child_question(row.text)][:2]

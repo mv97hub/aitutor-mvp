@@ -137,8 +137,11 @@ def test_scripted_lesson_reaches_known_and_the_course_page_shows_it_complete() -
             assert last["options"] == check["options"]
             assert last["picked_index"] == picked
             assert last["item_ids"] == [goal]
+            assert last["answered_seq"]
             assert "open_check" not in marked_turn["items"]
-            _decide(session_id, f"play-{turn_no}", "That check is marked.", {"reply": "That check is marked.", "move": "chat", "seen": {}})
+            marked = _decide(session_id, f"play-{turn_no}", "That check is marked.", {"reply": "That check is marked.", "move": "chat", "seen": {}})
+            assert marked["messages"][-1]["role"] == "assistant"
+            assert marked["messages"][-1]["content"] == "That check is marked."
 
         turn_no += 1
         own = "The bell is paired with food until the dog salivates when it hears the bell alone."
@@ -241,6 +244,7 @@ def test_opening_without_tutor_buttons_still_offers_quiz_and_a_question() -> Non
         intents = [button["intent"] for button in buttons]
         assert "check" in intents
         assert "wonder" in intents
+        assert "deeper" in intents
         quiz = next(button for button in buttons if button["intent"] == "check")
         assert quiz["item_id"] == "g1"
         progress = client.get(f"/kc/tutor/courses/{course_id}", params={"student_id": str(storm.id)})
@@ -527,5 +531,52 @@ def test_placement_and_harness_see_a_goals_lesson() -> None:
             assert raised
         finally:
             db.close()
+    finally:
+        _wipe_zz()
+
+
+def test_question_button_label_is_not_a_wonder_and_deeper_leaves_a_next_step() -> None:
+    _wipe_zz()
+    storm = _storm()
+    _clear_progress(storm.id)
+    course_id, node_id = _ready("zz-item-question")
+    try:
+        session_id = _open(course_id, node_id)["id"]
+        _speak(session_id)
+        refused = client.post(
+            f"/kc/tutor/sessions/{session_id}/turn",
+            json={
+                "answer": "I have a question",
+                "turn_id": "q-1",
+                "revision": client.get(f"/kc/tutor/sessions/{session_id}").json()["revision"],
+                "intent": "wonder",
+            },
+        )
+        assert refused.status_code == 422
+        shown = client.get(f"/kc/tutor/sessions/{session_id}").json()
+        assert all(message["content"] != "I have a question" for message in shown["messages"])
+        _turn(session_id, "Quiz me on pairing please.", "q-2", intent="check", item_id="g2")
+        decided = _decide(
+            session_id,
+            "q-2",
+            "Here is a quick check.",
+            {
+                "reply": "Here is a quick check.",
+                "quick_check": _check("g2", "recall", "What happens when the bell is paired with food?", "The bell comes to cause the response"),
+            },
+        )
+        check = decided["items"]["open_check"]
+        picked = check["options"].index("The bell comes to cause the response")
+        _turn(session_id, "The bell comes to cause the response", "q-3", check_id=check["id"], choice_index=picked, sureness="pretty_sure")
+        marked = _decide(session_id, "q-3", "You got the check. Next, explain it in your own words.", {"reply": "You got the check. Next, explain it in your own words.", "seen": {}})
+        goal = next(item for item in marked["items"]["goals"] if item["id"] == "g2")
+        assert goal["status"] == "working"
+        assert "Basic" not in str(goal)
+        prompt = client.get(f"/kc/tutor/sessions/{session_id}/prompt")
+        assert "Speak now" in prompt.json()["system_prompt"]
+        _turn(session_id, "I want to go one step further on pairing.", "q-4", intent="deeper", item_id="g2")
+        deeper = _decide(session_id, "q-4", "Pairing is repeated until the bell alone causes the response.", {"reply": "Pairing is repeated until the bell alone causes the response.", "suggestions": [], "seen": {}})
+        assert deeper["items"]["buttons"]
+        assert deeper["messages"][-1]["content"].startswith("Pairing is repeated")
     finally:
         _wipe_zz()
