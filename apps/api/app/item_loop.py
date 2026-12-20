@@ -164,7 +164,9 @@ def open_item_session(
             db.flush()
         return existing
     course_run = _ensure_course_run(db, student.id, goal.id)
-    frozen_note = copy_note_for_session_open(db, student=student, goal=goal, node=node)
+    from app.item_memory import learner_brief, priority_overrides
+
+    frozen_note = learner_brief(db, student, goal, node)
     session = KcSession(
         student_id=student.id,
         goal_id=goal.id,
@@ -176,7 +178,7 @@ def open_item_session(
         scoring_version=2,
         course_run_id=course_run.id,
         steering_mode=mode,
-        item_state=new_item_state(spec),
+        item_state=new_item_state(spec, priority_overrides(db, student, goal, node)),
         learner_model={"version": 1, "notes": []},
         frozen_tutor_note=frozen_note,
     )
@@ -1031,13 +1033,56 @@ def finish_item_session(db: Session, session: KcSession, revision: int | None) -
         "requirements": [],
         "goals": goals_result,
     }
-    session.graph2_judge_status = "skipped"
-    if goal is not None and _others_known(db, student, goal, node):
+    from app.graph2 import apply_sync_close
+    from app.graph2.items_adapter import adapt_goals_session, judge_spec
+    from app.item_memory import close_lesson_memory, promote_notes
+    from app.models import KcEvidence
+    from app.parent_copilot import record_parent_session_digest
+
+    evidence = [
+        {
+            "item_id": row.item_id,
+            "kind": row.kind,
+            "status": row.status,
+            "with_help": row.with_help,
+            "quote": row.quote,
+            "message_seq": row.message_seq,
+        }
+        for row in db.scalars(select(KcEvidence).where(KcEvidence.session_id == session.id))
+    ]
+    messages = [
+        {"role": message.role, "content": message.content, "seq": message.seq, "step": message.step}
+        for message in _messages(db, session)
+    ]
+    adapted = adapt_goals_session(evidence=evidence, messages=messages)
+    node.mastery_spec = judge_spec(node)
+    session.block_results = adapted["block_results"]
+    flag_modified(session, "block_results")
+    close_sync = apply_sync_close(
+        db,
+        session=session,
+        student=student,
+        goal=goal,
+        node=node,
+        blocks=adapted["blocks"],
+        messages=adapted["messages"],
+    )
+    session.block_results = rows
+    flag_modified(session, "block_results")
+    record_parent_session_digest(db, session=session, student=student, goal=goal, node=node)
+    close_lesson_memory(db, session)
+    course_complete = bool(goal is not None and _others_known(db, student, goal, node))
+    if course_complete and goal is not None:
+        promote_notes(db, student, goal)
         _stamp_run_finished(db, session)
     session.revision = int(session.revision or 0) + 1
     _save(session, state)
     db.flush()
-    return item_session_out(db, session)
+    payload = item_session_out(db, session)
+    payload["graph2_judge_pending"] = bool(close_sync.get("judge_pending"))
+    payload["course_complete"] = course_complete
+    payload["unit_complete"] = True
+    return payload
 
 
 def item_variables(db: Session, session: KcSession) -> list[dict[str, str]]:

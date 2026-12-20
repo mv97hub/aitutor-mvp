@@ -7,14 +7,12 @@ from app.models import KcSession
 from app.studio import DELETE_PASSWORD
 from tests.test_kc import _ready, _spec, _storm, client
 from tests.test_tentative_answers import CPI
+from tests.blocks_course import make_blocks_course
 
 
 def test_confirmed_cpi_question_advances_once_and_saves_the_learners_answer():
     code = f"zz-cpi-{uuid4().hex[:8]}"
-    created = client.post("/kc/courses", json={
-        "code": code, "title": "Measuring inflation", "description": "Calculating changes in the CPI.",
-        "audience": "12-14", "kind": "mastery",
-    })
+    created = make_blocks_course(code=code, title="Measuring inflation", description="Calculating changes in the CPI.", audience="12-14", kind="mastery")
     assert created.status_code == 200, created.text
     course_id = created.json()["id"]
     try:

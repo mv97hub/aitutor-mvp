@@ -13,6 +13,7 @@ from app.main import app
 from tests.test_kc import _wipe_zz
 from tests.test_kc_pipeline import _course
 from tests.test_parent_courses import _lesson_draft
+from tests.blocks_course import make_blocks_course
 
 client = TestClient(app)
 FIXTURE = Path(__file__).resolve().parent / "fixtures" / "items_classical_conditioning.json"
@@ -118,10 +119,7 @@ def test_store_lesson_on_a_goals_course_and_a_blocks_course() -> None:
     )
     assert goals.status_code == 200, goals.text
     goals_id = goals.json()["id"]
-    blocks = client.post(
-        "/kc/courses",
-        json={"code": "zz-blocks-lesson", "title": "ZZ blocks lesson", "audience": "12-14", "kind": "mastery"},
-    )
+    blocks = make_blocks_course(code="zz-blocks-lesson", title="ZZ blocks lesson", audience="12-14", kind="mastery")
     assert blocks.status_code == 200, blocks.text
     try:
         saved_outcomes = client.put(f"/kc/courses/{goals_id}/outcomes", json={"outcomes": OUTCOMES})

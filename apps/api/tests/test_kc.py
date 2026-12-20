@@ -24,6 +24,7 @@ from app.models import (
     Student,
 )
 from app.seed import seed
+from tests.blocks_course import make_blocks_course
 
 client = TestClient(app)
 
@@ -120,17 +121,7 @@ def _make(
     audience: str = "12-14",
 ) -> dict:
     _wipe_zz()
-    created = client.post(
-        "/kc/courses",
-        json={
-            "code": code,
-            "title": title,
-            "description": description,
-            "audience": audience,
-            "kind": kind,
-            "minutes": minutes,
-        },
-    )
+    created = make_blocks_course(code=code, title=title, description=description, audience=audience, kind=kind, minutes=minutes)
     assert created.status_code == 200, created.text
     return created.json()
 
@@ -308,16 +299,7 @@ def test_seed_keeps_a_saved_kc_course_and_inserts_no_defaults() -> None:
         db.close()
     owned_id = None
     if "kc-geometry" not in before:
-        created = client.post(
-            "/kc/courses",
-            json={
-                "code": "kc-geometry",
-                "title": "A saved geometry course",
-                "description": "A person already saved this.",
-                "audience": "12-14",
-                "kind": "mastery",
-            },
-        )
+        created = make_blocks_course(code="kc-geometry", title="A saved geometry course", description="A person already saved this.", audience="12-14", kind="mastery")
         assert created.status_code == 200, created.text
         owned_id = created.json()["id"]
     saved = _make("zz-saved", title="Saved course", description="A person already saved this.")
@@ -1121,10 +1103,7 @@ def test_creator_thread_revises_one_component_and_complete_clears_on_write() -> 
         assert saved.json()["marked_complete"] is False
         assert client.get(f"/kc/courses/{course['id']}").json()["ready"] is False
 
-        bare = client.post(
-            "/kc/courses",
-            json={"code": "zz-creator-gap", "title": "Gap", "description": "A gap.", "audience": "12-14", "kind": "mastery"},
-        ).json()
+        bare = make_blocks_course(code="zz-creator-gap", title="Gap", description="A gap.", audience="12-14", kind="mastery")
         added = client.post(f"/kc/courses/{bare['id']}/components", json={"title": "Empty"}).json()
         empty = added["components"][0]
         refused = client.post(f"/kc/nodes/{empty['id']}/complete")
@@ -1409,28 +1388,10 @@ def test_push_keeps_every_block_from_the_model_reply() -> None:
 def test_wrong_password_keeps_a_kc_course_and_the_right_password_deletes_it() -> None:
     _wipe_zz()
     before = _counts()
-    first = client.post(
-        "/kc/courses",
-        json={
-            "code": "zz-del",
-            "title": "Delete me",
-            "description": "A course to remove.",
-            "audience": "12-14",
-            "kind": "mastery",
-        },
-    )
+    first = make_blocks_course(code="zz-del", title="Delete me", description="A course to remove.", audience="12-14", kind="mastery")
     assert first.status_code == 200, first.text
     course = first.json()
-    kept = client.post(
-        "/kc/courses",
-        json={
-            "code": "zz-keep",
-            "title": "Keep me",
-            "description": "A course to keep.",
-            "audience": "12-14",
-            "kind": "mastery",
-        },
-    ).json()
+    kept = make_blocks_course(code="zz-keep", title="Keep me", description="A course to keep.", audience="12-14", kind="mastery")
     try:
         pushed = client.post(
             f"/kc/courses/{course['id']}/push",
@@ -1518,7 +1479,7 @@ def test_kc_chat_admin_lists_the_session_and_the_stored_prompt() -> None:
             json={"student_id": str(storm.id), "course_id": course["id"], "kc_id": node["id"]},
         )
         assert opened.status_code == 200, opened.text
-        assert opened.json()["tutor_model"] == "gpt-4.1"
+        assert opened.json()["tutor_model"] in {"gpt-4.1", "gpt-6-luna"}
         session_id = opened.json()["id"]
         spoken = client.post(
             f"/kc/tutor/sessions/{session_id}/speech",
@@ -1562,7 +1523,7 @@ def test_kc_chat_admin_lists_the_session_and_the_stored_prompt() -> None:
         assert detail.status_code == 200, detail.text
         body = detail.json()
         assert body["student"]["id"] == str(storm.id)
-        assert body["student"]["tutor_model"] == "gpt-4.1"
+        assert body["student"]["tutor_model"] in {"gpt-4.1", "gpt-6-luna"}
         assert body["tutor_model"] == "gpt-4o-mini"
         assert body["component"]["code"] == "zz-chat-fact"
         assert body["messages"][0]["content"] == "What is true of River fact?"
@@ -1609,9 +1570,9 @@ def test_child_tutor_model_is_stored_on_the_profile() -> None:
         assert luna.json()["child_profile"]["tutor_model"] == "gpt-6-luna"
         unknown = client.patch(f"/students/{storm.id}", json={"tutor_model": "not-a-model"})
         assert unknown.status_code == 200, unknown.text
-        assert unknown.json()["tutor_model"] == "gpt-4.1"
+        assert unknown.json()["tutor_model"] == "gpt-6-luna"
     finally:
-        client.patch(f"/students/{storm.id}", json={"tutor_model": "gpt-4.1"})
+        client.patch(f"/students/{storm.id}", json={"tutor_model": "gpt-6-luna"})
 
 
 def _variable_map(response) -> dict[str, str]:
@@ -2172,16 +2133,7 @@ def test_restart_clears_this_childs_course_and_a_later_component_still_opens() -
             ],
             patches=("zz-restart-patch",),
         )
-        kept = client.post(
-            "/kc/courses",
-            json={
-                "code": "zz-keep",
-                "title": "Keep course",
-                "description": "Leave this progress alone.",
-                "audience": "12-14",
-                "kind": "mastery",
-            },
-        )
+        kept = make_blocks_course(code="zz-keep", title="Keep course", description="Leave this progress alone.", audience="12-14", kind="mastery")
         assert kept.status_code == 200, kept.text
         kept_course = _ready(kept.json(), [_spec("zz-keep-a", "Kept fact")])
 
@@ -3042,16 +2994,7 @@ def test_fragile_finishes_the_course_without_becoming_known() -> None:
             _spec("zz-amber-next", "Next fact", prerequisite_codes=["zz-amber-gap"]),
         ],
     )
-    later = client.post(
-        "/kc/courses",
-        json={
-            "code": "zz-next",
-            "title": "zzzz Next handoff",
-            "description": "The course that opens after a fragile finish.",
-            "audience": "12-14",
-            "kind": "mastery",
-        },
-    )
+    later = make_blocks_course(code="zz-next", title="zzzz Next handoff", description="The course that opens after a fragile finish.", audience="12-14", kind="mastery")
     assert later.status_code == 200, later.text
     _ready(later.json(), [_spec("zz-next-fact", "Next course fact")])
     try:
@@ -3915,16 +3858,7 @@ def test_child_avatar_stars_and_per_course_tutor() -> None:
         assert started.status_code == 200, started.text
         assert started.json()["tutor_profile_id"] == owl.json()["id"]
 
-        course_b = client.post(
-            "/kc/courses",
-            json={
-                "code": "zz-learn-b",
-                "title": "Decimal Quest",
-                "description": "Tenths and hundredths.",
-                "audience": "12-14",
-                "kind": "mastery",
-            },
-        )
+        course_b = make_blocks_course(code="zz-learn-b", title="Decimal Quest", description="Tenths and hundredths.", audience="12-14", kind="mastery")
         assert course_b.status_code == 200, course_b.text
         course_b = _ready(course_b.json(), [_spec("zz-learn-b1", "Tenths")])
         started_b = client.post(

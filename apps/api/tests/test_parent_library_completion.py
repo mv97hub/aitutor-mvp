@@ -29,6 +29,7 @@ from app.models import (
 )
 from app.run_completion import backfill_completed_runs
 from app.seed import seed
+from tests.blocks_course import make_blocks_course
 
 client = TestClient(app)
 
@@ -73,16 +74,7 @@ def _finish(session_id: str) -> dict:
 
 
 def _ready_course(code: str, title: str) -> tuple[str, str]:
-    created = client.post(
-        "/kc/courses",
-        json={
-            "code": code,
-            "title": title,
-            "description": "One lesson.",
-            "audience": "9-11",
-            "kind": "mastery",
-        },
-    )
+    created = make_blocks_course(code=code, title=title, description="One lesson.", audience="9-11", kind="mastery")
     assert created.status_code == 200, created.text
     course_id = created.json()["id"]
     pushed = client.post(

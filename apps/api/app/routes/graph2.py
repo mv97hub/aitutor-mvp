@@ -6,6 +6,7 @@ import uuid
 
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field
+from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.database import get_db
@@ -56,7 +57,54 @@ def get_student_radar(student_id: uuid.UUID, db: Session = Depends(get_db)) -> d
 @router.post("/kc/tutor/sessions/{session_id}/graph2/judge-prompt")
 def post_graph2_judge_prompt(session_id: uuid.UUID, db: Session = Depends(get_db)) -> dict:
     """Build the single post-close 0-3 batch judge prompt + strict JSON schema."""
-    return prepare_judge_request(db, _session_or_404(db, session_id))
+    session = _session_or_404(db, session_id)
+    if session.recipe == "item_walk":
+        from app.graph2.items_adapter import adapt_goals_session, judge_spec
+        from app.graph2.judge import build_judge_bundle
+        from app.graph2.signals import analyze_component_close
+        from app.graph2.state import is_harness_student_or_session
+        from app.models import KcEvidence, KcMessage, KcNode, Student
+
+        student = db.get(Student, session.student_id)
+        if student is None or is_harness_student_or_session(db, student=student, session=session):
+            return {"skipped": True, "reason": "harness_or_missing"}
+        if session.status != "completed":
+            return {"skipped": True, "reason": "session_not_completed"}
+        if session.graph2_judge_status == "completed":
+            return {"skipped": True, "reason": "already_completed"}
+        node = db.get(KcNode, session.kc_id)
+        if node is None:
+            return {"skipped": True, "reason": "missing_component"}
+        evidence = [
+            {
+                "item_id": row.item_id,
+                "kind": row.kind,
+                "status": row.status,
+                "with_help": row.with_help,
+                "quote": row.quote,
+                "message_seq": row.message_seq,
+            }
+            for row in db.scalars(select(KcEvidence).where(KcEvidence.session_id == session.id))
+        ]
+        messages = [
+            {"role": message.role, "content": message.content, "seq": message.seq, "step": message.step}
+            for message in db.scalars(select(KcMessage).where(KcMessage.session_id == session.id).order_by(KcMessage.seq))
+        ]
+        adapted = adapt_goals_session(evidence=evidence, messages=messages)
+        analysis = analyze_component_close(
+            mastery_spec=judge_spec(node),
+            blocks=adapted["blocks"],
+            block_results=adapted["block_results"],
+            messages=adapted["messages"],
+            component_verdict=str(session.verdict or ""),
+        )
+        if not analysis.eligible_skills:
+            session.graph2_judge_status = "skipped"
+            db.flush()
+            return {"skipped": True, "reason": "no_eligible_skills"}
+        bundle = build_judge_bundle(component_title=node.title, eligible_skills=analysis.eligible_skills)
+        return {"skipped": False, "session_id": str(session.id), **bundle}
+    return prepare_judge_request(db, session)
 
 
 @router.post("/kc/tutor/sessions/{session_id}/graph2/judge-result")

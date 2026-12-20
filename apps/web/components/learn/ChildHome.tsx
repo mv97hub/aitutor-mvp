@@ -10,6 +10,7 @@ import { KinderMascot, LearnTutorAvatar } from "@/components/learn/art/KinderCha
 import { BoltIcon, StarIcon, TrophyIcon } from "@/components/learn/art/KinderIcons";
 import { SoundToggleButton } from "@/components/learn/art/SoundToggleButton";
 import { BasicsFields, ChildMark, PersonaFields } from "@/components/learn/ChildFields";
+import { LearnerNotes } from "@/components/learn/LearnerNotes";
 import { CoursePlacementModal } from "@/components/learn/CoursePlacementModal";
 import { CourseTrophyDrawer } from "@/components/learn/CourseTrophyDrawer";
 import { MemoryWarmupCard } from "@/components/learn/MemoryWarmupCard";
@@ -675,6 +676,12 @@ function SettingsModal({
         >
           <BasicsFields draft={draft} onChange={setDraft} lockName />
           <PersonaFields draft={draft} onChange={setDraft} showAll showAvatar />
+          <LearnerNotes
+            studentId={student.id}
+            onAccept={(field, value) => {
+              if (field === "interests") setDraft((current) => ({ ...current, interests: value }));
+            }}
+          />
           {notice ? (
             <div className="banner" role="alert">
               <p>{notice}</p>

@@ -94,10 +94,8 @@ export function KcNewCourse() {
               </label>
               <label>
                 Lesson format
-                <select aria-label="Lesson format" name="lesson_format" defaultValue="blocks">
-                  <option value="blocks">Blocks</option>
-                  <option value="items">Learning goals</option>
-                </select>
+                <input type="hidden" name="lesson_format" value="items" />
+                <span aria-label="Lesson format">Learning goals</span>
               </label>
               {kind === "time_boxed" ? (
                 <label>

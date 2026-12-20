@@ -67,7 +67,7 @@ def test_a_three_line_description_splits_once_and_a_summary_stays() -> None:
 
 def test_menu_keeps_the_original_models_and_names_a_stronger_default() -> None:
     assert KC_CHAT_MODELS[:3] == ("gpt-4o-mini", "gpt-4o", "gpt-4.1-mini")
-    assert DEFAULT_KC_CHAT_MODEL == "gpt-4.1"
+    assert DEFAULT_KC_CHAT_MODEL == "gpt-6-luna"
     assert "gpt-6.1-sol" in KC_CHAT_MODELS
     assert "gpt-6-luna" in KC_CHAT_MODELS
     assert KC_CHAT_MODELS[-1] == "~deepseek/deepseek-flash-latest"
@@ -79,7 +79,7 @@ def test_menu_keeps_the_original_models_and_names_a_stronger_default() -> None:
     assert checked_model("gpt-4.1") == "gpt-4.1"
     assert checked_model("gpt-6.1-sol") == "gpt-6.1-sol"
     assert checked_model("gpt-6-luna") == "gpt-6-luna"
-    assert checked_model("") == "gpt-4.1"
+    assert checked_model("") == "gpt-6-luna"
     with pytest.raises(ValueError, match="not allowed"):
         checked_model("gpt-3.5-turbo")
 

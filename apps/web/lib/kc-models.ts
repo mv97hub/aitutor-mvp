@@ -1,7 +1,7 @@
 /**
  * Models for the KC chats and the KC Tutor settings menu.
  *
- * The first three are the original CreateCourse models. gpt-4.1 is the capable default.
+ * The first three are the original CreateCourse models. gpt-6-luna is the default.
  * gpt-6.1-sol is the strongest chat model id openai() accepts in
  * @ai-sdk/openai 4.0.106. gpt-6-luna is shown as GPT-6 Luna and sent as that
  * id on the same OpenAI path. ~deepseek/deepseek-flash-latest is the OpenRouter
@@ -28,7 +28,7 @@ export const KC_MODELS = [
 
 export type KcModel = (typeof KC_MODELS)[number];
 
-export const DEFAULT_KC_MODEL: KcModel = "gpt-4.1";
+export const DEFAULT_KC_MODEL: KcModel = GPT6_LUNA_MODEL;
 
 /** CreateCourse menu. It is shorter than KC_MODELS and still includes GPT-6 Luna. */
 export const STUDIO_MODELS = [

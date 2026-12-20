@@ -12,6 +12,7 @@ from app.models import HarnessChat, HarnessRun, KcRequirement, KcSession
 from app.harness import download_chat
 from app.studio import DELETE_PASSWORD
 from tests.test_kc import _decide, _ready, _spec, _storm, client
+from tests.blocks_course import make_blocks_course
 
 QUIZ = {
     "id": "juliet-choice", "type": "mcq",
@@ -38,8 +39,7 @@ GOAL = {
 @pytest.fixture
 def open_lesson():
     code = f"zz-disclosure-{uuid4().hex[:8]}"
-    created = client.post("/kc/courses", json={"code": code, "title": "Two readings", "description": "Close reading.",
-                                             "audience": "12-14", "kind": "mastery"})
+    created = make_blocks_course(code=code, title="Two readings", description="Close reading.", audience="12-14", kind="mastery")
     assert created.status_code == 200, created.text
     course = created.json()
 

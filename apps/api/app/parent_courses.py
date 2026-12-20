@@ -40,7 +40,7 @@ BUILDER_MODELS = (
     "gpt-6-luna",
     "~deepseek/deepseek-flash-latest",
 )
-DEFAULT_BUILDER_MODEL = "gpt-4.1"
+DEFAULT_BUILDER_MODEL = "gpt-6-luna"
 DESCRIBE_PHASES = ("", "reading", "briefing", "form")
 READ_REQUEST_RULES = (
     "You read a parent's note about a course for their child. "
@@ -143,6 +143,7 @@ def create_parent_course(db: Session, parent_id: uuid.UUID, body: ParentCourseCr
         kind="mastery",
         minutes=None,
         code=None,
+        lesson_format="items",
     )
     goal.created_by_parent_id = parent.id
     goal.catalog_tier = PARENT_COURSE_TIER
@@ -224,6 +225,7 @@ class ParentBuilderOut(BaseModel):
     show_maker: bool = True
     maker_name: str = ""
     publish_gaps: list[str] = []
+    lesson_format: str = "items"
 
 
 class PublishIn(BaseModel):
@@ -423,6 +425,7 @@ def _builder_out(db: Session, goal: KcGoal) -> ParentBuilderOut:
         show_maker=bool(shell["show_maker"]),
         maker_name=_maker_name(db, goal),
         publish_gaps=publish_gaps(db, goal),
+        lesson_format=goal.lesson_format or "blocks",
     )
 
 

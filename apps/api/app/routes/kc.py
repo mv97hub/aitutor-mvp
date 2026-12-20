@@ -136,7 +136,7 @@ class CourseIn(BaseModel):
     code: str | None = None
     allowed_block_types: list[str] | None = None
     intake: dict | None = None
-    lesson_format: str = "blocks"
+    lesson_format: str = "items"
 
 
 class CoursePatch(BaseModel):
@@ -376,6 +376,8 @@ def list_courses(db: Session = Depends(get_db)) -> list[dict]:
 
 @router.post("/kc/courses")
 def post_course(body: CourseIn, db: Session = Depends(get_db)) -> dict:
+    if body.lesson_format != "items":
+        raise HTTPException(status_code=422, detail="New courses use learning goals.")
     goal = create_course(
         db,
         title=body.title,
@@ -1153,6 +1155,58 @@ def post_items_finish(session_id: uuid.UUID, body: FinishIn, db: Session = Depen
     if session.recipe != "item_walk":
         raise HTTPException(status_code=422, detail="This session is not a goals lesson.")
     return finish_item_session(db, session, body.revision)
+
+
+@router.get("/kc/students/{student_id}/learner-notes")
+def get_learner_notes(student_id: uuid.UUID, db: Session = Depends(get_db)) -> dict:
+    from app.item_memory import list_notes
+
+    return list_notes(db, _student_or_404(db, student_id))
+
+
+@router.delete("/kc/students/{student_id}/learner-notes/{note_id}")
+def delete_learner_note(student_id: uuid.UUID, note_id: str, db: Session = Depends(get_db)) -> dict:
+    from app.item_memory import delete_note
+
+    return delete_note(db, _student_or_404(db, student_id), note_id)
+
+
+class SuggestionIn(BaseModel):
+    action: str
+
+
+@router.post("/kc/students/{student_id}/learner-notes/suggestions/{suggestion_id}")
+def post_learner_suggestion(
+    student_id: uuid.UUID, suggestion_id: str, body: SuggestionIn, db: Session = Depends(get_db)
+) -> dict:
+    from app.item_memory import decide_suggestion
+
+    return decide_suggestion(db, _student_or_404(db, student_id), suggestion_id, body.action)
+
+
+@router.post("/kc/tutor/sessions/{session_id}/course-summary-prompt")
+def post_course_summary_prompt(session_id: uuid.UUID, db: Session = Depends(get_db)) -> dict:
+    from app.item_memory import course_summary_prompt
+
+    session = _session_or_404(db, session_id)
+    student = _student_or_404(db, session.student_id)
+    goal = _course_or_404(db, session.goal_id)
+    return course_summary_prompt(db, student, goal)
+
+
+class CourseSummaryIn(BaseModel):
+    child: str = ""
+    parent: str = ""
+
+
+@router.post("/kc/tutor/sessions/{session_id}/course-summary")
+def post_course_summary(session_id: uuid.UUID, body: CourseSummaryIn, db: Session = Depends(get_db)) -> dict:
+    from app.item_memory import store_course_summary
+
+    session = _session_or_404(db, session_id)
+    student = _student_or_404(db, session.student_id)
+    goal = _course_or_404(db, session.goal_id)
+    return store_course_summary(db, student, goal, body.child, body.parent)
 
 
 @router.get("/kc/students/{student_id}/courses/{course_id}/wonders")

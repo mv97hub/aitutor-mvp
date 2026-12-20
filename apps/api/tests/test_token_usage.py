@@ -11,6 +11,7 @@ from app.models import Student
 from app.seed import seed
 from app.studio import DELETE_PASSWORD
 from sqlalchemy import select
+from tests.blocks_course import make_blocks_course
 
 client = TestClient(app)
 
@@ -27,17 +28,7 @@ def _student_id() -> str:
 
 
 def _open_session(student_id: str, code: str) -> tuple[str, str]:
-    created = client.post(
-        "/kc/courses",
-        json={
-            "code": code,
-            "title": "ZZ usage course",
-            "description": "Token usage.",
-            "audience": "9-11",
-            "kind": "mastery",
-            "minutes": None,
-        },
-    )
+    created = make_blocks_course(code=code, title="ZZ usage course", description="Token usage.", audience="9-11", kind="mastery", minutes=None)
     assert created.status_code == 200, created.text
     course_id = created.json()["id"]
     pushed = client.post(

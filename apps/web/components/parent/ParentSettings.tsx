@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 
 import { ChildMark } from "@/components/learn/ChildFields";
+import { LearnerNotes } from "@/components/learn/LearnerNotes";
 import { ParentFrame } from "@/components/parent/ParentFrame";
 import { api } from "@/lib/api";
 import { KC_MODEL_OPTIONS, kcModel } from "@/lib/kc-models";
@@ -195,6 +196,9 @@ export function ParentSettings({
             );
           })}
         </ul>
+        {linked.map((student) => (
+          <LearnerNotes key={student.id} studentId={student.id} />
+        ))}
         <div className="parent-actions">
           <button className="learn-btn primary" type="submit" disabled={saving || students.length === 0}>
             {saving ? "Saving…" : "Save children"}

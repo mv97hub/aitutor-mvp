@@ -20,7 +20,7 @@ export default function KcStudioDocsPage() {
         <h2>How it works</h2>
         <p>
           The left rail lists courses and links to Manage KC courses. New course opens a popup with the name, what the
-          kid should come away able to do, the audience, and the kind. Minutes show in that popup only when the kind is
+          kid should come away able to do, the audience, the kind, and Learning goals as the lesson format. Minutes show in that popup only when the kind is
           Time boxed. The open course has a preferences strip: name, what the kid should come away able to do,
           audience, kind, and optional minutes. Save course writes those fields. Mark ready calls the ready check.
           Network stays a view-only picture: target nodes, patches, a solid line for a prerequisite, a dashed line for

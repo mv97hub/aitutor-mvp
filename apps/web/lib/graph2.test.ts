@@ -22,7 +22,7 @@ test("judgeModelForCall honors GRAPH2_JUDGE_MODEL override and falls back to tut
   assert.equal(judgeModelForCall("gpt-6-luna", "deepseek/deepseek-flash-latest"), "~deepseek/deepseek-flash-latest");
   assert.equal(judgeModelForCall("gpt-6-luna", ""), "gpt-6-luna");
   assert.equal(judgeModelForCall("gpt-6-luna", "unknown-model"), "gpt-6-luna");
-  assert.equal(judgeModelForCall(undefined, undefined), "gpt-4.1");
+  assert.equal(judgeModelForCall(undefined, undefined), "gpt-6-luna");
 });
 
 test("normalizeEndCard caps at 3 evidenced skills with sentence and quote", () => {

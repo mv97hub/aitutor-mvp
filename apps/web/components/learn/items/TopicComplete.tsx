@@ -17,6 +17,7 @@ export function TopicComplete({
         {finished.goals.map((goal) => (
           <li key={goal.id}>
             {goal.text}: {goalStateLabel(goal.status)}
+            {goal.child_view ? ` · You said you were ${goal.child_view.replace("_", " ")}` : ""}
           </li>
         ))}
       </ul>
@@ -30,6 +31,8 @@ export function TopicComplete({
           </ul>
         </>
       ) : null}
+      <h3>What the tutor will remember</h3>
+      <p>Your tutor keeps the goals you showed and the questions you saved.</p>
       <a href={courseHref}>Back to the course</a>
     </section>
   );
