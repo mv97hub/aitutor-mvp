@@ -952,7 +952,7 @@ class StudioSettings(Base):
     )
 
     id: Mapped[str] = mapped_column(String(40), primary_key=True)
-    model: Mapped[str] = mapped_column(String(64), nullable=False, default="gpt-4o-mini")
+    model: Mapped[str] = mapped_column(String(64), nullable=False, default="gpt-6-luna")
 
 
 def without_legacy_blocks(value: object) -> list:
