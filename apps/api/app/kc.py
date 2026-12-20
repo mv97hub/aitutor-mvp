@@ -6026,6 +6026,32 @@ def creator_prompt_for(
     from app.kc_pipeline import position_text
 
     goal, ordered = course_of_node(db, node)
+    if goal.lesson_format == "items":
+        from app.item_creator import goals_bundle
+        from app.item_spec import done_rule_of
+        from app.kc_pipeline import position_text
+        from app.mastery import spec_for_draft
+
+        spec = spec_for_draft(None, getattr(node, "mastery_spec", None)) or _blueprint_spec(goal, node.code)
+        blueprint = goal.blueprint if isinstance(goal.blueprint, dict) else {}
+        outcomes = list(goal.outcomes or [])
+        return goals_bundle(
+            course={
+                "title": goal.title,
+                "audience": goal.audience,
+                "brief": goal.brief or "",
+            },
+            node={
+                "title": node.title,
+                "description": node.description or "",
+                "prerequisites": list(node.prerequisite_codes or []),
+                "claims": list((spec or {}).get("claims") or []),
+            },
+            outcomes=outcomes,
+            rule=done_rule_of(goal),
+            position=position_text(blueprint, node.code) if blueprint else "",
+            model=model,
+        )
     from app.mastery import spec_for_draft
 
     spec = spec_for_draft(None, getattr(node, "mastery_spec", None)) or _blueprint_spec(goal, node.code)

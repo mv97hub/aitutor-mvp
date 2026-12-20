@@ -64,6 +64,7 @@ export async function createKcCourse(formData: FormData) {
         audience: String(formData.get("audience") || "12-14"),
         kind: String(formData.get("kind") || "mastery"),
         minutes: minutesOf(formData),
+        lesson_format: String(formData.get("lesson_format") || "blocks"),
         ...(sourceText ? { intake: { source_text: sourceText } } : {}),
       }),
     });

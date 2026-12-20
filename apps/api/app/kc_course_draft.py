@@ -73,6 +73,7 @@ def _course(goal: KcGoal) -> dict:
         "minutes": goal.minutes,
         "intake": clean_intake(goal.intake),
         "statements": read_statements(goal.standards),
+        "lesson_format": goal.lesson_format or "blocks",
     }
 
 
@@ -299,6 +300,10 @@ def store_stage(db: Session, goal: KcGoal, stage: str, result: object, unit: int
                 intake=intake,
                 course_text=f"{goal.title}\n{goal.description or ''}",
             )
+            if goal.lesson_format == "items":
+                from app.item_spec import clean_outcomes
+
+                goal.outcomes = clean_outcomes((goal.blueprint or {}).get("outcomes") or [])
             goal.drafting = _keep_parent_shell(
                 goal,
                 {
@@ -741,6 +746,19 @@ def lesson_flags(blocks: object) -> dict:
 
 
 def _lesson_row(node: KcNode) -> dict:
+    spec = node.learning_spec if isinstance(getattr(node, "learning_spec", None), dict) else {}
+    if spec:
+        from app.item_spec import done_rule_of, spec_problems
+
+        written = not spec_problems(spec, None, done_rule_of({}))
+        return {
+            "id": str(node.id),
+            "code": node.code,
+            "title": node.title,
+            "written": written,
+            "placeholder": False,
+            "stock_passage": False,
+        }
     blocks = node.blocks if isinstance(node.blocks, list) else []
     flags = lesson_flags(blocks)
     written = bool(blocks) and not flags["placeholder"] and not flags["stock_passage"]
@@ -759,6 +777,36 @@ def store_lesson(db: Session, node: KcNode, result: object) -> dict:
     if not isinstance(result, dict):
         raise _fail(422, "The model reply could not be read.")
     goal, ordered = course_of_node(db, node)
+    if goal.lesson_format == "items":
+        from app.item_creator import clean_goals_result
+        from app.item_spec import derive_claims, done_rule_of
+
+        try:
+            spec = clean_goals_result(result, list(goal.outcomes or []), done_rule_of(goal))
+        except ValueError as exc:
+            raise _fail(422, str(exc)) from exc
+        node.learning_spec = spec
+        node.blocks = []
+        stored = dict(node.mastery_spec) if isinstance(node.mastery_spec, dict) else {}
+        stored["claims"] = derive_claims(spec)
+        node.mastery_spec = stored
+        core = [item for item in spec.get("items") or [] if isinstance(item, dict) and item.get("priority") == "core"]
+        node.core_truth = " ".join(
+            str((item.get("success") or {}).get("line") or "").strip()
+            for item in core
+            if str((item.get("success") or {}).get("line") or "").strip()
+        )
+        misconceptions = []
+        for item in spec.get("items") or []:
+            if not isinstance(item, dict):
+                continue
+            for misconception in item.get("misconceptions") or []:
+                if isinstance(misconception, dict) and str(misconception.get("text") or "").strip():
+                    misconceptions.append({"wrong_move": str(misconception.get("text")).strip(), "broken_kc": ""})
+        node.misconceptions = misconceptions
+        node.updated_at = _now()
+        db.flush()
+        return _lesson_row(node)
     shaped, _repairs, _mix = clean_model_component(
         node,
         result,
@@ -812,11 +860,13 @@ def save_lesson_activities(db: Session, node: KcNode, blocks: object) -> dict:
     from app.mastery import claim_ids_of
     from app.models import ALL_BLOCK_TYPES
 
+    goal, _ordered = course_of_node(db, node)
+    if goal.lesson_format == "items":
+        raise _fail(422, "This lesson uses learning goals.")
     if not isinstance(blocks, list):
         raise _fail(422, "Send the lesson's activities.")
     if len(blocks) > PARENT_ACTIVITY_CAP:
         raise _fail(422, "A lesson can have up to eight activities.")
-    goal, _ordered = course_of_node(db, node)
     allowed = {str(item) for item in (goal.allowed_block_types or [])}
     claim = _first_claim(node)
     kept: list[dict] = []
@@ -853,6 +903,9 @@ def set_lesson_type(db: Session, node: KcNode, archetype: str) -> dict:
     """Save a new lesson type. The activities stay until a rewrite stores new ones."""
     from app.mastery import ARCHETYPES, assign_mastery_spec
 
+    goal, _ordered = course_of_node(db, node)
+    if goal.lesson_format == "items":
+        raise _fail(422, "This lesson uses learning goals.")
     chosen = str(archetype or "").strip()
     if chosen not in ARCHETYPES:
         raise _fail(422, "Choose one of the five lesson types.")

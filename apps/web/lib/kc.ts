@@ -64,6 +64,7 @@ export type KcComponent = {
   encompasses_codes: string[];
   type_fields: Record<string, unknown>;
   mastery_spec?: KcMasterySpec;
+  learning_spec?: Record<string, unknown>;
   blocks?: KcBlock[];
   marked_complete: boolean;
   missing: string[];
@@ -83,6 +84,10 @@ export type KcCourse = {
   intake: KcIntake;
   brief: string;
   history: string;
+  lesson_format?: "blocks" | "items";
+  steering_mode?: "free_chat_scored" | "tutor_proposes";
+  outcomes?: { id: string; text: string }[];
+  done_rule?: Record<string, unknown>;
   components: KcComponent[];
   patches: KcComponent[];
 };

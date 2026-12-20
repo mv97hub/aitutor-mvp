@@ -21,12 +21,14 @@ export function KcStructureList({
   patches,
   order,
   mode = "wizard",
+  lessonFormat,
 }: {
   courseId: string;
   structure: KcStructure | null;
   patches: KcComponent[];
   order: string[];
   mode?: "wizard" | "chat";
+  lessonFormat?: string;
 }) {
   const unitGroups = (structure?.groups ?? []).filter((group) => typeof group.unit_index === "number");
   const controls = structureControls(unitGroups.length);
@@ -103,11 +105,11 @@ export function KcStructureList({
           <ul>
             {group.components.map((row) => (
               <li key={row.id}>
-                <a href={`/kc-creator?course=${courseId}&kc=${row.id}`}>
+                <a href={lessonFormat === "items" ? `/kc-studio?course=${courseId}&kc=${row.id}` : `/kc-creator?course=${courseId}&kc=${row.id}`}>
                   <strong>{row.title}</strong>
                   {row.description ? <p className="kc-brief">{row.description}</p> : null}
-                  <span>{row.blocks?.length ? blockSummary(row.blocks) : "No blocks yet"}</span>
-                  <em>{rowStatus(row)}</em>
+                  <span>{lessonFormat === "items" ? "Learning goals" : row.blocks?.length ? blockSummary(row.blocks) : "No blocks yet"}</span>
+                  {lessonFormat === "items" ? null : <em>{rowStatus(row)}</em>}
                 </a>
                 <span className="kc-row-actions">
                   <form action={moveKcComponent}>
@@ -156,7 +158,7 @@ export function KcStructureList({
           <ul>
             {patches.map((patch) => (
               <li key={patch.id}>
-                <a href={`/kc-creator?course=${courseId}&kc=${patch.id}`}>
+                <a href={lessonFormat === "items" ? `/kc-studio?course=${courseId}&kc=${patch.id}` : `/kc-creator?course=${courseId}&kc=${patch.id}`}>
                   <strong>{patch.title}</strong>
                   {patch.description ? <p className="kc-brief">{patch.description}</p> : null}
                   <span>{patch.blocks?.length ? blockSummary(patch.blocks) : "No blocks yet"}</span>

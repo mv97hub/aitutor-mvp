@@ -11,6 +11,7 @@ import { KcNewCourse } from "@/components/KcNewCourse";
 import { KcCourseChat } from "@/components/KcCourseChat";
 import { KcCourseTransfer } from "@/components/KcCourseTransfer";
 import { KcPipelinePanel } from "@/components/KcPipeline";
+import { KcGoalsEditor } from "@/components/KcGoalsEditor";
 import { KcStructureList } from "@/components/KcStructureList";
 import { PASTE_OVERRIDE_NOTE, intakeCutNotes, pasteOverridesDepth, pastedCurriculumCount } from "@/lib/kc-curriculum";
 import type { KcCourse, KcNetwork, KcPipeline, KcStructure } from "@/lib/kc";
@@ -27,6 +28,7 @@ export function KcStudio({
   promptScope,
   promptTurn,
   mode = "wizard",
+  selectedLessonId = null,
 }: {
   initialCourses: KcCourse[];
   initialCourse: KcCourse | null;
@@ -38,6 +40,7 @@ export function KcStudio({
   promptScope: string;
   promptTurn: PromptTurn | null;
   mode?: "wizard" | "chat";
+  selectedLessonId?: string | null;
 }) {
   const course = initialCourse;
   const order = course?.components.map((item) => item.id) ?? [];
@@ -102,6 +105,17 @@ export function KcStudio({
               </a>
               <KcCourseTransfer courseId={course.id} title={course.title} audience={course.audience} curriculum={syllabus} />
             </div>
+            {course.lesson_format === "items" && selectedLessonId ? (
+              <KcGoalsEditor
+                key={selectedLessonId}
+                course={course}
+                component={
+                  course.components.find((item) => item.id === selectedLessonId) ??
+                  course.patches.find((item) => item.id === selectedLessonId) ??
+                  course.components[0]
+                }
+              />
+            ) : null}
             <div className="studio-columns">
               <div className="studio-tree" aria-label="Course structure">
                 <KcStructureList
@@ -110,6 +124,7 @@ export function KcStudio({
                   patches={course.patches}
                   order={order}
                   mode={mode}
+                  lessonFormat={course.lesson_format}
                 />
               </div>
               <div className="studio-chat">
