@@ -12,6 +12,7 @@ from app.harness import (
     expected_for_step,
     fixture_document,
     next_claim_generation,
+    normalize_plan,
     replaced_session_id,
     run_code_version,
 )
@@ -21,6 +22,11 @@ from app.harness_personas import BOUNDARY_PROBES, starter_children
 from app.kc import loop_result_label, loop_turn_result
 from app.models import ALL_BLOCK_TYPES
 from app.token_usage import MODEL_TOKEN_PRICES, _model_cost
+
+
+def test_omitted_child_model_defaults_to_gpt6_luna() -> None:
+    assert normalize_plan({})["child_model"] == "gpt-6-luna"
+    assert normalize_plan({"child_model": "gpt-4.1-mini"})["child_model"] == "gpt-4.1-mini"
 
 
 def test_gpt6_luna_is_unpriced() -> None:

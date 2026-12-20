@@ -58,7 +58,7 @@ export default function AiTestChildrenDocsPage() {
         <p>
           Choose one or many test children and any ready course. Load fixture courses when you need the course that
           contains every block type. Tutor and child models come from the model list, including GPT-6 Luna and DeepSeek
-          Flash. Child behavior is rule-led, free play, or a script of fixed lines.
+          Flash. The child model starts on GPT-6 Luna. Child behavior is rule-led, free play, or a script of fixed lines.
         </p>
         <p>
           The spending cap defaults to 40 cents per chat. Hitting it ends that chat. A separate run cap starts blank.
