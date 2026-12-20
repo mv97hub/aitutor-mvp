@@ -14,7 +14,17 @@ from sqlalchemy.orm.attributes import flag_modified
 from app.ai_safety import AiSafetyError, normalize_safety_flag, read_ai_safety, record_safety_event
 from app.item_prompt import build_tutor_prompt
 from app.item_score import apply_claims, is_new_case, mark_check, recompute, set_latch, verdict, void_check
-from app.item_spec import BUILT_STEERING_MODES, clean_spec, done_rule_of, spec_problems, store_spec
+from app.item_spec import (
+    BUILT_STEERING_MODES,
+    depth_label,
+    depth_rank,
+    depth_word,
+    done_rule_of,
+    finish_depth_of,
+    spec_problems,
+    store_spec,
+    tutor_spec,
+)
 from app.models import KcEvidence, KcGoal, KcMessage, KcNode, KcSession, Student, effective_child_profile
 
 _SPACE = re.compile(r"\s+")
@@ -57,13 +67,13 @@ def _sentence(item: dict) -> str:
 
 def _node_spec(node: KcNode | None) -> dict:
     raw = node.learning_spec if node is not None and isinstance(getattr(node, "learning_spec", None), dict) else {}
-    return clean_spec(raw)
+    return tutor_spec(raw)
 
 
 def _frozen_spec(state: dict) -> dict | None:
     frozen = state.get("spec") if isinstance(state, dict) else None
     if isinstance(frozen, dict) and (frozen.get("outcomes") or frozen.get("items") or frozen.get("big_question")):
-        return clean_spec(frozen)
+        return tutor_spec(frozen)
     return None
 
 
@@ -88,8 +98,9 @@ def session_spec(session: KcSession, node: KcNode | None, *, persist: bool = Fal
 
 
 def new_item_state(spec: dict, overrides: dict | None = None) -> dict:
-    spec = clean_spec(spec)
+    spec = tutor_spec(spec)
     overrides = overrides or {}
+    finish = finish_depth_of(spec)
     goals = {}
     for item in _outcomes(spec):
         if not item.get("id"):
@@ -99,9 +110,12 @@ def new_item_state(spec: dict, overrides: dict | None = None) -> dict:
         goals[goal_id] = {
             "priority": priority if priority in {"core", "stretch"} else "core",
             "target_level": int(item.get("target_level") or 1),
+            "finish_depth": finish,
             "evidence": {"check": "none", "own_words": "none", "new_case": "none"},
             "status": "not_yet",
             "level_shown": 0,
+            "depth_shown": 0,
+            "depth_help": False,
             "misses": 0,
             "own_words_rejects": 0,
             "help_latch": False,
@@ -113,6 +127,7 @@ def new_item_state(spec: dict, overrides: dict | None = None) -> dict:
     state = {
         "version": 1,
         "spec": store_spec(spec),
+        "finish_depth": finish,
         "goals": goals,
         "checks": {},
         "open_check_id": None,
@@ -288,12 +303,15 @@ def item_session_out(db: Session, session: KcSession) -> dict:
                 core_shown += 1
             if status == "shown_with_help":
                 retry_ids.append(goal_id)
+        shown = depth_word(row.get("depth_shown") or row.get("level_shown"))
         goals_out.append(
             {
                 "id": goal_id,
                 "text": _sentence(item),
                 "priority": str(row.get("priority") or item.get("priority") or "core"),
                 "status": status,
+                "depth_shown": shown,
+                "depth_label": depth_label(shown) if shown else "Not yet",
                 "evidence": evidence,
                 "child_view": str(row.get("child_view") or ""),
             }
@@ -331,6 +349,7 @@ def item_session_out(db: Session, session: KcSession) -> dict:
     signals = state.get("signals") if isinstance(state.get("signals"), dict) else {}
     items = {
         "big_question": spec.get("big_question") or "",
+        "finish_depth": finish_depth_of(spec),
         "goals": goals_out,
         "core_total": core_total,
         "core_shown": core_shown,
@@ -370,6 +389,7 @@ def item_session_out(db: Session, session: KcSession) -> dict:
                     "text": goal["text"],
                     "status": goal["status"],
                     "level_shown": int(((state.get("goals") or {}).get(goal["id"]) or {}).get("level_shown") or 0),
+                    "depth_shown": depth_word(((state.get("goals") or {}).get(goal["id"]) or {}).get("depth_shown")),
                     "child_view": goal["child_view"],
                 }
                 for goal in goals_out
@@ -472,8 +492,11 @@ def steering_notes(state: dict, spec: dict, rule: dict) -> list[str]:
     notes: list[str] = []
     texts = {str(item.get("id") or ""): _sentence(item) for item in _outcomes(spec)}
     goals = state.get("goals") if isinstance(state.get("goals"), dict) else {}
+    finish = finish_depth_of(spec)
     if state.get("ready_to_close") and str(state.get("last_intent") or "") != "retry":
-        notes.append("Every must-have outcome is met. Answer in one or two sentences and tell the child they can finish the topic.")
+        notes.append(
+            "Every must-have outcome has met the finish depth. Answer in one or two sentences. The child can finish the topic, or keep digging deeper. Do not push a deeper layer if the child asked to stop."
+        )
     if state.get("open_check_id"):
         notes.append("A quick check is open. Do not ask another.")
     for goal_id, row in goals.items():
@@ -481,10 +504,15 @@ def steering_notes(state: dict, spec: dict, rule: dict) -> list[str]:
             continue
         evidence = row.get("evidence") if isinstance(row.get("evidence"), dict) else {}
         label = texts.get(goal_id, "this outcome")
-        if (row.get("taught") or str(evidence.get("own_words") or "none") != "none") and str(evidence.get("check") or "none") == "none":
-            notes.append(f"Outcome '{label}' still needs a quick check. Offer one within two turns.")
-        if int(row.get("target_level") or 0) >= 3 and str(evidence.get("check") or "none") != "none" and str(evidence.get("new_case") or "none") == "none":
-            notes.append(f"Outcome '{label}' needs a quick check on a situation that has not come up in this lesson.")
+        shown = depth_rank(row.get("depth_shown") or row.get("level_shown"))
+        need = depth_rank(finish)
+        if shown < need:
+            next_word = depth_word(shown + 1) or "basic"
+            notes.append(
+                f"Outcome '{label}' is at {depth_label(shown) if shown else 'Not yet'}. Teach the {depth_label(next_word)} layer next."
+            )
+        elif shown < 3 and state.get("ready_to_close"):
+            notes.append(f"Outcome '{label}' can go deeper if the child asks. Do not push it.")
         if int(row.get("misses") or 0) >= 2:
             notes.append(f"The child has missed outcome '{label}' twice. Teach it another way before checking again.")
         if int(row.get("own_words_rejects") or 0) >= 2:
@@ -503,8 +531,8 @@ def steering_notes(state: dict, spec: dict, rule: dict) -> list[str]:
         notes.append("This has been a long session. Offer to pause.")
     intent = str(state.get("last_intent") or "")
     if intent == "deeper":
-        notes.insert(0, "The child asked to dig deeper. Answer the question you just asked if there was one, then add one harder layer. Do not restate an outcome the child already met. Leave one next step.")
-    return notes[:4]
+        notes.insert(0, "The child asked to dig deeper. Ask the next depth on that outcome. Do not repeat the high-level picture. Leave one next step.")
+    return notes[:6]
 
 
 def validate_buttons(raw: object, state: dict, spec: dict, reading_level: str) -> list[dict]:
@@ -600,6 +628,7 @@ def claims_from_tutor(item_decision: object, child_seq: int, reply_seq: int) -> 
                 "quote": str(entry.get("quote") or ""),
                 "misconception_id": str(entry.get("misconception_id") or ""),
                 "level": int(entry.get("level") or 0) if str(entry.get("level") or "").isdigit() or isinstance(entry.get("level"), int) else 0,
+                "depth": depth_word(entry.get("depth")) or depth_word(entry.get("level")),
             }
         )
     revealed = [str(item) for item in (raw.get("revealed_item_ids") or []) if str(item)]
@@ -665,10 +694,14 @@ def _goal_lines(state: dict, spec: dict, changed: list[dict], after_seq: int) ->
     for change in changed:
         status = change.get("status")
         label = texts.get(str(change.get("id") or ""), "")
+        depth = depth_word(change.get("depth_shown") or change.get("level_shown"))
+        before_depth = int(change.get("before_depth") or 0)
         if status == "shown":
             notes.append({"after_seq": after_seq, "text": f"Outcome met: {label}"})
         elif status == "shown_with_help":
             notes.append({"after_seq": after_seq, "text": f"Outcome met with a hint: {label}"})
+        if depth and depth_rank(depth) > before_depth:
+            notes.append({"after_seq": after_seq, "text": f"Reached {depth_label(depth)}: {label}"})
     state["notes"] = notes
 
 
@@ -1230,7 +1263,7 @@ def item_variables(db: Session, session: KcSession) -> list[dict[str, str]]:
     ]
     for goal_id, row in (state.get("goals") or {}).items():
         if isinstance(row, dict):
-            rows.append(_row(f"goal {goal_id}", f"{row.get('status')} level {row.get('level_shown')} {row.get('evidence')}", "What to teach"))
+            rows.append(_row(f"goal {goal_id}", f"{row.get('status')} depth {depth_word(row.get('depth_shown') or row.get('level_shown')) or 'none'} {row.get('evidence')}", "What to teach"))
     for check_id, check in (state.get("checks") or {}).items():
         if isinstance(check, dict):
             rows.append(

@@ -5,7 +5,7 @@ from __future__ import annotations
 import re
 
 from app.graph2.signals import OVERLAP_THRESHOLD, three_gram_overlap
-from app.item_spec import clean_spec
+from app.item_spec import depth_rank, depth_word, finish_depth_of, tutor_spec
 
 NEW_CASE_OVERLAP_MAX = 0.5
 _SPACE = re.compile(r"\s+")
@@ -32,56 +32,95 @@ def _goal(state: dict, goal_id: str) -> dict | None:
     return row if isinstance(row, dict) else None
 
 
-def _required(goal_state: dict) -> list[str]:
-    level = int(goal_state.get("target_level") or 1)
-    if level >= 3:
-        return ["new_case"]
-    if level == 2:
-        return ["check", "own_words"]
-    return ["check"]
+def _finish_rank(state: dict, goal_state: dict | None = None) -> int:
+    if isinstance(goal_state, dict) and goal_state.get("finish_depth"):
+        return depth_rank(goal_state.get("finish_depth")) or 1
+    if state.get("finish_depth"):
+        return depth_rank(state.get("finish_depth")) or 1
+    spec = state.get("spec") if isinstance(state.get("spec"), dict) else {}
+    return depth_rank(finish_depth_of(spec)) or 1
 
 
-def goal_status(goal_state: dict) -> tuple[str, int]:
-    """Status and level shown for one goal."""
+def _shown_rank(goal_state: dict) -> int:
+    stored = depth_rank(goal_state.get("depth_shown"))
+    if stored:
+        return stored
     evidence = goal_state.get("evidence") if isinstance(goal_state.get("evidence"), dict) else {}
-    check = str(evidence.get("check") or "none")
-    own = str(evidence.get("own_words") or "none")
-    new_case = str(evidence.get("new_case") or "none")
-    if new_case in _COUNTED:
-        level_shown = 3
-    elif check in _COUNTED and own in _COUNTED:
-        level_shown = 2
-    elif check in _COUNTED:
-        level_shown = 1
-    else:
-        level_shown = 0
-    required = _required(goal_state)
-    values = [str(evidence.get(kind) or "none") for kind in required]
-    if values and all(value == "independent" for value in values):
-        return "shown", level_shown
-    if values and all(value in _COUNTED for value in values) and any(value == "with_help" for value in values):
-        return "shown_with_help", level_shown
+    if any(str(evidence.get(kind) or "none") in _COUNTED for kind in ("check", "own_words", "new_case")):
+        return 1
+    return 0
+
+
+def raise_depth(row: dict, depth: object, with_help: bool) -> int:
+    """Raise the depth shown. A quiz or a claim never lowers a depth already shown."""
+    incoming = depth_rank(depth)
+    current = _shown_rank(row)
+    if incoming <= 0:
+        return current
+    if incoming > current:
+        row["depth_shown"] = incoming
+        row["depth_help"] = bool(with_help)
+        row["level_shown"] = incoming
+        return incoming
+    if incoming == current and not with_help:
+        row["depth_help"] = False
+    row["depth_shown"] = current
+    row["level_shown"] = current
+    return current
+
+
+def goal_status(goal_state: dict, finish_depth: object = None) -> tuple[str, int]:
+    """Status and depth shown for one goal. The finish depth is the bar, not the form of the answer."""
+    shown = _shown_rank(goal_state)
+    need = depth_rank(finish_depth if finish_depth not in (None, "") else goal_state.get("finish_depth")) or 1
+    if shown >= need:
+        if goal_state.get("depth_help") or _finish_with_help(goal_state):
+            return "shown_with_help", shown
+        return "shown", shown
+    evidence = goal_state.get("evidence") if isinstance(goal_state.get("evidence"), dict) else {}
     working = bool(goal_state.get("taught")) or int(goal_state.get("misses") or 0) > 0
     working = working or int(goal_state.get("own_words_rejects") or 0) > 0
+    working = working or shown > 0
     working = working or any(str(evidence.get(kind) or "none") != "none" for kind in ("check", "own_words", "new_case"))
-    return ("working" if working else "not_yet"), level_shown
+    return ("working" if working else "not_yet"), shown
+
+
+def _finish_with_help(goal_state: dict) -> bool:
+    if "depth_help" in goal_state:
+        return bool(goal_state.get("depth_help"))
+    evidence = goal_state.get("evidence") if isinstance(goal_state.get("evidence"), dict) else {}
+    return any(str(evidence.get(kind) or "none") == "with_help" for kind in ("check", "own_words", "new_case"))
 
 
 def recompute(state: dict) -> list[dict]:
-    """Recompute every goal. Return the goals whose status changed."""
+    """Recompute every goal. Return the goals whose status or depth changed."""
     changed: list[dict] = []
     goals = state.get("goals") if isinstance(state.get("goals"), dict) else {}
+    finish = _finish_rank(state)
+    state["finish_depth"] = depth_word(finish) or "basic"
     ready = True
     saw_core = False
     for goal_id, row in goals.items():
         if not isinstance(row, dict):
             continue
+        row["finish_depth"] = state["finish_depth"]
         before = str(row.get("status") or "")
-        status, level = goal_status(row)
+        before_depth = int(row.get("depth_shown") or 0)
+        status, level = goal_status(row, state["finish_depth"])
         row["status"] = status
         row["level_shown"] = level
-        if status != before:
-            changed.append({"id": goal_id, "status": status, "level_shown": level})
+        row["depth_shown"] = level
+        if status != before or level != before_depth:
+            changed.append(
+                {
+                    "id": goal_id,
+                    "status": status,
+                    "level_shown": level,
+                    "depth_shown": depth_word(level),
+                    "before_status": before,
+                    "before_depth": before_depth,
+                }
+            )
         if str(row.get("priority") or "core") == "core":
             saw_core = True
             if status not in {"shown", "shown_with_help"}:
@@ -112,7 +151,7 @@ def _set_evidence(row: dict, kind: str, with_help: bool) -> None:
 
 
 def mark_check(state: dict, check_id: str, choice_index: int, sureness: str, seq: int) -> dict:
-    """Mark one open check from its stored key. Sureness never changes credit."""
+    """Mark one open check from its stored key. Sureness never changes credit. A quiz can support Basic only."""
     checks = state.get("checks") if isinstance(state.get("checks"), dict) else {}
     check = checks.get(check_id)
     if not isinstance(check, dict) or check.get("answered_seq"):
@@ -157,6 +196,7 @@ def mark_check(state: dict, check_id: str, choice_index: int, sureness: str, seq
                 _set_evidence(row, "check", with_help)
             else:
                 _set_evidence(row, "check", with_help)
+            raise_depth(row, "basic", with_help)
             row["help_latch"] = False
             rows.append(_evidence_row(str(goal_id), kind, level, "counted", True, with_help, seq, check_id, ""))
         else:
@@ -262,6 +302,16 @@ def _answered_check(state: dict, seq: int) -> bool:
     return any(isinstance(check, dict) and int(check.get("answered_seq") or 0) == seq for check in checks.values())
 
 
+def _claimed_depth(seen: dict) -> str:
+    word = depth_word(seen.get("depth"))
+    if word:
+        return word
+    level = seen.get("level")
+    if isinstance(level, int) and level in (1, 2, 3):
+        return depth_word(level)
+    return "basic"
+
+
 def apply_claims(
     state: dict,
     spec: dict,
@@ -272,7 +322,9 @@ def apply_claims(
     source: str,
 ) -> dict:
     """Test claims and turn the ones that pass into evidence."""
-    spec = clean_spec(spec) if spec else {"items": []}
+    spec = tutor_spec(spec) if spec else {"items": []}
+    if not state.get("finish_depth"):
+        state["finish_depth"] = finish_depth_of(spec)
     rows: list[dict] = []
     recorded: list[dict] = []
     events: list[tuple[int, str, dict]] = []
@@ -312,21 +364,23 @@ def apply_claims(
                 continue
             state["claims_made"] = int(state.get("claims_made") or 0) + 1
             reason = _claim_reason(state, spec, seen, seq, child, child_text, minimum, tutor_texts, messages)
+            claimed = _claimed_depth(seen)
             if reason:
                 state["claims_rejected"] = int(state.get("claims_rejected") or 0) + 1
                 if row is not None:
                     row["own_words_rejects"] = int(row.get("own_words_rejects") or 0) + 1
-                rows.append(_evidence_row(goal_id, "own_words", 2, "rejected", None, False, seq, None, reason, decided_by=source, quote=str(seen.get("quote") or "")))
+                rows.append(_evidence_row(goal_id, "own_words", depth_rank(claimed) or 2, "rejected", None, False, seq, None, reason, decided_by=source, quote=str(seen.get("quote") or "")))
                 recorded.append({"item_id": goal_id, "what": "own_words", "result": "rejected", "reason": reason})
                 continue
             with_help = bool(row.get("help_latch")) if row is not None else False
             if row is not None:
                 _set_evidence(row, "own_words", with_help)
+                raise_depth(row, claimed, with_help)
                 row["help_latch"] = False
             signals = state.setdefault("signals", {})
             signals["own_words_turns"] = int(signals.get("own_words_turns") or 0) + 1
-            rows.append(_evidence_row(goal_id, "own_words", 2, "counted", True, with_help, seq, None, "", decided_by=source, quote=str(seen.get("quote") or "")))
-            recorded.append({"item_id": goal_id, "what": "own_words", "result": "counted", "reason": ""})
+            rows.append(_evidence_row(goal_id, "own_words", depth_rank(claimed) or 2, "counted", True, with_help, seq, None, "", decided_by=source, quote=str(seen.get("quote") or "")))
+            recorded.append({"item_id": goal_id, "what": "own_words", "result": "counted", "reason": "", "depth": claimed})
             misconception = str(seen.get("misconception_id") or "")
             if row is not None and goal is not None and misconception:
                 ids = {str(item.get("id") or "") for item in goal.get("misconceptions") or [] if isinstance(item, dict)}
@@ -388,4 +442,7 @@ def _claim_reason(
         return "copied_tutor"
     if _answered_check(state, seq):
         return "was_a_check"
+    claimed = _claimed_depth(seen)
+    if claimed in {"deeper", "expert"} and len(_words(child_text)) < minimum:
+        return "too_short"
     return ""

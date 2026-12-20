@@ -3,12 +3,15 @@ export type KcItemGoal = {
   text: string;
   priority: string;
   status: string;
+  depth_shown?: string;
+  depth_label?: string;
   evidence: { kind: string; state: string }[];
   child_view: string;
 };
 
 export type KcItemsPayload = {
   big_question: string;
+  finish_depth?: string;
   goals: KcItemGoal[];
   core_total: number;
   core_shown: number;
@@ -37,7 +40,7 @@ export type KcItemsPayload = {
   offered_wonder?: { text: string } | null;
   finished?: {
     verdict: string;
-    goals: { id: string; text: string; status: string; level_shown: number; child_view: string }[];
+    goals: { id: string; text: string; status: string; level_shown: number; depth_shown?: string; child_view: string }[];
   };
 };
 
@@ -58,6 +61,21 @@ export function goalStateLabel(status: string): string {
   if (status === "shown_with_help") return "Got it with a hint";
   if (status === "working") return "Working on it";
   return "Not yet";
+}
+
+export function depthReachedLabel(goal: { depth_shown?: string; depth_label?: string }): string {
+  if (goal.depth_label) return goal.depth_label;
+  if (goal.depth_shown === "basic") return "Basic";
+  if (goal.depth_shown === "deeper") return "Deeper";
+  if (goal.depth_shown === "expert") return "Expert";
+  return "Not yet";
+}
+
+export function finishDepthLabel(depth: string | undefined): string {
+  if (depth === "deeper") return "Deeper";
+  if (depth === "expert") return "Expert";
+  if (depth === "basic") return "Basic";
+  return "";
 }
 
 export function isPlaceholderQuestion(text: string): boolean {

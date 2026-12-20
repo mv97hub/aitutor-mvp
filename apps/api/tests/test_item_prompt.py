@@ -123,13 +123,22 @@ def test_opening_prompt_lists_outcomes_and_key_items() -> None:
         assert "Predict what happens when the signal keeps coming but the real thing never follows." in teach
         assert "Key item: Unconditioned stimulus and response" in teach
         assert "Key item: Conditioned stimulus and response" in teach
+        assert "Finish depth: Deeper" in teach
+        assert "Basic:" in teach
+        assert "Deeper:" in teach
+        assert "Expert:" in teach
         assert "Statement:" not in teach
         assert "Target:" not in teach
         assert "Course outcomes" not in text
         assert spec["items"][0]["statement"] not in teach
         assert "name the component" in text
         assert "what success looks like here" in text
+        assert "stop at the high-level picture or keep going" in text
+        assert "Never say a depth is reached" in text
         assert "ask how they want to start" in text
+        this_turn = text.split("\n\nThis turn\n", 1)[1].split("\n\nWhat just happened\n", 1)[0]
+        assert "Depth shown so far: Not yet" in this_turn
+        assert "Finish depth for this component: Deeper" in this_turn
         assert "at most four" in text
         assert "Never say an outcome is met" in text
         assert prompt.json()["user_message"] == "Open the lesson."
