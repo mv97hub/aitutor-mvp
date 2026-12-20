@@ -2763,6 +2763,30 @@ a.ds-row { text-decoration: none; }
   color: #fff;
 }
 
+.kc-course-stage > .kc-goals-editor {
+  flex: none;
+}
+.kc-goals-editor {
+  margin: 1rem 0 1.5rem;
+  overflow-x: auto;
+}
+.kc-goals-editor table {
+  width: 100%;
+  border-collapse: collapse;
+}
+.kc-goals-editor th,
+.kc-goals-editor td {
+  border-bottom: 1px solid var(--line, #ddd);
+  padding: 0.4rem;
+  vertical-align: top;
+}
+.kc-goals-editor input,
+.kc-goals-editor textarea,
+.kc-goals-editor select {
+  width: 100%;
+  min-width: 7rem;
+}
+
 .kc-creator .kc-banner {
   flex-wrap: wrap;
 }

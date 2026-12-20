@@ -800,7 +800,11 @@ def blueprint_bundle(*, course: dict, brief: str, model: str) -> dict:
     bundle = {
         "model": model,
         "system_prompt": "\n".join(line for line in lines if line),
-        "user_prompt": "Plan the course blueprint.",
+        "user_prompt": (
+            "Plan the course blueprint. Return three to six course outcomes."
+            if course.get("lesson_format") == "items"
+            else "Plan the course blueprint."
+        ),
         "schema": _blueprint_schema(statements),
     }
     calls = _blueprint_unit_calls(

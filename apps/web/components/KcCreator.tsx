@@ -181,6 +181,15 @@ export function KcCreator({
     router.push(`/kc-creator?${params.toString()}`);
   }
 
+  if (course?.lesson_format === "items") {
+    return (
+      <main className="ds-shell studio-shell">
+        <p>This lesson uses learning goals. Edit it in the KC Course Creator.</p>
+        <a href={`/kc-studio?course=${course.id}`}>KC Course Creator</a>
+      </main>
+    );
+  }
+
   return (
     <CreatorDebugShell className="ds-shell studio-shell kc-screen kc-creator" scope={promptScope} turn={promptTurn}>
       <KcBanner name="KC Topic Creator" learnerNav={false}>

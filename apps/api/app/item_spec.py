@@ -14,7 +14,7 @@ from app.block_catalog import BLOCK_DATA_SCHEMAS, SKILL_KEYS
 LESSON_FORMATS = ("blocks", "items")
 STEERING_MODES = ("free_chat_scored", "tutor_proposes")
 DEFAULT_STEERING_MODE = "tutor_proposes"
-BUILT_STEERING_MODES = ("free_chat_scored",)
+BUILT_STEERING_MODES = ("tutor_proposes",)
 
 _DONE_RULE_DEFAULTS = {
     "version": 1,

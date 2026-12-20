@@ -416,6 +416,71 @@ def get_course(course_id: uuid.UUID, db: Session = Depends(get_db)) -> dict:
     return course_out(db, _course_or_404(db, course_id))
 
 
+class SteeringIn(BaseModel):
+    steering_mode: str = ""
+
+
+class OutcomesIn(BaseModel):
+    outcomes: list
+
+
+class LearningSpecIn(BaseModel):
+    learning_spec: dict
+
+
+@router.put("/kc/courses/{course_id}/steering")
+def put_course_steering(course_id: uuid.UUID, body: SteeringIn, db: Session = Depends(get_db)) -> dict:
+    from app.item_spec import BUILT_STEERING_MODES, STEERING_MODES
+
+    goal = _course_or_404(db, course_id)
+    mode = str(body.steering_mode or "").strip()
+    if goal.lesson_format != "items":
+        raise HTTPException(status_code=422, detail="Block lessons do not use a steering mode.")
+    if mode not in STEERING_MODES:
+        raise HTTPException(status_code=422, detail="That steering mode is not known.")
+    if mode not in BUILT_STEERING_MODES:
+        raise HTTPException(status_code=422, detail="That steering mode is not built yet.")
+    goal.steering_mode = mode
+    db.flush()
+    return course_out(db, goal)
+
+
+@router.put("/kc/courses/{course_id}/outcomes")
+def put_course_outcomes(course_id: uuid.UUID, body: OutcomesIn, db: Session = Depends(get_db)) -> dict:
+    from app.item_spec import clean_outcomes
+
+    goal = _course_or_404(db, course_id)
+    if goal.lesson_format != "items":
+        raise HTTPException(status_code=422, detail="A blocks course does not store learning outcomes.")
+    try:
+        cleaned = clean_outcomes(body.outcomes)
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    goal.outcomes = cleaned
+    goal.ready = False
+    db.flush()
+    return course_out(db, goal)
+
+
+@router.put("/kc/nodes/{node_id}/learning-spec")
+def put_learning_spec(node_id: uuid.UUID, body: LearningSpecIn, db: Session = Depends(get_db)) -> dict:
+    from app.item_spec import clean_spec, done_rule_of, spec_problems
+    from app.kc import course_of_node
+
+    node = _node_or_404(db, node_id)
+    goal, _ordered = course_of_node(db, node)
+    if goal.lesson_format != "items":
+        raise HTTPException(status_code=422, detail="This lesson does not use learning goals.")
+    spec = clean_spec(body.learning_spec)
+    node.learning_spec = spec
+    goal.ready = False
+    db.flush()
+    return {
+        "learning_spec": spec,
+        "problems": spec_problems(spec, list(goal.outcomes or []), done_rule_of(goal)),
+    }
+
+
 @router.patch("/kc/courses/{course_id}")
 def patch_course(course_id: uuid.UUID, body: CoursePatch, db: Session = Depends(get_db)) -> dict:
     goal = _course_or_404(db, course_id)
