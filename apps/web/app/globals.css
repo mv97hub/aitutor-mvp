@@ -2802,6 +2802,12 @@ a.ds-row { text-decoration: none; }
   grid-template-columns: repeat(auto-fit, minmax(10rem, 1fr));
   gap: 0.75rem;
 }
+.kc-depth-lines {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(12rem, 1fr));
+  gap: 0.75rem;
+  margin: 0.5rem 0;
+}
 .kc-ready-problems ul {
   margin: 0.25rem 0 0;
   padding-left: 1.2rem;

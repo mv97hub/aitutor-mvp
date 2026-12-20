@@ -462,13 +462,13 @@ def _stored_spec(node: KcNode) -> dict:
     return stored_spec(node)
 
 
-def _public_learning_spec(node: KcNode) -> dict:
-    from app.item_spec import read_spec
+def _public_learning_spec(node: KcNode, audience: object = None) -> dict:
+    from app.item_spec import editor_spec
 
     spec = node.learning_spec if isinstance(getattr(node, "learning_spec", None), dict) else {}
     if not spec:
         return {}
-    return read_spec(spec)
+    return editor_spec(spec, audience=audience)
 
 
 def _public_blocks(node: KcNode | None) -> list[dict]:
@@ -541,7 +541,7 @@ def _summary(node: KcNode, *, target: bool) -> dict:
     }
 
 
-def _detail(node: KcNode, *, target: bool, codes: set[str]) -> dict:
+def _detail(node: KcNode, *, target: bool, codes: set[str], audience: object = None) -> dict:
     from app.kc_model import clean_pairs
 
     body = _summary(node, target=target)
@@ -558,7 +558,7 @@ def _detail(node: KcNode, *, target: bool, codes: set[str]) -> dict:
             "encompasses_codes": list(node.encompasses_codes or []),
             "type_fields": dict(node.type_fields or {}),
             "mastery_spec": _stored_spec(node),
-            "learning_spec": _public_learning_spec(node),
+            "learning_spec": _public_learning_spec(node, audience=audience),
             "blocks": _public_blocks(node),
             "marked_complete": bool(node.marked_complete),
             "missing": gaps_for(node, codes),
@@ -569,7 +569,13 @@ def _detail(node: KcNode, *, target: bool, codes: set[str]) -> dict:
 
 
 def node_out(db: Session, node: KcNode, *, target: bool = True) -> dict:
-    return _detail(node, target=target, codes=set(_nodes_by_code(db)))
+    audience = None
+    try:
+        goal, _ordered = course_of_node(db, node)
+        audience = goal.audience
+    except HTTPException:
+        audience = None
+    return _detail(node, target=target, codes=set(_nodes_by_code(db)), audience=audience)
 
 
 def course_out(db: Session, goal: KcGoal) -> dict:
@@ -595,8 +601,8 @@ def course_out(db: Session, goal: KcGoal) -> dict:
         "steering_mode": goal.steering_mode or "tutor_proposes",
         "outcomes": list(goal.outcomes or []),
         "done_rule": dict(goal.done_rule or {}),
-        "components": [_detail(node, target=True, codes=codes) for node in targets],
-        "patches": [_detail(node, target=False, codes=codes) for node in patches],
+        "components": [_detail(node, target=True, codes=codes, audience=goal.audience) for node in targets],
+        "patches": [_detail(node, target=False, codes=codes, audience=goal.audience) for node in patches],
     }
 
 

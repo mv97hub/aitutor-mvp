@@ -11,6 +11,7 @@ from app.item_spec import (
     course_problems,
     depth_from_verb,
     derive_claims,
+    editor_spec,
     finish_depth_from_audience,
     read_spec,
     spec_problems,
@@ -41,10 +42,31 @@ def _fixture() -> dict:
     return json.loads(FIXTURE.read_text())
 
 
+def _fill_depth_lines(spec: dict) -> dict:
+    for item in spec.get("outcomes") or []:
+        line = str((item.get("success") or {}).get("line") or "")
+        item["basic"] = item.get("basic") or line
+        item["deeper"] = item.get("deeper") or "The child can say how the parts of this outcome cause the result."
+        item["expert"] = item.get("expert") or "The child can weigh two readings of this outcome a careful reader can defend."
+    filled = []
+    for item in spec.get("key_items") or []:
+        text = item["text"] if isinstance(item, dict) else str(item)
+        filled.append(
+            {
+                "text": text,
+                "basic": f"The high-level picture of {text}.",
+                "deeper": f"How {text} connects to the rest of the lesson.",
+                "expert": f"The limits of {text} and a second reading a careful reader can defend.",
+            }
+        )
+    spec["key_items"] = filled
+    return spec
+
+
 def _ready_spec() -> dict:
     spec = convert_spec(_fixture())
     spec["key_items"] = list(KEY_ITEMS)
-    return spec
+    return _fill_depth_lines(spec)
 
 
 def test_the_classical_conditioning_fixture_converts_to_outcomes() -> None:
@@ -174,6 +196,24 @@ def test_missing_key_items_are_a_problem() -> None:
     assert any("three to seven key items" in item for item in problems)
 
 
+def test_a_must_have_outcome_needs_basic_deeper_and_expert_lines() -> None:
+    spec = _ready_spec()
+    spec["outcomes"][0]["deeper"] = ""
+    spec["outcomes"][0]["expert"] = "short"
+    problems = spec_problems(spec, [], RULE)
+    assert any("Deeper line" in item for item in problems)
+    assert any("Expert line" in item for item in problems)
+    stretch = deepcopy(spec["outcomes"][0])
+    stretch["id"] = "g4"
+    stretch["priority"] = "stretch"
+    stretch["text"] = "Name the signal in a classroom example."
+    stretch["deeper"] = ""
+    stretch["expert"] = ""
+    ready = _ready_spec()
+    ready["outcomes"].append(stretch)
+    assert spec_problems(ready, [], RULE) == []
+
+
 def test_a_fixed_check_answer_index_out_of_range_is_a_problem() -> None:
     spec = _ready_spec()
     spec["fixed_check"]["answer_index"] = 9
@@ -279,7 +319,14 @@ def test_a_current_lesson_converts_depth_lines_and_object_key_items() -> None:
     assert runtime["outcomes"][0]["basic"] == runtime["outcomes"][0]["success"]["line"]
     stored_objects = convert_spec(converted, audience="12-14")
     assert read_spec(stored_objects)["key_items"] == KEY_ITEMS
-    assert spec_problems(converted, [], RULE) == []
+    problems = spec_problems(converted, [], RULE)
+    assert any("Deeper line" in item for item in problems)
+    assert any("Expert line" in item for item in problems)
+    ready = _fill_depth_lines(converted)
+    assert spec_problems(ready, [], RULE) == []
+    shown = editor_spec(ready, audience="12-14")
+    assert shown["key_items"][0]["text"] == KEY_ITEMS[0]
+    assert shown["finish_depth"] == "deeper"
 
 
 def test_finish_depth_starts_from_the_course_audience() -> None:

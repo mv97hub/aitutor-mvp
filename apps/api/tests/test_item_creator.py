@@ -30,10 +30,46 @@ KEY_ITEMS = [
 ]
 
 
+def with_depth_lines(spec: dict) -> dict:
+    """Fill Basic, Deeper, and Expert so a stored lesson can pass the ready check."""
+    rows = spec.get("outcomes") if isinstance(spec.get("outcomes"), list) else spec.get("items")
+    if isinstance(rows, list):
+        for item in rows:
+            if not isinstance(item, dict):
+                continue
+            success = item.get("success") if isinstance(item.get("success"), dict) else {}
+            line = str(success.get("line") or "").strip()
+            if not str(item.get("basic") or "").strip():
+                item["basic"] = line or "The high-level picture of this outcome is clear."
+            if not str(item.get("deeper") or "").strip():
+                item["deeper"] = "The child can say how the parts of this outcome cause the result."
+            if not str(item.get("expert") or "").strip():
+                item["expert"] = "The child can weigh two readings of this outcome a careful reader can defend."
+    keys = spec.get("key_items")
+    if isinstance(keys, list):
+        filled = []
+        for item in keys:
+            if isinstance(item, dict):
+                row = dict(item)
+                text = str(row.get("text") or "")
+            else:
+                row = {"text": str(item)}
+                text = str(item)
+            if not str(row.get("basic") or "").strip():
+                row["basic"] = f"The high-level picture of {text}."
+            if not str(row.get("deeper") or "").strip():
+                row["deeper"] = f"How {text} connects to the rest of the lesson."
+            if not str(row.get("expert") or "").strip():
+                row["expert"] = f"The limits of {text} and a second reading a careful reader can defend."
+            filled.append(row)
+        spec["key_items"] = filled
+    return spec
+
+
 def _spec() -> dict:
     spec = json.loads(FIXTURE.read_text())
     spec["key_items"] = list(KEY_ITEMS)
-    return spec
+    return with_depth_lines(spec)
 
 
 def _strict(schema: object) -> None:
@@ -69,15 +105,26 @@ def test_goals_bundle_returns_the_three_keys_and_a_strict_schema() -> None:
     assert schema["properties"]["version"]["enum"] == [2]
     assert "outcomes" in schema["properties"]
     assert "key_items" in schema["properties"]
+    assert "finish_depth" in schema["properties"]
     assert "items" not in schema["properties"]
     assert "fixed_check" not in schema["properties"]
     outcome = schema["properties"]["outcomes"]["items"]["properties"]
     assert "text" in outcome
     assert "depth" in outcome
+    assert "basic" in outcome
+    assert "deeper" in outcome
+    assert "expert" in outcome
     assert "statement" not in outcome
     assert "child_text" not in outcome
     assert "outcome_ids" not in outcome
     assert "material" not in schema["properties"]
+    key_item = schema["properties"]["key_items"]["items"]["properties"]
+    assert "text" in key_item
+    assert "basic" in key_item
+    assert "Basic" in bundle["system_prompt"]
+    assert "Deeper" in bundle["system_prompt"]
+    assert "Expert" in bundle["system_prompt"]
+    assert "age band" in bundle["system_prompt"]
 
 
 def test_clean_goals_result_accepts_the_fixture_and_rejects_phase_one_failures() -> None:
@@ -243,13 +290,18 @@ def test_a_goals_course_with_no_course_outcomes_can_be_marked_ready() -> None:
         detail = client.get(f"/kc/nodes/{node_id}").json()
         stored_spec = detail["learning_spec"]
         assert stored_spec["finish_depth"] == "deeper"
-        assert stored_spec["outcomes"][0]["basic"] == stored_spec["outcomes"][0]["success"]["line"]
-        assert stored_spec["outcomes"][0]["deeper"] == ""
-        assert stored_spec["outcomes"][0]["expert"] == ""
-        assert stored_spec["key_items"] == [
-            "Unconditioned stimulus and response",
-            "Conditioned stimulus and response",
-            "Pairing a signal with the unconditioned stimulus",
-        ]
+        assert stored_spec["outcomes"][0]["basic"]
+        assert stored_spec["outcomes"][0]["deeper"]
+        assert stored_spec["outcomes"][0]["expert"]
+        assert stored_spec["key_items"][0]["text"] == "Unconditioned stimulus and response"
+        assert stored_spec["key_items"][0]["basic"]
+        missing = _spec()
+        missing["items"][0]["deeper"] = ""
+        missing["items"][0]["expert"] = ""
+        blocked = client.put(f"/kc/nodes/{node_id}/learning-spec", json={"learning_spec": missing})
+        assert blocked.status_code == 200, blocked.text
+        assert any("Deeper line" in item for item in blocked.json()["problems"])
+        refused = client.post(f"/kc/courses/{course_id}/ready")
+        assert refused.status_code == 422
     finally:
         _wipe_zz()

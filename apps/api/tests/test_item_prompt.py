@@ -7,7 +7,7 @@ from fastapi.testclient import TestClient
 
 from app.item_prompt import tutor_response_schema
 from app.main import app
-from tests.test_item_creator import FIXTURE, OUTCOMES, _push
+from tests.test_item_creator import FIXTURE, OUTCOMES, _push, with_depth_lines
 from tests.test_kc import _clear_progress, _storm, _wipe_zz
 
 client = TestClient(app)
@@ -42,6 +42,7 @@ def _ready_goals() -> tuple[dict, str]:
         "Conditioned stimulus and response",
         "Pairing a signal with the unconditioned stimulus",
     ]
+    spec = with_depth_lines(spec)
     stored = client.post(f"/kc/nodes/{node_id}/lesson", json={"result": spec})
     assert stored.status_code == 200, stored.text
     ready = client.post(f"/kc/courses/{course_id}/ready")

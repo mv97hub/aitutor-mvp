@@ -95,7 +95,7 @@ export function KcGoalsDraft({
       <h2>Write lesson goals</h2>
       <p className="ds-quiet">
         After the outline is pushed, this writes each lesson&apos;s big question, outcomes in the child&apos;s words, key
-        items, and the grading line.
+        items, the grading line, and the Basic, Deeper, and Expert lines. The finish depth comes from the audience.
       </p>
       {error ? (
         <div className="banner" role="alert">

@@ -15,6 +15,8 @@ export type KcGoalMisconception = { id: string; text: string };
 
 export type KcDepth = 1 | 2 | 3;
 
+export type KcFinishDepth = "basic" | "deeper" | "expert";
+
 export type KcLearningGoal = {
   id: string;
   text: string;
@@ -24,6 +26,16 @@ export type KcLearningGoal = {
   success: { line: string; checks: string[] };
   skills: string[];
   misconceptions: KcGoalMisconception[];
+  basic: string;
+  deeper: string;
+  expert: string;
+};
+
+export type KcKeyItem = {
+  text: string;
+  basic: string;
+  deeper: string;
+  expert: string;
 };
 
 export type KcFixedCheck = {
@@ -37,8 +49,9 @@ export type KcLearningSpec = {
   version: number;
   big_question: string;
   hooks: string[];
+  finish_depth: KcFinishDepth;
   outcomes: KcLearningGoal[];
-  key_items: string[];
+  key_items: KcKeyItem[];
   material: unknown[];
   fixed_check?: KcFixedCheck;
 };
@@ -47,6 +60,12 @@ export const DEPTH_WORDS: { level: KcDepth; label: string }[] = [
   { level: 1, label: "Recall" },
   { level: 2, label: "Explain" },
   { level: 3, label: "Use" },
+];
+
+export const FINISH_DEPTH_WORDS: { value: KcFinishDepth; label: string }[] = [
+  { value: "basic", label: "Basic" },
+  { value: "deeper", label: "Deeper" },
+  { value: "expert", label: "Expert" },
 ];
 
 export function depthLevel(value: unknown): KcDepth {
@@ -59,6 +78,34 @@ export function depthLevel(value: unknown): KcDepth {
   return 2;
 }
 
+export function finishDepthFromAudience(audience: unknown): KcFinishDepth {
+  const text = String(audience || "")
+    .trim()
+    .toLowerCase();
+  if (!text) return "basic";
+  if (["adult", "university", "college", "undergrad"].some((word) => text.includes(word))) return "expert";
+  const match = /(\d+)/.exec(text);
+  if (match) {
+    const age = Number(match[1]);
+    if (age >= 18) return "expert";
+    if (age >= 12) return "deeper";
+    return "basic";
+  }
+  return "basic";
+}
+
+export function finishDepth(value: unknown, audience?: unknown): KcFinishDepth {
+  const word = String(value || "")
+    .trim()
+    .toLowerCase();
+  if (word === "basic" || word === "deeper" || word === "expert") return word;
+  return finishDepthFromAudience(audience);
+}
+
+export function emptyKeyItem(): KcKeyItem {
+  return { text: "", basic: "", deeper: "", expert: "" };
+}
+
 export function emptyGoal(id: string): KcLearningGoal {
   return {
     id,
@@ -69,6 +116,9 @@ export function emptyGoal(id: string): KcLearningGoal {
     success: { line: "", checks: [""] },
     skills: [],
     misconceptions: [],
+    basic: "",
+    deeper: "",
+    expert: "",
   };
 }
 
@@ -90,15 +140,29 @@ export function moveItem<T>(items: T[], index: number, direction: -1 | 1): T[] {
   return copy;
 }
 
-export function emptySpec(): KcLearningSpec {
+export function emptySpec(audience?: unknown): KcLearningSpec {
   return {
     version: 2,
     big_question: "",
     hooks: [],
+    finish_depth: finishDepthFromAudience(audience),
     outcomes: [],
     key_items: [],
     material: [],
   };
+}
+
+function asKeyItem(raw: unknown): KcKeyItem {
+  if (raw && typeof raw === "object") {
+    const body = raw as Record<string, unknown>;
+    return {
+      text: String(body.text || ""),
+      basic: String(body.basic || ""),
+      deeper: String(body.deeper || ""),
+      expert: String(body.expert || ""),
+    };
+  }
+  return { text: String(raw || ""), basic: "", deeper: "", expert: "" };
 }
 
 function asGoal(raw: unknown, index: number): KcLearningGoal {
@@ -115,15 +179,19 @@ function asGoal(raw: unknown, index: number): KcLearningGoal {
     : [];
   const sentence = String(body.text || body.child_text || body.statement || "");
   const kind = String(body.kind || "concept");
+  const line = String(success.line || "");
   return {
     id: String(body.id || `g${index + 1}`),
     text: sentence,
     kind: (["fact", "concept", "procedure", "cause", "judgement"].includes(kind) ? kind : "concept") as KcLearningGoal["kind"],
     target_level: depthLevel(body.depth ?? body.target_level),
     priority: body.priority === "stretch" ? "stretch" : "core",
-    success: { line: String(success.line || ""), checks: checks.length ? checks : [""] },
+    success: { line, checks: checks.length ? checks : [""] },
     skills: Array.isArray(body.skills) ? body.skills.map(String) : [],
     misconceptions,
+    basic: String(body.basic || line),
+    deeper: String(body.deeper || ""),
+    expert: String(body.expert || ""),
   };
 }
 
@@ -142,18 +210,17 @@ function storedCheck(raw: unknown): KcFixedCheck | undefined {
 }
 
 /** Read a version 1 or version 2 lesson spec into the editor shape. */
-export function specFromComponent(raw: unknown): KcLearningSpec {
-  if (!raw || typeof raw !== "object") return emptySpec();
+export function specFromComponent(raw: unknown, audience?: unknown): KcLearningSpec {
+  if (!raw || typeof raw !== "object") return emptySpec(audience);
   const body = raw as Record<string, unknown>;
   const rows = Array.isArray(body.outcomes) ? body.outcomes : Array.isArray(body.items) ? body.items : [];
   const spec: KcLearningSpec = {
     version: 2,
     big_question: String(body.big_question || ""),
     hooks: Array.isArray(body.hooks) ? body.hooks.map(String).filter(Boolean) : [],
+    finish_depth: finishDepth(body.finish_depth, audience),
     outcomes: rows.map(asGoal),
-    key_items: Array.isArray(body.key_items)
-      ? body.key_items.map((item) => (item && typeof item === "object" ? String((item as { text?: unknown }).text || "") : String(item)))
-      : [],
+    key_items: Array.isArray(body.key_items) ? body.key_items.map(asKeyItem) : [],
     material: Array.isArray(body.material) ? body.material : [],
   };
   const check = storedCheck(body.fixed_check);
@@ -167,6 +234,7 @@ export function specForSave(spec: KcLearningSpec): Record<string, unknown> {
     version: 2,
     big_question: spec.big_question,
     hooks: spec.hooks.map((item) => item.trim()).filter(Boolean).slice(0, 2),
+    finish_depth: spec.finish_depth,
     outcomes: spec.outcomes.map((goal) => ({
       id: goal.id,
       text: goal.text,
@@ -179,8 +247,18 @@ export function specForSave(spec: KcLearningSpec): Record<string, unknown> {
       },
       skills: goal.skills,
       misconceptions: goal.misconceptions.filter((item) => item.text.trim()),
+      basic: goal.basic,
+      deeper: goal.deeper,
+      expert: goal.expert,
     })),
-    key_items: spec.key_items.map((item) => item.trim()).filter(Boolean),
+    key_items: spec.key_items
+      .map((item) => ({
+        text: item.text.trim(),
+        basic: item.basic.trim(),
+        deeper: item.deeper.trim(),
+        expert: item.expert.trim(),
+      }))
+      .filter((item) => item.text),
     material: spec.material,
   };
   if (spec.fixed_check) payload.fixed_check = spec.fixed_check;

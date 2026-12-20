@@ -476,7 +476,7 @@ def put_course_outcomes(course_id: uuid.UUID, body: OutcomesIn, db: Session = De
 
 @router.put("/kc/nodes/{node_id}/learning-spec")
 def put_learning_spec(node_id: uuid.UUID, body: LearningSpecIn, db: Session = Depends(get_db)) -> dict:
-    from app.item_spec import done_rule_of, read_spec, spec_problems, store_spec
+    from app.item_spec import done_rule_of, editor_spec, spec_problems, store_spec
     from app.kc import course_of_node
 
     node = _node_or_404(db, node_id)
@@ -491,7 +491,7 @@ def put_learning_spec(node_id: uuid.UUID, body: LearningSpecIn, db: Session = De
     goal.ready = False
     db.flush()
     return {
-        "learning_spec": read_spec(spec, audience=goal.audience),
+        "learning_spec": editor_spec(spec, audience=goal.audience),
         "problems": spec_problems(spec, list(goal.outcomes or []), done_rule_of(goal)),
     }
 

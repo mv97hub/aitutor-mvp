@@ -6,20 +6,52 @@ import { useRouter } from "next/navigation";
 import { api } from "@/lib/api";
 import type { KcComponent, KcCourse } from "@/lib/kc";
 import {
-  DEPTH_WORDS,
-  depthLevel,
+  FINISH_DEPTH_WORDS,
   emptyGoal,
+  emptyKeyItem,
+  finishDepth,
   moveItem,
   nextGoalId,
   specForSave,
   specFromComponent,
+  type KcFinishDepth,
+  type KcKeyItem,
   type KcLearningGoal,
   type KcLearningSpec,
 } from "@/lib/kc-goals";
 
+function DepthLines({
+  basic,
+  deeper,
+  expert,
+  onChange,
+}: {
+  basic: string;
+  deeper: string;
+  expert: string;
+  onChange: (patch: { basic?: string; deeper?: string; expert?: string }) => void;
+}) {
+  return (
+    <div className="kc-depth-lines">
+      <label>
+        Basic
+        <textarea rows={3} value={basic} onChange={(event) => onChange({ basic: event.target.value })} />
+      </label>
+      <label>
+        Deeper
+        <textarea rows={3} value={deeper} onChange={(event) => onChange({ deeper: event.target.value })} />
+      </label>
+      <label>
+        Expert
+        <textarea rows={3} value={expert} onChange={(event) => onChange({ expert: event.target.value })} />
+      </label>
+    </div>
+  );
+}
+
 export function KcGoalsEditor({ course, component }: { course: KcCourse; component: KcComponent }) {
   const router = useRouter();
-  const [spec, setSpec] = useState<KcLearningSpec>(() => specFromComponent(component.learning_spec));
+  const [spec, setSpec] = useState<KcLearningSpec>(() => specFromComponent(component.learning_spec, course.audience));
   const [problems, setProblems] = useState<string[]>([]);
   const [courseProblems, setCourseProblems] = useState<string[]>([]);
   const [courseReady, setCourseReady] = useState(Boolean(course.ready));
@@ -30,6 +62,13 @@ export function KcGoalsEditor({ course, component }: { course: KcCourse; compone
     setSpec((current) => ({
       ...current,
       outcomes: current.outcomes.map((item, itemIndex) => (itemIndex === index ? { ...item, ...patch } : item)),
+    }));
+  }
+
+  function updateKeyItem(index: number, patch: Partial<KcKeyItem>) {
+    setSpec((current) => ({
+      ...current,
+      key_items: current.key_items.map((item, itemIndex) => (itemIndex === index ? { ...item, ...patch } : item)),
     }));
   }
 
@@ -44,7 +83,7 @@ export function KcGoalsEditor({ course, component }: { course: KcCourse; compone
           body: JSON.stringify({ learning_spec: specForSave(spec) }),
         },
       );
-      setSpec(specFromComponent(saved.learning_spec));
+      setSpec(specFromComponent(saved.learning_spec, course.audience));
       setProblems(saved.problems);
     } catch (err) {
       setError(err instanceof Error ? err.message : "The outcomes did not save.");
@@ -90,6 +129,20 @@ export function KcGoalsEditor({ course, component }: { course: KcCourse; compone
           onChange={(event) => setSpec({ ...spec, hooks: event.target.value.split("\n") })}
         />
       </label>
+      <label>
+        Finish depth
+        <select
+          value={spec.finish_depth}
+          onChange={(event) => setSpec({ ...spec, finish_depth: finishDepth(event.target.value) as KcFinishDepth })}
+        >
+          {FINISH_DEPTH_WORDS.map((item) => (
+            <option key={item.value} value={item.value}>
+              {item.label}
+            </option>
+          ))}
+        </select>
+      </label>
+      <p className="ds-quiet">The child can finish at this depth, or keep digging. The audience drafts it. You can change it.</p>
       <h3>Outcomes</h3>
       <p className="ds-quiet">One sentence in the child&apos;s words. This is the key success for the component.</p>
       {spec.outcomes.map((goal, index) => (
@@ -113,19 +166,6 @@ export function KcGoalsEditor({ course, component }: { course: KcCourse; compone
                 <option value="stretch">Extra</option>
               </select>
             </label>
-            <label>
-              Depth
-              <select
-                value={goal.target_level}
-                onChange={(event) => updateGoal(index, { target_level: depthLevel(Number(event.target.value)) })}
-              >
-                {DEPTH_WORDS.map((item) => (
-                  <option key={item.level} value={item.level}>
-                    {item.label}
-                  </option>
-                ))}
-              </select>
-            </label>
           </div>
           <label>
             Grading line
@@ -145,6 +185,12 @@ export function KcGoalsEditor({ course, component }: { course: KcCourse; compone
               }
             />
           </label>
+          <DepthLines
+            basic={goal.basic}
+            deeper={goal.deeper}
+            expert={goal.expert}
+            onChange={(patch) => updateGoal(index, patch)}
+          />
           <label>
             Mistakes, optional, one per line
             <textarea
@@ -192,14 +238,52 @@ export function KcGoalsEditor({ course, component }: { course: KcCourse; compone
       >
         Add an outcome
       </button>
-      <label>
-        Key items, one per line
-        <textarea
-          rows={5}
-          value={spec.key_items.join("\n")}
-          onChange={(event) => setSpec({ ...spec, key_items: event.target.value.split("\n") })}
-        />
-      </label>
+      <h3>Key items</h3>
+      <p className="ds-quiet">Short teaching points. Each one has Basic, Deeper, and Expert lines. They are not a second scored list.</p>
+      {spec.key_items.map((item, index) => (
+        <article key={`key-${index}`} className="kc-outcome-card">
+          <label>
+            Key item {index + 1}
+            <input value={item.text} onChange={(event) => updateKeyItem(index, { text: event.target.value })} />
+          </label>
+          <DepthLines
+            basic={item.basic}
+            deeper={item.deeper}
+            expert={item.expert}
+            onChange={(patch) => updateKeyItem(index, patch)}
+          />
+          <div className="kc-pipeline-actions">
+            <button
+              type="button"
+              className="ghost"
+              onClick={() => setSpec({ ...spec, key_items: moveItem(spec.key_items, index, -1) })}
+            >
+              Up
+            </button>
+            <button
+              type="button"
+              className="ghost"
+              onClick={() => setSpec({ ...spec, key_items: moveItem(spec.key_items, index, 1) })}
+            >
+              Down
+            </button>
+            <button
+              type="button"
+              className="ghost"
+              onClick={() => setSpec({ ...spec, key_items: spec.key_items.filter((_, itemIndex) => itemIndex !== index) })}
+            >
+              Remove
+            </button>
+          </div>
+        </article>
+      ))}
+      <button
+        type="button"
+        className="button"
+        onClick={() => setSpec({ ...spec, key_items: [...spec.key_items, emptyKeyItem()] })}
+      >
+        Add a key item
+      </button>
       <button type="button" className="button" disabled={busy} onClick={() => void saveSpec()}>
         Save outcomes
       </button>
