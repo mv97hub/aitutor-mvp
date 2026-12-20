@@ -38,3 +38,11 @@ test("goals screens do not read the stored key or the steering mode", () => {
     assert.equal(text.includes("steering_mode"), false, name);
   }
 });
+
+test("a new quick check starts with no pick", () => {
+  const card = readFileSync(join(webRoot, "components/learn/items/QuickCheckCard.tsx"), "utf8");
+  const lesson = readFileSync(join(webRoot, "components/learn/items/ItemLesson.tsx"), "utf8");
+  assert.match(card, /useEffect\(\(\) => \{\s*setPicked\(null\);\s*\}, \[check\.id\]\)/);
+  assert.match(lesson, /<QuickCheckCard\s+key=\{items\.open_check\.id\}/);
+  assert.match(card, /if \(choice\) onAnswer\(picked, item\.id, choice\)/);
+});

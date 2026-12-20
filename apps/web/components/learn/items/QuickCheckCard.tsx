@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 
 import type { KcItemsPayload } from "@/lib/kc-items";
 
@@ -23,6 +23,9 @@ export function QuickCheckCard({
 }) {
   const [picked, setPicked] = useState<number | null>(null);
   const answered = last && last.id === check.id ? last : null;
+  useEffect(() => {
+    setPicked(null);
+  }, [check.id]);
   return (
     <section className="il-check" aria-label="Quick check">
       <p>{check.question}</p>
@@ -47,7 +50,10 @@ export function QuickCheckCard({
               key={item.id}
               type="button"
               disabled={disabled}
-              onClick={() => onAnswer(picked, item.id, check.options[picked] || "")}
+              onClick={() => {
+                const choice = check.options[picked];
+                if (choice) onAnswer(picked, item.id, choice);
+              }}
             >
               {item.label}
             </button>
