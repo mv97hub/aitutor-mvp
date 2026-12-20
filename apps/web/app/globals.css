@@ -6608,7 +6608,8 @@ body:has(.learn-mobile-chat) {
   min-height: 48px;
 }
 
-.learn-mobile-chat .kc-lesson {
+.learn-mobile-chat .kc-lesson,
+.learn-mobile-chat > .il-lesson {
   flex: 1 1 auto;
   min-height: 0;
 }
@@ -9490,6 +9491,15 @@ textarea.lib-comment-box:disabled,
 }
 
 .il-lesson, .il-panel, .il-check, .il-complete { display: grid; gap: 0.6rem; }
+.ds-stage > .il-lesson,
+.learn-mobile-chat > .il-lesson {
+  flex: 1 1 0%;
+  min-height: 0;
+  overflow-x: hidden;
+  overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
+  overscroll-behavior: contain;
+}
 .il-thread { display: grid; gap: 0.5rem; }
 .il-tutor, .il-child, .il-goal-line { margin: 0; padding: 0.6rem 0.8rem; border-radius: 0.6rem; background: var(--paper-2); }
 .il-child { justify-self: end; }
