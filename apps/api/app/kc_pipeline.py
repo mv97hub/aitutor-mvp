@@ -273,6 +273,21 @@ BLUEPRINT_RULES = (
     "Use the author's source text as the content when it is given."
 )
 
+BLUEPRINT_RULES_ITEMS = (
+    "You plan the blueprint of a children's course from its brief. "
+    "Return units, then the ordered components in each unit. "
+    "Do not return course outcomes. Each component will hold its own outcomes after the outline is pushed. "
+    "Group components into units of 3 to 8. "
+    "Give each component a ref (c1, c2, c3 in course order), a title, "
+    "a one-line summary, and prerequisites that name earlier refs only. "
+    "The first component has no prerequisites. "
+    "Name titles for the ideas themselves. Do not cut titles out of the author's sentences. "
+    "End the last unit with a capstone component that combines earlier ideas. "
+    "The capstone is one of the components in the total, not an extra component. "
+    "Cover every must-cover item and none of the must-avoid items. "
+    "Use the author's source text as the content when it is given."
+)
+
 UNIT_RULES = (
     "You write the description of each component in one unit of a children's course. "
     "Each description is plain text of 2 to 6 sentences: what the child will be able to do, "
@@ -708,9 +723,19 @@ def _outcome_lines(blueprint: dict) -> str:
     return "\n".join(f"- {item}" for item in blueprint.get("outcomes") or [])
 
 
-def _blueprint_schema(statements: list[dict]) -> dict:
+def _items_course(course: object) -> bool:
+    return isinstance(course, dict) and course.get("lesson_format") == "items"
+
+
+def _blueprint_schema(statements: list[dict], *, outcomes: bool = True) -> dict:
+    base = BLUEPRINT_SCHEMA if outcomes else {
+        "type": "object",
+        "additionalProperties": False,
+        "properties": {"units": BLUEPRINT_SCHEMA["properties"]["units"]},
+        "required": ["units"],
+    }
     if not statements:
-        return BLUEPRINT_SCHEMA
+        return base
     codes = [item["code"] for item in statements]
     component = {
         **_BLUEPRINT_COMPONENT,
@@ -720,12 +745,12 @@ def _blueprint_schema(statements: list[dict]) -> dict:
         },
         "required": [*_BLUEPRINT_COMPONENT["required"], "standards"],
     }
-    unit = BLUEPRINT_SCHEMA["properties"]["units"]["items"]
+    unit = base["properties"]["units"]["items"]
     return {
-        **BLUEPRINT_SCHEMA,
+        **base,
         "properties": {
-            **BLUEPRINT_SCHEMA["properties"],
-            "units": {**BLUEPRINT_SCHEMA["properties"]["units"], "items": {**unit, "properties": {**unit["properties"], "components": {"type": "array", "items": component}}}},
+            **base["properties"],
+            "units": {**base["properties"]["units"], "items": {**unit, "properties": {**unit["properties"], "components": {"type": "array", "items": component}}}},
         },
     }
 
@@ -739,8 +764,9 @@ def blueprint_bundle(*, course: dict, brief: str, model: str) -> dict:
     low, high = component_range(
         kind=course["kind"], minutes=course["minutes"], intake=course["intake"], statements=statements
     )
+    items = _items_course(course)
     lines = [
-        BLUEPRINT_RULES,
+        BLUEPRINT_RULES_ITEMS if items else BLUEPRINT_RULES,
         PLAN_RULES,
         INSTRUCTION_RULES,
         _count_text(low, high),
@@ -800,12 +826,8 @@ def blueprint_bundle(*, course: dict, brief: str, model: str) -> dict:
     bundle = {
         "model": model,
         "system_prompt": "\n".join(line for line in lines if line),
-        "user_prompt": (
-            "Plan the course blueprint. Return three to six course outcomes."
-            if course.get("lesson_format") == "items"
-            else "Plan the course blueprint."
-        ),
-        "schema": _blueprint_schema(statements),
+        "user_prompt": "Plan the course blueprint.",
+        "schema": _blueprint_schema(statements, outcomes=not items),
     }
     calls = _blueprint_unit_calls(
         course=course, brief=brief, low=low, high=high, statements=statements, model=model
@@ -938,7 +960,8 @@ def _blueprint_unit_calls(
                 else "This is the first unit. Its first component has no prerequisites."
             ),
         ]
-        if index == 1:
+        wants_outcomes = index == 1 and not _items_course(course)
+        if wants_outcomes:
             lines.append(
                 f"Also return the course outcomes: at least two, and at most {max(MAX_OUTCOMES, total)}. "
                 "Each outcome begins with an observable verb."
@@ -965,7 +988,7 @@ def _blueprint_unit_calls(
                 "label": f"Blueprint unit {index} of {total}",
                 "system_prompt": "\n".join(lines),
                 "user_prompt": f"Plan unit {index} of {total}: {group['title']}.",
-                "schema": _unit_plan_schema(topics if known else [], outcomes=index == 1),
+                "schema": _unit_plan_schema(topics if known else [], outcomes=wants_outcomes),
             }
         )
     return calls
@@ -1003,9 +1026,11 @@ def _prompt_text(value: object) -> str:
     return "\n".join(line for line in lines if line)
 
 
-def _clean_outcomes(value: object, *, limit: int = MAX_OUTCOMES) -> list[str]:
+def _clean_outcomes(value: object, *, limit: int = MAX_OUTCOMES, required: bool = True) -> list[str]:
     outcomes = [_clean_text(item) for item in value] if isinstance(value, list) else []
     outcomes = [item for item in outcomes if item]
+    if not required:
+        return outcomes[:limit]
     if len(outcomes) < 2:
         raise ValueError("Write at least two course outcomes.")
     if len(outcomes) > limit:
@@ -1127,13 +1152,18 @@ def assemble_blueprint(
     matched: bool = False,
     intake: dict | None = None,
     course_text: str = "",
+    require_outcomes: bool = True,
 ) -> dict:
     """Turn the model blueprint (refs) into the stored blueprint (codes)."""
     if not isinstance(result, dict):
         raise ValueError("The model reply could not be read.")
     raw_units = result.get("units")
     unit_count = len(raw_units) if isinstance(raw_units, list) else 0
-    outcomes = _clean_outcomes(result.get("outcomes"), limit=outcome_limit(matched=matched, units=max(unit_count, 1)))
+    outcomes = (
+        []
+        if not require_outcomes
+        else _clean_outcomes(result.get("outcomes"), limit=outcome_limit(matched=matched, units=max(unit_count, 1)))
+    )
     prereq_cap = prerequisite_limit(matched=matched)
     if not isinstance(raw_units, list) or not raw_units:
         raise ValueError("Return at least one unit.")
@@ -1206,6 +1236,7 @@ def clean_blueprint_edit(
     make_code: Callable[[str, set[str]], str],
     statements: list[dict] | None = None,
     matched: bool = False,
+    require_outcomes: bool = True,
 ) -> dict:
     """The blueprint as the author edited it. New rows have no code yet."""
     if not isinstance(raw, dict):
@@ -1214,7 +1245,11 @@ def clean_blueprint_edit(
     present = 0
     if isinstance(raw_units, list):
         present = sum(1 for unit in raw_units if isinstance(unit, dict) and unit.get("components"))
-    outcomes = _clean_outcomes(raw.get("outcomes"), limit=outcome_limit(matched=matched, units=max(present, 1)))
+    outcomes = (
+        []
+        if not require_outcomes
+        else _clean_outcomes(raw.get("outcomes"), limit=outcome_limit(matched=matched, units=max(present, 1)))
+    )
     if not isinstance(raw_units, list) or not raw_units:
         raise ValueError("Add at least one unit.")
     given = {
@@ -1309,8 +1344,7 @@ def unit_bundle(
         f"Reading level: {READING_LEVELS[course['intake']['reading_level']]}",
         "Course brief:",
         brief,
-        "Course outcomes:",
-        _outcome_lines(blueprint),
+        *([] if _items_course(course) else ["Course outcomes:", _outcome_lines(blueprint)]),
         "Unit titles:",
         titles,
         f"Write now: unit {unit_index + 1} of {len(units)}, {unit['title']}.",
@@ -1464,8 +1498,14 @@ def review_bundle(*, course: dict, brief: str, blueprint: dict, descriptions: di
         f"Reading level: {READING_LEVELS[course['intake']['reading_level']]}",
         "Course brief:",
         brief,
-        "Course outcomes:",
-        _outcome_lines(blueprint),
+        *(
+            [
+                "This course has no course-outcome list. Mark the outcomes check ok. "
+                "Each component will get its own outcomes after this outline."
+            ]
+            if _items_course(course)
+            else ["Course outcomes:", _outcome_lines(blueprint)]
+        ),
         "Units:",
         "\n".join(f"{index}. {unit['title']}" for index, unit in enumerate(blueprint["units"], start=1)),
         "Drafted components:",
@@ -1532,8 +1572,14 @@ def _review_unit_calls(
             f"Reading level: {READING_LEVELS[course['intake']['reading_level']]}",
             "Course brief:",
             brief,
-            "Course outcomes:",
-            _outcome_lines(blueprint),
+            *(
+                [
+                    "This course has no course-outcome list. Mark the outcomes check ok. "
+                    "Each component will get its own outcomes after this outline."
+                ]
+                if _items_course(course)
+                else ["Course outcomes:", _outcome_lines(blueprint)]
+            ),
             "Unit titles:",
             titles,
             f"Review now: unit {index + 1} of {total}, {unit['title']}.",
@@ -1571,6 +1617,7 @@ def apply_review(
     make_code: Callable[[str, set[str]], str],
     statements: list[dict] | None = None,
     matched: bool = False,
+    require_outcomes: bool = True,
 ) -> tuple[dict, dict[str, str], dict]:
     """Apply the review fixes. Returns the new blueprint, descriptions, and the review record."""
     if not isinstance(result, dict):
@@ -1596,9 +1643,9 @@ def apply_review(
     ]
     by_code = {item["code"]: item for unit in units for item in unit["components"]}
     notes = dict(descriptions)
-    outcomes = list(blueprint["outcomes"])
+    outcomes = [] if not require_outcomes else list(blueprint["outcomes"])
     outcomes_changed = False
-    if result.get("outcomes") is not None:
+    if require_outcomes and result.get("outcomes") is not None:
         limit = outcome_limit(matched=matched, units=max(len(blueprint.get("units") or []), 1))
         outcomes = _clean_outcomes(result.get("outcomes"), limit=limit)
         outcomes_changed = outcomes != list(blueprint["outcomes"])
@@ -1993,6 +2040,7 @@ def interpret_chat(
     make_code: Callable[[str, set[str]], str],
     matched: bool = False,
     locked_count: int | None = None,
+    require_outcomes: bool = True,
 ) -> dict:
     """The proposed course. A partial reply is merged. Unchanged descriptions stay.
 
@@ -2010,7 +2058,14 @@ def interpret_chat(
             listed.append(key)
     merged = merge_chat_patch(blueprint or {}, result, locked_count=locked_count)
     raw_rows = _raw_components(merged)
-    proposed = clean_blueprint_edit(merged, taken=taken, make_code=make_code, statements=statements, matched=matched)
+    proposed = clean_blueprint_edit(
+        merged,
+        taken=taken,
+        make_code=make_code,
+        statements=statements,
+        matched=matched,
+        require_outcomes=require_outcomes,
+    )
     _retain_mastery(proposed, blueprint or {})
     cleaned_rows = components_of(proposed)
     if len(raw_rows) != len(cleaned_rows):

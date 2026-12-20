@@ -157,6 +157,7 @@ export function KcStudio({
                         componentCount={componentCount}
                         pasteNote={pasteNote}
                         cutNotes={cutNotes}
+                        lessonFormat={course.lesson_format === "blocks" ? "blocks" : "items"}
                       />
                     )}
                   </div>

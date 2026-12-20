@@ -94,7 +94,8 @@ export function KcGoalsDraft({
     <section className="kc-goals-draft" aria-label="Write lesson goals">
       <h2>Write lesson goals</h2>
       <p className="ds-quiet">
-        After the outline is pushed, this writes each lesson&apos;s big question, hooks, must-have goals, and fixed check.
+        After the outline is pushed, this writes each lesson&apos;s big question, outcomes in the child&apos;s words, key
+        items, and the grading line.
       </p>
       {error ? (
         <div className="banner" role="alert">

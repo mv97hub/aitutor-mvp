@@ -3,27 +3,20 @@ import type { GroupedReadyProblems } from "@/lib/kc-ready-problems";
 export function KcReadyProblems({ groups }: { groups: GroupedReadyProblems }) {
   if (!groups.lessons.length && !groups.course.length) return null;
   return (
-    <div className="banner kc-ready-problems" role="alert">
+    <div className="kc-ready-problems" role="alert">
       <p>This course is not ready.</p>
-      {groups.lessons.map((lesson) => (
-        <section key={lesson.id}>
-          <p>
+      <ul>
+        {groups.lessons.map((lesson) => (
+          <li key={lesson.id}>
             <a href={lesson.href}>{lesson.title}</a>
-          </p>
-          <ul>
-            {lesson.problems.map((problem) => (
-              <li key={problem}>{problem}</li>
-            ))}
-          </ul>
-        </section>
-      ))}
-      {groups.course.length ? (
-        <ul aria-label="Course problems">
-          {groups.course.map((problem) => (
-            <li key={problem}>{problem}</li>
-          ))}
-        </ul>
-      ) : null}
+            {lesson.problems[0] ? ` — ${lesson.problems[0]}` : ""}
+            {lesson.problems.length > 1 ? ` (${lesson.problems.length - 1} more)` : ""}
+          </li>
+        ))}
+        {groups.course.map((problem) => (
+          <li key={problem}>{problem}</li>
+        ))}
+      </ul>
     </div>
   );
 }

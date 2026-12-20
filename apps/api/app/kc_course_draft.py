@@ -302,11 +302,10 @@ def store_stage(db: Session, goal: KcGoal, stage: str, result: object, unit: int
                 matched=is_matched_curriculum(intake, statements),
                 intake=intake,
                 course_text=f"{goal.title}\n{goal.description or ''}",
+                require_outcomes=goal.lesson_format != "items",
             )
             if goal.lesson_format == "items":
-                from app.item_spec import clean_outcomes
-
-                goal.outcomes = clean_outcomes((goal.blueprint or {}).get("outcomes") or [])
+                goal.outcomes = []
             goal.drafting = _keep_parent_shell(
                 goal,
                 {
@@ -341,8 +340,11 @@ def store_stage(db: Session, goal: KcGoal, stage: str, result: object, unit: int
                 make_code=slug_code,
                 statements=statements,
                 matched=is_matched_curriculum(clean_intake(goal.intake), statements),
+                require_outcomes=goal.lesson_format != "items",
             )
             goal.blueprint = fixed
+            if goal.lesson_format == "items":
+                goal.outcomes = []
             drafting["units"] = notes
             drafting["review"] = review
             drafting.pop("blueprint_parts", None)
@@ -371,11 +373,14 @@ def save_blueprint(db: Session, goal: KcGoal, raw: object, approve: bool) -> dic
             make_code=slug_code,
             statements=statements,
             matched=is_matched_curriculum(intake, statements),
+            require_outcomes=goal.lesson_format != "items",
         )
     except ValueError as exc:
         raise _fail(422, str(exc)) from exc
     drafting = _drafting(goal)
     goal.blueprint = edited
+    if goal.lesson_format == "items":
+        goal.outcomes = []
     removed = previous - {row["code"] for row in components_of(edited)}
     if removed:
         clear_course_components(db, goal, removed)
@@ -634,6 +639,7 @@ def preview_chat(db: Session, goal: KcGoal, result: object) -> dict:
             make_code=slug_code,
             matched=is_matched_curriculum(clean_intake(goal.intake), statements),
             locked_count=_chat_lock(goal, statements),
+            require_outcomes=goal.lesson_format != "items",
         )
     except ValueError as exc:
         raise _fail(422, str(exc)) from exc
@@ -663,10 +669,13 @@ def apply_chat(db: Session, goal: KcGoal, result: object, *, outline_only: bool 
             make_code=slug_code,
             matched=is_matched_curriculum(clean_intake(goal.intake), statements),
             locked_count=_chat_lock(goal, statements),
+            require_outcomes=goal.lesson_format != "items",
         )
     except ValueError as exc:
         raise _fail(422, str(exc)) from exc
     goal.blueprint = proposal["blueprint"]
+    if goal.lesson_format == "items":
+        goal.outcomes = []
     if outline_only:
         goal.drafting = _keep_parent_shell(
             goal,
