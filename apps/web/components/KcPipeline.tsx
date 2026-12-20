@@ -39,6 +39,7 @@ export function KcPipelinePanel({
   componentCount = 0,
   pasteNote = "",
   cutNotes = [],
+  lessonFormat = "blocks",
 }: {
   courseId: string;
   model: string;
@@ -46,6 +47,7 @@ export function KcPipelinePanel({
   componentCount?: number;
   pasteNote?: string;
   cutNotes?: string[];
+  lessonFormat?: "blocks" | "items";
 }) {
   const [state, setState] = useState(pipeline);
   const [modelId, setModelId] = useState(kcModel(model));
@@ -259,6 +261,7 @@ export function KcPipelinePanel({
           blueprint={state.blueprint}
           statements={state.standards}
           busy={Boolean(working)}
+          showOutcomes={lessonFormat !== "items"}
           onSave={(blueprint) => void saveBlueprint(blueprint, false)}
           onApprove={(blueprint) => void saveBlueprint(blueprint, true)}
         />

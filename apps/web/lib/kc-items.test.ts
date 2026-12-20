@@ -92,8 +92,14 @@ test("learner lesson settings, phone goals, and the course creator stay usable",
   assert.match(css, /\.ds-shell\.kc-screen\.studio-shell \{[\s\S]*grid-template-rows: auto auto minmax\(0, 1fr\);/);
   assert.match(editor, /This course is ready\./);
   assert.match(editor, /router\.refresh\(\)/);
-  assert.match(editor, /canRemoveOutcome\(outcomes\.length\)/);
+  assert.match(editor, /Key items, one per line/);
+  assert.match(editor, /Grading line/);
+  assert.doesNotMatch(editor, /Course outcomes/);
+  assert.doesNotMatch(editor, /Fixed check/);
+  assert.doesNotMatch(editor, /Child text/);
+  assert.doesNotMatch(editor, /Statement/);
 });
+
 
 test("goals lesson scrolls inside the clipped lesson shell", () => {
   const css = readFileSync(join(webRoot, "app/globals.css"), "utf8");

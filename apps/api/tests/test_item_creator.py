@@ -59,11 +59,24 @@ def test_goals_bundle_returns_the_three_keys_and_a_strict_schema() -> None:
         model="gpt-4.1",
     )
     assert set(bundle) >= {"system_prompt", "user_prompt", "schema"}
-    assert "You write the learning goals" in bundle["system_prompt"]
-    schema = goals_schema(["o1", "o2", "o3"], done_rule_of({}))
+    assert "You write the outcomes and key items" in bundle["system_prompt"]
+    assert "in the child's words" in bundle["system_prompt"]
+    assert "Do not write course outcomes" in bundle["system_prompt"]
+    assert "Do not write a fixed check" in bundle["system_prompt"]
+    assert "Course outcomes:" not in bundle["system_prompt"]
+    schema = goals_schema()
     _strict(schema)
-    outcome_enum = schema["properties"]["items"]["items"]["properties"]["outcome_ids"]["items"]["enum"]
-    assert outcome_enum == ["o1", "o2", "o3"]
+    assert schema["properties"]["version"]["enum"] == [2]
+    assert "outcomes" in schema["properties"]
+    assert "key_items" in schema["properties"]
+    assert "items" not in schema["properties"]
+    assert "fixed_check" not in schema["properties"]
+    outcome = schema["properties"]["outcomes"]["items"]["properties"]
+    assert "text" in outcome
+    assert "depth" in outcome
+    assert "statement" not in outcome
+    assert "child_text" not in outcome
+    assert "outcome_ids" not in outcome
     assert "material" not in schema["properties"]
 
 
@@ -78,6 +91,7 @@ def test_clean_goals_result_accepts_the_fixture_and_rejects_phase_one_failures()
     cases.append(two)
     understand = _spec()
     understand["items"][0]["child_text"] = "Understand the four parts of classical conditioning in an example."
+    understand["items"][0]["statement"] = "Understand the four parts of classical conditioning in an example."
     cases.append(understand)
     no_check = _spec()
     no_check["items"][0]["success"]["checks"] = []
@@ -95,9 +109,21 @@ def test_clean_goals_result_accepts_the_fixture_and_rejects_phase_one_failures()
             assert str(exc)
         else:
             raise AssertionError("a failing spec was accepted")
+    version2 = convert_ready()
+    stored_v2 = clean_goals_result(version2, [], rule)
+    assert stored_v2["key_items"]
+    assert "fixed_check" not in stored_v2
 
 
-def test_blueprint_prompt_stays_the_same_for_blocks_and_gains_a_sentence_for_goals() -> None:
+def convert_ready() -> dict:
+    from app.item_spec import convert_spec
+
+    spec = convert_spec(_spec())
+    spec.pop("fixed_check", None)
+    return spec
+
+
+def test_blueprint_prompt_stays_the_same_for_blocks_and_skips_course_outcomes_for_goals() -> None:
     before = blueprint_bundle(course=_course(), brief="A brief about triangles.", model="gpt-4.1")
     blocks = blueprint_bundle(
         course={**_course(), "lesson_format": "blocks"},
@@ -111,8 +137,23 @@ def test_blueprint_prompt_stays_the_same_for_blocks_and_gains_a_sentence_for_goa
     )
     assert blocks["user_prompt"] == before["user_prompt"] == "Plan the course blueprint."
     assert blocks["system_prompt"] == before["system_prompt"]
-    assert goals["user_prompt"].endswith("Return three to six course outcomes.")
-    assert goals["system_prompt"] == before["system_prompt"]
+    assert goals["user_prompt"] == "Plan the course blueprint."
+    assert "course outcomes" not in goals["user_prompt"].lower()
+    assert "Do not return course outcomes" in goals["system_prompt"]
+    assert "outcomes" not in goals["schema"]["required"]
+    assert blocks["schema"]["required"] == ["outcomes", "units"]
+    from app.kc_pipeline import assemble_blueprint
+    from tests.test_kc_pipeline import _model_blueprint, _slug
+
+    stored = assemble_blueprint(
+        {"units": _model_blueprint(5)["units"]},
+        bounds=(4, 6),
+        taken=set(),
+        make_code=_slug,
+        require_outcomes=False,
+    )
+    assert stored["outcomes"] == []
+    assert len(stored["units"]) >= 1
 
 
 def _push(course_id: str, code: str, title: str) -> str:

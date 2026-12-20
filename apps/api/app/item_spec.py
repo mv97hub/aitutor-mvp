@@ -33,6 +33,23 @@ _GOAL_ID = re.compile(r"^g\d+$")
 _MISCONCEPTION_ID = re.compile(r"^m\d+$")
 _SPACE = re.compile(r"\s+")
 _DEPTH_WORDS = {"recall": 1, "explain": 2, "use": 3}
+_RECALL_VERBS = frozenset(
+    {"name", "identify", "list", "recall", "state", "label", "match", "tell", "choose", "select", "find"}
+)
+_USE_VERBS = frozenset(
+    {
+        "predict",
+        "solve",
+        "justify",
+        "apply",
+        "use",
+        "design",
+        "calculate",
+        "plan",
+        "decide",
+        "evaluate",
+    }
+)
 
 
 def _trim(value: object) -> str:
@@ -120,6 +137,16 @@ def _clean_misconceptions(raw: object) -> list[dict]:
     return rows
 
 
+def depth_from_verb(sentence: str) -> int:
+    """Recall, explain, or use, from the first verb of the outcome sentence."""
+    word = _first_word(sentence)
+    if word in _RECALL_VERBS:
+        return 1
+    if word in _USE_VERBS:
+        return 3
+    return 2
+
+
 def _target_level(raw: object) -> object:
     if isinstance(raw, str):
         word = raw.strip().lower()
@@ -142,12 +169,19 @@ def _outcome_sentence(body: dict) -> str:
 def _clean_outcome(raw: object) -> dict:
     body = raw if isinstance(raw, dict) else {}
     skills_raw = body.get("skills") if isinstance(body.get("skills"), list) else []
+    sentence = _outcome_sentence(body)
+    depth_raw = body.get("depth") if body.get("depth") not in (None, "") else body.get("target_level")
+    level = _target_level(depth_raw)
+    if level not in (1, 2, 3) and sentence:
+        level = depth_from_verb(sentence)
+    kind = _trim(body.get("kind")) or "concept"
+    priority = _trim(body.get("priority")) or "core"
     return {
         "id": _trim(body.get("id")),
-        "text": _outcome_sentence(body),
-        "kind": _trim(body.get("kind")),
-        "target_level": _target_level(body.get("target_level")),
-        "priority": _trim(body.get("priority")),
+        "text": sentence,
+        "kind": kind,
+        "target_level": level,
+        "priority": priority,
         "success": _clean_success(body.get("success")),
         "skills": [_trim(item) for item in skills_raw if _trim(item)],
         "misconceptions": _clean_misconceptions(body.get("misconceptions")),

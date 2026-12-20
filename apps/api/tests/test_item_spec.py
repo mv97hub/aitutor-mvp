@@ -9,6 +9,7 @@ from app.item_spec import (
     clean_spec,
     convert_spec,
     course_problems,
+    depth_from_verb,
     derive_claims,
     spec_problems,
     steering_mode_of,
@@ -200,6 +201,37 @@ def test_derive_claims_returns_one_claim_per_core_outcome() -> None:
     assert [item["id"] for item in claims] == ["g1", "g2", "g3"]
     assert claims[0]["statement"] == spec["outcomes"][0]["text"]
     assert claims[0]["skills"] == ["evidence"]
+
+
+def test_depth_comes_from_the_verb_when_the_draft_omits_it() -> None:
+    assert depth_from_verb("Name the four parts of classical conditioning.") == 1
+    assert depth_from_verb("Explain how a signal comes to cause a response.") == 2
+    assert depth_from_verb("Predict what happens when the signal keeps coming.") == 3
+    stored = store_spec(
+        {
+            "version": 2,
+            "big_question": "How can a sound make a dog's mouth water?",
+            "outcomes": [
+                {
+                    "id": "g1",
+                    "text": "Name the four parts of classical conditioning in an example.",
+                    "depth": "recall",
+                    "priority": "core",
+                    "success": {"line": "Each part is named.", "checks": ["Names all four parts."]},
+                }
+            ],
+            "key_items": ["Bell", "Food", "Pairing"],
+        }
+    )
+    assert stored["outcomes"][0]["target_level"] == 1
+    omitted = store_spec(
+        {
+            "version": 2,
+            "outcomes": [{"id": "g1", "text": "Predict what happens when the pairing stops."}],
+        }
+    )
+    assert omitted["outcomes"][0]["target_level"] == 3
+    assert omitted["outcomes"][0]["kind"] == "concept"
 
 
 def test_clean_spec_trims_and_drops_unknown_keys() -> None:

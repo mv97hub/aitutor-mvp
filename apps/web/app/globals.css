@@ -2792,6 +2792,20 @@ a.ds-row { text-decoration: none; }
   gap: 0.5rem;
   align-items: end;
 }
+.kc-outcome-card {
+  border: 1px solid var(--line, #ddd);
+  padding: 0.75rem;
+  margin: 0.75rem 0;
+}
+.kc-outcome-fields {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(10rem, 1fr));
+  gap: 0.75rem;
+}
+.kc-ready-problems ul {
+  margin: 0.25rem 0 0;
+  padding-left: 1.2rem;
+}
 .kc-goals-draft {
   margin: 1rem 0;
 }

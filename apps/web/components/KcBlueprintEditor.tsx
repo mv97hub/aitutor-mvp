@@ -24,12 +24,14 @@ export function KcBlueprintEditor({
   busy,
   onSave,
   onApprove,
+  showOutcomes = true,
 }: {
   blueprint: KcBlueprint;
   statements?: KcStatement[];
   busy: boolean;
   onSave: (blueprint: KcBlueprint) => void;
   onApprove: (blueprint: KcBlueprint) => void;
+  showOutcomes?: boolean;
 }) {
   const signature = blueprint.units.map((unit) => unit.components.map((item) => item.code).join(",")).join("|");
   const incoming = JSON.stringify(blueprint);
@@ -52,16 +54,18 @@ export function KcBlueprintEditor({
     <div className="kc-blueprint">
       <div className="kc-blueprint-layout">
         <div className="kc-blueprint-main">
-      <label>
-        Outcomes, one per line
-        <textarea
-          aria-label="Course outcomes"
-          rows={Math.max(3, draft.outcomes.length)}
-          value={draft.outcomes.join("\n")}
-          disabled={busy}
-          onChange={(event) => setDraft(editOutcomes(draft, event.target.value))}
-        />
-      </label>
+      {showOutcomes ? (
+        <label>
+          Outcomes, one per line
+          <textarea
+            aria-label="Course outcomes"
+            rows={Math.max(3, draft.outcomes.length)}
+            value={draft.outcomes.join("\n")}
+            disabled={busy}
+            onChange={(event) => setDraft(editOutcomes(draft, event.target.value))}
+          />
+        </label>
+      ) : null}
       {draft.units.map((unit, unitIndex) => (
         <section key={`${signature}-${unitIndex}`} className="kc-blueprint-unit">
           <div className="kc-blueprint-row">
