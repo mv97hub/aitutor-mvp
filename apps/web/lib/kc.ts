@@ -1,4 +1,5 @@
 import type { SkillEndCard } from "./graph2";
+import type { KcItemsPayload } from "./kc-items";
 import type { TesterNote } from "./tester-feedback";
 
 export type KcType = "factual" | "procedural" | "conceptual" | "causal" | "synthesis";
@@ -645,6 +646,7 @@ export type KcDebugVariable = {
 };
 
 export type KcTutorSession = {
+  items?: KcItemsPayload;
   id: string;
   student_id?: string;
   tutor_model?: string;

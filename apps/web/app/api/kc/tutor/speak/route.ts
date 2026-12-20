@@ -117,6 +117,7 @@ export async function POST(req: Request) {
   let safetyFlag = "none";
   let generatedMcq: Record<string, unknown> | null = null;
   let decision: Decision | null = null;
+  let itemDecision: Record<string, unknown> | null = null;
   let usage: ModelUsageCounts = readModelUsage(undefined);
   try {
     const result = await generateText({
@@ -128,6 +129,9 @@ export async function POST(req: Request) {
     });
     usage = readModelUsage(result.usage);
     decision = (result.output as Decision | undefined) ?? null;
+    if (prior.recipe === "item_walk" && result.output && typeof result.output === "object") {
+      itemDecision = result.output as Record<string, unknown>;
+    }
     spoken = (decision?.reply || result.text || "").trim();
     safetyFlag = typeof decision?.safety_flag === "string" && decision.safety_flag ? decision.safety_flag : "none";
     const generated = decision?.generated_mcq;
@@ -148,8 +152,21 @@ export async function POST(req: Request) {
       method: "POST",
       body: JSON.stringify(
         turnId
-          ? { phase: "commit", turn_id: turnId, revision, content: spoken, generated_mcq: generatedMcq, safety_flag: safetyFlag }
-          : { content: spoken, generated_mcq: generatedMcq, safety_flag: safetyFlag },
+          ? {
+              phase: "commit",
+              turn_id: turnId,
+              revision,
+              content: spoken,
+              generated_mcq: generatedMcq,
+              safety_flag: safetyFlag,
+              ...(prior.recipe === "item_walk" ? { item_decision: itemDecision } : {}),
+            }
+          : {
+              content: spoken,
+              generated_mcq: generatedMcq,
+              safety_flag: safetyFlag,
+              ...(prior.recipe === "item_walk" ? { item_decision: itemDecision } : {}),
+            },
       ),
     });
   } catch (error) {

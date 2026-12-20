@@ -7,6 +7,10 @@ import { useRouter } from "next/navigation";
 import { GuidebookIcon, StarIcon } from "@/components/learn/art/KinderIcons";
 import { SoundToggleButton } from "@/components/learn/art/SoundToggleButton";
 import { KcLesson } from "@/components/learn/KcLesson";
+import { GoalsPanel } from "@/components/learn/items/GoalsPanel";
+import { GoalsStrip } from "@/components/learn/items/GoalsStrip";
+import { ItemLesson } from "@/components/learn/items/ItemLesson";
+import { ProgressCard } from "@/components/learn/items/ProgressCard";
 import { LearnQuestPanel, type TutorMood } from "@/components/learn/LearnQuestPanel";
 import { UnitGuidebookDrawer } from "@/components/learn/path/UnitGuidebookDrawer";
 import type { KcProgress, KcTutorSession } from "@/lib/kc";
@@ -140,6 +144,16 @@ export function LearnMobileTutor({
               <p>{error}</p>
             </div>
           ) : null}
+          {session.recipe === "item_walk" && session.items ? <GoalsStrip items={session.items} /> : null}
+          {session.recipe === "item_walk" ? (
+            <ItemLesson
+              key={session.id}
+              session={session}
+              model={model}
+              courseHref={coursePathHref || learnMobileCoursePath(studentId, courseId)}
+              onSession={() => router.refresh()}
+            />
+          ) : (
           <KcLesson
             key={session.id}
             session={session}
@@ -156,13 +170,28 @@ export function LearnMobileTutor({
             hideComposerWhileChoosing
             coursePathHref={coursePathHref}
           />
+          )}
+          {session.recipe === "item_walk" && session.items ? (
+            <button type="button" onClick={() => setSheet(true)}>
+              Goals and progress
+            </button>
+          ) : null}
         </>
       ) : (
         <div className="ds-empty">
           <p>{error || "This course is opening."}</p>
         </div>
       )}
-      {sheet ? (
+      {sheet && session?.recipe === "item_walk" && session.items ? (
+        <div className="learn-mobile-sheet-root">
+          <button type="button" className="learn-mobile-sheet-backdrop" aria-label="Close goals" onClick={() => setSheet(false)} />
+          <div className="learn-mobile-sheet">
+            <GoalsPanel items={session.items} />
+            <ProgressCard items={session.items} />
+          </div>
+        </div>
+      ) : null}
+      {sheet && session?.recipe !== "item_walk" ? (
         <div className="learn-mobile-sheet-root">
           <button type="button" className="learn-mobile-sheet-backdrop" aria-label="Close quest map" onClick={() => setSheet(false)} />
           <div

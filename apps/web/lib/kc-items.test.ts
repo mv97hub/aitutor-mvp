@@ -1,0 +1,40 @@
+import assert from "node:assert/strict";
+import { readdirSync, readFileSync } from "node:fs";
+import { dirname, join } from "node:path";
+import test from "node:test";
+import { fileURLToPath } from "node:url";
+
+import { chatEntries, goalStateLabel, ringFraction } from "./kc-items.ts";
+
+const webRoot = join(dirname(fileURLToPath(import.meta.url)), "..");
+
+test("goal helpers label states and place goal lines after their message", () => {
+  assert.equal(ringFraction(1, 4), 0.25);
+  assert.equal(ringFraction(0, 0), 0);
+  assert.equal(goalStateLabel("shown"), "Got it");
+  assert.equal(goalStateLabel("shown_with_help"), "Got it with a hint");
+  assert.equal(goalStateLabel("working"), "Working on it");
+  assert.equal(goalStateLabel("not_yet"), "Not yet");
+  const entries = chatEntries(
+    [
+      { id: "a", role: "assistant", content: "Hello", seq: 1 },
+      { id: "b", role: "user", content: "Hi", seq: 2 },
+    ],
+    [{ after_seq: 2, text: "Goal met: Name the parts." }],
+  );
+  assert.deepEqual(
+    entries.map((entry) => (entry.kind === "note" ? entry.text : entry.content)),
+    ["Hello", "Hi", "Goal met: Name the parts."],
+  );
+});
+
+test("goals screens do not read the stored key or the steering mode", () => {
+  const card = readFileSync(join(webRoot, "components/learn/items/QuickCheckCard.tsx"), "utf8");
+  assert.equal(card.includes("key_index"), false);
+  assert.equal(/open_check[\s\S]{0,80}correct_index/.test(card), false);
+  const folder = join(webRoot, "components/learn/items");
+  for (const name of readdirSync(folder)) {
+    const text = readFileSync(join(folder, name), "utf8");
+    assert.equal(text.includes("steering_mode"), false, name);
+  }
+});

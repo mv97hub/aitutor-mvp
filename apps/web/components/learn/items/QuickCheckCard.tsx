@@ -1,0 +1,62 @@
+"use client";
+
+import { useState } from "react";
+
+import type { KcItemsPayload } from "@/lib/kc-items";
+
+const SURENESS = [
+  { id: "guessing", label: "Guessing" },
+  { id: "pretty_sure", label: "Pretty sure" },
+  { id: "certain", label: "Certain" },
+] as const;
+
+export function QuickCheckCard({
+  check,
+  last,
+  disabled,
+  onAnswer,
+}: {
+  check: NonNullable<KcItemsPayload["open_check"]>;
+  last?: KcItemsPayload["last_check"];
+  disabled: boolean;
+  onAnswer: (choiceIndex: number, sureness: string, text: string) => void;
+}) {
+  const [picked, setPicked] = useState<number | null>(null);
+  const answered = last && last.id === check.id ? last : null;
+  return (
+    <section className="il-check" aria-label="Quick check">
+      <p>{check.question}</p>
+      <div className="il-options">
+        {check.options.map((option, index) => (
+          <button
+            key={option}
+            type="button"
+            disabled={disabled || picked !== null || Boolean(answered)}
+            aria-pressed={picked === index}
+            onClick={() => setPicked(index)}
+          >
+            {option}
+          </button>
+        ))}
+      </div>
+      {picked !== null && !answered ? (
+        <div className="il-sure">
+          <p>How sure are you?</p>
+          {SURENESS.map((item) => (
+            <button
+              key={item.id}
+              type="button"
+              disabled={disabled}
+              onClick={() => onAnswer(picked, item.id, check.options[picked] || "")}
+            >
+              {item.label}
+            </button>
+          ))}
+        </div>
+      ) : null}
+      {answered ? (
+        <p>{answered.counted === "void" ? "This one didn't count." : answered.correct ? "Right." : "Not quite."}</p>
+      ) : null}
+    </section>
+  );
+}
