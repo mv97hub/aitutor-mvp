@@ -1460,3 +1460,113 @@ def test_stopped_build_resumes_without_rewriting_a_finished_lesson() -> None:
     finally:
         _drop_courses(course_id)
         _drop_parents(parent_id)
+
+
+def _goals_spec() -> dict:
+    spec = json.loads(GOALS_FIXTURE.read_text())
+    spec["key_items"] = [
+        "Unconditioned stimulus and response",
+        "Conditioned stimulus and response",
+        "Pairing a signal with the unconditioned stimulus",
+    ]
+    from tests.test_item_creator import with_depth_lines
+
+    return with_depth_lines(spec)
+
+
+def test_a_parent_can_edit_component_outcomes_and_depth_lines() -> None:
+    parent_id = _parent()
+    other_id = _parent()
+    course_id = ""
+    block_id = ""
+    try:
+        course_id = _draft(parent_id, "ZZ parent outcomes")["id"]
+        opened = client.get(f"/parents/{parent_id}/courses/{course_id}")
+        assert opened.status_code == 200, opened.text
+        body = opened.json()
+        assert body["lesson_format"] == "items"
+        assert "steering_mode" not in body
+        assert body["lessons"] == []
+
+        pushed = client.post(
+            f"/kc/courses/{course_id}/push",
+            json={"components": [{"code": "zz-parent-goals", "title": "Classical conditioning"}]},
+        )
+        assert pushed.status_code == 200, pushed.text
+        node_id = pushed.json()["components"][0]["id"]
+
+        refused = client.post(
+            f"/parents/{parent_id}/courses/{course_id}/publish",
+            json={"title": "ZZ parent outcomes", "description": "Name the four parts.", "show_maker": True},
+        )
+        assert refused.status_code == 422, refused.text
+
+        spec = _goals_spec()
+        saved = client.put(
+            f"/parents/{parent_id}/courses/{course_id}/lessons/{node_id}/goals",
+            json={"learning_spec": spec},
+        )
+        assert saved.status_code == 200, saved.text
+        stored = saved.json()["learning_spec"]
+        assert stored["outcomes"][0]["text"]
+        assert stored["outcomes"][0]["basic"]
+        assert stored["outcomes"][0]["deeper"]
+        assert stored["outcomes"][0]["expert"]
+        assert stored["key_items"][0]["text"]
+        assert stored["key_items"][0]["basic"]
+        assert stored["finish_depth"] in {"basic", "deeper", "expert"}
+        assert saved.json()["problems"] == []
+
+        again = client.get(f"/parents/{parent_id}/courses/{course_id}").json()
+        assert again["lessons"][0]["id"] == node_id
+        assert again["lessons"][0]["learning_spec"]["outcomes"][0]["text"] == stored["outcomes"][0]["text"]
+        assert "steering_mode" not in again
+
+        edited = dict(spec)
+        edited["outcomes"] = [dict(item) for item in spec.get("outcomes") or spec.get("items") or []]
+        edited["outcomes"][0]["text"] = "Name the four parts of classical conditioning in a new example."
+        edited["outcomes"][0]["deeper"] = "The child can say how pairing makes the signal cause the response."
+        changed = client.put(
+            f"/parents/{parent_id}/courses/{course_id}/lessons/{node_id}/goals",
+            json={"learning_spec": edited},
+        )
+        assert changed.status_code == 200, changed.text
+        assert changed.json()["learning_spec"]["outcomes"][0]["text"].startswith("Name the four parts")
+        assert "pairing" in changed.json()["learning_spec"]["outcomes"][0]["deeper"]
+
+        too_many = dict(edited)
+        extra = dict(edited["outcomes"][0])
+        too_many["outcomes"] = edited["outcomes"] + [
+            {**extra, "id": "g4", "priority": "core"},
+            {**extra, "id": "g5", "priority": "core"},
+            {**extra, "id": "g6", "priority": "core"},
+        ]
+        capped = client.put(
+            f"/parents/{parent_id}/courses/{course_id}/lessons/{node_id}/goals",
+            json={"learning_spec": too_many},
+        )
+        assert capped.status_code == 422, capped.text
+
+        other = client.put(
+            f"/parents/{other_id}/courses/{course_id}/lessons/{node_id}/goals",
+            json={"learning_spec": spec},
+        )
+        assert other.status_code == 403, other.text
+
+        published = client.post(
+            f"/parents/{parent_id}/courses/{course_id}/publish",
+            json={"title": "ZZ parent outcomes", "description": "Name the four parts.", "show_maker": True},
+        )
+        assert published.status_code == 200, published.text
+        assert published.json()["status"] == "published"
+        assert published.json()["publish_gaps"] == []
+
+        block_id = _block_draft(parent_id, "ZZ parent blocks stay")["id"]
+        blocked = client.put(
+            f"/parents/{parent_id}/courses/{block_id}/lessons/{uuid.uuid4()}/goals",
+            json={"learning_spec": spec},
+        )
+        assert blocked.status_code == 422, blocked.text
+    finally:
+        _drop_courses(course_id, block_id)
+        _drop_parents(parent_id, other_id)

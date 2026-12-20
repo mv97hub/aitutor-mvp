@@ -343,8 +343,8 @@ export function ParentBuild({
             <strong>{pushing ? "Adding" : snap.pushed ? `${snap.lessonsTotal} lessons` : "Not started"}</strong>
           </li>
           <li>
-            <span>Lesson activities</span>
-            <small>Explanations, questions, and checks for each lesson</small>
+            <span>Lesson goals</span>
+            <small>Outcomes, key items, and Basic, Deeper, and Expert lines for each lesson</small>
             <strong>
               {writingIds.length
                 ? "Writing"
@@ -381,7 +381,7 @@ export function ParentBuild({
           : snap.finalCheck
             ? "The lessons are ready to review."
             : partOneDone
-              ? "Lesson descriptions are saved. Lesson activities come next."
+              ? "Lesson descriptions are saved. Lesson goals come next."
               : ""}
       </div>
 

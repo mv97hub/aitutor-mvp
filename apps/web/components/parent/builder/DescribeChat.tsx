@@ -668,7 +668,7 @@ function CourseFields({
         />
       </label>
       <label className="learn-field">
-        <span>What should your child learn?</span>
+        <span>What should your child be able to do at the end?</span>
         <textarea
           value={fields.description}
           maxLength={4000}

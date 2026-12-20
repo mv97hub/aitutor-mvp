@@ -188,9 +188,14 @@ async function work(courseId: string, model: string): Promise<void> {
 }
 
 async function writeOne(courseId: string, model: KcModel, nodeId: string): Promise<void> {
+  const course = await api<{ lesson_format?: string }>(`/kc/courses/${courseId}`);
+  const message =
+    course.lesson_format === "blocks"
+      ? "Write the activities for this lesson."
+      : "Write the outcomes and key items for this lesson.";
   const bundle = await api<StageBundle>(`/kc/nodes/${nodeId}/creator-prompt`, {
     method: "POST",
-    body: JSON.stringify({ message: "Write the activities for this lesson.", model }),
+    body: JSON.stringify({ message, model }),
   });
   await runModelAttempt(
     {

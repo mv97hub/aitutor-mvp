@@ -37,6 +37,7 @@ from app.parent_courses import (
     ParentBuilderOut,
     ParentCourseCreate,
     ParentCourseOut,
+    ParentGoalsIn,
     PublishIn,
     create_parent_course,
     delete_parent_draft,
@@ -46,6 +47,7 @@ from app.parent_courses import (
     publish_parent_course,
     read_request_prompt,
     save_parent_builder,
+    save_parent_lesson_goals,
     similar_published_courses,
     store_read_request,
     _owned_course,
@@ -175,6 +177,17 @@ def get_parent_title_check(
     goal = _owned_course(db, parent_id, course_id)
     found = similar_published_courses(db, title or goal.title, goal.id)
     return {"similar": [item.model_dump(mode="json") for item in found]}
+
+
+@router.put("/parents/{parent_id}/courses/{course_id}/lessons/{node_id}/goals")
+def put_parent_lesson_goals(
+    parent_id: uuid.UUID,
+    course_id: uuid.UUID,
+    node_id: uuid.UUID,
+    body: ParentGoalsIn,
+    db: Session = Depends(get_db),
+) -> dict:
+    return save_parent_lesson_goals(db, parent_id, course_id, node_id, body)
 
 
 @router.post("/parents/{parent_id}/courses/{course_id}/publish", response_model=ParentBuilderOut)

@@ -9,6 +9,7 @@ import { parentModelFailure, providerErrorKind } from "@/lib/kc-stage";
 import { writeLessons } from "@/lib/parent-activities";
 import { holdModelSave, releaseModelSave } from "@/lib/parent-describe";
 import { courseMinutes } from "@/lib/learn";
+import { ParentGoalsReview } from "@/components/parent/builder/ParentGoalsReview";
 import type { ParentBuilderCourse } from "@/lib/parent-builder";
 import { checksPassed, publishGap } from "@/lib/parent-publish";
 import { REFINE_SHORTCUTS, tickedLessons, type RefineScope } from "@/lib/parent-refine";
@@ -34,7 +35,7 @@ type Lesson = {
   title: string;
   mastery_spec?: { archetype?: string; claims?: { id: string; statement: string }[] };
   blocks?: Activity[];
-  learning_spec?: { big_question?: string; items?: { id?: string; statement?: string }[] };
+  learning_spec?: Record<string, unknown>;
 };
 
 type CourseBody = { allowed_block_types?: string[]; components?: Lesson[]; lesson_format?: "blocks" | "items" };
@@ -438,6 +439,11 @@ export function ParentReview({
   const chosen = proposal ? tickedLessons(proposal.lessons, ticks) : [];
   const heldTypes = [...new Set(chosen.flatMap((lesson) => lesson.switched_off))];
   const activityCount = lessons.reduce((sum, lesson) => sum + (lesson.blocks?.length ?? 0), 0);
+  const outcomeCount = lessons.reduce((sum, lesson) => {
+    const spec = lesson.learning_spec ?? {};
+    const rows = Array.isArray(spec.outcomes) ? spec.outcomes : Array.isArray(spec.items) ? spec.items : [];
+    return sum + rows.length;
+  }, 0);
   const passedChecks = checksPassed(checks.map((item) => item.sentence));
   const makerLabel = parentName.trim() || "the parent";
 
@@ -471,7 +477,9 @@ export function ParentReview({
             </div>
             <div>
               <dt>
-                {activityCount} {activityCount === 1 ? "activity" : "activities"}
+                {lessonFormat === "items"
+                  ? `${outcomeCount} ${outcomeCount === 1 ? "outcome" : "outcomes"}`
+                  : `${activityCount} ${activityCount === 1 ? "activity" : "activities"}`}
               </dt>
             </div>
             <div>
@@ -571,7 +579,7 @@ export function ParentReview({
 
   return (
     <div className="parent-review">
-      {open ? (
+      {open && lessonFormat !== "items" ? (
         <section className="parent-review-refine" aria-label="Refine with AI">
           <h2>Refine with AI</h2>
           <fieldset className="parent-review-scope">
@@ -703,7 +711,11 @@ export function ParentReview({
                 onClick={() => setOpenId(lesson.id)}
               >
                 <span>{lesson.title || "Lesson"}</span>
-                <small>{lessonTypeName(lesson.mastery_spec?.archetype || "") || "Type not chosen"}</small>
+                <small>
+                  {lessonFormat === "items"
+                    ? `${Array.isArray(lesson.learning_spec?.outcomes) ? lesson.learning_spec.outcomes.length : 0} outcomes`
+                    : lessonTypeName(lesson.mastery_spec?.archetype || "") || "Type not chosen"}
+                </small>
               </button>
             </li>
           ))}
@@ -721,15 +733,17 @@ export function ParentReview({
             ) : null}
           </div>
           {lessonFormat === "items" ? (
-            <div className="parent-review-goals">
-              <p>{open.learning_spec?.big_question || "This lesson has no big question yet."}</p>
-              <ol>
-                {(open.learning_spec?.items ?? []).map((item, index) => (
-                  <li key={item.id || index}>{item.statement || "Goal"}</li>
-                ))}
-              </ol>
-              {(open.learning_spec?.items ?? []).length === 0 ? <p>This lesson has no learning goals yet.</p> : null}
-            </div>
+            <ParentGoalsReview
+              parentId={parentId}
+              courseId={courseId}
+              lessonId={open.id}
+              audience={audience}
+              rawSpec={open.learning_spec}
+              editable={editable}
+              onSaved={(spec) =>
+                setLessons((current) => current.map((item) => (item.id === open.id ? { ...item, learning_spec: spec } : item)))
+              }
+            />
           ) : (
             <>
           <label className="parent-review-type">

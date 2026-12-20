@@ -412,6 +412,7 @@ export function ParentBuilder({
                 warnings={warnings}
                 editable={editable}
                 canPlan={Boolean(choice.model)}
+                goalsCourse={record.lesson_format !== "blocks"}
                 onChange={patch}
                 onBack={() => go("describe")}
                 onPlan={() => go("outline")}
@@ -514,6 +515,7 @@ function Shape({
   warnings,
   editable,
   canPlan,
+  goalsCourse,
   onChange,
   onBack,
   onPlan,
@@ -523,6 +525,7 @@ function Shape({
   warnings: string[];
   editable: boolean;
   canPlan: boolean;
+  goalsCourse: boolean;
   onChange: (partial: Partial<Draft>) => void;
   onBack: () => void;
   onPlan: () => void;
@@ -661,6 +664,7 @@ function Shape({
               />
             </label>
           ) : null}
+          {goalsCourse ? null : (
           <div>
             <span className="parent-builder-legend">Activity types the lessons may use</span>
             <div className="parent-builder-chips">
@@ -691,6 +695,7 @@ function Shape({
               </ul>
             ) : null}
           </div>
+          )}
         </div>
       </details>
       <div className="parent-courses-actions">

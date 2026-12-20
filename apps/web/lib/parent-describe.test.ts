@@ -56,7 +56,7 @@ test("the age band comes from the child, and a brief goes stale when the wording
     briefIsStale("A long enough brief.", { title: "", goal: "", audience: "", interests: "" }, current),
     false,
   );
-  assert.match(describeGreeting("Sam"), /What would you like Sam to learn/);
-  assert.match(describeGreeting(""), /What should your child learn/);
+  assert.match(describeGreeting("Sam"), /What should Sam be able to do at the end/);
+  assert.match(describeGreeting(""), /What should your child be able to do at the end/);
   assert.doesNotMatch(describeGreeting("Sam"), /\.env/);
 });
