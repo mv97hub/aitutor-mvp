@@ -114,6 +114,9 @@ def _add_lesson(course_id: str) -> str:
             "Conditioned stimulus and response",
             "Pairing a signal with the unconditioned stimulus",
         ]
+        from tests.test_item_creator import with_depth_lines
+
+        spec = with_depth_lines(spec)
         stored = client.post(
             f"/kc/nodes/{node_id}/lesson",
             json={"result": spec},

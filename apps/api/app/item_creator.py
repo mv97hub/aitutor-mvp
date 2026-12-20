@@ -19,7 +19,10 @@ GOALS_RULES = "\n".join(
         "Each outcome is one sentence in the child's words, starting with a verb that can be observed: name, explain, compare, predict, solve, choose, justify. Never \"understand\", \"know\", \"learn\" or \"appreciate\".",
         "Set depth from the verb: recall when naming or listing is enough, explain when the child should say why, use when the child should apply it on a new case. At least one outcome is explain or use.",
         "The grading line states what a correct answer contains. Each success check is one statement that can be tested alone against a child's answer. The author can leave the checks for you to fill.",
-        "Write three to seven key items: short points the lesson must cover, such as ideas, names, or steps. They are teaching content, not a second scored list.",
+        "On each outcome and each key item, write three short lines: Basic, Deeper, and Expert. They describe how far into the same topic the child went, not how the answer was given. Basic is the high-level picture. Deeper names the causes, parts, or choices. Expert weighs readings, limits, or why the idea holds.",
+        "Match the wording of those lines to the age band. A younger course still writes all three lines, so a child can stop at the high-level picture or keep digging.",
+        "Set finish_depth from the age band: ages 9 to 11 Basic, ages 12 to 17 Deeper, adult or university Expert. The author can change it later.",
+        "Write three to seven key items: short points the lesson must cover, such as ideas, names, or steps. They are teaching content, not a second scored list. Each key item has text plus Basic, Deeper, and Expert.",
         "Misconceptions are real, common errors for this topic. Leave the list empty rather than invent one.",
         "The big question is one the lesson answers. A hook is optional, a short question or fact that makes a child curious. At most two hooks.",
         "Do not write course outcomes. Do not write a fixed check.",
@@ -60,6 +63,17 @@ def goals_schema(outcome_ids: list[str] | None = None, rule: dict | None = None)
             "success": success,
             "skills": {"type": "array", "items": {"type": "string", "enum": list(SKILL_KEYS)}},
             "misconceptions": {"type": "array", "items": misconception},
+            "basic": {"type": "string"},
+            "deeper": {"type": "string"},
+            "expert": {"type": "string"},
+        }
+    )
+    key_item = _object(
+        {
+            "text": {"type": "string"},
+            "basic": {"type": "string"},
+            "deeper": {"type": "string"},
+            "expert": {"type": "string"},
         }
     )
     return _object(
@@ -67,8 +81,9 @@ def goals_schema(outcome_ids: list[str] | None = None, rule: dict | None = None)
             "version": {"type": "integer", "enum": [2]},
             "big_question": {"type": "string"},
             "hooks": {"type": "array", "items": {"type": "string"}},
+            "finish_depth": {"type": "string", "enum": ["basic", "deeper", "expert"]},
             "outcomes": {"type": "array", "items": outcome},
-            "key_items": {"type": "array", "items": {"type": "string"}},
+            "key_items": {"type": "array", "items": key_item},
         }
     )
 

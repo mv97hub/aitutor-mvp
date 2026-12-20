@@ -8,7 +8,7 @@ from app.database import SessionLocal
 from app.main import app
 from app.models import KcEvidence, KcGoal, KcSession
 from app.parents import session_star_unit
-from tests.test_item_creator import FIXTURE, OUTCOMES, _push
+from tests.test_item_creator import FIXTURE, OUTCOMES, _push, with_depth_lines
 from tests.test_kc import _clear_progress, _storm, _wipe_zz
 
 client = TestClient(app)
@@ -21,7 +21,7 @@ def _spec() -> dict:
         "Conditioned stimulus and response",
         "Pairing a signal with the unconditioned stimulus",
     ]
-    return spec
+    return with_depth_lines(spec)
 
 
 def _ready(code: str = "zz-item-loop") -> tuple[str, str]:

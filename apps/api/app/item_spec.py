@@ -369,6 +369,17 @@ def read_spec(raw: object, audience: object = None) -> dict:
     return runtime
 
 
+def editor_spec(raw: object, audience: object = None) -> dict:
+    """Lesson spec for the course creator. Key items stay objects with the three depth lines."""
+    stored = store_spec(raw, audience=audience)
+    if not stored:
+        return {}
+    runtime = read_spec(stored, audience=audience)
+    runtime["key_items"] = list(stored.get("key_items") or [])
+    runtime["finish_depth"] = stored.get("finish_depth") or _finish_depth("", audience)
+    return runtime
+
+
 def clean_spec(raw: object, audience: object = None) -> dict:
     """Trim strings and convert to version 2. Missing content stays missing."""
     return read_spec(raw, audience=audience)
@@ -526,6 +537,12 @@ def spec_problems(spec: object, outcomes: object, rule: object) -> list[str]:
         line = _trim(success.get("line"))
         if not 8 <= len(line) <= 300:
             problems.append(f"{label} needs a grading line of 8 to 300 characters.")
+        if priority == "core":
+            for field, name in (("basic", "Basic"), ("deeper", "Deeper"), ("expert", "Expert")):
+                depth_line = _trim(item.get(field))
+                if not 8 <= len(depth_line) <= 300:
+                    article = "an" if name == "Expert" else "a"
+                    problems.append(f"{label} needs {article} {name} line of 8 to 300 characters.")
         checks = success.get("checks") if isinstance(success.get("checks"), list) else []
         if not 1 <= len(checks) <= 3:
             problems.append(f"{label} needs one to three success checks.")
