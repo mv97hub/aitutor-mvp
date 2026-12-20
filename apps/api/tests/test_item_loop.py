@@ -15,7 +15,13 @@ client = TestClient(app)
 
 
 def _spec() -> dict:
-    return json.loads(FIXTURE.read_text())
+    spec = json.loads(FIXTURE.read_text())
+    spec["key_items"] = [
+        "Unconditioned stimulus and response",
+        "Conditioned stimulus and response",
+        "Pairing a signal with the unconditioned stimulus",
+    ]
+    return spec
 
 
 def _ready(code: str = "zz-item-loop") -> tuple[str, str]:
@@ -382,6 +388,10 @@ def test_placement_and_harness_see_a_goals_lesson() -> None:
             check = _extract_node_check(node)
             assert check["input_mode"] == "choice"
             assert check["expected_summary"] == "The conditioned stimulus"
+            bare = type("Bare", (), {"blocks": [], "learning_spec": {**_spec(), "fixed_check": {}}, "core_truth": "", "title": "Classical conditioning", "misconceptions": [], "code": "zz"})()
+            opened = _extract_node_check(bare)
+            assert opened["input_mode"] == "open"
+            assert opened["prompt"] == _spec()["items"][0]["child_text"]
         finally:
             db.close()
         from app import harness

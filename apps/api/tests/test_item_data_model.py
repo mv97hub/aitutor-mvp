@@ -264,7 +264,11 @@ def test_goals_course_export_import_round_trip_and_an_old_file_still_imports() -
         assert exported["course"]["goal_outcomes"] == OUTCOMES
         assert exported["course"]["done_rule"] == {"version": 1, "core_min": 3}
         assert "steering_mode" not in exported["course"]
-        assert exported["units"][0]["components"][0]["learning_spec"]["big_question"] == spec["big_question"]
+        exported_spec = exported["units"][0]["components"][0]["learning_spec"]
+        assert exported_spec["big_question"] == spec["big_question"]
+        assert exported_spec["version"] == 2
+        assert exported_spec["outcomes"][0]["text"] == spec["items"][0]["child_text"]
+        assert "items" not in exported_spec
         _drop(course_id)
         imported = client.post("/kc/courses/import", json={"document": exported})
         assert imported.status_code == 200, imported.text
@@ -273,8 +277,40 @@ def test_goals_course_export_import_round_trip_and_an_old_file_still_imports() -
         assert again["outcomes"] == OUTCOMES
         assert again["done_rule"] == {"version": 1, "core_min": 3}
         assert again["steering_mode"] == "tutor_proposes"
-        assert again["components"][0]["learning_spec"]["items"][0]["id"] == "g1"
+        assert again["components"][0]["learning_spec"]["outcomes"][0]["id"] == "g1"
         _drop(again["id"])
+
+        old_goals = {
+            "schema": "KcCourseExportV1",
+            "course": {
+                "title": "ZZ old goals export",
+                "code": "zz-goals-old",
+                "grade_band": "12-14",
+                "kind": "mastery",
+                "lesson_format": "items",
+                "goal_outcomes": OUTCOMES,
+            },
+            "units": [
+                {
+                    "title": "Components",
+                    "summary": "",
+                    "components": [
+                        {
+                            "code": "zz-pavlov-old",
+                            "title": "Classical conditioning",
+                            "learning_spec": spec,
+                            "blocks": [],
+                        }
+                    ],
+                }
+            ],
+        }
+        old_imported = client.post("/kc/courses/import", json={"document": old_goals})
+        assert old_imported.status_code == 200, old_imported.text
+        old_body = old_imported.json()
+        assert old_body["components"][0]["learning_spec"]["version"] == 2
+        assert old_body["components"][0]["learning_spec"]["outcomes"][0]["text"] == spec["items"][0]["child_text"]
+        _drop(old_body["id"])
 
         old = client.post("/kc/courses/import", json={"document": _file("zz-macro-old")})
         assert old.status_code == 200, old.text

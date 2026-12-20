@@ -329,8 +329,10 @@ def priority_overrides(db: Session, student: Student, goal: KcGoal, node: KcNode
 def set_goal_priority(db: Session, student: Student, goal: KcGoal, node: KcNode, item_id: str, priority: str) -> list[dict]:
     if priority not in {"core", "stretch"}:
         raise HTTPException(status_code=422, detail="A goal is must-have or extra.")
-    spec = node.learning_spec if isinstance(node.learning_spec, dict) else {}
-    items = [item for item in (spec.get("items") or []) if isinstance(item, dict)]
+    from app.item_spec import read_spec
+
+    spec = read_spec(node.learning_spec if isinstance(node.learning_spec, dict) else {})
+    items = [item for item in (spec.get("items") or spec.get("outcomes") or []) if isinstance(item, dict)]
     if not any(str(item.get("id") or "") == item_id for item in items):
         raise HTTPException(status_code=422, detail="That goal is not on this lesson.")
     overrides = priority_overrides(db, student, goal, node)
@@ -341,7 +343,7 @@ def set_goal_priority(db: Session, student: Student, goal: KcGoal, node: KcNode,
         chosen = overrides.get(str(item.get("id") or ""), str(item.get("priority") or "core"))
         if chosen == "core":
             must += 1
-        shown.append({"id": item.get("id"), "text": item.get("child_text"), "priority": chosen})
+        shown.append({"id": item.get("id"), "text": item.get("child_text") or item.get("text"), "priority": chosen})
     if must < 1:
         raise HTTPException(status_code=422, detail="A lesson needs at least one must-have goal.")
     if _test_child(db, student):

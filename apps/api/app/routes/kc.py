@@ -476,14 +476,14 @@ def put_course_outcomes(course_id: uuid.UUID, body: OutcomesIn, db: Session = De
 
 @router.put("/kc/nodes/{node_id}/learning-spec")
 def put_learning_spec(node_id: uuid.UUID, body: LearningSpecIn, db: Session = Depends(get_db)) -> dict:
-    from app.item_spec import clean_spec, done_rule_of, spec_problems
+    from app.item_spec import done_rule_of, read_spec, spec_problems, store_spec
     from app.kc import course_of_node
 
     node = _node_or_404(db, node_id)
     goal, _ordered = course_of_node(db, node)
     if goal.lesson_format != "items":
         raise HTTPException(status_code=422, detail="This lesson does not use learning goals.")
-    spec = clean_spec(body.learning_spec)
+    spec = store_spec(body.learning_spec)
     node.learning_spec = spec
     from app.item_creator import mark_goals_hand_edited
 
@@ -491,7 +491,7 @@ def put_learning_spec(node_id: uuid.UUID, body: LearningSpecIn, db: Session = De
     goal.ready = False
     db.flush()
     return {
-        "learning_spec": spec,
+        "learning_spec": read_spec(spec),
         "problems": spec_problems(spec, list(goal.outcomes or []), done_rule_of(goal)),
     }
 

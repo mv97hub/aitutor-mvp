@@ -1119,7 +1119,7 @@ def item_variables(db: Session, session: KcSession) -> list[dict[str, str]]:
 
 
 def goals_course_counts(session: KcSession | None, node: KcNode) -> tuple[int, int, int, int]:
-    spec = node.learning_spec if isinstance(node.learning_spec, dict) else {}
+    spec = clean_spec(node.learning_spec if isinstance(node.learning_spec, dict) else {})
     core = [item for item in spec.get("items") or [] if isinstance(item, dict) and item.get("priority") != "stretch"]
     total = len(core)
     if session is None:

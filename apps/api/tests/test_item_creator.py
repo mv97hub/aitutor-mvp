@@ -1,7 +1,6 @@
 """Goals drafting for the KC Course Creator. No live model call."""
 
 import json
-from copy import deepcopy
 from pathlib import Path
 
 from fastapi.testclient import TestClient
@@ -24,8 +23,17 @@ OUTCOMES = [
 ]
 
 
+KEY_ITEMS = [
+    "Unconditioned stimulus and response",
+    "Conditioned stimulus and response",
+    "Pairing a signal with the unconditioned stimulus",
+]
+
+
 def _spec() -> dict:
-    return json.loads(FIXTURE.read_text())
+    spec = json.loads(FIXTURE.read_text())
+    spec["key_items"] = list(KEY_ITEMS)
+    return spec
 
 
 def _strict(schema: object) -> None:
@@ -61,20 +69,22 @@ def test_goals_bundle_returns_the_three_keys_and_a_strict_schema() -> None:
 
 def test_clean_goals_result_accepts_the_fixture_and_rejects_phase_one_failures() -> None:
     rule = done_rule_of({})
-    assert clean_goals_result(_spec(), OUTCOMES, rule)["items"][0]["id"] == "g1"
+    stored = clean_goals_result(_spec(), OUTCOMES, rule)
+    assert stored["outcomes"][0]["id"] == "g1"
+    assert stored["version"] == 2
     cases = []
     two = _spec()
     two["items"] = two["items"][:2]
     cases.append(two)
     understand = _spec()
-    understand["items"][0]["statement"] = "Understand the four parts of classical conditioning in an example."
+    understand["items"][0]["child_text"] = "Understand the four parts of classical conditioning in an example."
     cases.append(understand)
     no_check = _spec()
     no_check["items"][0]["success"]["checks"] = []
     cases.append(no_check)
-    unknown = _spec()
-    unknown["items"][0]["outcome_ids"] = ["o9"]
-    cases.append(unknown)
+    no_keys = _spec()
+    no_keys["key_items"] = []
+    cases.append(no_keys)
     bad_index = _spec()
     bad_index["fixed_check"]["answer_index"] = 9
     cases.append(bad_index)
@@ -129,6 +139,7 @@ def test_store_lesson_on_a_goals_course_and_a_blocks_course() -> None:
         assert stored.status_code == 200, stored.text
         assert stored.json()["written"] is True
         detail = client.get(f"/kc/nodes/{node_id}").json()
+        assert detail["learning_spec"]["outcomes"][0]["id"] == "g1"
         assert detail["learning_spec"]["items"][0]["id"] == "g1"
         assert detail["blocks"] == []
         from app.database import SessionLocal
@@ -161,7 +172,7 @@ def test_store_lesson_on_a_goals_course_and_a_blocks_course() -> None:
         _wipe_zz()
 
 
-def test_a_covered_goals_course_can_be_marked_ready_and_an_uncovered_one_cannot() -> None:
+def test_a_goals_course_with_no_course_outcomes_can_be_marked_ready() -> None:
     _wipe_zz()
     created = client.post(
         "/kc/courses",
@@ -170,20 +181,15 @@ def test_a_covered_goals_course_can_be_marked_ready_and_an_uncovered_one_cannot(
     assert created.status_code == 200, created.text
     course_id = created.json()["id"]
     try:
-        assert client.put(f"/kc/courses/{course_id}/outcomes", json={"outcomes": OUTCOMES}).status_code == 200
         node_id = _push(course_id, "zz-goals-ready-1", "Classical conditioning")
-        assert client.post(f"/kc/nodes/{node_id}/lesson", json={"result": _spec()}).status_code == 200
+        spec = _spec()
+        spec.pop("fixed_check", None)
+        stored = client.put(f"/kc/nodes/{node_id}/learning-spec", json={"learning_spec": spec})
+        assert stored.status_code == 200, stored.text
+        assert stored.json()["problems"] == []
         ready = client.post(f"/kc/courses/{course_id}/ready")
         assert ready.status_code == 200, ready.text
         assert ready.json()["ready"] is True
-
-        uncovered = deepcopy(_spec())
-        for item in uncovered["items"]:
-            item["outcome_ids"] = ["o1"]
-        uncovered["items"][1]["outcome_ids"] = ["o1", "o2"]
-        assert client.put(f"/kc/nodes/{node_id}/learning-spec", json={"learning_spec": uncovered}).status_code == 200
-        refused = client.post(f"/kc/courses/{course_id}/ready")
-        assert refused.status_code == 422
-        assert any("o3" in str(item) for item in refused.json()["detail"])
+        assert ready.json()["outcomes"] == []
     finally:
         _wipe_zz()

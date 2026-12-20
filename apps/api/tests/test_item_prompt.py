@@ -36,7 +36,13 @@ def _ready_goals() -> tuple[dict, str]:
     course_id = created.json()["id"]
     assert client.put(f"/kc/courses/{course_id}/outcomes", json={"outcomes": OUTCOMES}).status_code == 200
     node_id = _push(course_id, "zz-item-prompt-1", "Classical conditioning")
-    stored = client.post(f"/kc/nodes/{node_id}/lesson", json={"result": json.loads(FIXTURE.read_text())})
+    spec = json.loads(FIXTURE.read_text())
+    spec["key_items"] = [
+        "Unconditioned stimulus and response",
+        "Conditioned stimulus and response",
+        "Pairing a signal with the unconditioned stimulus",
+    ]
+    stored = client.post(f"/kc/nodes/{node_id}/lesson", json={"result": spec})
     assert stored.status_code == 200, stored.text
     ready = client.post(f"/kc/courses/{course_id}/ready")
     assert ready.status_code == 200, ready.text
