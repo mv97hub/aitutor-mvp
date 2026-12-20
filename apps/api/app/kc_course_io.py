@@ -13,6 +13,7 @@ from typing import Any
 from sqlalchemy.orm import Session
 
 from app.block_catalog import BLOCK_AUTHORING_RULES, BLOCK_FIELDS
+from app.item_spec import LESSON_FORMATS, clean_outcomes, clean_spec
 from app.mastery import claim_ids_of, parse_mastery_spec
 from app.kc_blocks import clean_passage_ela_data
 from app.kc_pipeline import passage_ela_generation_lines
@@ -199,7 +200,18 @@ def _clean_component(raw: object, statements: list[dict[str, str]]) -> dict:
         "encompasses_codes": _string_list(raw.get("encompasses_codes"), f"{title} encompasses"),
         "mastery_spec": parse_mastery_spec(raw.get("mastery_spec")),
         "blocks": normalize_blocks(raw.get("blocks")),
+        **_learning_spec_field(raw),
     }
+
+
+def _learning_spec_field(raw: dict) -> dict:
+    """Keep a missing or empty spec empty, so an old file still imports as before."""
+    if "learning_spec" not in raw:
+        return {}
+    spec = raw.get("learning_spec")
+    if not isinstance(spec, dict) or spec == {}:
+        return {"learning_spec": {}}
+    return {"learning_spec": clean_spec(spec)}
 
 
 def _clean_unit(raw: object, statements: list[dict[str, str]]) -> dict:
@@ -386,6 +398,10 @@ def _write_node(db: Session, item: dict, by_code: dict[str, KcNode], on_course: 
     node.prerequisite_codes = list(item["prerequisite_codes"])
     node.encompasses_codes = list(item["encompasses_codes"])
     node.mastery_spec = item.get("mastery_spec") if isinstance(item.get("mastery_spec"), dict) else {}
+    if "learning_spec" in item:
+        node.learning_spec = item["learning_spec"] if isinstance(item.get("learning_spec"), dict) else {}
+    elif not isinstance(getattr(node, "learning_spec", None), dict):
+        node.learning_spec = {}
     node.blocks = item["blocks"]
     node.updated_at = _now()
     return node
@@ -437,6 +453,15 @@ def _apply_course_fields(db: Session, goal: KcGoal, course: dict) -> None:
         goal.brief = _text(course.get("brief"))
     if "standards" in course:
         goal.standards = clean_statements(course.get("standards") or [])
+    if "lesson_format" in course:
+        lesson_format = _text(course.get("lesson_format")) or "blocks"
+        if lesson_format not in LESSON_FORMATS:
+            raise ValueError("Lesson format is blocks or items.")
+        goal.lesson_format = lesson_format
+    if "done_rule" in course:
+        goal.done_rule = dict(course.get("done_rule") or {}) if isinstance(course.get("done_rule"), dict) else {}
+    if "goal_outcomes" in course:
+        goal.outcomes = clean_outcomes(course.get("goal_outcomes") or [])
 
 
 def _store_graph(db: Session, goal: KcGoal, units: list[dict], *, replace: bool) -> set[str]:
@@ -499,6 +524,9 @@ def import_new_course(db: Session, raw: object) -> KcGoal:
     intake = course.get("intake") if isinstance(course.get("intake"), dict) else {}
     if _text(course.get("subject")):
         intake = {**intake, "subject": _text(course.get("subject"))}
+    lesson_format = _text(course.get("lesson_format")) or "blocks"
+    if lesson_format not in LESSON_FORMATS:
+        raise ValueError("Lesson format is blocks or items.")
     goal = create_course(
         db,
         title=_text(course.get("title")),
@@ -508,6 +536,7 @@ def import_new_course(db: Session, raw: object) -> KcGoal:
         minutes=_minutes(course.get("estimated_minutes", course.get("minutes"))),
         code=_text(course.get("code")) or None,
         intake=intake,
+        lesson_format=lesson_format,
     )
     _apply_course_fields(db, goal, course)
     statements = read_statements(goal.standards)
@@ -663,6 +692,9 @@ def export_course(db: Session, goal: KcGoal) -> dict:
             "intake": intake,
             "brief": goal.brief or "",
             "standards": statements,
+            "lesson_format": goal.lesson_format or "blocks",
+            "done_rule": dict(goal.done_rule or {}),
+            "goal_outcomes": list(goal.outcomes or []),
         },
         "units": units,
     }
@@ -685,6 +717,9 @@ def _export_component(item: dict, node: KcNode | None, description: str) -> dict
         "encompasses_codes": [str(code) for code in ((node.encompasses_codes if node is not None else []) or []) if str(code).strip()],
         "mastery_spec": _stored_spec(node) if node is not None else (
             item.get("mastery_spec") if isinstance(item.get("mastery_spec"), dict) else {}
+        ),
+        "learning_spec": dict(getattr(node, "learning_spec", None) or {}) if node is not None else (
+            item.get("learning_spec") if isinstance(item.get("learning_spec"), dict) else {}
         ),
         "blocks": _public_blocks(node),
     }

@@ -191,8 +191,8 @@ def _claim_rows(raw: object, *, repair: bool, title: str, summary: str) -> list[
                 used.add(extra["statement"].lower())
         if len(rows) < 2:
             rows = _default_claims(title, summary)
-    elif len(rows) < 2 or len(rows) > 3:
-        raise ValueError("A component has two or three mastery claims.")
+    elif len(rows) < 2 or len(rows) > 5:
+        raise ValueError("A component has two to five mastery claims.")
     seen: set[str] = set()
     for index, row in enumerate(rows, start=1):
         cid = row["id"]

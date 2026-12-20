@@ -668,7 +668,7 @@ class TokenUsageTurn(BaseModel):
     session_id: UUID
     course_id: UUID | None = None
     message_id: UUID | None = None
-    kind: Literal["speak", "answer", "judge", "tts", "asr"]
+    kind: Literal["speak", "answer", "judge", "score", "tts", "asr"]
     model: str = ""
     input_tokens: int = 0
     output_tokens: int = 0
@@ -682,7 +682,7 @@ class SessionTokenUsage(BaseModel):
 
 
 class TokenUsageIn(BaseModel):
-    kind: Literal["speak", "answer", "judge"]
+    kind: Literal["speak", "answer", "judge", "score"]
     model: str = Field(default="", max_length=120)
     input_tokens: int = 0
     output_tokens: int = 0
