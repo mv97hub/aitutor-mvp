@@ -187,6 +187,86 @@ def test_scripted_lesson_reaches_known_and_the_course_page_shows_it_complete() -
         _wipe_zz()
 
 
+def test_opening_quiz_button_carries_an_outcome_id_and_unknown_ids_are_dropped() -> None:
+    _wipe_zz()
+    storm = _storm()
+    _clear_progress(storm.id)
+    course_id, node_id = _ready("zz-item-open")
+    try:
+        session_id = _open(course_id, node_id)["id"]
+        prompt = client.get(f"/kc/tutor/sessions/{session_id}/prompt")
+        assert prompt.status_code == 200, prompt.text
+        teach = prompt.json()["system_prompt"].split("\n\nWhat to teach\n", 1)[1].split("\n\nThis turn\n", 1)[0]
+        assert "Name the four parts of classical conditioning in an example." in teach
+        spoken = client.post(
+            f"/kc/tutor/sessions/{session_id}/speech",
+            json={
+                "content": "This is Classical conditioning. Success here is naming the four parts. What do you already think? How do you want to start?",
+                "item_decision": {
+                    "suggestions": [
+                        {"label": "Quiz me on g9", "intent": "check", "item_id": "g9"},
+                        {"label": "Quiz me on parts", "intent": "check", "item_id": "g1"},
+                        {"label": "Dig deeper", "intent": "deeper", "item_id": "g2"},
+                        {"label": "I have a question", "intent": "wonder", "item_id": ""},
+                        {"label": "Curious about bell", "intent": "wonder", "item_id": ""},
+                        {"label": "Explain pairing", "intent": "again", "item_id": "g2"},
+                    ]
+                },
+            },
+        )
+        assert spoken.status_code == 200, spoken.text
+        buttons = spoken.json()["items"]["buttons"]
+        assert len(buttons) == 4
+        quiz = next(button for button in buttons if button["intent"] == "check")
+        assert quiz["item_id"] == "g1"
+        assert quiz["label"] == "Quiz me on parts"
+        assert all(button["item_id"] != "g9" for button in buttons)
+        assert all(button["label"] != "Explain pairing" for button in buttons)
+        refused = client.post(f"/kc/tutor/sessions/{session_id}/items/finish", json={"revision": spoken.json()["revision"]})
+        assert refused.status_code == 422
+    finally:
+        _wipe_zz()
+
+
+def test_open_session_keeps_the_spec_it_started_with() -> None:
+    from uuid import UUID
+
+    from app.database import SessionLocal
+    from app.item_spec import convert_spec
+    from app.models import KcNode
+
+    _wipe_zz()
+    storm = _storm()
+    _clear_progress(storm.id)
+    course_id, node_id = _ready("zz-item-freeze")
+    try:
+        session_id = _open(course_id, node_id)["id"]
+        first = client.get(f"/kc/tutor/sessions/{session_id}/prompt")
+        assert first.status_code == 200, first.text
+        original = "Name the four parts of classical conditioning in an example."
+        assert original in first.json()["system_prompt"]
+        changed = convert_spec(_spec())
+        changed["outcomes"][0]["text"] = "Name the four parts after the lesson was edited."
+        saved = client.put(f"/kc/nodes/{node_id}/learning-spec", json={"learning_spec": changed})
+        assert saved.status_code == 200, saved.text
+        later = client.get(f"/kc/tutor/sessions/{session_id}/prompt")
+        assert later.status_code == 200, later.text
+        assert original in later.json()["system_prompt"]
+        assert "Name the four parts after the lesson was edited." not in later.json()["system_prompt"]
+        shown = client.get(f"/kc/tutor/sessions/{session_id}")
+        assert shown.status_code == 200, shown.text
+        assert shown.json()["items"]["goals"][0]["text"] == original
+        db = SessionLocal()
+        try:
+            node = db.get(KcNode, UUID(node_id))
+            assert node is not None
+            assert node.learning_spec["outcomes"][0]["text"] == "Name the four parts after the lesson was edited."
+        finally:
+            db.close()
+    finally:
+        _wipe_zz()
+
+
 def test_tutor_yes_without_a_check_never_closes_and_help_makes_fragile() -> None:
     _wipe_zz()
     storm = _storm()

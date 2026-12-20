@@ -239,7 +239,8 @@ def verdict(state: dict) -> str | None:
 
 
 def _spec_goal(spec: dict, goal_id: str) -> dict | None:
-    for item in spec.get("items") or []:
+    rows = spec.get("outcomes") if isinstance(spec.get("outcomes"), list) else spec.get("items")
+    for item in rows or []:
         if isinstance(item, dict) and str(item.get("id") or "") == goal_id:
             return item
     return None
