@@ -4,7 +4,7 @@ import { dirname, join } from "node:path";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
 
-import { chatEntries, goalStateLabel, ringFraction } from "./kc-items.ts";
+import { answeredCheckCard, chatEntries, goalStateLabel, ringFraction } from "./kc-items.ts";
 
 const webRoot = join(dirname(fileURLToPath(import.meta.url)), "..");
 
@@ -45,6 +45,54 @@ test("a new quick check starts with no pick", () => {
   assert.match(card, /useEffect\(\(\) => \{\s*setPicked\(null\);\s*\}, \[check\.id\]\)/);
   assert.match(lesson, /<QuickCheckCard\s+key=\{items\.open_check\.id\}/);
   assert.match(card, /if \(choice\) onAnswer\(picked, item\.id, choice\)/);
+});
+
+test("an answered quick check stays on the card with the pick and the mark", () => {
+  const last = {
+    id: "chk_1",
+    question: "What starts evaporation?",
+    options: ["The sun", "The wind", "The moon"],
+    picked_index: 0,
+    correct: true,
+    correct_index: 0,
+    counted: "yes",
+  };
+  assert.deepEqual(answeredCheckCard(last), {
+    id: "chk_1",
+    question: "What starts evaporation?",
+    options: ["The sun", "The wind", "The moon"],
+    item_ids: [],
+  });
+  assert.equal(answeredCheckCard({ id: "chk_1", picked_index: 0, correct: true, correct_index: 0, counted: "yes" }), null);
+  const lesson = readFileSync(join(webRoot, "components/learn/items/ItemLesson.tsx"), "utf8");
+  const card = readFileSync(join(webRoot, "components/learn/items/QuickCheckCard.tsx"), "utf8");
+  assert.match(lesson, /answeredCheckCard\(items\?\.last_check\)/);
+  assert.match(card, /answered\.correct \? "Right\." : "Not quite\."/);
+  assert.match(card, /aria-pressed=\{chosen === index\}/);
+});
+
+test("the progress ring fills from the goals-met fraction", () => {
+  const css = readFileSync(join(webRoot, "app/globals.css"), "utf8");
+  const card = readFileSync(join(webRoot, "components/learn/items/ProgressCard.tsx"), "utf8");
+  assert.match(card, /--il-ring/);
+  assert.match(css, /\.il-ring \{[\s\S]*conic-gradient\([\s\S]*var\(--il-ring/);
+});
+
+test("learner lesson settings, phone goals, and the course creator stay usable", () => {
+  const tutor = readFileSync(join(webRoot, "components/KcTutor.tsx"), "utf8");
+  const editor = readFileSync(join(webRoot, "components/KcGoalsEditor.tsx"), "utf8");
+  const css = readFileSync(join(webRoot, "app/globals.css"), "utf8");
+  const settingsAt = tutor.lastIndexOf("<TutorSettingsDialog");
+  const learnRail = tutor.indexOf('id="learn-session-sheet"');
+  assert.ok(settingsAt > learnRail);
+  assert.match(tutor, /Tutor settings/);
+  assert.match(tutor, /<GoalsStrip items=\{session\.items\} \/>/);
+  assert.match(tutor, /Goals and progress/);
+  assert.match(css, /\.il-learn-phone-goals \{ display: none; \}/);
+  assert.match(css, /\.ds-shell\.kc-screen\.studio-shell \{[\s\S]*grid-template-rows: auto auto minmax\(0, 1fr\);/);
+  assert.match(editor, /This course is ready\./);
+  assert.match(editor, /router\.refresh\(\)/);
+  assert.match(editor, /canRemoveOutcome\(outcomes\.length\)/);
 });
 
 test("goals lesson scrolls inside the clipped lesson shell", () => {

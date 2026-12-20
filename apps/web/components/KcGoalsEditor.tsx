@@ -1,10 +1,13 @@
 "use client";
 
 import { useMemo, useState } from "react";
+import { useRouter } from "next/navigation";
 
 import { api } from "@/lib/api";
 import type { KcComponent, KcCourse } from "@/lib/kc";
 import {
+  canAddOutcome,
+  canRemoveOutcome,
   emptyGoal,
   emptySpec,
   moveItem,
@@ -39,10 +42,12 @@ function specOf(component: KcComponent): KcLearningSpec {
 }
 
 export function KcGoalsEditor({ course, component }: { course: KcCourse; component: KcComponent }) {
+  const router = useRouter();
   const [spec, setSpec] = useState<KcLearningSpec>(() => specOf(component));
   const [outcomes, setOutcomes] = useState<KcOutcome[]>(course.outcomes ?? []);
   const [problems, setProblems] = useState<string[]>([]);
   const [courseProblems, setCourseProblems] = useState<string[]>([]);
+  const [courseReady, setCourseReady] = useState(Boolean(course.ready));
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const coreGoals = useMemo(() => spec.items.filter((item) => item.priority === "core"), [spec.items]);
@@ -93,9 +98,12 @@ export function KcGoalsEditor({ course, component }: { course: KcCourse; compone
     try {
       await api(`/kc/courses/${course.id}/ready`, { method: "POST" });
       setCourseProblems([]);
+      setCourseReady(true);
+      router.refresh();
     } catch (err) {
       const message = err instanceof Error ? err.message : "The course is not ready.";
       setCourseProblems(message.split(" · ").filter(Boolean));
+      setCourseReady(false);
     } finally {
       setBusy(false);
     }
@@ -305,17 +313,32 @@ export function KcGoalsEditor({ course, component }: { course: KcCourse; compone
       ) : null}
       <h3>Course outcomes</h3>
       {outcomes.map((outcome, index) => (
-        <label key={outcome.id || index}>
-          {outcome.id || `o${index + 1}`}
-          <input
-            value={outcome.text}
-            onChange={(event) =>
-              setOutcomes(outcomes.map((item, itemIndex) => (itemIndex === index ? { ...item, text: event.target.value } : item)))
-            }
-          />
-        </label>
+        <div key={outcome.id || index} className="kc-outcome-row">
+          <label>
+            {outcome.id || `o${index + 1}`}
+            <input
+              value={outcome.text}
+              onChange={(event) =>
+                setOutcomes(outcomes.map((item, itemIndex) => (itemIndex === index ? { ...item, text: event.target.value } : item)))
+              }
+            />
+          </label>
+          <button
+            type="button"
+            className="ghost"
+            disabled={!canRemoveOutcome(outcomes.length)}
+            onClick={() => setOutcomes(outcomes.filter((_, itemIndex) => itemIndex !== index))}
+          >
+            Remove
+          </button>
+        </div>
       ))}
-      <button type="button" className="ghost" onClick={() => setOutcomes([...outcomes, { id: "", text: "" }])}>
+      <button
+        type="button"
+        className="ghost"
+        disabled={!canAddOutcome(outcomes.length)}
+        onClick={() => setOutcomes([...outcomes, { id: "", text: "" }])}
+      >
         Add an outcome
       </button>
       <button type="button" className="button" disabled={busy} onClick={() => void saveOutcomes()}>
@@ -332,6 +355,8 @@ export function KcGoalsEditor({ course, component }: { course: KcCourse; compone
               <li key={problem}>{problem}</li>
             ))}
           </ul>
+        ) : courseReady ? (
+          <p>This course is ready.</p>
         ) : (
           <p className="ds-quiet">Check the definition of done to see whether this course can be marked ready.</p>
         )}

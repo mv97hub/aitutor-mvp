@@ -1,5 +1,16 @@
 export type KcOutcome = { id: string; text: string };
 
+export const OUTCOME_MIN = 3;
+export const OUTCOME_MAX = 6;
+
+export function canRemoveOutcome(count: number): boolean {
+  return count > OUTCOME_MIN;
+}
+
+export function canAddOutcome(count: number): boolean {
+  return count < OUTCOME_MAX;
+}
+
 export type KcGoalMisconception = { id: string; text: string };
 
 export type KcLearningGoal = {

@@ -15,7 +15,15 @@ export type KcItemsPayload = {
   evidence_total: number;
   evidence_done: number;
   open_check?: { id: string; question: string; options: string[]; item_ids: string[] };
-  last_check?: { id: string; picked_index: number; correct: boolean; correct_index: number; counted: string };
+  last_check?: {
+    id: string;
+    question?: string;
+    options?: string[];
+    picked_index: number;
+    correct: boolean;
+    correct_index: number;
+    counted: string;
+  };
   buttons: { id: string; label: string; intent: string; item_id: string }[];
   signals: { key: string; label: string; value: number }[];
   strength_line: string;
@@ -33,6 +41,13 @@ export type KcItemsPayload = {
 export function ringFraction(shown: number, total: number): number {
   if (total <= 0) return 0;
   return Math.max(0, Math.min(1, shown / total));
+}
+
+export function answeredCheckCard(
+  last: KcItemsPayload["last_check"] | undefined,
+): NonNullable<KcItemsPayload["open_check"]> | null {
+  if (!last?.question || !last.options?.length) return null;
+  return { id: last.id, question: last.question, options: last.options, item_ids: [] };
 }
 
 export function goalStateLabel(status: string): string {

@@ -8,7 +8,7 @@ import { QuickCheckCard } from "@/components/learn/items/QuickCheckCard";
 import { ReplyButtons } from "@/components/learn/items/ReplyButtons";
 import { TopicComplete } from "@/components/learn/items/TopicComplete";
 import type { KcTutorSession } from "@/lib/kc";
-import { chatEntries } from "@/lib/kc-items";
+import { answeredCheckCard, chatEntries } from "@/lib/kc-items";
 
 export function ItemLesson({
   session,
@@ -108,6 +108,7 @@ export function ItemLesson({
 
   const entries = chatEntries(live.messages, items?.notes ?? []);
   const lastAssistant = [...live.messages].reverse().find((message) => message.role === "assistant");
+  const answeredCheck = items?.open_check ? null : answeredCheckCard(items?.last_check);
 
   return (
     <div className="il-lesson">
@@ -144,9 +145,14 @@ export function ItemLesson({
             void send(text, { checkId: items.open_check?.id, choiceIndex, sureness })
           }
         />
-      ) : null}
-      {items?.last_check && !items.open_check && items.last_check.counted === "void" ? (
-        <p>This one didn't count.</p>
+      ) : answeredCheck && live.status !== "completed" ? (
+        <QuickCheckCard
+          key={answeredCheck.id}
+          check={answeredCheck}
+          last={items?.last_check}
+          disabled
+          onAnswer={() => undefined}
+        />
       ) : null}
       {items?.ready_to_close && live.status !== "completed" ? (
         <button type="button" className="il-finish" disabled={busy} onClick={() => void finish()}>

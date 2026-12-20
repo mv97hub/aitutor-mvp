@@ -124,7 +124,13 @@ def test_scripted_lesson_reaches_known_and_the_course_page_shows_it_complete() -
             check = decided["items"]["open_check"]
             picked = check["options"].index(answer)
             turn_no += 1
-            _turn(session_id, answer, f"play-{turn_no}", check_id=check["id"], choice_index=picked, sureness="pretty_sure")
+            marked_turn = _turn(session_id, answer, f"play-{turn_no}", check_id=check["id"], choice_index=picked, sureness="pretty_sure")
+            last = marked_turn["items"]["last_check"]
+            assert last["id"] == check["id"]
+            assert last["question"] == question
+            assert last["options"] == check["options"]
+            assert last["picked_index"] == picked
+            assert "open_check" not in marked_turn["items"]
             _decide(session_id, f"play-{turn_no}", "That check is marked.", {"reply": "That check is marked.", "move": "chat", "seen": {}})
 
         turn_no += 1

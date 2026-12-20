@@ -23,6 +23,7 @@ export function QuickCheckCard({
 }) {
   const [picked, setPicked] = useState<number | null>(null);
   const answered = last && last.id === check.id ? last : null;
+  const chosen = answered ? answered.picked_index : picked;
   useEffect(() => {
     setPicked(null);
   }, [check.id]);
@@ -34,8 +35,9 @@ export function QuickCheckCard({
           <button
             key={option}
             type="button"
+            className={chosen === index ? "is-picked" : undefined}
             disabled={disabled || picked !== null || Boolean(answered)}
-            aria-pressed={picked === index}
+            aria-pressed={chosen === index}
             onClick={() => setPicked(index)}
           >
             {option}

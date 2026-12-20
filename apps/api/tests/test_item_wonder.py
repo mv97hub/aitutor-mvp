@@ -35,6 +35,7 @@ def test_save_list_explore_and_a_wonder_changes_no_goal() -> None:
         )
         assert decided["items"]["offered_wonder"]["text"] == "why dogs dream at night"
         assert any(button["intent"] == "save_wonder" for button in decided["items"]["buttons"])
+        assert any(button["intent"] == "explore_wonder" for button in decided["items"]["buttons"])
         _turn(session_id, "Save it for later", "w-2", intent="save_wonder")
         listed = client.get(f"/kc/students/{storm.id}/courses/{course_id}/wonders")
         assert listed.status_code == 200, listed.text
@@ -45,6 +46,62 @@ def test_save_list_explore_and_a_wonder_changes_no_goal() -> None:
         assert explored.json()["status"] == "explored"
         after = client.get(f"/kc/tutor/sessions/{session_id}").json()["items"]["goals"]
         assert after == before
+    finally:
+        _wipe_zz()
+
+
+def test_tutor_curiosity_moves_do_not_spend_the_explore_budget() -> None:
+    _wipe_zz()
+    storm = _storm()
+    _clear_progress(storm.id)
+    course_id, node_id = _ready("zz-wonder-curiosity")
+    try:
+        session_id = _open(course_id, node_id)["id"]
+        _speak(session_id)
+        for index in (1, 2):
+            _turn(session_id, f"Tell me a little more about the bell, turn {index}.", f"c-{index}")
+            _decide(
+                session_id,
+                f"c-{index}",
+                "The bell is a signal in this lesson.",
+                {"reply": "The bell is a signal in this lesson.", "move": "curiosity", "seen": {"goals": []}},
+            )
+        _turn(session_id, "I wonder why dogs dream at night.", "c-3")
+        decided = _decide(
+            session_id,
+            "c-3",
+            "Dogs do dream. We can save that question.",
+            {
+                "reply": "Dogs do dream. We can save that question.",
+                "move": "chat",
+                "seen": {"wonder": "why dogs dream at night", "goals": []},
+            },
+        )
+        intents = [button["intent"] for button in decided["items"]["buttons"]]
+        assert "save_wonder" in intents
+        assert "explore_wonder" in intents
+        _turn(session_id, "Explore it now", "c-4", intent="explore_wonder")
+        _decide(session_id, "c-4", "Let us look at that for a moment.", {"reply": "Let us look at that for a moment.", "seen": {}})
+        _turn(session_id, "I wonder why cats purr.", "c-5")
+        again = _decide(
+            session_id,
+            "c-5",
+            "Cats purr when they are content.",
+            {"reply": "Cats purr when they are content.", "move": "chat", "seen": {"wonder": "why cats purr", "goals": []}},
+        )
+        assert any(button["intent"] == "explore_wonder" for button in again["items"]["buttons"])
+        _turn(session_id, "Explore it now", "c-6", intent="explore_wonder")
+        _decide(session_id, "c-6", "A short look, then back.", {"reply": "A short look, then back.", "seen": {}})
+        _turn(session_id, "I wonder why birds sing.", "c-7")
+        spent = _decide(
+            session_id,
+            "c-7",
+            "Birds sing to talk to each other.",
+            {"reply": "Birds sing to talk to each other.", "move": "chat", "seen": {"wonder": "why birds sing", "goals": []}},
+        )
+        spent_intents = [button["intent"] for button in spent["items"]["buttons"]]
+        assert "save_wonder" in spent_intents
+        assert "explore_wonder" not in spent_intents
     finally:
         _wipe_zz()
 

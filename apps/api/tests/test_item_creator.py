@@ -124,6 +124,14 @@ def test_store_lesson_on_a_goals_course_and_a_blocks_course() -> None:
     try:
         saved_outcomes = client.put(f"/kc/courses/{goals_id}/outcomes", json={"outcomes": OUTCOMES})
         assert saved_outcomes.status_code == 200, saved_outcomes.text
+        five = OUTCOMES + [
+            {"id": "o4", "text": "Give one classroom example of pairing."},
+            {"id": "o5", "text": "Say what happens when the pairing stops."},
+        ]
+        assert client.put(f"/kc/courses/{goals_id}/outcomes", json={"outcomes": five}).status_code == 200
+        trimmed = client.put(f"/kc/courses/{goals_id}/outcomes", json={"outcomes": OUTCOMES})
+        assert trimmed.status_code == 200, trimmed.text
+        assert [item["id"] for item in trimmed.json()["outcomes"]] == ["o1", "o2", "o3"]
         node_id = _push(goals_id, "zz-goals-lesson-1", "Classical conditioning")
         stored = client.post(f"/kc/nodes/{node_id}/lesson", json={"result": _spec()})
         assert stored.status_code == 200, stored.text
