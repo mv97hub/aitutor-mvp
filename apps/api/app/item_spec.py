@@ -426,27 +426,40 @@ def spec_problems(spec: object, outcomes: object, rule: object) -> list[str]:
     return problems
 
 
-def course_problems(goal: object, nodes: object) -> list[str]:
-    """The four course-level rules. Each lesson problem names the lesson by title."""
+def _node_title(node: object) -> str:
+    return _trim(getattr(node, "title", None) or (node.get("title") if isinstance(node, dict) else "") or "Lesson")
+
+
+def _node_id(node: object) -> str:
+    raw = getattr(node, "id", None) if not isinstance(node, dict) else node.get("id")
+    return str(raw or "")
+
+
+def _node_spec(node: object) -> dict:
+    spec = getattr(node, "learning_spec", None) if not isinstance(node, dict) else node.get("learning_spec")
+    return spec if isinstance(spec, dict) else {}
+
+
+def course_problem_groups(goal: object, nodes: object) -> dict:
+    """Readiness problems grouped by lesson, plus the course-level lines."""
     outcomes_raw = goal.get("outcomes") if isinstance(goal, dict) else getattr(goal, "outcomes", None)
     try:
         outcomes = clean_outcomes(outcomes_raw or [])
     except ValueError as exc:
         outcomes = []
-        problems = [str(exc)]
+        course = [str(exc)]
     else:
-        problems = []
+        course = []
     if not 3 <= len(outcomes) <= 6:
-        problems.append("A goals course needs three to six outcomes.")
+        course.append("A goals course needs three to six outcomes.")
     rule = done_rule_of(goal)
     lessons = list(nodes or [])
     served: set[str] = set()
+    grouped: list[dict] = []
     for node in lessons:
-        title = _trim(getattr(node, "title", None) or (node.get("title") if isinstance(node, dict) else "") or "Lesson")
-        spec = getattr(node, "learning_spec", None) if not isinstance(node, dict) else node.get("learning_spec")
-        spec = spec if isinstance(spec, dict) else {}
-        for issue in spec_problems(spec, outcomes, rule):
-            problems.append(f"{title}: {issue}")
+        title = _node_title(node)
+        spec = _node_spec(node)
+        problems = list(spec_problems(spec, outcomes, rule))
         items = spec.get("items") if isinstance(spec.get("items"), list) else []
         for item in items:
             if not isinstance(item, dict):
@@ -457,10 +470,25 @@ def course_problems(goal: object, nodes: object) -> list[str]:
                 served.add(_trim(oid))
         check = spec.get("fixed_check") if isinstance(spec.get("fixed_check"), dict) else {}
         if not _trim(check.get("question")):
-            problems.append(f"{title}: The lesson needs its fixed check.")
+            problems.append("The lesson needs its fixed check.")
+        grouped.append({"id": _node_id(node), "title": title, "problems": problems})
     for outcome in outcomes:
         if outcome["id"] not in served:
-            problems.append(f"Outcome {outcome['id']} is not served by any must-have goal.")
+            course.append(f"Outcome {outcome['id']} is not served by any must-have goal.")
+    return {"lessons": grouped, "course": course}
+
+
+def course_problems(goal: object, nodes: object) -> list[str]:
+    """The four course-level rules. Each lesson problem names the lesson by title."""
+    groups = course_problem_groups(goal, nodes)
+    problems = [line for line in groups["course"] if not str(line).startswith("Outcome ")]
+    for lesson in groups["lessons"]:
+        title = lesson["title"]
+        for issue in lesson["problems"]:
+            problems.append(f"{title}: {issue}")
+    for line in groups["course"]:
+        if str(line).startswith("Outcome "):
+            problems.append(line)
     return problems
 
 

@@ -3,6 +3,7 @@ import { api } from "@/lib/api";
 import type { KcCourse, KcNetwork, KcPipeline, KcStructure } from "@/lib/kc";
 import { kcModel } from "@/lib/kc-models";
 import type { PromptTurn } from "@/lib/kc-prompt-log";
+import { groupsFromReadiness, type GroupedReadyProblems } from "@/lib/kc-ready-problems";
 
 export const dynamic = "force-dynamic";
 
@@ -11,7 +12,16 @@ export const metadata = { title: "KC Course Creator · AI Tutor" };
 export default async function KcStudioPage({
   searchParams,
 }: {
-  searchParams: Promise<{ course?: string; kc?: string; network?: string; model?: string; error?: string; mode?: string }>;
+  searchParams: Promise<{
+    course?: string;
+    kc?: string;
+    network?: string;
+    model?: string;
+    error?: string;
+    mode?: string;
+    ready?: string;
+    draft?: string;
+  }>;
 }) {
   const params = await searchParams;
   const model = kcModel(params.model);
@@ -22,6 +32,7 @@ export default async function KcStudioPage({
   let pipeline: KcPipeline | null = null;
   let promptTurn: PromptTurn | null = null;
   let error: string | null = params.error ? decodeURIComponent(params.error) : null;
+  let readyGroups: GroupedReadyProblems | null = null;
   try {
     courses = await api<KcCourse[]>("/kc/courses");
     if (params.course) {
@@ -30,6 +41,13 @@ export default async function KcStudioPage({
       pipeline = await api<KcPipeline>(`/kc/courses/${params.course}/pipeline`);
       if (params.network === "1") {
         network = await api<KcNetwork>(`/kc/courses/${params.course}/network`);
+      }
+      if (params.ready === "0") {
+        const readiness = await api<{
+          lessons?: { id?: string; title?: string; problems?: string[] }[];
+          course?: string[];
+        }>(`/kc/courses/${params.course}/readiness`);
+        readyGroups = groupsFromReadiness(params.course, readiness);
       }
     }
   } catch (err) {
@@ -48,6 +66,8 @@ export default async function KcStudioPage({
       promptTurn={promptTurn}
       mode={params.mode === "chat" ? "chat" : "wizard"}
       selectedLessonId={params.kc ?? null}
+      autoDraft={params.draft === "1"}
+      readyGroups={readyGroups}
     />
   );
 }
