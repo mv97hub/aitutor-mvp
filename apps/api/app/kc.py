@@ -741,6 +741,58 @@ def readiness_problems(db: Session, goal: KcGoal) -> list[str]:
     return problems
 
 
+def readiness_groups(db: Session, goal: KcGoal) -> dict:
+    """The same readiness problems, grouped by lesson so the course page can link each one."""
+    if goal.lesson_format == "items":
+        from app.item_spec import course_problem_groups
+
+        groups = course_problem_groups(goal, load_targets(db, goal))
+        return {"ready": bool(goal.ready), "lessons": groups["lessons"], "course": groups["course"]}
+    targets = load_targets(db, goal)
+    if not targets:
+        return {"ready": bool(goal.ready), "lessons": [], "course": ["The course has no components."]}
+    codes = set(_nodes_by_code(db))
+    lessons = []
+    for node in targets:
+        lessons.append({"id": str(node.id), "title": node.title, "problems": gaps_for(node, codes)})
+    return {"ready": bool(goal.ready), "lessons": lessons, "course": []}
+
+
+def goals_draft_state(db: Session, goal: KcGoal) -> dict:
+    """Which goals lessons the drafter may write, and which a creator has edited by hand."""
+    from app.item_creator import lesson_hand_edited
+    from app.item_spec import done_rule_of, spec_problems
+
+    if goal.lesson_format != "items":
+        raise HTTPException(status_code=422, detail="This course does not use learning goals.")
+    lessons = []
+    for node in load_targets(db, goal):
+        spec = node.learning_spec if isinstance(getattr(node, "learning_spec", None), dict) else {}
+        problems = spec_problems(spec, list(goal.outcomes or []), done_rule_of(goal))
+        lessons.append(
+            {
+                "id": str(node.id),
+                "code": node.code,
+                "title": node.title,
+                "hand_edited": lesson_hand_edited(goal, node),
+                "written": not problems,
+                "problems": problems,
+            }
+        )
+    return {"lessons": lessons}
+
+
+def goals_check(db: Session, node: KcNode) -> dict:
+    from app.item_spec import done_rule_of, spec_problems
+
+    goal, _ordered = course_of_node(db, node)
+    if goal.lesson_format != "items":
+        raise HTTPException(status_code=422, detail="This lesson does not use learning goals.")
+    spec = node.learning_spec if isinstance(getattr(node, "learning_spec", None), dict) else {}
+    problems = spec_problems(spec, list(goal.outcomes or []), done_rule_of(goal))
+    return {"problems": problems, "written": not problems}
+
+
 def _unready(db: Session, node_id: uuid.UUID) -> None:
     for goal in db.scalars(select(KcGoal)):
         if str(node_id) in _target_ids(goal) and goal.ready:
@@ -930,7 +982,11 @@ def push_course(db: Session, goal: KcGoal, components: list[dict]) -> KcGoal:
                 description=description,
                 outline=outline,
                 topics=topics,
-                blocks=_blocks_for_new_component(goal, title, description, topics, spec),
+                blocks=(
+                    []
+                    if goal.lesson_format == "items"
+                    else _blocks_for_new_component(goal, title, description, topics, spec)
+                ),
                 mastery_spec=spec,
                 standards=_pushed_standards(goal, item),
             )
@@ -948,7 +1004,12 @@ def push_course(db: Session, goal: KcGoal, components: list[dict]) -> KcGoal:
                 node.mastery_spec = spec
             node.standards = _pushed_standards(goal, item)
             node.updated_at = _now()
-        _ensure_topic_blocks(node)
+        if goal.lesson_format == "items":
+            spec_now = node.learning_spec if isinstance(getattr(node, "learning_spec", None), dict) else {}
+            if not spec_now.get("items"):
+                node.blocks = []
+        else:
+            _ensure_topic_blocks(node)
         if requested:
             remap[requested] = code
         needs = item.get("prerequisite_codes")

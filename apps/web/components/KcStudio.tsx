@@ -11,7 +11,10 @@ import { KcNewCourse } from "@/components/KcNewCourse";
 import { KcCourseChat } from "@/components/KcCourseChat";
 import { KcCourseTransfer } from "@/components/KcCourseTransfer";
 import { KcPipelinePanel } from "@/components/KcPipeline";
+import { KcGoalsDraft } from "@/components/KcGoalsDraft";
 import { KcGoalsEditor } from "@/components/KcGoalsEditor";
+import { KcReadyProblems } from "@/components/KcReadyProblems";
+import type { GroupedReadyProblems } from "@/lib/kc-ready-problems";
 import { KcStructureList } from "@/components/KcStructureList";
 import { PASTE_OVERRIDE_NOTE, intakeCutNotes, pasteOverridesDepth, pastedCurriculumCount } from "@/lib/kc-curriculum";
 import type { KcCourse, KcNetwork, KcPipeline, KcStructure } from "@/lib/kc";
@@ -29,6 +32,8 @@ export function KcStudio({
   promptTurn,
   mode = "wizard",
   selectedLessonId = null,
+  autoDraft = false,
+  readyGroups = null,
 }: {
   initialCourses: KcCourse[];
   initialCourse: KcCourse | null;
@@ -41,6 +46,8 @@ export function KcStudio({
   promptTurn: PromptTurn | null;
   mode?: "wizard" | "chat";
   selectedLessonId?: string | null;
+  autoDraft?: boolean;
+  readyGroups?: GroupedReadyProblems | null;
 }) {
   const course = initialCourse;
   const order = course?.components.map((item) => item.id) ?? [];
@@ -83,7 +90,8 @@ export function KcStudio({
         <KcCourseList courses={initialCourses} activeId={course?.id ?? null} hrefBase="/kc-studio?course=" />
       </aside>
       <section className="studio-stage kc-course-stage">
-        {initialError ? (
+        {readyGroups ? <KcReadyProblems groups={readyGroups} /> : null}
+        {initialError && !readyGroups ? (
           <div className="banner" role="alert">
             <p>{initialError}</p>
           </div>
@@ -105,6 +113,14 @@ export function KcStudio({
               </a>
               <KcCourseTransfer courseId={course.id} title={course.title} audience={course.audience} curriculum={syllabus} />
             </div>
+            {course.lesson_format === "items" ? (
+              <KcGoalsDraft
+                course={course}
+                model={initialModel}
+                nodeId={selectedLessonId}
+                autoStart={autoDraft}
+              />
+            ) : null}
             {course.lesson_format === "items" && selectedLessonId ? (
               <KcGoalsEditor
                 key={selectedLessonId}

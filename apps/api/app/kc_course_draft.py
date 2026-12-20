@@ -87,6 +87,9 @@ def _keep_parent_shell(goal: KcGoal, drafting: dict) -> dict:
     shell = previous.get("parent_shell")
     if isinstance(shell, dict):
         drafting["parent_shell"] = shell
+    for key in ("goals_hand_edited", "goals_drafted"):
+        if key not in drafting and isinstance(previous.get(key), list):
+            drafting[key] = list(previous.get(key) or [])
     return drafting
 
 
@@ -518,6 +521,11 @@ def _sync_chat_components(db: Session, goal: KcGoal, blueprint: dict, descriptio
         spec = _row_spec(row)
         if node is None:
             description = descriptions.get(code, "")
+            blocks = (
+                []
+                if goal.lesson_format == "items"
+                else _blocks_for_new_component(goal, row["title"], description, [], spec)
+            )
             node = KcNode(
                 code=code,
                 title=row["title"],
@@ -525,7 +533,7 @@ def _sync_chat_components(db: Session, goal: KcGoal, blueprint: dict, descriptio
                 standards=list(row.get("standards") or []),
                 prerequisite_codes=list(row.get("prerequisites") or []),
                 mastery_spec=spec,
-                blocks=_blocks_for_new_component(goal, row["title"], description, [], spec),
+                blocks=blocks,
             )
             db.add(node)
             db.flush()
@@ -787,6 +795,9 @@ def store_lesson(db: Session, node: KcNode, result: object) -> dict:
             raise _fail(422, str(exc)) from exc
         node.learning_spec = spec
         node.blocks = []
+        from app.item_creator import mark_goals_drafted
+
+        mark_goals_drafted(goal, str(node.id))
         stored = dict(node.mastery_spec) if isinstance(node.mastery_spec, dict) else {}
         stored["claims"] = derive_claims(spec)
         node.mastery_spec = stored

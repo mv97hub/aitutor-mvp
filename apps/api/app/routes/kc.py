@@ -36,6 +36,9 @@ from app.kc import (
     save_tester_note,
     mark_node_complete,
     mark_ready,
+    goals_check,
+    goals_draft_state,
+    readiness_groups,
     network,
     node_out,
     note_component_saved,
@@ -480,6 +483,9 @@ def put_learning_spec(node_id: uuid.UUID, body: LearningSpecIn, db: Session = De
         raise HTTPException(status_code=422, detail="This lesson does not use learning goals.")
     spec = clean_spec(body.learning_spec)
     node.learning_spec = spec
+    from app.item_creator import mark_goals_hand_edited
+
+    mark_goals_hand_edited(goal, str(node.id))
     goal.ready = False
     db.flush()
     return {
@@ -674,9 +680,24 @@ def post_ready(course_id: uuid.UUID, db: Session = Depends(get_db)) -> dict:
     return course_out(db, mark_ready(db, goal))
 
 
+@router.get("/kc/courses/{course_id}/readiness")
+def get_course_readiness(course_id: uuid.UUID, db: Session = Depends(get_db)) -> dict:
+    return readiness_groups(db, _course_or_404(db, course_id))
+
+
+@router.get("/kc/courses/{course_id}/goals-draft")
+def get_goals_draft(course_id: uuid.UUID, db: Session = Depends(get_db)) -> dict:
+    return goals_draft_state(db, _course_or_404(db, course_id))
+
+
 @router.get("/kc/nodes/{node_id}")
 def get_node(node_id: uuid.UUID, db: Session = Depends(get_db)) -> dict:
     return node_out(db, _node_or_404(db, node_id))
+
+
+@router.get("/kc/nodes/{node_id}/goals-check")
+def get_goals_check(node_id: uuid.UUID, db: Session = Depends(get_db)) -> dict:
+    return goals_check(db, _node_or_404(db, node_id))
 
 
 @router.put("/kc/nodes/{node_id}")
