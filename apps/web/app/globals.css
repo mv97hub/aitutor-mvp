@@ -2786,6 +2786,12 @@ a.ds-row { text-decoration: none; }
   width: 100%;
   min-width: 7rem;
 }
+.kc-outcome-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 0.5rem;
+  align-items: end;
+}
 .kc-goals-draft {
   margin: 1rem 0;
 }
@@ -3640,9 +3646,20 @@ a.ds-row { text-decoration: none; }
 .ds-shell .kc-actions a { color: rgb(65, 118, 230); text-decoration: none; }
 
 @media (max-width: 860px) {
-  .ds-shell.kc-screen {
+  .ds-shell.kc-screen:not(.studio-shell) {
     grid-template-columns: 1fr;
     grid-template-rows: auto minmax(0, 38dvh) minmax(0, 1fr);
+  }
+
+  .ds-shell.kc-screen.studio-shell {
+    grid-template-columns: 1fr;
+    grid-template-rows: auto auto minmax(0, 1fr);
+    overflow: auto;
+  }
+
+  .ds-shell.kc-screen.studio-shell .ds-side {
+    max-height: none;
+    overflow: visible;
   }
 
   .ds-shell.kc-screen.is-debug {
@@ -9480,6 +9497,18 @@ textarea.lib-comment-box:disabled,
 .il-replies, .il-always, .il-options, .il-sure, .il-strip, .il-chips { display: flex; flex-wrap: wrap; gap: 0.4rem; }
 .il-chip { border: 1px solid var(--ink-soft); border-radius: 999px; padding: 0.15rem 0.5rem; font-style: normal; }
 .il-chip-on { background: var(--paper); }
-.il-ring { width: 3rem; height: 3rem; border-radius: 50%; border: 4px solid var(--ink-soft); }
+.il-ring {
+  width: 3rem;
+  height: 3rem;
+  border-radius: 50%;
+  background: conic-gradient(#0f6e6b calc(var(--il-ring, 0) * 1turn), var(--ink-soft) 0);
+  -webkit-mask: radial-gradient(farthest-side, transparent calc(100% - 5px), #000 calc(100% - 4px));
+  mask: radial-gradient(farthest-side, transparent calc(100% - 5px), #000 calc(100% - 4px));
+}
+.il-options button.is-picked { border-color: #0f6e6b; background: #e7f3f2; }
+.il-learn-phone-goals { display: none; }
+@media (max-width: 860px) {
+  .il-learn-phone-goals { display: grid; gap: 0.5rem; padding: 0.6rem 0.8rem 0; }
+}
 .il-panel { padding: 0.8rem; background: var(--paper-2); }
 .il-panel li { display: grid; gap: 0.2rem; margin: 0.4rem 0; }

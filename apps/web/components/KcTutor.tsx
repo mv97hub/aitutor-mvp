@@ -7,6 +7,7 @@ import { KcDebugPanel } from "@/components/KcDebugPanel";
 import { LearnTutorAvatar } from "@/components/learn/art/KinderCharacters";
 import { KcLesson } from "@/components/learn/KcLesson";
 import { GoalsPanel } from "@/components/learn/items/GoalsPanel";
+import { GoalsStrip } from "@/components/learn/items/GoalsStrip";
 import { ItemLesson } from "@/components/learn/items/ItemLesson";
 import { ProgressCard } from "@/components/learn/items/ProgressCard";
 import { WonderJar } from "@/components/learn/items/WonderJar";
@@ -715,17 +716,6 @@ export function KcTutor({
             </label>
           </div>
         </div>
-        {settingsOpen ? (
-          <TutorSettingsDialog
-            learner={learner}
-            draft={draft}
-            saving={savingSettings}
-            notice={settingsNotice}
-            onChange={setDraft}
-            onSubmit={(event) => void saveSettings(event)}
-            onClose={() => setSettingsOpen(false)}
-          />
-        ) : null}
         {addOpen ? (
           <AddChildDialog
             key={addKey}
@@ -752,6 +742,14 @@ export function KcTutor({
               {session.status === "completed" ? ` · score ${session.score ?? 0}` : ""}
             </p>
           </header>
+        ) : null}
+        {learnMode && session?.recipe === "item_walk" && session.items ? (
+          <div className="il-learn-phone-goals">
+            <GoalsStrip items={session.items} />
+            <button type="button" onClick={() => setSessionOpen(true)}>
+              Goals and progress
+            </button>
+          </div>
         ) : null}
         {session && learnMode ? (
           <header className="ds-header learn-topic-head">
@@ -863,6 +861,17 @@ export function KcTutor({
             setFeedbackOpen(false);
             setFeedbackSaved(true);
           }}
+        />
+      ) : null}
+      {settingsOpen ? (
+        <TutorSettingsDialog
+          learner={learner}
+          draft={draft}
+          saving={savingSettings}
+          notice={settingsNotice}
+          onChange={setDraft}
+          onSubmit={(event) => void saveSettings(event)}
+          onClose={() => setSettingsOpen(false)}
         />
       ) : null}
     </main>

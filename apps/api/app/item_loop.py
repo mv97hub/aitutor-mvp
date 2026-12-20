@@ -268,6 +268,8 @@ def item_session_out(db: Session, session: KcSession) -> dict:
         )
         last_check = {
             "id": last_id,
+            "question": check.get("question") or "",
+            "options": list(check.get("options") or []),
             "picked_index": check.get("picked_index"),
             "correct": bool(check.get("correct")),
             "correct_index": check.get("key_index"),
@@ -703,6 +705,7 @@ def item_turn(db: Session, session: KcSession, body: dict) -> dict:
                 set_status(db, uuid.UUID(saved["id"]), "explored")
         state["last_intent"] = "explore_wonder"
         state["offered_wonder"] = None
+        state["wonder_turns_used"] = int(state.get("wonder_turns_used") or 0) + 1
     if intent == "dispute":
         state["disputes"] = int(state.get("disputes") or 0) + 1
         state["disputed_check_id"] = _disputable(state)
@@ -905,8 +908,6 @@ def apply_item_decision(db: Session, session: KcSession, body: dict) -> dict:
         state["explain_streak"] = int(state.get("explain_streak") or 0) + 1
     else:
         state["explain_streak"] = 0
-    if move == "curiosity":
-        state["wonder_turns_used"] = int(state.get("wonder_turns_used") or 0) + 1
     changed = recompute(state)
     stored = _add_message(db, session, "assistant", reply)
     _goal_lines(state, spec, changed, stored.seq)
