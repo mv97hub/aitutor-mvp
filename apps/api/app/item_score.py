@@ -1,0 +1,390 @@
+"""Goal evidence for a learning-goals lesson. No database access."""
+
+from __future__ import annotations
+
+import re
+
+from app.graph2.signals import OVERLAP_THRESHOLD, three_gram_overlap
+from app.item_spec import clean_spec
+
+NEW_CASE_OVERLAP_MAX = 0.5
+_SPACE = re.compile(r"\s+")
+_WORD_MIN = {
+    "one_word_or_taps": 3,
+    "short_phrases": 5,
+    "conversational": 8,
+    "analytical": 12,
+}
+_COUNTED = {"with_help", "independent"}
+
+
+def _norm(text: object) -> str:
+    return _SPACE.sub(" ", str(text or "")).strip().casefold()
+
+
+def _words(text: object) -> list[str]:
+    return [part for part in _SPACE.split(str(text or "").strip()) if part]
+
+
+def _goal(state: dict, goal_id: str) -> dict | None:
+    goals = state.get("goals") if isinstance(state.get("goals"), dict) else {}
+    row = goals.get(goal_id)
+    return row if isinstance(row, dict) else None
+
+
+def _required(goal_state: dict) -> list[str]:
+    level = int(goal_state.get("target_level") or 1)
+    if level >= 3:
+        return ["new_case"]
+    if level == 2:
+        return ["check", "own_words"]
+    return ["check"]
+
+
+def goal_status(goal_state: dict) -> tuple[str, int]:
+    """Status and level shown for one goal."""
+    evidence = goal_state.get("evidence") if isinstance(goal_state.get("evidence"), dict) else {}
+    check = str(evidence.get("check") or "none")
+    own = str(evidence.get("own_words") or "none")
+    new_case = str(evidence.get("new_case") or "none")
+    if new_case in _COUNTED:
+        level_shown = 3
+    elif check in _COUNTED and own in _COUNTED:
+        level_shown = 2
+    elif check in _COUNTED:
+        level_shown = 1
+    else:
+        level_shown = 0
+    required = _required(goal_state)
+    values = [str(evidence.get(kind) or "none") for kind in required]
+    if values and all(value == "independent" for value in values):
+        return "shown", level_shown
+    if values and all(value in _COUNTED for value in values) and any(value == "with_help" for value in values):
+        return "shown_with_help", level_shown
+    working = bool(goal_state.get("taught")) or int(goal_state.get("misses") or 0) > 0
+    working = working or int(goal_state.get("own_words_rejects") or 0) > 0
+    working = working or any(str(evidence.get(kind) or "none") != "none" for kind in ("check", "own_words", "new_case"))
+    return ("working" if working else "not_yet"), level_shown
+
+
+def recompute(state: dict) -> list[dict]:
+    """Recompute every goal. Return the goals whose status changed."""
+    changed: list[dict] = []
+    goals = state.get("goals") if isinstance(state.get("goals"), dict) else {}
+    ready = True
+    saw_core = False
+    for goal_id, row in goals.items():
+        if not isinstance(row, dict):
+            continue
+        before = str(row.get("status") or "")
+        status, level = goal_status(row)
+        row["status"] = status
+        row["level_shown"] = level
+        if status != before:
+            changed.append({"id": goal_id, "status": status, "level_shown": level})
+        if str(row.get("priority") or "core") == "core":
+            saw_core = True
+            if status not in {"shown", "shown_with_help"}:
+                ready = False
+    state["ready_to_close"] = bool(saw_core and ready)
+    return changed
+
+
+def set_latch(state: dict, goal_id: str) -> None:
+    row = _goal(state, goal_id)
+    if row is None:
+        return
+    if not row.get("help_latch"):
+        row["help_latch"] = True
+        signals = state.setdefault("signals", {})
+        signals["hints_used"] = int(signals.get("hints_used") or 0) + 1
+
+
+def _set_evidence(row: dict, kind: str, with_help: bool) -> None:
+    evidence = row.setdefault("evidence", {"check": "none", "own_words": "none", "new_case": "none"})
+    current = str(evidence.get(kind) or "none")
+    incoming = "with_help" if with_help else "independent"
+    if current == "independent":
+        return
+    if current == "with_help" and incoming == "with_help":
+        return
+    evidence[kind] = incoming
+
+
+def mark_check(state: dict, check_id: str, choice_index: int, sureness: str, seq: int) -> dict:
+    """Mark one open check from its stored key. Sureness never changes credit."""
+    checks = state.get("checks") if isinstance(state.get("checks"), dict) else {}
+    check = checks.get(check_id)
+    if not isinstance(check, dict) or check.get("answered_seq"):
+        return {"rows": [], "correct": False}
+    options = check.get("options") if isinstance(check.get("options"), list) else []
+    key_index = int(check.get("key_index") or 0)
+    correct = 0 <= int(choice_index) < len(options) and int(choice_index) == key_index
+    check["picked_index"] = int(choice_index)
+    check["correct"] = correct
+    check["answered_seq"] = int(seq)
+    if sureness in {"guessing", "pretty_sure", "certain"}:
+        check["sureness"] = sureness
+    purpose = str(check.get("purpose") or "recall")
+    if purpose == "best_explanation":
+        kind, level = "own_words", 2
+    elif purpose == "new_case":
+        kind, level = "check", 3
+    else:
+        kind, level = "check", 1
+    rows: list[dict] = []
+    signals = state.setdefault("signals", {})
+    signals["checks_answered"] = int(signals.get("checks_answered") or 0) + 1
+    if correct and sureness in {"pretty_sure", "certain"}:
+        signals["sure_and_right"] = int(signals.get("sure_and_right") or 0) + 1
+    for goal_id in check.get("item_ids") or []:
+        row = _goal(state, str(goal_id))
+        if row is None:
+            continue
+        if sureness in {"guessing", "pretty_sure", "certain"}:
+            row["child_view"] = sureness
+        with_help = bool(row.get("help_latch"))
+        first = int(row.get("misses") or 0) == 0 and str((row.get("evidence") or {}).get("check") or "none") == "none"
+        if purpose == "best_explanation":
+            first = str((row.get("evidence") or {}).get("own_words") or "none") == "none"
+        if correct:
+            if first:
+                signals["first_try_checks"] = int(signals.get("first_try_checks") or 0) + 1
+            if purpose == "best_explanation":
+                _set_evidence(row, "own_words", True)
+            elif purpose == "new_case":
+                _set_evidence(row, "new_case", with_help)
+                _set_evidence(row, "check", with_help)
+            else:
+                _set_evidence(row, "check", with_help)
+            row["help_latch"] = False
+            rows.append(_evidence_row(str(goal_id), kind, level, "counted", True, with_help, seq, check_id, ""))
+        else:
+            row["misses"] = int(row.get("misses") or 0) + 1
+            set_latch(state, str(goal_id))
+            own = str((row.get("evidence") or {}).get("own_words") or "none")
+            if first and own in _COUNTED:
+                state["lenient_suspect"] = int(state.get("lenient_suspect") or 0) + 1
+            rows.append(_evidence_row(str(goal_id), kind, level, "rejected", False, with_help, seq, check_id, "wrong_answer"))
+    state["open_check_id"] = None
+    return {"rows": rows, "correct": correct}
+
+
+def _evidence_row(
+    item_id: str,
+    kind: str,
+    level: int,
+    status: str,
+    correct: bool | None,
+    with_help: bool,
+    seq: int,
+    check_id: str | None,
+    reason: str,
+    *,
+    decided_by: str = "code",
+    quote: str = "",
+) -> dict:
+    return {
+        "item_id": item_id,
+        "kind": kind,
+        "level": level,
+        "status": status,
+        "correct": correct,
+        "with_help": with_help,
+        "decided_by": decided_by,
+        "message_seq": seq,
+        "check_id": check_id,
+        "quote": quote,
+        "reason": reason,
+    }
+
+
+def void_check(state: dict, check_id: str, reason: str) -> list[dict]:
+    """Void a disputed check. Credit is not granted. The miss is taken back."""
+    checks = state.get("checks") if isinstance(state.get("checks"), dict) else {}
+    check = checks.get(check_id)
+    if not isinstance(check, dict) or check.get("void"):
+        return []
+    check["void"] = True
+    check["void_reason"] = reason
+    state["voided_checks"] = int(state.get("voided_checks") or 0) + 1
+    rows: list[dict] = []
+    for goal_id in check.get("item_ids") or []:
+        row = _goal(state, str(goal_id))
+        if row is None:
+            continue
+        if check.get("correct") is False and int(row.get("misses") or 0) > 0:
+            row["misses"] = int(row.get("misses") or 0) - 1
+        row["help_latch"] = False
+        row["dispute_void_used"] = True
+        rows.append({"check_id": check_id, "item_id": str(goal_id), "reason": reason})
+    return rows
+
+
+def is_new_case(question: str, earlier_texts: list[str]) -> bool:
+    if not earlier_texts:
+        return True
+    return three_gram_overlap(question, earlier_texts) < NEW_CASE_OVERLAP_MAX
+
+
+def verdict(state: dict) -> str | None:
+    if not state.get("ready_to_close"):
+        return None
+    goals = state.get("goals") if isinstance(state.get("goals"), dict) else {}
+    for row in goals.values():
+        if isinstance(row, dict) and str(row.get("priority") or "core") == "core":
+            if str(row.get("status") or "") == "shown_with_help":
+                return "fragile"
+    return "known"
+
+
+def _spec_goal(spec: dict, goal_id: str) -> dict | None:
+    for item in spec.get("items") or []:
+        if isinstance(item, dict) and str(item.get("id") or "") == goal_id:
+            return item
+    return None
+
+
+def _child_message(messages: list, seq: int) -> dict | None:
+    for message in messages:
+        if isinstance(message, dict) and int(message.get("seq") or 0) == seq and message.get("role") == "user":
+            return message
+    return None
+
+
+def _tutor_texts(messages: list) -> list[str]:
+    return [str(message.get("content") or "") for message in messages if isinstance(message, dict) and message.get("role") == "assistant"]
+
+
+def _answered_check(state: dict, seq: int) -> bool:
+    checks = state.get("checks") if isinstance(state.get("checks"), dict) else {}
+    return any(isinstance(check, dict) and int(check.get("answered_seq") or 0) == seq for check in checks.values())
+
+
+def apply_claims(
+    state: dict,
+    spec: dict,
+    claims: dict,
+    *,
+    messages: list,
+    expression_style: str,
+    source: str,
+) -> dict:
+    """Test claims and turn the ones that pass into evidence."""
+    spec = clean_spec(spec) if spec else {"items": []}
+    rows: list[dict] = []
+    recorded: list[dict] = []
+    events: list[tuple[int, str, dict]] = []
+    for entry in claims.get("scored") or []:
+        if isinstance(entry, dict):
+            events.append((int(entry.get("seq") or 0), "scored", entry))
+    for entry in claims.get("revealed") or []:
+        if isinstance(entry, dict):
+            events.append((int(entry.get("seq") or 0), "revealed", entry))
+    events.sort(key=lambda item: (item[0], 0 if item[1] == "scored" else 1))
+    minimum = _WORD_MIN.get(expression_style, 5)
+    tutor_texts = _tutor_texts(messages)
+    for seq, kind, entry in events:
+        if kind == "revealed":
+            for goal_id in entry.get("item_ids") or []:
+                set_latch(state, str(goal_id))
+            continue
+        child = _child_message(messages, seq)
+        child_text = str((child or {}).get("content") or "")
+        if entry.get("help_requested"):
+            for goal_id in state.get("last_item_ids") or []:
+                set_latch(state, str(goal_id))
+        if entry.get("question_asked"):
+            signals = state.setdefault("signals", {})
+            signals["questions_asked"] = int(signals.get("questions_asked") or 0) + 1
+        for seen in entry.get("goals") or []:
+            if not isinstance(seen, dict):
+                continue
+            goal_id = str(seen.get("item_id") or "")
+            row = _goal(state, goal_id)
+            goal = _spec_goal(spec, goal_id)
+            if row is not None and isinstance(seen.get("level"), int):
+                row["tutor_view"] = int(seen.get("level") or 0)
+            if not seen.get("own_words_met"):
+                if row is not None and len(_words(child_text)) >= minimum:
+                    row["own_words_rejects"] = int(row.get("own_words_rejects") or 0) + 1
+                continue
+            state["claims_made"] = int(state.get("claims_made") or 0) + 1
+            reason = _claim_reason(state, spec, seen, seq, child, child_text, minimum, tutor_texts, messages)
+            if reason:
+                state["claims_rejected"] = int(state.get("claims_rejected") or 0) + 1
+                if row is not None:
+                    row["own_words_rejects"] = int(row.get("own_words_rejects") or 0) + 1
+                rows.append(_evidence_row(goal_id, "own_words", 2, "rejected", None, False, seq, None, reason, decided_by=source, quote=str(seen.get("quote") or "")))
+                recorded.append({"item_id": goal_id, "what": "own_words", "result": "rejected", "reason": reason})
+                continue
+            with_help = bool(row.get("help_latch")) if row is not None else False
+            if row is not None:
+                _set_evidence(row, "own_words", with_help)
+                row["help_latch"] = False
+            signals = state.setdefault("signals", {})
+            signals["own_words_turns"] = int(signals.get("own_words_turns") or 0) + 1
+            rows.append(_evidence_row(goal_id, "own_words", 2, "counted", True, with_help, seq, None, "", decided_by=source, quote=str(seen.get("quote") or "")))
+            recorded.append({"item_id": goal_id, "what": "own_words", "result": "counted", "reason": ""})
+            misconception = str(seen.get("misconception_id") or "")
+            if row is not None and goal is not None and misconception:
+                ids = {str(item.get("id") or "") for item in goal.get("misconceptions") or [] if isinstance(item, dict)}
+                if misconception in ids:
+                    notes = state.setdefault("learner_notes", [])
+                    notes.append({"kind": "struggle", "text": misconception, "seq": seq})
+        for signal in (claims.get("skill_signals") or [])[:2]:
+            if not isinstance(signal, dict):
+                continue
+            skill = str(signal.get("skill") or "")
+            goal = _spec_goal(spec, str(signal.get("item_id") or ""))
+            if goal is None or skill not in (goal.get("skills") or []):
+                continue
+            tally = state.setdefault("skill_tally", {})
+            tally[skill] = int(tally.get(skill) or 0) + 1
+        for signal in (claims.get("profile_signals") or [])[:2]:
+            if not isinstance(signal, dict):
+                continue
+            kind_name = str(signal.get("kind") or "")
+            quote = str(signal.get("quote") or "")
+            if kind_name not in {"interest", "wants_to_learn", "struggle"}:
+                continue
+            if not quote or _norm(quote) not in _norm(child_text):
+                continue
+            notes = state.setdefault("learner_notes", [])
+            notes.append({"kind": kind_name, "text": str(signal.get("text") or ""), "seq": seq})
+    changed = recompute(state)
+    return {"rows": rows, "changes": changed, "recorded": recorded}
+
+
+def _claim_reason(
+    state: dict,
+    spec: dict,
+    seen: dict,
+    seq: int,
+    child: dict | None,
+    child_text: str,
+    minimum: int,
+    tutor_texts: list[str],
+    messages: list,
+) -> str:
+    scored_through = int(state.get("scored_through_seq") or 0)
+    if child is None or seq <= scored_through:
+        return "not_this_message"
+    goal_id = str(seen.get("item_id") or "")
+    goal = _spec_goal(spec, goal_id)
+    if goal is None or _goal(state, goal_id) is None:
+        return "unknown_goal"
+    checks = ((goal.get("success") or {}).get("checks") or []) if isinstance(goal.get("success"), dict) else []
+    met = seen.get("checks_met")
+    if not isinstance(met, list) or len(met) != len(checks) or not all(item is True for item in met):
+        return "checks_not_met"
+    quote = str(seen.get("quote") or "")
+    if not quote or _norm(quote) not in _norm(child_text):
+        return "quote_not_found"
+    if len(_words(child_text)) < minimum:
+        return "too_short"
+    if tutor_texts and three_gram_overlap(child_text, tutor_texts) >= OVERLAP_THRESHOLD:
+        return "copied_tutor"
+    if _answered_check(state, seq):
+        return "was_a_check"
+    return ""

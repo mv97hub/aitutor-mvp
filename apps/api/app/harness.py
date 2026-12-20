@@ -400,6 +400,8 @@ def create_run(db: Session, raw: dict, *, suite_id: uuid.UUID | None = None, see
         raise HTTPException(status_code=422, detail="Choose a tutor model.")
     children = _persona_rows(db, plan)
     components = _components(db, plan)
+    if any(goal.lesson_format == "items" for goal, _node in components):
+        raise HTTPException(status_code=422, detail="AI Test Children cannot run goals lessons yet.")
     profiles = _profiles(db, plan)
     if plan["seed"] <= 0:
         plan["seed"] = int(uuid.uuid4().int % 2_000_000_000) or 1
