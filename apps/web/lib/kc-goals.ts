@@ -151,7 +151,9 @@ export function specFromComponent(raw: unknown): KcLearningSpec {
     big_question: String(body.big_question || ""),
     hooks: Array.isArray(body.hooks) ? body.hooks.map(String).filter(Boolean) : [],
     outcomes: rows.map(asGoal),
-    key_items: Array.isArray(body.key_items) ? body.key_items.map(String) : [],
+    key_items: Array.isArray(body.key_items)
+      ? body.key_items.map((item) => (item && typeof item === "object" ? String((item as { text?: unknown }).text || "") : String(item)))
+      : [],
     material: Array.isArray(body.material) ? body.material : [],
   };
   const check = storedCheck(body.fixed_check);

@@ -799,7 +799,7 @@ def store_lesson(db: Session, node: KcNode, result: object) -> dict:
         from app.item_spec import derive_claims, done_rule_of
 
         try:
-            spec = clean_goals_result(result, list(goal.outcomes or []), done_rule_of(goal))
+            spec = clean_goals_result(result, list(goal.outcomes or []), done_rule_of(goal), audience=goal.audience)
         except ValueError as exc:
             raise _fail(422, str(exc)) from exc
         node.learning_spec = spec

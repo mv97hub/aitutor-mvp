@@ -33,6 +33,13 @@ _GOAL_ID = re.compile(r"^g\d+$")
 _MISCONCEPTION_ID = re.compile(r"^m\d+$")
 _SPACE = re.compile(r"\s+")
 _DEPTH_WORDS = {"recall": 1, "explain": 2, "use": 3}
+FINISH_DEPTHS = ("basic", "deeper", "expert")
+_FINISH_DEPTH_WORDS = {
+    "basic": "basic",
+    "deeper": "deeper",
+    "expert": "expert",
+}
+_AGE_START = re.compile(r"(\d+)")
 _RECALL_VERBS = frozenset(
     {"name", "identify", "list", "recall", "state", "label", "match", "tell", "choose", "select", "find"}
 )
@@ -147,6 +154,42 @@ def depth_from_verb(sentence: str) -> int:
     return 2
 
 
+def finish_depth_from_audience(audience: object) -> str:
+    """Finish depth drafted from the course audience. Ages 9-11 Basic, 12-17 Deeper, adult Expert."""
+    text = _trim(audience).lower()
+    if not text:
+        return "basic"
+    if any(word in text for word in ("adult", "university", "college", "undergrad")):
+        return "expert"
+    match = _AGE_START.search(text)
+    if match:
+        age = int(match.group(1))
+        if age >= 18:
+            return "expert"
+        if age >= 12:
+            return "deeper"
+        return "basic"
+    return "basic"
+
+
+def _finish_depth(raw: object, audience: object = None) -> str:
+    word = _trim(raw).lower()
+    if word in _FINISH_DEPTH_WORDS:
+        return _FINISH_DEPTH_WORDS[word]
+    return finish_depth_from_audience(audience)
+
+
+def _depth_line(raw: object) -> str:
+    return _trim(raw)
+
+
+def key_item_text(item: object) -> str:
+    """Text of a key item, whether it is stored as a string or as an object."""
+    if isinstance(item, dict):
+        return _trim(item.get("text"))
+    return _trim(item)
+
+
 def _target_level(raw: object) -> object:
     if isinstance(raw, str):
         word = raw.strip().lower()
@@ -176,22 +219,51 @@ def _clean_outcome(raw: object) -> dict:
         level = depth_from_verb(sentence)
     kind = _trim(body.get("kind")) or "concept"
     priority = _trim(body.get("priority")) or "core"
+    success = _clean_success(body.get("success"))
+    basic = _depth_line(body.get("basic"))
+    if not basic:
+        basic = success["line"]
     return {
         "id": _trim(body.get("id")),
         "text": sentence,
         "kind": kind,
         "target_level": level,
         "priority": priority,
-        "success": _clean_success(body.get("success")),
+        "success": success,
         "skills": [_trim(item) for item in skills_raw if _trim(item)],
         "misconceptions": _clean_misconceptions(body.get("misconceptions")),
+        "basic": basic,
+        "deeper": _depth_line(body.get("deeper")),
+        "expert": _depth_line(body.get("expert")),
     }
 
 
-def _clean_key_items(raw: object) -> list[str]:
+def _clean_key_item(raw: object) -> dict | None:
+    if isinstance(raw, dict):
+        text = _trim(raw.get("text"))
+        if not text:
+            return None
+        return {
+            "text": text,
+            "basic": _depth_line(raw.get("basic")),
+            "deeper": _depth_line(raw.get("deeper")),
+            "expert": _depth_line(raw.get("expert")),
+        }
+    text = _trim(raw)
+    if not text:
+        return None
+    return {"text": text, "basic": "", "deeper": "", "expert": ""}
+
+
+def _clean_key_items(raw: object) -> list[dict]:
     if not isinstance(raw, list):
         return []
-    return [_trim(item) for item in raw if _trim(item)]
+    rows: list[dict] = []
+    for item in raw:
+        cleaned = _clean_key_item(item)
+        if cleaned:
+            rows.append(cleaned)
+    return rows
 
 
 def _clean_material(raw: object) -> list[dict]:
@@ -243,8 +315,8 @@ def _source_outcomes(body: dict) -> list:
     return []
 
 
-def store_spec(raw: object) -> dict:
-    """Canonical version 2 spec for storage. Version 1 is converted on the way in."""
+def store_spec(raw: object, audience: object = None) -> dict:
+    """Canonical version 2 spec for storage. Version 1 and today's shape convert on the way in."""
     body = raw if isinstance(raw, dict) else {}
     if not body:
         return {}
@@ -253,6 +325,7 @@ def store_spec(raw: object) -> dict:
         "version": SPEC_VERSION,
         "big_question": _trim(body.get("big_question")),
         "hooks": [_trim(item) for item in hooks_raw if _trim(item)],
+        "finish_depth": _finish_depth(body.get("finish_depth"), audience),
         "outcomes": [_clean_outcome(item) for item in _source_outcomes(body)],
         "key_items": _clean_key_items(body.get("key_items")),
         "material": _clean_material(body.get("material")),
@@ -272,14 +345,15 @@ def _alias_outcome(outcome: dict) -> dict:
     return aliased
 
 
-def read_spec(raw: object) -> dict:
-    """Accept version 1 or version 2. Always return version 2, plus aliases for current readers."""
-    stored = store_spec(raw)
+def read_spec(raw: object, audience: object = None) -> dict:
+    """Accept version 1, version 2, and the depth-line shape. Alias key items as strings for current readers."""
+    stored = store_spec(raw, audience=audience)
     if not stored:
         return {
             "version": SPEC_VERSION,
             "big_question": "",
             "hooks": [],
+            "finish_depth": _finish_depth("", audience),
             "outcomes": [],
             "key_items": [],
             "material": [],
@@ -289,19 +363,20 @@ def read_spec(raw: object) -> dict:
     runtime = dict(stored)
     runtime["outcomes"] = outcomes
     runtime["items"] = outcomes
+    runtime["key_items"] = [key_item_text(item) for item in stored.get("key_items") or [] if key_item_text(item)]
     if "fixed_check" not in runtime:
         runtime["fixed_check"] = _clean_fixed_check({})
     return runtime
 
 
-def clean_spec(raw: object) -> dict:
+def clean_spec(raw: object, audience: object = None) -> dict:
     """Trim strings and convert to version 2. Missing content stays missing."""
-    return read_spec(raw)
+    return read_spec(raw, audience=audience)
 
 
-def convert_spec(raw: object) -> dict:
-    """Stored conversion of a version 1 or version 2 lesson spec."""
-    return store_spec(raw)
+def convert_spec(raw: object, audience: object = None) -> dict:
+    """Stored conversion of a version 1, version 2, or depth-line lesson spec."""
+    return store_spec(raw, audience=audience)
 
 
 def _schema_problems(value: object, schema: object, path: str) -> list[str]:
@@ -405,7 +480,7 @@ def spec_problems(spec: object, outcomes: object, rule: object) -> list[str]:
         problems.append("A lesson needs three to seven key items.")
     else:
         for item in key_items:
-            text = _trim(item)
+            text = key_item_text(item)
             if not 3 <= len(text) <= 120:
                 problems.append("Each key item must be 3 to 120 characters.")
                 break
@@ -670,9 +745,37 @@ def downgrade_spec(raw: object) -> dict:
         "big_question": stored.get("big_question") or "",
         "hooks": list(stored.get("hooks") or []),
         "items": items,
+        "key_items": [key_item_text(item) for item in stored.get("key_items") or [] if key_item_text(item)],
         "material": list(stored.get("material") or []),
         "fixed_check": stored.get("fixed_check")
         if isinstance(stored.get("fixed_check"), dict)
         else {"question": "", "options": [], "answer_index": 0, "item_id": ""},
     }
+    return body
+
+
+def strip_depth_fields(raw: object) -> dict:
+    """Today's version 2 shape: string key items, no depth lines, no finish depth."""
+    stored = store_spec(raw)
+    if not stored:
+        return {}
+    outcomes = []
+    for item in stored.get("outcomes") or []:
+        if not isinstance(item, dict):
+            continue
+        row = dict(item)
+        row.pop("basic", None)
+        row.pop("deeper", None)
+        row.pop("expert", None)
+        outcomes.append(row)
+    body = {
+        "version": SPEC_VERSION,
+        "big_question": stored.get("big_question") or "",
+        "hooks": list(stored.get("hooks") or []),
+        "outcomes": outcomes,
+        "key_items": [key_item_text(item) for item in stored.get("key_items") or [] if key_item_text(item)],
+        "material": list(stored.get("material") or []),
+    }
+    if isinstance(stored.get("fixed_check"), dict):
+        body["fixed_check"] = stored["fixed_check"]
     return body

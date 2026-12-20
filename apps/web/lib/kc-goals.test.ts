@@ -33,6 +33,14 @@ test("the editor reads version 2 outcomes and a version 1 child sentence", () =>
   });
   assert.equal(version2.outcomes[0]?.text, "Name the four parts.");
   assert.deepEqual(version2.key_items, ["Bell", "Food", "Pairing"]);
+  const objects = specFromComponent({
+    version: 2,
+    key_items: [
+      { text: "Bell", basic: "", deeper: "", expert: "" },
+      { text: "Food", basic: "", deeper: "", expert: "" },
+    ],
+  });
+  assert.deepEqual(objects.key_items, ["Bell", "Food"]);
   const version1 = specFromComponent({
     version: 1,
     items: [{ id: "g1", child_text: "Name the four parts.", statement: "Identify the parts.", target_level: 1 }],

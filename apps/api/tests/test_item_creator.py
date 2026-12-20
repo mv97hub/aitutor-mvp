@@ -240,5 +240,16 @@ def test_a_goals_course_with_no_course_outcomes_can_be_marked_ready() -> None:
         assert ready.status_code == 200, ready.text
         assert ready.json()["ready"] is True
         assert ready.json()["outcomes"] == []
+        detail = client.get(f"/kc/nodes/{node_id}").json()
+        stored_spec = detail["learning_spec"]
+        assert stored_spec["finish_depth"] == "deeper"
+        assert stored_spec["outcomes"][0]["basic"] == stored_spec["outcomes"][0]["success"]["line"]
+        assert stored_spec["outcomes"][0]["deeper"] == ""
+        assert stored_spec["outcomes"][0]["expert"] == ""
+        assert stored_spec["key_items"] == [
+            "Unconditioned stimulus and response",
+            "Conditioned stimulus and response",
+            "Pairing a signal with the unconditioned stimulus",
+        ]
     finally:
         _wipe_zz()

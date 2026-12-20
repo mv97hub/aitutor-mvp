@@ -483,7 +483,7 @@ def put_learning_spec(node_id: uuid.UUID, body: LearningSpecIn, db: Session = De
     goal, _ordered = course_of_node(db, node)
     if goal.lesson_format != "items":
         raise HTTPException(status_code=422, detail="This lesson does not use learning goals.")
-    spec = store_spec(body.learning_spec)
+    spec = store_spec(body.learning_spec, audience=goal.audience)
     node.learning_spec = spec
     from app.item_creator import mark_goals_hand_edited
 
@@ -491,7 +491,7 @@ def put_learning_spec(node_id: uuid.UUID, body: LearningSpecIn, db: Session = De
     goal.ready = False
     db.flush()
     return {
-        "learning_spec": read_spec(spec),
+        "learning_spec": read_spec(spec, audience=goal.audience),
         "problems": spec_problems(spec, list(goal.outcomes or []), done_rule_of(goal)),
     }
 
