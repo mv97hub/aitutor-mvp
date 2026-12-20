@@ -453,6 +453,7 @@ export type KcProgress = {
     id: string;
     code: string;
     title: string;
+    goals?: { id: string; text: string; priority: string }[];
     description?: string;
     outline?: string;
     core_truth?: string;

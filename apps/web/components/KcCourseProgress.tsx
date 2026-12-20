@@ -15,6 +15,7 @@ import {
   type CourseExamSummary,
 } from "@/lib/blind-exam";
 import type { SkillRadarPayload } from "@/lib/graph2";
+import { api } from "@/lib/api";
 import type { KcNetwork, KcProgress, KcTutorCourse } from "@/lib/kc";
 import { friendlyStrength, learnCoursePath } from "@/lib/learn";
 import {
@@ -42,6 +43,56 @@ function progressPath(student: string, course: string) {
   if (course) params.set("course", course);
   const query = params.toString();
   return query ? `/kc-progress?${query}` : "/kc-progress";
+}
+
+function GoalPriorityList({
+  parentPath,
+  courseId,
+  units,
+}: {
+  parentPath?: string;
+  courseId: string;
+  units: KcProgress["units"];
+}) {
+  const match = parentPath?.match(/^\/parent\/([^/]+)\/child\/([^/]+)\/progress/);
+  if (!match) return null;
+  const parentId = match[1];
+  const studentId = match[2];
+  async function setPriority(kcId: string, itemId: string, priority: string) {
+    await api(`/parents/${parentId}/children/${studentId}/courses/${courseId}/goal-priority`, {
+      method: "PUT",
+      body: JSON.stringify({ kc_id: kcId, item_id: itemId, priority }),
+    });
+  }
+  return (
+    <section aria-label="Lesson goals">
+      {units.map((unit) =>
+        (unit.goals ?? []).length ? (
+          <div key={unit.id}>
+            <h3>{unit.title}</h3>
+            <ul>
+              {(unit.goals ?? []).map((goal) => (
+                <li key={goal.id}>
+                  <span>{goal.text}</span>
+                  <label>
+                    Must-have
+                    <input
+                      type="checkbox"
+                      checked={goal.priority !== "stretch"}
+                      onChange={(event) =>
+                        void setPriority(unit.id, goal.id, event.target.checked ? "core" : "stretch")
+                      }
+                    />
+                  </label>
+                  <span>{goal.priority === "stretch" ? "Extra" : "Must-have"}</span>
+                </li>
+              ))}
+            </ul>
+          </div>
+        ) : null,
+      )}
+    </section>
+  );
 }
 
 function formatTimestamp(iso: string | null | undefined): string {
@@ -335,6 +386,13 @@ export function KcCourseProgress({
                 <p className="learn-quiet">This course has no prerequisite map yet.</p>
               )}
             </div>
+            {units.some((unit) => (unit.goals ?? []).length > 0) ? (
+              <GoalPriorityList
+                parentPath={area?.progressPath}
+                courseId={courseId}
+                units={units}
+              />
+            ) : null}
             <ul className="progress-list" aria-label="Course components">
               {units.map((unit) => {
                 const line = componentLine(unit);
