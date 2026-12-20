@@ -35,6 +35,7 @@ from app.kc_pipeline import (
 from app.main import app
 from app.models import ALL_BLOCK_TYPES
 from tests.test_kc import _model_fields, _wipe_zz
+from tests.blocks_course import make_blocks_course
 
 client = TestClient(app)
 
@@ -474,17 +475,7 @@ def _stage(course_id: str, stage: str, result: dict | None = None, **extra):
 
 def test_the_staged_pipeline_runs_end_to_end_and_the_creator_gets_sibling_context() -> None:
     _wipe_zz()
-    created = client.post(
-        "/kc/courses",
-        json={
-            "code": "zz-pipe",
-            "title": "Triangle congruence",
-            "description": "",
-            "audience": "12-14",
-            "kind": "mastery",
-            "intake": {"depth": "intro", "must_cover": "angle sum"},
-        },
-    )
+    created = make_blocks_course(code="zz-pipe", title="Triangle congruence", description="", audience="12-14", kind="mastery", intake={"depth": "intro", "must_cover": "angle sum"})
     assert created.status_code == 200, created.text
     course_id = created.json()["id"]
     try:
@@ -622,10 +613,7 @@ def test_the_staged_pipeline_runs_end_to_end_and_the_creator_gets_sibling_contex
 
 def test_changing_the_outcome_clears_the_brief() -> None:
     _wipe_zz()
-    created = client.post(
-        "/kc/courses",
-        json={"code": "zz-pipe", "title": "Triangle congruence", "description": OUTCOME, "audience": "12-14", "kind": "mastery"},
-    )
+    created = make_blocks_course(code="zz-pipe", title="Triangle congruence", description=OUTCOME, audience="12-14", kind="mastery")
     course_id = created.json()["id"]
     try:
         brief = "A course on triangle congruence for twelve to fourteen year olds. " * 2
@@ -724,22 +712,12 @@ def test_a_pasted_standard_is_the_authority_and_a_gap_is_marked() -> None:
 
 def test_a_pasted_standard_pauses_for_a_check_and_a_gapped_draft_can_be_pushed() -> None:
     _wipe_zz()
-    created = client.post(
-        "/kc/courses",
-        json={
-            "code": "zz-std",
-            "title": "Fractions",
-            "description": OUTCOME,
-            "audience": "9-11",
-            "kind": "mastery",
-            "intake": {
+    created = make_blocks_course(code="zz-std", title="Fractions", description=OUTCOME, audience="9-11", kind="mastery", intake={
                 "depth": "intro",
                 "standard": "common_core_math",
                 "standard_grade": "3",
                 "standard_text": _five_text(),
-            },
-        },
-    )
+            })
     assert created.status_code == 200, created.text
     course_id = created.json()["id"]
     try:
@@ -829,17 +807,7 @@ def test_a_pasted_standard_pauses_for_a_check_and_a_gapped_draft_can_be_pushed()
 
 def test_a_named_standard_with_no_paste_is_recalled_and_then_checked() -> None:
     _wipe_zz()
-    created = client.post(
-        "/kc/courses",
-        json={
-            "code": "zz-recall",
-            "title": "Forces",
-            "description": OUTCOME,
-            "audience": "9-11",
-            "kind": "mastery",
-            "intake": {"depth": "intro", "standard": "ngss", "standard_grade": "5"},
-        },
-    )
+    created = make_blocks_course(code="zz-recall", title="Forces", description=OUTCOME, audience="9-11", kind="mastery", intake={"depth": "intro", "standard": "ngss", "standard_grade": "5"})
     assert created.status_code == 200, created.text
     course_id = created.json()["id"]
     try:
@@ -938,17 +906,7 @@ def test_a_42_unit_syllabus_is_stored_as_tracked_statements_and_a_matching_bluep
     assert len(statements) > 40
     assert component_range(kind="mastery", minutes=None, intake=intake, statements=statements) == (42, 42)
     _wipe_zz()
-    created = client.post(
-        "/kc/courses",
-        json={
-            "code": "zz-scale",
-            "title": "AP Macroeconomics",
-            "description": OUTCOME,
-            "audience": "15-17",
-            "kind": "mastery",
-            "intake": {"depth": "curriculum", "source_text": text},
-        },
-    )
+    created = make_blocks_course(code="zz-scale", title="AP Macroeconomics", description=OUTCOME, audience="15-17", kind="mastery", intake={"depth": "curriculum", "source_text": text})
     assert created.status_code == 200, created.text
     course_id = created.json()["id"]
     try:
@@ -1061,17 +1019,7 @@ def test_an_empty_unit_is_dropped_and_chat_keeps_untouched_descriptions() -> Non
 
 def test_delete_unit_and_start_over_can_clear_pushed_components() -> None:
     _wipe_zz()
-    created = client.post(
-        "/kc/courses",
-        json={
-            "code": "zz-units",
-            "title": "Triangle congruence",
-            "description": OUTCOME,
-            "audience": "12-14",
-            "kind": "mastery",
-            "intake": {"depth": "intro"},
-        },
-    )
+    created = make_blocks_course(code="zz-units", title="Triangle congruence", description=OUTCOME, audience="12-14", kind="mastery", intake={"depth": "intro"})
     assert created.status_code == 200, created.text
     course_id = created.json()["id"]
     try:
@@ -1125,17 +1073,7 @@ def test_delete_unit_and_start_over_can_clear_pushed_components() -> None:
 
 def test_chat_apply_changes_the_same_course_and_preview_does_not() -> None:
     _wipe_zz()
-    created = client.post(
-        "/kc/courses",
-        json={
-            "code": "zz-chat",
-            "title": "Triangle congruence",
-            "description": OUTCOME,
-            "audience": "12-14",
-            "kind": "mastery",
-            "intake": {"depth": "intro"},
-        },
-    )
+    created = make_blocks_course(code="zz-chat", title="Triangle congruence", description=OUTCOME, audience="12-14", kind="mastery", intake={"depth": "intro"})
     course_id = created.json()["id"]
     try:
         brief = "A course on triangle congruence for twelve to fourteen year olds. " * 2
@@ -1228,17 +1166,7 @@ def test_standard_depth_with_a_42_unit_paste_accepts_42_components() -> None:
     """No model call. A Standard course follows the paste instead of 8 to 12."""
     text = _forty_two_units()
     _wipe_zz()
-    created = client.post(
-        "/kc/courses",
-        json={
-            "code": "zz-standard-42",
-            "title": "AP Macroeconomics",
-            "description": OUTCOME,
-            "audience": "15-17",
-            "kind": "mastery",
-            "intake": {"depth": "standard", "source_text": text},
-        },
-    )
+    created = make_blocks_course(code="zz-standard-42", title="AP Macroeconomics", description=OUTCOME, audience="15-17", kind="mastery", intake={"depth": "standard", "source_text": text})
     assert created.status_code == 200, created.text
     course_id = created.json()["id"]
     try:
@@ -1457,17 +1385,7 @@ def test_a_flat_topic_list_counts_without_unit_headers() -> None:
 def test_a_saved_ap_macro_paste_survives_a_partial_intake_update() -> None:
     """A later intake patch that omits source_text must not put the blueprint back on 8 to 12."""
     _wipe_zz()
-    created = client.post(
-        "/kc/courses",
-        json={
-            "code": "zz-macro",
-            "title": "AP Macroeconomics",
-            "description": OUTCOME,
-            "audience": "15-17",
-            "kind": "mastery",
-            "intake": {"depth": "standard", "source_text": AP_MACRO},
-        },
-    )
+    created = make_blocks_course(code="zz-macro", title="AP Macroeconomics", description=OUTCOME, audience="15-17", kind="mastery", intake={"depth": "standard", "source_text": AP_MACRO})
     assert created.status_code == 200, created.text
     course_id = created.json()["id"]
     try:
@@ -1641,17 +1559,7 @@ def test_a_wiped_syllabus_paste_is_named_instead_of_planning_standard() -> None:
     assert "paste_missing" not in note_missing_paste(short, clean_intake({"depth": "standard"}))
 
     _wipe_zz()
-    created = client.post(
-        "/kc/courses",
-        json={
-            "code": "zz-macro-missing",
-            "title": "AP Macroeconomics",
-            "description": OUTCOME,
-            "audience": "15-17",
-            "kind": "mastery",
-            "intake": {"depth": "standard", "source_text": AP_MACRO},
-        },
-    )
+    created = make_blocks_course(code="zz-macro-missing", title="AP Macroeconomics", description=OUTCOME, audience="15-17", kind="mastery", intake={"depth": "standard", "source_text": AP_MACRO})
     assert created.status_code == 200, created.text
     course_id = created.json()["id"]
     try:
@@ -1786,17 +1694,7 @@ def test_ap_macro_in_the_outcome_box_locks_the_blueprint_to_42() -> None:
     assert paste_count(kept_source["source_text"], syllabus=True) == 44
 
     _wipe_zz()
-    created = client.post(
-        "/kc/courses",
-        json={
-            "code": "zz-macro-outcome",
-            "title": "AP Macroeconomics",
-            "description": AP_MACRO,
-            "audience": "15-17",
-            "kind": "mastery",
-            "intake": {"depth": "standard"},
-        },
-    )
+    created = make_blocks_course(code="zz-macro-outcome", title="AP Macroeconomics", description=AP_MACRO, audience="15-17", kind="mastery", intake={"depth": "standard"})
     assert created.status_code == 200, created.text
     course_id = created.json()["id"]
     try:
@@ -1818,34 +1716,14 @@ def test_ap_macro_in_the_outcome_box_locks_the_blueprint_to_42() -> None:
         assert "Return exactly 42 components" in prompt.json()["system_prompt"]
         assert "Return between 8 and 12" not in prompt.json()["system_prompt"]
         assert len(prompt.json()["calls"]) == 6
-        fresh = client.post(
-            "/kc/courses",
-            json={
-                "code": "zz-macro-update",
-                "title": "AP Macroeconomics",
-                "description": OUTCOME,
-                "audience": "15-17",
-                "kind": "mastery",
-                "intake": {"depth": "standard"},
-            },
-        )
+        fresh = make_blocks_course(code="zz-macro-update", title="AP Macroeconomics", description=OUTCOME, audience="15-17", kind="mastery", intake={"depth": "standard"})
         assert fresh.status_code == 200, fresh.text
         patched = client.patch(f"/kc/courses/{fresh.json()['id']}", json={"description": AP_MACRO})
         assert patched.status_code == 200, patched.text
         assert paste_count(patched.json()["intake"]["source_text"], syllabus=True) == 42
         assert patched.json()["description"].startswith("Work through Basic Economic Concepts through ")
         assert len(patched.json()["standards"]) == 42
-        held = client.post(
-            "/kc/courses",
-            json={
-                "code": "zz-macro-held",
-                "title": "AP Macroeconomics",
-                "description": AP_MACRO,
-                "audience": "15-17",
-                "kind": "mastery",
-                "intake": {"depth": "standard", "source_text": "Notes about skateboards."},
-            },
-        )
+        held = make_blocks_course(code="zz-macro-held", title="AP Macroeconomics", description=AP_MACRO, audience="15-17", kind="mastery", intake={"depth": "standard", "source_text": "Notes about skateboards."})
         assert held.status_code == 200, held.text
         assert paste_count(held.json()["intake"]["source_text"], syllabus=True) == 42
         assert held.json()["description"].startswith("Work through Basic Economic Concepts through ")
@@ -1856,17 +1734,7 @@ def test_ap_macro_in_the_outcome_box_locks_the_blueprint_to_42() -> None:
 
 def test_a_syllabus_pasted_in_chat_is_saved_and_not_cut_at_4000() -> None:
     _wipe_zz()
-    created = client.post(
-        "/kc/courses",
-        json={
-            "code": "zz-macro-chat",
-            "title": "AP Macroeconomics",
-            "description": OUTCOME,
-            "audience": "15-17",
-            "kind": "mastery",
-            "intake": {"depth": "standard"},
-        },
-    )
+    created = make_blocks_course(code="zz-macro-chat", title="AP Macroeconomics", description=OUTCOME, audience="15-17", kind="mastery", intake={"depth": "standard"})
     assert created.status_code == 200, created.text
     course_id = created.json()["id"]
     long = AP_MACRO.rstrip() + (" capital" * 300) + " ENDMARKER"
@@ -1902,17 +1770,7 @@ def test_a_syllabus_pasted_in_chat_is_saved_and_not_cut_at_4000() -> None:
 
 def test_chat_preview_resolves_scarcity_on_opportunity_cost() -> None:
     _wipe_zz()
-    created = client.post(
-        "/kc/courses",
-        json={
-            "code": "zz-scarcity",
-            "title": "AP Macroeconomics",
-            "description": OUTCOME,
-            "audience": "12-14",
-            "kind": "mastery",
-            "intake": {"depth": "intro"},
-        },
-    )
+    created = make_blocks_course(code="zz-scarcity", title="AP Macroeconomics", description=OUTCOME, audience="12-14", kind="mastery", intake={"depth": "intro"})
     assert created.status_code == 200, created.text
     course_id = created.json()["id"]
     try:
@@ -1995,17 +1853,7 @@ def _chat_proposal(plan: dict, *, reply: str) -> dict:
 def test_ap_macro_stays_42_through_the_wizard_and_chat() -> None:
     """The wizard and chat both keep 42, including a chat that starts from 12 components."""
     _wipe_zz()
-    created = client.post(
-        "/kc/courses",
-        json={
-            "code": "zz-macro-lock",
-            "title": "AP Macroeconomics",
-            "description": AP_MACRO,
-            "audience": "15-17",
-            "kind": "mastery",
-            "intake": {"depth": "standard"},
-        },
-    )
+    created = make_blocks_course(code="zz-macro-lock", title="AP Macroeconomics", description=AP_MACRO, audience="15-17", kind="mastery", intake={"depth": "standard"})
     assert created.status_code == 200, created.text
     course_id = created.json()["id"]
     try:

@@ -48,7 +48,7 @@ export default function KcCreatorDocsPage() {
         </p>
         <p>
           The right pane is a conversation about this component only. It is stored for the component. It is not a
-          kid-tutor message. A model menu sits in the composer. gpt-4.1 is the default. The chosen model is sent with
+          kid-tutor message. A model menu sits in the composer. GPT-6 Luna is the default. The chosen model is sent with
           each message. It does not change scoring or edges. If the key for the chosen model is missing, the chat shows
           that missing-key error. The reply recommends an ordered blocks sequence inside the AI Block Scope. The middle
           pane keeps the saved component until Push. Push writes the whole draft, including the blocks. Other components

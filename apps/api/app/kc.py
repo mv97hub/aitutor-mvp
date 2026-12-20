@@ -835,7 +835,7 @@ def create_course(
     code: str | None,
     allowed_block_types: list[str] | None = None,
     intake: dict | None = None,
-    lesson_format: str = "blocks",
+    lesson_format: str = "items",
 ) -> KcGoal:
     from app.item_spec import LESSON_FORMATS
     from app.kc_model import clean_allowed_block_types

@@ -14,6 +14,7 @@ from app.models import KcSession, KcState, Parent, Student
 from app.parents import PARENT_WEEK_ZONE, _child_progress, _week_counts, parent_week_start, session_star_unit
 from app.seed import seed
 from app.studio import DELETE_PASSWORD
+from tests.blocks_course import make_blocks_course
 
 client = TestClient(app)
 
@@ -44,17 +45,7 @@ def _drop_parents(*ids: str) -> None:
 
 
 def _course_with_chat(student_id: str, code: str) -> tuple[str, str]:
-    created = client.post(
-        "/kc/courses",
-        json={
-            "code": code,
-            "title": "ZZ parent course",
-            "description": "A parent check.",
-            "audience": "9-11",
-            "kind": "mastery",
-            "minutes": None,
-        },
-    )
+    created = make_blocks_course(code=code, title="ZZ parent course", description="A parent check.", audience="9-11", kind="mastery", minutes=None)
     assert created.status_code == 200, created.text
     course_id = created.json()["id"]
     pushed = client.post(

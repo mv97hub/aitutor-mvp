@@ -1,6 +1,8 @@
 """The parent Courses tab: list, create, and delete a draft. No model is called."""
 
+import json
 import uuid
+from pathlib import Path
 
 from fastapi.testclient import TestClient
 from sqlalchemy import delete, select
@@ -11,8 +13,15 @@ from app.models import KcGoal, KcNode, Parent, Student
 from app.parent_courses import CHILD_STARTED, LIVE_COURSE, NOT_OWNER, NOT_OWNER_OPEN, WAS_PUBLISHED
 from app.seed import seed
 from app.studio import DELETE_PASSWORD
+from tests.blocks_course import make_blocks_course
 
 client = TestClient(app)
+GOALS_FIXTURE = Path(__file__).resolve().parent / "fixtures" / "items_classical_conditioning.json"
+GOALS_OUTCOMES = [
+    {"id": "o1", "text": "Explain how classical conditioning produces a learned response."},
+    {"id": "o2", "text": "Tell classical conditioning apart from operant conditioning in a new example."},
+    {"id": "o3", "text": "Predict how a conditioned response weakens and returns."},
+]
 
 
 def _parent() -> str:
@@ -63,6 +72,28 @@ def _draft(parent_id: str, title: str | None = None, **extra: object) -> dict:
     return created.json()
 
 
+def _block_draft(parent_id: str, title: str | None = None) -> dict:
+    """An existing blocks course owned by this parent. New parent courses use learning goals."""
+    created = make_blocks_course(
+        title=title or f"ZZ parent block {uuid.uuid4().hex[:6]}",
+        description="A saved blocks course.",
+        audience="9-11",
+        kind="mastery",
+    )
+    db = SessionLocal()
+    try:
+        goal = db.get(KcGoal, uuid.UUID(created["id"]))
+        assert goal is not None
+        goal.created_by_parent_id = uuid.UUID(parent_id)
+        goal.catalog_tier = "custom"
+        db.commit()
+    finally:
+        db.close()
+    opened = client.get(f"/kc/courses/{created['id']}")
+    assert opened.status_code == 200, opened.text
+    return opened.json()
+
+
 def _add_lesson(course_id: str) -> str:
     """One lesson with every field the ready check asks for."""
     code = f"zz-pc-{uuid.uuid4().hex[:8]}"
@@ -72,6 +103,17 @@ def _add_lesson(course_id: str) -> str:
     )
     assert pushed.status_code == 200, pushed.text
     node_id = pushed.json()["components"][0]["id"]
+    course = client.get(f"/kc/courses/{course_id}")
+    assert course.status_code == 200, course.text
+    if course.json().get("lesson_format") == "items":
+        saved_outcomes = client.put(f"/kc/courses/{course_id}/outcomes", json={"outcomes": GOALS_OUTCOMES})
+        assert saved_outcomes.status_code == 200, saved_outcomes.text
+        stored = client.post(
+            f"/kc/nodes/{node_id}/lesson",
+            json={"result": json.loads(GOALS_FIXTURE.read_text())},
+        )
+        assert stored.status_code == 200, stored.text
+        return node_id
     saved = client.put(
         f"/kc/nodes/{node_id}",
         json={
@@ -263,10 +305,7 @@ def test_delete_is_refused_for_a_course_the_parent_did_not_make() -> None:
     ids: list[str] = []
     try:
         theirs = _draft(other_id)["id"]
-        admin_made = client.post(
-            "/kc/courses",
-            json={"title": f"ZZ admin course {uuid.uuid4().hex[:6]}", "audience": "9-11", "kind": "mastery"},
-        )
+        admin_made = make_blocks_course(title=f"ZZ admin course {uuid.uuid4().hex[:6]}", audience="9-11", kind="mastery")
         assert admin_made.status_code == 200, admin_made.text
         ids = [theirs, admin_made.json()["id"]]
 
@@ -410,7 +449,8 @@ def test_a_new_draft_opens_on_describe() -> None:
         assert opened.status_code == 200, opened.text
         body = opened.json()
         assert body["step"] == "describe"
-        assert body["model"] == "gpt-4.1"
+        assert body["model"] == "gpt-6-luna"
+        assert body["lesson_format"] == "items"
         assert body["editable"] is True
         assert body["lesson_count"] == 0
         assert body["intake"]["depth"] == "standard"
@@ -842,7 +882,7 @@ def test_one_lesson_stores_and_a_placeholder_fails_the_final_check() -> None:
     parent_id = _parent()
     course_id = ""
     try:
-        course_id = _draft(parent_id, "ZZ lesson activities")["id"]
+        course_id = _block_draft(parent_id, "ZZ lesson activities")["id"]
         shaped = client.patch(
             f"/parents/{parent_id}/courses/{course_id}",
             json=_shell(course_id, title="ZZ lesson activities", step="build"),
@@ -964,7 +1004,7 @@ def test_a_hand_added_activity_is_tagged_and_capped_at_eight() -> None:
     parent_id = _parent()
     course_id = ""
     try:
-        course_id = _draft(parent_id, "ZZ review edits")["id"]
+        course_id = _block_draft(parent_id, "ZZ review edits")["id"]
         shaped = client.patch(
             f"/parents/{parent_id}/courses/{course_id}",
             json=_shell(course_id, title="ZZ review edits", step="review"),
@@ -1082,7 +1122,7 @@ def test_a_refine_keeps_two_questions_and_undo_restores_the_lesson() -> None:
     parent_id = _parent()
     course_id = ""
     try:
-        course_id = _draft(parent_id, "ZZ refine")["id"]
+        course_id = _block_draft(parent_id, "ZZ refine")["id"]
         shaped = client.patch(
             f"/parents/{parent_id}/courses/{course_id}",
             json=_shell(
@@ -1186,8 +1226,8 @@ def test_publish_sets_the_owner_the_date_and_the_tier_and_an_edit_stays_ready() 
     course_id = ""
     other_id = ""
     try:
-        course_id = _draft(parent_id, "ZZ Fractions guide for home", description="Add two fractions.")["id"]
-        other_id = _draft(parent_id, "ZZ Fractions guide")["id"]
+        course_id = _block_draft(parent_id, "ZZ Fractions guide for home")["id"]
+        other_id = _block_draft(parent_id, "ZZ Fractions guide")["id"]
         _publish(other_id)
         db = SessionLocal()
         try:
@@ -1289,7 +1329,7 @@ def test_stopped_build_resumes_without_rewriting_a_finished_lesson() -> None:
     parent_id = _parent()
     course_id = ""
     try:
-        course_id = _draft(parent_id, "ZZ server build")["id"]
+        course_id = _block_draft(parent_id, "ZZ server build")["id"]
         shaped = client.patch(
             f"/parents/{parent_id}/courses/{course_id}",
             json=_shell(course_id, title="ZZ server build", step="build"),

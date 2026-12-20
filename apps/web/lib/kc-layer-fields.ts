@@ -404,7 +404,7 @@ export const LAYER_FIELDS: LayerField[] = [
     layer: "Layer 2, Child",
     name: "AI Model",
     hover:
-      "Which model speaks for this child. The list is the same ChatGPT and DeepSeek models used elsewhere. The default is gpt-4.1. Changing it changes the voice of the reply. It does not change mastery.",
+      "Which model speaks for this child. The list is the same ChatGPT and DeepSeek models used elsewhere. The default is GPT-6 Luna. Changing it changes the voice of the reply. It does not change mastery.",
     role: "Selects the model for tutor speak and answer turns.",
     kind: "Configured",
     where: "Child settings, KC Tutor settings, parent settings, and the prompt tester. Saved on the student.",
@@ -764,7 +764,7 @@ export const LAYER_FIELDS: LayerField[] = [
   {
     layer: "Layer 2, Child",
     name: "Model",
-    hover: "Which model speaks. Changing it changes the voice of the reply, not the moves or the score. The default stays gpt-4.1.",
+    hover: "Which model speaks. Changing it changes the voice of the reply, not the moves or the score. The default stays GPT-6 Luna.",
     role: "Selects the model Vercel calls. It does not change mastery.",
     kind: "Configured",
     where: "KC Tutor settings, /kc-tutor. Kept on this page.",

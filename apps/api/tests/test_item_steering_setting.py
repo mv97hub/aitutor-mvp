@@ -5,6 +5,7 @@ from fastapi.testclient import TestClient
 from app.main import app
 from tests.test_kc import _wipe_zz
 from tests.test_parent_courses import _draft, _drop_courses, _drop_parents, _parent
+from tests.blocks_course import make_blocks_course
 
 client = TestClient(app)
 
@@ -17,10 +18,7 @@ def test_steering_route_and_the_default_on_a_new_course() -> None:
     )
     assert created.status_code == 200, created.text
     course_id = created.json()["id"]
-    blocks = client.post(
-        "/kc/courses",
-        json={"code": "zz-steer-blocks", "title": "ZZ steer blocks", "audience": "12-14", "kind": "mastery"},
-    )
+    blocks = make_blocks_course(code="zz-steer-blocks", title="ZZ steer blocks", audience="12-14", kind="mastery")
     assert blocks.status_code == 200, blocks.text
     try:
         assert created.json()["steering_mode"] == "tutor_proposes"

@@ -20,7 +20,7 @@ import {
 
 test("the KC menu keeps the CreateCourse models and adds a capable default and an expert", () => {
   assert.deepEqual(KC_MODELS.slice(0, 3), ["gpt-4o-mini", "gpt-4o", "gpt-4.1-mini"]);
-  assert.equal(DEFAULT_KC_MODEL, "gpt-4.1");
+  assert.equal(DEFAULT_KC_MODEL, "gpt-6-luna");
   assert.equal(KC_MODELS.includes("gpt-6.1-sol"), true);
   assert.equal(KC_MODELS.includes(GPT6_LUNA_MODEL), true);
   assert.equal(DEEPSEEK_FLASH_MODEL, "~deepseek/deepseek-flash-latest");

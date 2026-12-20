@@ -106,7 +106,7 @@ export type ModelChoice = { model: KcModel | null; note: string };
 /**
  * The model the menu should show.
  * A saved choice stays when its key is present.
- * gpt-4.1 is the default. When its key is missing and another model is set up, that model is picked.
+ * gpt-6-luna is the default. When its key is missing and another model is set up, that model is picked.
  */
 export function builderModelChoice(preferred: string | null | undefined, keys: BuilderKeys): ModelChoice {
   const available = KC_MODELS.filter((id) => modelIsSetUp(id, keys));
@@ -115,12 +115,15 @@ export function builderModelChoice(preferred: string | null | undefined, keys: B
   if (wanted && available.includes(wanted)) return { model: wanted, note: "" };
   if (available.includes(DEFAULT_KC_MODEL)) {
     if (wanted && wanted !== DEFAULT_KC_MODEL) {
-      return { model: DEFAULT_KC_MODEL, note: `${kcModelLabel(wanted)} is not set up, so this course uses gpt-4.1.` };
+      return {
+        model: DEFAULT_KC_MODEL,
+        note: `${kcModelLabel(wanted)} is not set up, so this course uses ${kcModelLabel(DEFAULT_KC_MODEL)}.`,
+      };
     }
     return { model: DEFAULT_KC_MODEL, note: "" };
   }
   const picked = available[0];
-  const because = wanted && wanted !== picked ? kcModelLabel(wanted) : "gpt-4.1";
+  const because = wanted && wanted !== picked ? kcModelLabel(wanted) : kcModelLabel(DEFAULT_KC_MODEL);
   return { model: picked, note: `${because} is not set up, so this course uses ${kcModelLabel(picked)}.` };
 }
 
@@ -252,4 +255,5 @@ export type ParentBuilderCourse = {
   show_maker: boolean;
   maker_name: string;
   publish_gaps: string[];
+  lesson_format?: "blocks" | "items";
 };

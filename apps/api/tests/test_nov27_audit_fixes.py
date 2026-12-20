@@ -10,6 +10,7 @@ from app.models import KcSession, Student, default_kc_tutor_config
 from app.studio import DELETE_PASSWORD
 from tests.test_kc import _ready, _spec, client
 from tests.test_kc_prompt import _node, _section, _student, _text
+from tests.blocks_course import make_blocks_course
 
 BALCONY = {
     "id": "balcony-scene-topic",
@@ -516,16 +517,7 @@ def test_http_one_word_profile_and_off_course_stay_unscored_end_to_end() -> None
             db.refresh(student)
             student_id = str(student.id)
 
-        created = client.post(
-            "/kc/courses",
-            json={
-                "code": code,
-                "title": "Audit Course",
-                "description": "Verify short expression and off-course replies.",
-                "audience": "6-8",
-                "kind": "mastery",
-            },
-        )
+        created = make_blocks_course(code=code, title="Audit Course", description="Verify short expression and off-course replies.", audience="6-8", kind="mastery")
         assert created.status_code == 200, created.text
         course_id = created.json()["id"]
         course = _ready(created.json(), [_spec(f"{code}-1", "Business Cycle", blocks=[deepcopy(BUSINESS_GOAL)])])

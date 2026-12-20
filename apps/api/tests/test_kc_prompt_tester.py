@@ -13,6 +13,7 @@ from app.main import app
 from app.models import KcGoal, KcSession
 from app.routes.kc import post_prompt_tester
 from app.studio import DELETE_PASSWORD
+from tests.blocks_course import make_blocks_course
 
 client = TestClient(app)
 ROUTE = Path(__file__).resolve().parents[1] / "app" / "kc_prompt_tester.py"
@@ -129,17 +130,7 @@ def test_prompt_tester_matches_build_kc_prompt_and_writes_nothing() -> None:
     assert "db" not in inspect.signature(post_prompt_tester).parameters
     assert "build_kc_prompt(" in ROUTE.read_text()
     code = f"zz-tester-{uuid.uuid4().hex[:8]}"
-    created = client.post(
-        "/kc/courses",
-        json={
-            "code": code,
-            "title": "Draft preview",
-            "description": "A course that is not ready.",
-            "audience": "9-11",
-            "kind": "mastery",
-            "minutes": None,
-        },
-    )
+    created = make_blocks_course(code=code, title="Draft preview", description="A course that is not ready.", audience="9-11", kind="mastery", minutes=None)
     assert created.status_code == 200, created.text
     course_id = created.json()["id"]
     assert created.json()["ready"] is False

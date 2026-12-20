@@ -13,6 +13,7 @@ from app.main import app
 from app.models import KcMessage, KcSession, Student
 from app.seed import seed
 from app.studio import DELETE_PASSWORD
+from tests.blocks_course import make_blocks_course
 
 client = TestClient(app)
 
@@ -64,17 +65,7 @@ def _student(name: str) -> str:
 
 
 def _open_session(student_id: str, code: str) -> tuple[str, str, str]:
-    created = client.post(
-        "/kc/courses",
-        json={
-            "code": code,
-            "title": "ZZ feedback course",
-            "description": "Tester notes.",
-            "audience": "9-11",
-            "kind": "mastery",
-            "minutes": None,
-        },
-    )
+    created = make_blocks_course(code=code, title="ZZ feedback course", description="Tester notes.", audience="9-11", kind="mastery", minutes=None)
     assert created.status_code == 200, created.text
     course_id = created.json()["id"]
     pushed = client.post(

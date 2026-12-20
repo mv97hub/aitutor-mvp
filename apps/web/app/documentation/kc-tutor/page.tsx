@@ -60,7 +60,7 @@ export default function KcTutorDocsPage() {
           KC Tutor, at <Link href="/kc-tutor">/kc-tutor</Link>, practices one component at a time by walking that
           component&apos;s blocks in order. The lesson is a chat. Questions and on-screen choices live in the thread.
           Settings is a button in the side column, separate from the lesson chat. It chooses the model from the same
-          list as KC Course Creator. gpt-4.1 is the default. The same settings dialog edits the child&apos;s Layer 2
+          list as KC Course Creator. GPT-6 Luna is the default. The same settings dialog edits the child&apos;s Layer 2
           persona settings: age, grade band, reading level, response length, expression style, explanation style,
           challenge appetite, communication tone, learning support, up to four interest tags, and specific favorites.
           How a block is taught stays on{" "}
