@@ -194,9 +194,20 @@ function schedulePostCloseTask(task: () => Promise<void>): void {
 }
 
 export async function POST(req: Request) {
-  let body: { sessionId?: string; answer?: string; model?: string; turnId?: string; revision?: number };
+  let body: {
+    sessionId?: string;
+    answer?: string;
+    model?: string;
+    turnId?: string;
+    revision?: number;
+    intent?: string;
+    itemId?: string;
+    checkId?: string;
+    choiceIndex?: number;
+    sureness?: string;
+  };
   try {
-    body = (await req.json()) as { sessionId?: string; answer?: string; model?: string; turnId?: string; revision?: number };
+    body = (await req.json()) as typeof body;
   } catch {
     return new Response("Expected JSON with sessionId and answer.", { status: 400 });
   }
@@ -229,7 +240,15 @@ export async function POST(req: Request) {
   try {
     bundle = await api<TurnBundle>(`/kc/tutor/sessions/${sessionId}/turn`, {
       method: "POST",
-      body: JSON.stringify(turnId ? { answer, turn_id: turnId, revision } : { answer }),
+      body: JSON.stringify({
+        answer,
+        ...(turnId ? { turn_id: turnId, revision } : {}),
+        ...(typeof body.intent === "string" ? { intent: body.intent } : {}),
+        ...(typeof body.itemId === "string" ? { item_id: body.itemId } : {}),
+        ...(typeof body.checkId === "string" ? { check_id: body.checkId } : {}),
+        ...(typeof body.choiceIndex === "number" ? { choice_index: body.choiceIndex } : {}),
+        ...(typeof body.sureness === "string" ? { sureness: body.sureness } : {}),
+      }),
     });
   } catch (error) {
     const message = error instanceof Error ? error.message : "Could not store the answer.";
@@ -255,7 +274,11 @@ export async function POST(req: Request) {
   const graded = typeof bundle.user_message === "string" ? bundle.user_message.trim() : "";
   const childLine = graded || answer;
   let decision: Decision | null = null;
+  let itemDecision: Record<string, unknown> | null = null;
+  let goalsUnreadable = false;
   let usage: ModelUsageCounts = readModelUsage(undefined);
+  const goalsTurn = bundle.recipe === "item_walk";
+  const started = Date.now();
   try {
     const result = await generateText({
       model: wrapLanguageModel({ model: languageModel(modelName), middleware: captureRequest }),
@@ -265,12 +288,24 @@ export async function POST(req: Request) {
       output: Output.object({ schema: jsonSchema(bundle.response_schema) }),
     });
     usage = readModelUsage(result.usage);
-    decision = asDecision(result.output);
-    if (!decision && result.text) {
-      try {
-        decision = asDecision(JSON.parse(result.text));
-      } catch {
-        decision = null;
+    if (goalsTurn) {
+      const raw = result.output && typeof result.output === "object" ? result.output : result.text ? JSON.parse(result.text) : null;
+      itemDecision = raw && typeof raw === "object" && !Array.isArray(raw) ? (raw as Record<string, unknown>) : null;
+      const reply = typeof itemDecision?.reply === "string" ? itemDecision.reply : "";
+      goalsUnreadable = replyUnreadable(reply);
+      decision = {
+        ...blankDecision(),
+        reply,
+        safety_flag: typeof itemDecision?.safety_flag === "string" ? itemDecision.safety_flag : "none",
+      };
+    } else {
+      decision = asDecision(result.output);
+      if (!decision && result.text) {
+        try {
+          decision = asDecision(JSON.parse(result.text));
+        } catch {
+          decision = null;
+        }
       }
     }
   } catch (error) {
@@ -279,6 +314,18 @@ export async function POST(req: Request) {
       return new Response(message, { status: 502 });
     }
     decision = blankDecision();
+  }
+  if (goalsTurn) {
+    console.info(
+      JSON.stringify({
+        event: "goals_tutor_call",
+        session_id: sessionId,
+        duration_ms: Date.now() - started,
+        input_tokens: usage.input_tokens ?? null,
+        cached_tokens: usage.cached_tokens ?? null,
+        output_tokens: usage.output_tokens ?? null,
+      }),
+    );
   }
   if (!decision || replyUnreadable(decision.reply)) {
     decision = blankDecision();
@@ -290,7 +337,20 @@ export async function POST(req: Request) {
       `/kc/tutor/sessions/${sessionId}/decision`,
       {
         method: "POST",
-        body: JSON.stringify(turnId ? { ...decision, turn_id: turnId } : decision),
+        body: JSON.stringify(
+          goalsTurn
+            ? {
+                reply: decision.reply,
+                decision: "stay",
+                safety_flag: decision.safety_flag,
+                reply_unreadable: goalsUnreadable || replyUnreadable(decision.reply),
+                item_decision: itemDecision,
+                ...(turnId ? { turn_id: turnId } : {}),
+              }
+            : turnId
+              ? { ...decision, turn_id: turnId }
+              : decision,
+        ),
       },
     );
   } catch (error) {
@@ -333,7 +393,7 @@ export async function POST(req: Request) {
     });
   });
   if (saved.replayed) return Response.json(saved);
-  if (saved.unit_complete && saved.graph2_judge_pending) {
+  if (!goalsTurn && saved.unit_complete && saved.graph2_judge_pending) {
     schedulePostCloseTask(async () => {
       await runPostCloseJudge(sessionId, modelName);
     });

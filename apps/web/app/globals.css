@@ -9462,3 +9462,15 @@ textarea.lib-comment-box:disabled,
   font-weight: 700;
   color: #142034;
 }
+
+.il-lesson, .il-panel, .il-check, .il-complete { display: grid; gap: 0.6rem; }
+.il-thread { display: grid; gap: 0.5rem; }
+.il-tutor, .il-child, .il-goal-line { margin: 0; padding: 0.6rem 0.8rem; border-radius: 0.6rem; background: var(--paper-2); }
+.il-child { justify-self: end; }
+.il-goal-line { color: var(--ink-soft); }
+.il-replies, .il-always, .il-options, .il-sure, .il-strip, .il-chips { display: flex; flex-wrap: wrap; gap: 0.4rem; }
+.il-chip { border: 1px solid var(--ink-soft); border-radius: 999px; padding: 0.15rem 0.5rem; font-style: normal; }
+.il-chip-on { background: var(--paper); }
+.il-ring { width: 3rem; height: 3rem; border-radius: 50%; border: 4px solid var(--ink-soft); }
+.il-panel { padding: 0.8rem; background: var(--paper-2); }
+.il-panel li { display: grid; gap: 0.2rem; margin: 0.4rem 0; }

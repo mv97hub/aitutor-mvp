@@ -6,6 +6,9 @@ import { KcBanner } from "@/components/KcBanner";
 import { KcDebugPanel } from "@/components/KcDebugPanel";
 import { LearnTutorAvatar } from "@/components/learn/art/KinderCharacters";
 import { KcLesson } from "@/components/learn/KcLesson";
+import { GoalsPanel } from "@/components/learn/items/GoalsPanel";
+import { ItemLesson } from "@/components/learn/items/ItemLesson";
+import { ProgressCard } from "@/components/learn/items/ProgressCard";
 import { LearnCourseBar, LearnQuestPanel, type TutorMood } from "@/components/learn/LearnQuestPanel";
 import { TesterFeedbackDialog } from "@/components/learn/TesterFeedbackDialog";
 import { UnitGuidebookDrawer } from "@/components/learn/path/UnitGuidebookDrawer";
@@ -759,6 +762,9 @@ export function KcTutor({
             />
           <div>
             <strong>{session.title}</strong>
+            {session.recipe === "item_walk" ? (
+              <span>{session.items ? `${session.items.core_shown} of ${session.items.core_total} goals` : "Learning goals"}</span>
+            ) : (
             <span>
               Step {Math.min((session.active_block_index ?? session.step) + 1, session.total_blocks || 1)} of{" "}
               {session.total_blocks || 1}
@@ -767,6 +773,7 @@ export function KcTutor({
                 ? ` (${session.requirements_done ?? 0}/${session.requirements_total} checks)`
                 : ""}
             </span>
+            )}
             <span
               className="learn-step-bar"
               role="progressbar"
@@ -786,7 +793,15 @@ export function KcTutor({
             <p>{error || (learnMode ? "This course is opening." : "A card opens one component.")}</p>
           </div>
         ) : null}
-        {session ? (
+        {session?.recipe === "item_walk" ? (
+          <ItemLesson
+            key={session.id}
+            session={session}
+            model={activeModel}
+            courseHref={coursePathHref || (learnMode ? `/learn/${studentId}/course/${courseId}` : "/learn")}
+            onSession={() => router.refresh()}
+          />
+        ) : session ? (
           <KcLesson
             key={session.id}
             session={session}
@@ -813,14 +828,24 @@ export function KcTutor({
           aria-label="This session"
           inert={debugOpen || undefined}
         >
-          <SessionPanels
-            progress={progress}
-            course={course}
-            session={session}
-            learner={learner}
-            tutorConfig={"kc_tutor_config" in activeTutor ? activeTutor.kc_tutor_config : undefined}
-            onSaved={() => router.refresh()}
-          />
+          {session?.recipe === "item_walk" && session.items ? (
+            <>
+              <GoalsPanel items={session.items} />
+              <ProgressCard items={session.items} />
+              <button type="button" onClick={openSettings}>
+                Tutor settings
+              </button>
+            </>
+          ) : (
+            <SessionPanels
+              progress={progress}
+              course={course}
+              session={session}
+              learner={learner}
+              tutorConfig={"kc_tutor_config" in activeTutor ? activeTutor.kc_tutor_config : undefined}
+              onSaved={() => router.refresh()}
+            />
+          )}
         </aside>
       ) : null}
       {debugOpen ? <KcDebugPanel variables={variables} turns={turns} /> : null}
