@@ -7540,6 +7540,23 @@ button.progress-card {
 .parent-review-activity-head div,
 .parent-review-add { display: flex; flex-wrap: wrap; gap: 8px; }
 
+.parent-review-goals {
+  display: grid;
+  gap: 12px;
+}
+
+.parent-review-goals h3 { margin: 8px 0 0; }
+
+.parent-review-goals input,
+.parent-review-goals textarea,
+.parent-review-goals select {
+  width: 100%;
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  font: inherit;
+}
+
 .parent-review-refine,
 .parent-review-proposal {
   display: grid;

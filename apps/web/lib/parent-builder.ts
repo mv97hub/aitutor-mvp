@@ -256,4 +256,5 @@ export type ParentBuilderCourse = {
   maker_name: string;
   publish_gaps: string[];
   lesson_format?: "blocks" | "items";
+  lessons?: { id: string; title: string; learning_spec?: Record<string, unknown> }[];
 };

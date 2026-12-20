@@ -194,6 +194,12 @@ class CourseStatement(BaseModel):
     text: str
 
 
+class ParentLessonOut(BaseModel):
+    id: uuid.UUID
+    title: str
+    learning_spec: dict = {}
+
+
 class ParentBuilderOut(BaseModel):
     id: uuid.UUID
     title: str
@@ -226,6 +232,11 @@ class ParentBuilderOut(BaseModel):
     maker_name: str = ""
     publish_gaps: list[str] = []
     lesson_format: str = "items"
+    lessons: list[ParentLessonOut] = []
+
+
+class ParentGoalsIn(BaseModel):
+    learning_spec: dict
 
 
 class PublishIn(BaseModel):
@@ -351,6 +362,8 @@ def _shell_payload(step: str, model: str, describe: dict, previous: dict, show_m
 def publish_gaps(db: Session, goal: KcGoal) -> list[str]:
     """Why this course cannot go on the children's list. No model is called."""
     problems = list(readiness_problems(db, goal))
+    if goal.lesson_format == "items":
+        return problems
     for node in load_targets(db, goal):
         flags = lesson_flags(node.blocks)
         if flags.get("placeholder"):
@@ -426,7 +439,60 @@ def _builder_out(db: Session, goal: KcGoal) -> ParentBuilderOut:
         maker_name=_maker_name(db, goal),
         publish_gaps=publish_gaps(db, goal),
         lesson_format=goal.lesson_format or "blocks",
+        lessons=_parent_lessons(db, goal),
     )
+
+
+def _parent_lessons(db: Session, goal: KcGoal) -> list[ParentLessonOut]:
+    """Lesson outcomes for the review screen. Steering mode stays off this payload."""
+    from app.item_spec import editor_spec
+
+    rows: list[ParentLessonOut] = []
+    for node in load_targets(db, goal):
+        spec = node.learning_spec if isinstance(getattr(node, "learning_spec", None), dict) else {}
+        rows.append(
+            ParentLessonOut(
+                id=node.id,
+                title=node.title,
+                learning_spec=editor_spec(spec, audience=goal.audience) if spec else {},
+            )
+        )
+    return rows
+
+
+def save_parent_lesson_goals(
+    db: Session, parent_id: uuid.UUID, course_id: uuid.UUID, node_id: uuid.UUID, body: ParentGoalsIn
+) -> dict:
+    """Store a parent's edit of one lesson's outcomes, key items, and depth lines."""
+    from app.item_creator import mark_goals_hand_edited
+    from app.item_spec import done_rule_of, editor_spec, spec_problems, store_spec
+
+    goal = _owned_course(db, parent_id, course_id)
+    if goal.lesson_format != "items":
+        raise HTTPException(status_code=422, detail="This course does not use learning goals.")
+    node = next((item for item in load_targets(db, goal) if item.id == node_id), None)
+    if node is None:
+        raise HTTPException(status_code=404, detail="That lesson is not on this course.")
+    spec = store_spec(body.learning_spec, audience=goal.audience)
+    outcomes = spec.get("outcomes") if isinstance(spec.get("outcomes"), list) else []
+    core = sum(1 for item in outcomes if isinstance(item, dict) and item.get("priority") == "core")
+    stretch = sum(1 for item in outcomes if isinstance(item, dict) and item.get("priority") == "stretch")
+    if core > 5:
+        raise HTTPException(status_code=422, detail="A lesson can have up to five must-have outcomes.")
+    if stretch > 2:
+        raise HTTPException(status_code=422, detail="A lesson can have up to two extra outcomes.")
+    node.learning_spec = spec
+    mark_goals_hand_edited(goal, str(node.id))
+    if goal.published_at is not None:
+        keep_parent_course_live(db, goal)
+    else:
+        goal.ready = False
+    db.flush()
+    return {
+        "learning_spec": editor_spec(spec, audience=goal.audience) if spec else {},
+        "problems": spec_problems(spec, list(goal.outcomes or []), done_rule_of(goal)),
+        "ready": bool(goal.ready),
+    }
 
 
 def parent_builder(db: Session, parent_id: uuid.UUID, course_id: uuid.UUID) -> ParentBuilderOut:

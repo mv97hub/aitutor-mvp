@@ -76,7 +76,7 @@ export function briefIsStale(
 export function describeGreeting(childName: string | null | undefined): string {
   const name = (childName ?? "").trim();
   if (name) {
-    return `What would you like ${name} to learn? A sentence or two is enough. You can also paste a syllabus.`;
+    return `What should ${name} be able to do at the end? A sentence or two is enough. You can also paste a syllabus.`;
   }
-  return "What should your child learn? A sentence or two is enough. You can also paste a syllabus.";
+  return "What should your child be able to do at the end? A sentence or two is enough. You can also paste a syllabus.";
 }

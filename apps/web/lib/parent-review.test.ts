@@ -80,3 +80,26 @@ test("the review page shows the type, the edits, and a read-only preview", () =>
   assert.match(text, /activities/);
   assert.doesNotMatch(text, /from "ai"|@ai-sdk|stage: "blueprint"/);
 });
+
+test("the parent review edits component outcomes and depth lines", () => {
+  const review = readFileSync(new URL("../components/parent/builder/ParentReview.tsx", import.meta.url), "utf8");
+  const editor = readFileSync(new URL("../components/parent/builder/ParentGoalsReview.tsx", import.meta.url), "utf8");
+  const build = readFileSync(new URL("../components/parent/builder/ParentBuild.tsx", import.meta.url), "utf8");
+  assert.match(review, /ParentGoalsReview/);
+  assert.match(editor, /Finish depth/);
+  assert.match(editor, /Basic/);
+  assert.match(editor, /Deeper/);
+  assert.match(editor, /Expert/);
+  assert.match(editor, /Key items/);
+  assert.match(editor, /Add an outcome/);
+  assert.match(editor, /As a child sees it/);
+  assert.match(editor, /Key success/);
+  assert.match(editor, /\/goals/);
+  assert.doesNotMatch(editor, /Course outcomes/);
+  assert.doesNotMatch(editor, /Recall/);
+  assert.doesNotMatch(editor, /Child text/);
+  assert.doesNotMatch(editor, /Statement/);
+  assert.doesNotMatch(editor, /Fixed check/);
+  assert.match(build, /Lesson goals/);
+  assert.doesNotMatch(build, /Lesson activities/);
+});
