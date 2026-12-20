@@ -807,6 +807,8 @@ export function KcTutor({
             onSession={(next) => setSession(next)}
             goDeeper={goDeeper}
             onGoDeeperHandled={() => setGoDeeper(null)}
+            learnMode={learnMode}
+            voiceSuspended={feedbackOpen}
           />
         ) : session ? (
           <KcLesson

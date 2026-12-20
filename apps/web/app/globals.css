@@ -9566,8 +9566,14 @@ textarea.lib-comment-box:disabled,
 }
 .il-thread { display: grid; gap: 0.5rem; }
 .il-tutor, .il-child, .il-goal-line { margin: 0; padding: 0.6rem 0.8rem; border-radius: 0.6rem; background: var(--paper-2); }
+.il-tutor { display: grid; gap: 0.35rem; }
+.il-tutor .speech-listen-group { justify-self: start; }
+.il-tutor p, .il-child p { margin: 0; }
 .il-waiting { color: var(--ink-soft); font-style: italic; }
 .il-child { justify-self: end; }
+.il-check-voice { display: grid; gap: 0.4rem; }
+.il-composer-row { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem; }
+.il-lesson form { display: grid; gap: 0.45rem; }
 .il-goal-line { color: var(--ink-soft); }
 .il-replies, .il-always, .il-sure, .il-strip, .il-chips { display: flex; flex-wrap: wrap; gap: 0.4rem; }
 .il-options { display: grid; gap: 0.4rem; }
