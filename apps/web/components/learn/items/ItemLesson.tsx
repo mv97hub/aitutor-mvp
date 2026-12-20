@@ -109,6 +109,7 @@ export function ItemLesson({
   const entries = chatEntries(live.messages, items?.notes ?? []);
   const lastAssistant = [...live.messages].reverse().find((message) => message.role === "assistant");
   const answeredCheck = items?.open_check ? null : answeredCheckCard(items?.last_check);
+  const showReplies = Boolean(items && lastAssistant && live.status !== "completed" && !items.open_check);
 
   return (
     <div className="il-lesson">
@@ -127,33 +128,36 @@ export function ItemLesson({
             </p>
           ),
         )}
+        {items?.open_check && live.status !== "completed" ? (
+          <QuickCheckCard
+            key={items.open_check.id}
+            check={items.open_check}
+            last={items.last_check}
+            goals={items.goals}
+            disabled={busy}
+            onAnswer={(choiceIndex, sureness, text) =>
+              void send(text, { checkId: items.open_check?.id, choiceIndex, sureness })
+            }
+          />
+        ) : answeredCheck && live.status !== "completed" ? (
+          <QuickCheckCard
+            key={answeredCheck.id}
+            check={answeredCheck}
+            last={items?.last_check}
+            goals={items?.goals ?? []}
+            disabled
+            onAnswer={() => undefined}
+          />
+        ) : null}
+        {showReplies && items ? (
+          <ReplyButtons
+            buttons={items.buttons}
+            goals={items.goals}
+            disabled={busy}
+            onPick={(button) => void send(button.label, { intent: button.intent, itemId: button.item_id || undefined })}
+          />
+        ) : null}
       </div>
-      {items && lastAssistant && live.status !== "completed" ? (
-        <ReplyButtons
-          buttons={items.buttons}
-          disabled={busy}
-          onPick={(button) => void send(button.label, { intent: button.intent, itemId: button.item_id || undefined })}
-        />
-      ) : null}
-      {items?.open_check && live.status !== "completed" ? (
-        <QuickCheckCard
-          key={items.open_check.id}
-          check={items.open_check}
-          last={items.last_check}
-          disabled={busy}
-          onAnswer={(choiceIndex, sureness, text) =>
-            void send(text, { checkId: items.open_check?.id, choiceIndex, sureness })
-          }
-        />
-      ) : answeredCheck && live.status !== "completed" ? (
-        <QuickCheckCard
-          key={answeredCheck.id}
-          check={answeredCheck}
-          last={items?.last_check}
-          disabled
-          onAnswer={() => undefined}
-        />
-      ) : null}
       {items?.ready_to_close && live.status !== "completed" ? (
         <button type="button" className="il-finish" disabled={busy} onClick={() => void finish()}>
           Finish topic

@@ -6046,6 +6046,14 @@ a.ds-row { text-decoration: none; }
 
 .progress-map { min-width: 0; }
 
+.progress-goals { min-width: 0; }
+.progress-goals h3 { margin: 0.8rem 0 0.2rem; font-size: 1rem; }
+.progress-goals p { margin: 0 0 0.4rem; color: var(--ink-soft); }
+.progress-goals ul { margin: 0 0 0.8rem; padding: 0; list-style: none; display: grid; gap: 0.7rem; }
+.progress-goals li { display: grid; gap: 0.15rem; }
+.progress-goals li span { color: var(--ink-soft); font-size: 0.86rem; }
+.progress-goals label { display: flex; align-items: center; gap: 0.4rem; font-size: 0.86rem; }
+
 .progress-page .kc-progress-viewport {
   max-height: min(62vh, 560px);
 }
@@ -9504,7 +9512,7 @@ textarea.lib-comment-box:disabled,
   color: #142034;
 }
 
-.il-lesson, .il-panel, .il-check, .il-complete { display: grid; gap: 0.6rem; }
+.il-lesson, .il-panel, .il-check, .il-complete { display: grid; gap: 0.6rem; align-content: start; }
 .ds-stage > .il-lesson,
 .learn-mobile-chat > .il-lesson {
   flex: 1 1 0%;
@@ -9518,9 +9526,30 @@ textarea.lib-comment-box:disabled,
 .il-tutor, .il-child, .il-goal-line { margin: 0; padding: 0.6rem 0.8rem; border-radius: 0.6rem; background: var(--paper-2); }
 .il-child { justify-self: end; }
 .il-goal-line { color: var(--ink-soft); }
-.il-replies, .il-always, .il-options, .il-sure, .il-strip, .il-chips { display: flex; flex-wrap: wrap; gap: 0.4rem; }
+.il-replies, .il-always, .il-sure, .il-strip, .il-chips { display: flex; flex-wrap: wrap; gap: 0.4rem; }
+.il-options { display: grid; gap: 0.4rem; }
 .il-chip { border: 1px solid var(--ink-soft); border-radius: 999px; padding: 0.15rem 0.5rem; font-style: normal; }
 .il-chip-on { background: var(--paper); }
+.il-next { display: grid; gap: 0.4rem; }
+.il-next-label { margin: 0; font-size: 0.78rem; letter-spacing: 0.04em; text-transform: uppercase; color: var(--ink-soft); }
+.il-replies button, .il-always button, .il-sure button, .il-options button {
+  border: 1px solid #d7cbb8;
+  border-radius: 999px;
+  background: #fff;
+  padding: 0.4rem 0.75rem;
+}
+.il-replies button { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 0.35rem; text-align: left; }
+.il-always button { border-radius: 999px; }
+.il-options button { border-radius: 0.7rem; width: 100%; }
+.il-reply-num { font-weight: 700; }
+.il-reply-outcome, .il-reply-tag, .il-check-for { color: var(--ink-soft); font-size: 0.82rem; }
+.il-reply-tag { border: 1px solid var(--ink-soft); border-radius: 999px; padding: 0.05rem 0.4rem; }
+.il-check { padding: 0.8rem; background: var(--paper-2); border-radius: 0.6rem; }
+.il-check-question { margin: 0; font-weight: 700; }
+.il-options button { display: grid; grid-template-columns: auto 1fr auto; gap: 0.5rem; align-items: center; text-align: left; }
+.il-letter { font-weight: 700; }
+.il-mark, .il-check-result { font-weight: 700; }
+.il-complete li { display: grid; gap: 0.15rem; }
 .il-ring {
   width: 3rem;
   height: 3rem;

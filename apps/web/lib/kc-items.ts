@@ -19,10 +19,12 @@ export type KcItemsPayload = {
     id: string;
     question?: string;
     options?: string[];
+    item_ids?: string[];
     picked_index: number;
     correct: boolean;
     correct_index: number;
     counted: string;
+    sureness?: string;
   };
   buttons: { id: string; label: string; intent: string; item_id: string }[];
   signals: { key: string; label: string; value: number }[];
@@ -47,7 +49,7 @@ export function answeredCheckCard(
   last: KcItemsPayload["last_check"] | undefined,
 ): NonNullable<KcItemsPayload["open_check"]> | null {
   if (!last?.question || !last.options?.length) return null;
-  return { id: last.id, question: last.question, options: last.options, item_ids: [] };
+  return { id: last.id, question: last.question, options: last.options, item_ids: last.item_ids ?? [] };
 }
 
 export function goalStateLabel(status: string): string {
@@ -55,6 +57,36 @@ export function goalStateLabel(status: string): string {
   if (status === "shown_with_help") return "Got it with a hint";
   if (status === "working") return "Working on it";
   return "Not yet";
+}
+
+export function howOutcomeWasMet(status: string): string {
+  if (status === "shown") return "On your own";
+  if (status === "shown_with_help") return "With a hint";
+  if (status === "working") return "Working on it";
+  return "Not yet";
+}
+
+export function intentTag(intent: string): string {
+  if (intent === "check") return "quick quiz";
+  if (intent === "example") return "worked example";
+  if (intent === "deeper") return "dig deeper";
+  if (intent === "again" || intent === "explain") return "explain";
+  if (intent === "wonder") return "question";
+  if (intent === "explore_wonder") return "explore";
+  if (intent === "save_wonder") return "save";
+  if (intent === "continue") return "back";
+  if (intent === "stuck") return "hint";
+  return "";
+}
+
+export function outcomeText(goals: { id: string; text: string }[], itemIds: string[] | undefined): string {
+  const id = (itemIds ?? []).find(Boolean);
+  if (!id) return "";
+  return goals.find((goal) => goal.id === id)?.text ?? "";
+}
+
+export function wonderOfferOpen(buttons: { intent: string }[]): boolean {
+  return buttons.some((button) => button.intent === "save_wonder" || button.intent === "explore_wonder");
 }
 
 export type ChatEntry =
