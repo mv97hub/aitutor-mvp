@@ -21,7 +21,7 @@ from app.models import (
     StudioSettings,
 )
 from app.seed import seed
-from app.studio import description_is_specific, rejection_reply
+from app.studio import DEFAULT_STUDIO_MODEL, description_is_specific, rejection_reply
 
 client = TestClient(app)
 
@@ -31,6 +31,7 @@ QUIZ_REVISION = Path(__file__).resolve().parents[1] / "alembic" / "versions" / "
 LIFT_REVISION = Path(__file__).resolve().parents[1] / "alembic" / "versions" / "012_quests_on_course.py"
 TILDE_REVISION = Path(__file__).resolve().parents[1] / "alembic" / "versions" / "021_deepseek_tilde_model.py"
 LUNA_REVISION = Path(__file__).resolve().parents[1] / "alembic" / "versions" / "035_gpt6_luna_model.py"
+STUDIO_LUNA_DEFAULT_REVISION = Path(__file__).resolve().parents[1] / "alembic" / "versions" / "062_studio_luna_default.py"
 
 
 def _wipe(code: str) -> None:
@@ -46,8 +47,8 @@ def _restore_model() -> None:
     db = SessionLocal()
     try:
         row = db.get(StudioSettings, "default")
-        if row is not None and row.model != "gpt-4o-mini":
-            row.model = "gpt-4o-mini"
+        if row is not None and row.model != "gpt-6-luna":
+            row.model = "gpt-6-luna"
             db.commit()
     finally:
         db.close()
@@ -136,6 +137,18 @@ def test_luna_revision_allows_gpt6_luna_and_resets_it_on_downgrade() -> None:
     assert "gpt-4o-mini" in text
     assert "_WITH_LUNA" in upgrade
     assert "UPDATE" not in upgrade
+    assert "drop_table" not in upgrade
+    assert "WHERE model = 'gpt-6-luna'" in downgrade
+    assert "gpt-4o-mini" in downgrade
+
+
+def test_studio_luna_default_revision_moves_only_the_previous_default() -> None:
+    text = STUDIO_LUNA_DEFAULT_REVISION.read_text()
+    upgrade = text.split("def upgrade")[1].split("def downgrade")[0]
+    downgrade = text.split("def downgrade")[1]
+    assert DEFAULT_STUDIO_MODEL == "gpt-6-luna"
+    assert "WHERE model = 'gpt-4o-mini'" in upgrade
+    assert "gpt-6-luna" in upgrade
     assert "drop_table" not in upgrade
     assert "WHERE model = 'gpt-6-luna'" in downgrade
     assert "gpt-4o-mini" in downgrade
@@ -659,7 +672,7 @@ def test_tutor_seed_leaves_every_studio_row() -> None:
         db.execute(delete(StudioCourse).where(StudioCourse.code == "ZZSEED"))
         row = db.get(StudioSettings, "default")
         if row is not None:
-            row.model = "gpt-4o-mini"
+            row.model = "gpt-6-luna"
         db.commit()
         db.close()
 

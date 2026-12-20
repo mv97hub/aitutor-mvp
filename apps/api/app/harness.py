@@ -44,6 +44,7 @@ from app.kc import course_out, load_targets, mark_ready, open_session
 from app.kc import _block_context
 from app.kc_course_io import SCHEMA, _BLOCK_EXAMPLES, import_new_course
 from app.models import (
+    DEFAULT_TUTOR_MODEL,
     TUTOR_MODELS,
     AiSafetyEvent,
     HarnessChat,
@@ -262,7 +263,7 @@ def normalize_plan(raw: dict) -> dict:
         "course_ids": [str(item) for item in raw.get("course_ids") or []],
         "component_ids": [str(item) for item in raw.get("component_ids") or []],
         "tutor_models": _models(raw.get("tutor_models") or raw.get("tutor_model"), label="Tutor model"),
-        "child_model": _one_model(raw.get("child_model"), default="gpt-4.1-mini", label="Child model"),
+        "child_model": _one_model(raw.get("child_model"), default=DEFAULT_TUTOR_MODEL, label="Child model"),
         "behavior": behavior,
         "tutor_profile_ids": [str(item) for item in raw.get("tutor_profile_ids") or [] if str(item).strip()],
         "iterations": iterations,

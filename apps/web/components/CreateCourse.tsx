@@ -5,7 +5,7 @@ import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "rea
 
 import { BrandMark } from "@/components/BrandMark";
 import { api } from "@/lib/api";
-import { STUDIO_MODELS, kcModelLabel } from "@/lib/kc-models";
+import { GPT6_LUNA_MODEL, STUDIO_MODELS, kcModelLabel } from "@/lib/kc-models";
 import {
   AGE_BANDS,
   DEPTHS,
@@ -303,7 +303,7 @@ export function CreateCourse() {
   const [savedNote, setSavedNote] = useState<string | null>(null);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [coursesOpen, setCoursesOpen] = useState(false);
-  const [modelDraft, setModelDraft] = useState("gpt-4o-mini");
+  const [modelDraft, setModelDraft] = useState(GPT6_LUNA_MODEL);
   const [popup, setPopup] = useState<Popup | null>(null);
   const endRef = useRef<HTMLDivElement>(null);
 
@@ -698,11 +698,11 @@ export function CreateCourse() {
             aria-haspopup="dialog"
             aria-expanded={settingsOpen}
             onClick={() => {
-              setModelDraft(settings?.model ?? "gpt-4o-mini");
+              setModelDraft(settings?.model ?? GPT6_LUNA_MODEL);
               setSettingsOpen(true);
             }}
           >
-            Model · {kcModelLabel(settings?.model ?? "gpt-4o-mini")}
+            Model · {kcModelLabel(settings?.model ?? GPT6_LUNA_MODEL)}
           </button>
         </div>
       </aside>
