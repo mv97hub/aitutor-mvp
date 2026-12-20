@@ -114,8 +114,8 @@ def goals_bundle(
     }
 
 
-def clean_goals_result(result: object, outcomes: list[dict] | None, rule: dict) -> dict:
-    spec = store_spec(result)
+def clean_goals_result(result: object, outcomes: list[dict] | None, rule: dict, audience: object = None) -> dict:
+    spec = store_spec(result, audience=audience)
     problems = spec_problems(spec, outcomes, rule)
     if problems:
         raise ValueError(" ".join(problems[:3]))

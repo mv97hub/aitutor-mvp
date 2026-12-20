@@ -11,6 +11,8 @@ from app.item_spec import (
     course_problems,
     depth_from_verb,
     derive_claims,
+    finish_depth_from_audience,
+    read_spec,
     spec_problems,
     steering_mode_of,
     store_spec,
@@ -243,3 +245,74 @@ def test_clean_spec_trims_and_drops_unknown_keys() -> None:
     assert cleaned["outcomes"] == []
     assert cleaned["items"] == []
     assert stored["version"] == 2
+
+
+def _current_lesson() -> dict:
+    """Today's version 2 lesson: outcomes with a grading line, string key items."""
+    spec = convert_spec(_fixture())
+    spec["key_items"] = list(KEY_ITEMS)
+    for item in spec["outcomes"]:
+        item.pop("basic", None)
+        item.pop("deeper", None)
+        item.pop("expert", None)
+    spec.pop("finish_depth", None)
+    return spec
+
+
+def test_a_current_lesson_converts_depth_lines_and_object_key_items() -> None:
+    current = _current_lesson()
+    assert current["key_items"] == KEY_ITEMS
+    assert "basic" not in current["outcomes"][0]
+    converted = convert_spec(current, audience="12-14")
+    assert converted["finish_depth"] == "deeper"
+    first = converted["outcomes"][0]
+    assert first["basic"] == first["success"]["line"]
+    assert first["deeper"] == ""
+    assert first["expert"] == ""
+    assert converted["key_items"] == [
+        {"text": KEY_ITEMS[0], "basic": "", "deeper": "", "expert": ""},
+        {"text": KEY_ITEMS[1], "basic": "", "deeper": "", "expert": ""},
+        {"text": KEY_ITEMS[2], "basic": "", "deeper": "", "expert": ""},
+    ]
+    runtime = read_spec(current, audience="9-11")
+    assert runtime["key_items"] == KEY_ITEMS
+    assert runtime["outcomes"][0]["basic"] == runtime["outcomes"][0]["success"]["line"]
+    stored_objects = convert_spec(converted, audience="12-14")
+    assert read_spec(stored_objects)["key_items"] == KEY_ITEMS
+    assert spec_problems(converted, [], RULE) == []
+
+
+def test_finish_depth_starts_from_the_course_audience() -> None:
+    assert finish_depth_from_audience("6-8") == "basic"
+    assert finish_depth_from_audience("9-11") == "basic"
+    assert finish_depth_from_audience("12-14") == "deeper"
+    assert finish_depth_from_audience("15-17") == "deeper"
+    assert finish_depth_from_audience("university") == "expert"
+    lesson = _current_lesson()
+    assert convert_spec(lesson, audience="9-11")["finish_depth"] == "basic"
+    assert convert_spec(lesson, audience="15-17")["finish_depth"] == "deeper"
+    kept = convert_spec({**convert_spec(lesson, audience="9-11"), "finish_depth": "expert"}, audience="9-11")
+    assert kept["finish_depth"] == "expert"
+
+
+def test_old_string_key_items_still_read() -> None:
+    lesson = {
+        "version": 2,
+        "big_question": "How can a sound make a dog's mouth water?",
+        "outcomes": [
+            {
+                "id": "g1",
+                "text": "Name the four parts of classical conditioning in an example.",
+                "kind": "fact",
+                "target_level": 1,
+                "priority": "core",
+                "success": {"line": "Each part is named in the example.", "checks": ["Names all four parts."]},
+            }
+        ],
+        "key_items": ["Bell", "Food", "Pairing"],
+    }
+    stored = store_spec(lesson)
+    assert [item["text"] for item in stored["key_items"]] == ["Bell", "Food", "Pairing"]
+    assert stored["outcomes"][0]["basic"] == "Each part is named in the example."
+    assert read_spec(lesson)["key_items"] == ["Bell", "Food", "Pairing"]
+    assert read_spec(stored)["key_items"] == ["Bell", "Food", "Pairing"]

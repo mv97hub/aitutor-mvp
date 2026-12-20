@@ -475,6 +475,8 @@ def _store_graph(db: Session, goal: KcGoal, units: list[dict], *, replace: bool)
     for unit in units:
         for item in unit["components"]:
             node = _write_node(db, item, by_code, on_course)
+            if goal.lesson_format == "items" and isinstance(node.learning_spec, dict) and node.learning_spec:
+                node.learning_spec = store_spec(node.learning_spec, audience=goal.audience)
             on_course.add(str(node.id))
             _sync_edges(db, node)
             if str(node.id) not in ordered:
@@ -662,7 +664,7 @@ def export_course(db: Session, goal: KcGoal) -> dict:
                 continue
             code = str(item.get("code") or "")
             node = by_code.get(code)
-            components.append(_export_component(item, node, notes.get(code, "")))
+            components.append(_export_component(item, node, notes.get(code, ""), audience=goal.audience))
             if node is not None:
                 seen.add(str(node.id))
         if components:
@@ -675,7 +677,7 @@ def export_course(db: Session, goal: KcGoal) -> dict:
             {
                 "title": _UNGROUPED_TITLE,
                 "summary": "",
-                "components": [_export_component({}, node, node.description or "") for node in extras],
+                "components": [_export_component({}, node, node.description or "", audience=goal.audience) for node in extras],
             }
         )
     return {
@@ -700,7 +702,7 @@ def export_course(db: Session, goal: KcGoal) -> dict:
     }
 
 
-def _export_component(item: dict, node: KcNode | None, description: str) -> dict:
+def _export_component(item: dict, node: KcNode | None, description: str, audience: object = None) -> dict:
     standards = list(node.standards or []) if node is not None else list(item.get("standards") or [])
     prerequisites = list(node.prerequisite_codes or []) if node is not None else list(item.get("prerequisites") or item.get("prerequisite_codes") or [])
     return {
@@ -718,8 +720,8 @@ def _export_component(item: dict, node: KcNode | None, description: str) -> dict
         "mastery_spec": _stored_spec(node) if node is not None else (
             item.get("mastery_spec") if isinstance(item.get("mastery_spec"), dict) else {}
         ),
-        "learning_spec": store_spec(getattr(node, "learning_spec", None) or {}) if node is not None else (
-            store_spec(item.get("learning_spec")) if isinstance(item.get("learning_spec"), dict) else {}
+        "learning_spec": store_spec(getattr(node, "learning_spec", None) or {}, audience=audience) if node is not None else (
+            store_spec(item.get("learning_spec"), audience=audience) if isinstance(item.get("learning_spec"), dict) else {}
         ),
         "blocks": _public_blocks(node),
     }
