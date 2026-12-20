@@ -318,6 +318,11 @@ class TurnIn(BaseModel):
     answer: str
     turn_id: str | None = None
     revision: int | None = None
+    intent: str | None = None
+    item_id: str | None = None
+    check_id: str | None = None
+    choice_index: int | None = None
+    sureness: str | None = None
 
 
 class DecisionIn(BaseModel):
@@ -343,6 +348,7 @@ class DecisionIn(BaseModel):
     safety_flag: str = "none"
     reply_unreadable: bool = False
     turn_id: str | None = None
+    item_decision: dict | None = None
 
 
 class SpeechIn(BaseModel):
@@ -352,6 +358,7 @@ class SpeechIn(BaseModel):
     turn_id: str | None = None
     revision: int | None = None
     phase: str = ""
+    item_decision: dict | None = None
 
 
 @router.get("/kc/courses")
@@ -1080,6 +1087,7 @@ def post_tutor_speech(session_id: uuid.UUID, body: SpeechIn, db: Session = Depen
             content=body.content,
             generated_mcq=body.generated_mcq,
             safety_flag=body.safety_flag,
+            item_decision=body.item_decision,
         )
     return record_speech(
         db,
@@ -1087,6 +1095,7 @@ def post_tutor_speech(session_id: uuid.UUID, body: SpeechIn, db: Session = Depen
         body.content,
         body.generated_mcq,
         body.safety_flag,
+        body.item_decision,
     )
 
 
@@ -1098,12 +1107,31 @@ def post_tutor_turn(session_id: uuid.UUID, body: TurnIn, db: Session = Depends(g
         body.answer,
         body.turn_id,
         body.revision,
+        body.intent,
+        body.item_id,
+        body.check_id,
+        body.choice_index,
+        body.sureness,
     )
 
 
 @router.post("/kc/tutor/sessions/{session_id}/decision")
 def post_tutor_decision(session_id: uuid.UUID, body: DecisionIn, db: Session = Depends(get_db)) -> dict:
     return apply_decision(db, _session_or_404(db, session_id), body.model_dump())
+
+
+class FinishIn(BaseModel):
+    revision: int
+
+
+@router.post("/kc/tutor/sessions/{session_id}/items/finish")
+def post_items_finish(session_id: uuid.UUID, body: FinishIn, db: Session = Depends(get_db)) -> dict:
+    from app.item_loop import finish_item_session
+
+    session = _session_or_404(db, session_id)
+    if session.recipe != "item_walk":
+        raise HTTPException(status_code=422, detail="This session is not a goals lesson.")
+    return finish_item_session(db, session, body.revision)
 
 
 @router.get("/kc/sessions", response_model=list[KcChatSummary])

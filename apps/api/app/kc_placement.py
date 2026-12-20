@@ -182,6 +182,26 @@ def _extract_node_check(node: KcNode, *, for_warmup: bool = False) -> dict:
     `expected_summary`); always strip via `_public_check()` before returning to clients.
     """
     blocks = node.blocks if isinstance(node.blocks, list) else []
+    spec = node.learning_spec if isinstance(getattr(node, "learning_spec", None), dict) else {}
+    fixed = spec.get("fixed_check") if isinstance(spec.get("fixed_check"), dict) else None
+    if fixed and not blocks:
+        options = [str(option) for option in (fixed.get("options") or []) if str(option).strip()]
+        try:
+            answer_index = int(fixed.get("answer_index"))
+        except (TypeError, ValueError):
+            answer_index = -1
+        if fixed.get("question") and len(options) >= 2 and 0 <= answer_index < len(options):
+            choices = [{"id": f"opt_{index + 1}", "text": text} for index, text in enumerate(options)]
+            correct = choices[answer_index]
+            return {
+                "prompt": str(fixed.get("question") or ""),
+                "input_mode": "choice",
+                "choices": choices,
+                "expected_choice_id": correct["id"],
+                "expected_phrases": [correct["text"], str(node.core_truth or "")],
+                "expected_summary": correct["text"],
+                "source_block_type": "mcq",
+            }
 
     # 1. For warmups, prefer an authored retrieval_check block first.
     if for_warmup:

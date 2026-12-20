@@ -1,0 +1,409 @@
+"""Goals lesson turns, with scripted tutor objects and no model call."""
+
+import json
+
+from fastapi.testclient import TestClient
+
+from app.database import SessionLocal
+from app.main import app
+from app.models import KcEvidence, KcGoal, KcSession
+from app.parents import session_star_unit
+from tests.test_item_creator import FIXTURE, OUTCOMES, _push
+from tests.test_kc import _clear_progress, _storm, _wipe_zz
+
+client = TestClient(app)
+
+
+def _spec() -> dict:
+    return json.loads(FIXTURE.read_text())
+
+
+def _ready(code: str = "zz-item-loop") -> tuple[str, str]:
+    created = client.post(
+        "/kc/courses",
+        json={"code": code, "title": "ZZ item loop", "audience": "12-14", "kind": "mastery", "lesson_format": "items"},
+    )
+    assert created.status_code == 200, created.text
+    course_id = created.json()["id"]
+    assert client.put(f"/kc/courses/{course_id}/outcomes", json={"outcomes": OUTCOMES}).status_code == 200
+    node_id = _push(course_id, f"{code}-1", "Classical conditioning")
+    stored = client.post(f"/kc/nodes/{node_id}/lesson", json={"result": _spec()})
+    assert stored.status_code == 200, stored.text
+    ready = client.post(f"/kc/courses/{course_id}/ready")
+    assert ready.status_code == 200, ready.text
+    return course_id, node_id
+
+
+def _open(course_id: str, node_id: str) -> dict:
+    storm = _storm()
+    opened = client.post(
+        "/kc/tutor/sessions",
+        json={"student_id": str(storm.id), "course_id": course_id, "kc_id": node_id},
+    )
+    assert opened.status_code == 200, opened.text
+    return opened.json()
+
+
+def _speak(session_id: str) -> dict:
+    spoken = client.post(
+        f"/kc/tutor/sessions/{session_id}/speech",
+        json={"content": "Hello. How can a sound make a dog's mouth water?", "item_decision": {"suggestions": []}},
+    )
+    assert spoken.status_code == 200, spoken.text
+    return spoken.json()
+
+
+def _turn(session_id: str, answer: str, turn_id: str, **extra) -> dict:
+    revision = client.get(f"/kc/tutor/sessions/{session_id}").json()["revision"]
+    turned = client.post(
+        f"/kc/tutor/sessions/{session_id}/turn",
+        json={"answer": answer, "turn_id": turn_id, "revision": revision, **extra},
+    )
+    assert turned.status_code == 200, turned.text
+    return turned.json()
+
+
+def _decide(session_id: str, turn_id: str, reply: str, item_decision: dict | None = None, **extra) -> dict:
+    body = {"reply": reply, "decision": "stay", "turn_id": turn_id, "item_decision": item_decision or {"reply": reply}, **extra}
+    decided = client.post(f"/kc/tutor/sessions/{session_id}/decision", json=body)
+    assert decided.status_code == 200, decided.text
+    return decided.json()
+
+
+def _check(goal: str, purpose: str, question: str, answer: str) -> dict:
+    options = [answer, "Something else entirely", "A third option here"]
+    return {
+        "present": True,
+        "item_ids": [goal],
+        "purpose": purpose,
+        "question": question,
+        "options": options,
+        "answer_text": answer,
+        "why": "This option matches the lesson.",
+        "correct_index": 0,
+    }
+
+
+def test_scripted_lesson_reaches_known_and_the_course_page_shows_it_complete() -> None:
+    _wipe_zz()
+    storm = _storm()
+    _clear_progress(storm.id)
+    course_id, node_id = _ready("zz-item-play")
+    try:
+        progress = client.get(f"/kc/tutor/courses/{course_id}", params={"student_id": str(storm.id)})
+        assert progress.status_code == 200, progress.text
+        unit = next(item for item in progress.json()["units"] if item["id"] == node_id)
+        assert unit["status"] == "not_started"
+        opened = _open(course_id, node_id)
+        session_id = opened["id"]
+        assert opened["recipe"] == "item_walk"
+        assert "steering_mode" not in opened
+        assert "key_index" not in json.dumps(opened)
+        again = _open(course_id, node_id)
+        assert again["id"] == session_id
+        _speak(session_id)
+        progress = client.get(f"/kc/tutor/courses/{course_id}", params={"student_id": str(storm.id)}).json()
+        unit = next(item for item in progress["units"] if item["id"] == node_id)
+        assert unit["status"] == "in_progress"
+
+        steps = [
+            ("g1", "recall", "After training, what is the bell in this lesson?", "The conditioned stimulus", "The bell is the conditioned stimulus."),
+            ("g2", "recall", "What happens when the bell is paired with food?", "The bell comes to cause the response", "The neutral stimulus is paired with the unconditioned stimulus again and again."),
+            ("g3", "new_case", "A new kennel bell rings and dinner never comes. What happens next?", "The response weakens over time", "The response weakens and can return after a rest."),
+        ]
+        turn_no = 0
+        for goal, purpose, question, answer, child in steps:
+            turn_no += 1
+            _turn(session_id, child, f"play-{turn_no}")
+            decided = _decide(
+                session_id,
+                f"play-{turn_no}",
+                "Here is a quick check.",
+                {"reply": "Here is a quick check.", "move": "mcq", "item_ids": [goal], "quick_check": _check(goal, purpose, question, answer), "seen": {}},
+            )
+            check = decided["items"]["open_check"]
+            picked = check["options"].index(answer)
+            turn_no += 1
+            _turn(session_id, answer, f"play-{turn_no}", check_id=check["id"], choice_index=picked, sureness="pretty_sure")
+            _decide(session_id, f"play-{turn_no}", "That check is marked.", {"reply": "That check is marked.", "move": "chat", "seen": {}})
+
+        turn_no += 1
+        own = "The bell is paired with food until the dog salivates when it hears the bell alone."
+        _turn(session_id, own, f"play-{turn_no}")
+        decided = _decide(
+            session_id,
+            f"play-{turn_no}",
+            "Say a little more if you want.",
+            {
+                "reply": "Say a little more if you want.",
+                "move": "chat",
+                "seen": {
+                    "goals": [
+                        {
+                            "item_id": "g2",
+                            "checks_met": [True, True],
+                            "own_words_met": True,
+                            "quote": "paired with food",
+                            "misconception_id": "",
+                            "level": 2,
+                        }
+                    ]
+                },
+            },
+        )
+        assert decided["items"]["ready_to_close"] is True
+        finished = client.post(f"/kc/tutor/sessions/{session_id}/items/finish", json={"revision": decided["revision"]})
+        assert finished.status_code == 200, finished.text
+        assert finished.json()["items"]["finished"]["verdict"] == "known"
+        progress = client.get(f"/kc/tutor/courses/{course_id}", params={"student_id": str(storm.id)}).json()
+        unit = next(item for item in progress["units"] if item["id"] == node_id)
+        assert unit["status"] == "completed"
+        assert unit["completed_blocks"] == 3
+        db = SessionLocal()
+        try:
+            session = db.get(KcSession, session_id)
+            stars = session_star_unit(session.status, session.block_results, 0, session.scoring_version)
+            block_rows = [
+                {"id": "g1", "verdict": "known", "outcome": "passed", "passed_on_first_try": True, "attempts": 1},
+                {"id": "g2", "verdict": "known", "outcome": "passed", "passed_on_first_try": True, "attempts": 1},
+                {"id": "g3", "verdict": "known", "outcome": "passed", "passed_on_first_try": True, "attempts": 1},
+            ]
+            assert stars == session_star_unit("completed", block_rows, 0, 2)
+        finally:
+            db.close()
+    finally:
+        _wipe_zz()
+
+
+def test_tutor_yes_without_a_check_never_closes_and_help_makes_fragile() -> None:
+    _wipe_zz()
+    storm = _storm()
+    _clear_progress(storm.id)
+    course_id, node_id = _ready("zz-item-help")
+    try:
+        session_id = _open(course_id, node_id)["id"]
+        _speak(session_id)
+        own = "The bell is paired with food until the dog salivates when it hears the bell alone."
+        _turn(session_id, own, "help-1")
+        decided = _decide(
+            session_id,
+            "help-1",
+            "You explained that clearly.",
+            {
+                "reply": "You explained that clearly.",
+                "move": "chat",
+                "revealed_item_ids": ["g2"],
+                "seen": {
+                    "goals": [
+                        {
+                            "item_id": "g2",
+                            "checks_met": [True, True],
+                            "own_words_met": True,
+                            "quote": "paired with food",
+                            "level": 2,
+                        }
+                    ]
+                },
+            },
+        )
+        assert decided["items"]["ready_to_close"] is False
+        refused = client.post(f"/kc/tutor/sessions/{session_id}/items/finish", json={"revision": decided["revision"]})
+        assert refused.status_code == 422
+        stale = client.post(f"/kc/tutor/sessions/{session_id}/items/finish", json={"revision": 0})
+        assert stale.status_code == 409
+    finally:
+        _wipe_zz()
+
+
+def test_blank_reply_safety_replay_and_dropped_checks() -> None:
+    _wipe_zz()
+    storm = _storm()
+    _clear_progress(storm.id)
+    course_id, node_id = _ready("zz-item-hold")
+    try:
+        session_id = _open(course_id, node_id)["id"]
+        _speak(session_id)
+        _turn(session_id, "I think the bell means dinner is coming soon.", "hold-1")
+        blank = _decide(session_id, "hold-1", "", {"reply": ""}, reply_unreadable=True)
+        assert blank["reply"] == "Say that again?"
+        db = SessionLocal()
+        try:
+            session = db.get(KcSession, session_id)
+            assert int((session.item_state or {}).get("scored_through_seq") or 0) == 0
+            assert db.query(KcEvidence).filter(KcEvidence.session_id == session.id).count() == 0
+        finally:
+            db.close()
+
+        _turn(session_id, "The bell means dinner is coming soon for the dog.", "hold-2")
+        held = _decide(
+            session_id,
+            "hold-2",
+            "I cannot continue that topic.",
+            {"reply": "I cannot continue that topic.", "seen": {"goals": [{"item_id": "g1", "own_words_met": True, "checks_met": [True, True], "quote": "dinner", "level": 1}]}},
+            safety_flag="distress",
+        )
+        assert held["safety_flag"] == "distress"
+        db = SessionLocal()
+        try:
+            assert db.query(KcEvidence).filter(KcEvidence.session_id == session_id).count() == 0
+        finally:
+            db.close()
+
+        replay_turn = _turn(session_id, "Please give me a check on the bell.", "hold-3")
+        first = _decide(
+            session_id,
+            "hold-3",
+            "Here is a quick check.",
+            {
+                "reply": "Here is a quick check.",
+                "move": "mcq",
+                "quick_check": _check("g1", "recall", "After training, what is the bell?", "The conditioned stimulus"),
+            },
+        )
+        replay = client.post(
+            f"/kc/tutor/sessions/{session_id}/decision",
+            json={"reply": "Here is a quick check.", "decision": "stay", "turn_id": "hold-3"},
+        )
+        assert replay.status_code == 200, replay.text
+        assert replay.json()["replayed"] is True
+        db = SessionLocal()
+        try:
+            session = db.get(KcSession, session_id)
+            assert len((session.item_state or {}).get("checks") or {}) == 1
+        finally:
+            db.close()
+        del replay_turn
+
+        bad = _check("g1", "recall", "What is the bell after the pairing?", "The conditioned stimulus")
+        bad["answer_text"] = "The unconditioned stimulus"
+        _turn(session_id, "I will try another question now please.", "hold-4", check_id=first["items"]["open_check"]["id"], choice_index=first["items"]["open_check"]["options"].index("The conditioned stimulus"))
+        dropped = _decide(session_id, "hold-4", "The conditioned stimulus is the right idea.", {"reply": "The conditioned stimulus is the right idea.", "quick_check": bad})
+        assert "open_check" not in dropped["items"] or dropped["items"].get("open_check", {}).get("id") != "chk_2"
+        assert "The conditioned stimulus" in dropped["reply"]
+    finally:
+        _wipe_zz()
+
+
+def test_free_chat_course_cannot_open_and_payload_hides_the_key() -> None:
+    _wipe_zz()
+    storm = _storm()
+    _clear_progress(storm.id)
+    course_id, node_id = _ready("zz-item-mode")
+    try:
+        db = SessionLocal()
+        try:
+            goal = db.get(KcGoal, course_id)
+            goal.steering_mode = "free_chat_scored"
+            db.commit()
+        finally:
+            db.close()
+        refused = client.post(
+            "/kc/tutor/sessions",
+            json={"student_id": str(storm.id), "course_id": course_id, "kc_id": node_id},
+        )
+        assert refused.status_code == 422
+        db = SessionLocal()
+        try:
+            goal = db.get(KcGoal, course_id)
+            goal.steering_mode = "tutor_proposes"
+            db.commit()
+        finally:
+            db.close()
+        session_id = _open(course_id, node_id)["id"]
+        _speak(session_id)
+        _turn(session_id, "Quiz me on the bell please.", "mode-1")
+        decided = _decide(
+            session_id,
+            "mode-1",
+            "Here is a quick check.",
+            {"reply": "Here is a quick check.", "quick_check": _check("g1", "recall", "After training, what is the bell?", "The conditioned stimulus")},
+        )
+        dumped = json.dumps(decided)
+        assert "key_index" not in dumped
+        assert '"why"' not in dumped
+        assert "steering_mode" not in decided
+        variables = client.get("/kc/tutor/variables", params={"session_id": session_id})
+        assert variables.status_code == 200, variables.text
+        assert any(row["name"] == "steering_mode" for row in variables.json()["variables"])
+    finally:
+        _wipe_zz()
+
+
+def test_dispute_voids_a_wrong_key_once() -> None:
+    _wipe_zz()
+    storm = _storm()
+    _clear_progress(storm.id)
+    course_id, node_id = _ready("zz-item-dispute")
+    try:
+        session_id = _open(course_id, node_id)["id"]
+        _speak(session_id)
+        _turn(session_id, "Quiz me on the bell please.", "d-1")
+        decided = _decide(
+            session_id,
+            "d-1",
+            "Here is a quick check.",
+            {"reply": "Here is a quick check.", "quick_check": _check("g1", "recall", "After training, what is the bell?", "The conditioned stimulus")},
+        )
+        check = decided["items"]["open_check"]
+        wrong = 0 if check["options"][0] != "The conditioned stimulus" else 1
+        _turn(session_id, check["options"][wrong], "d-2", check_id=check["id"], choice_index=wrong, sureness="certain")
+        marked = _decide(session_id, "d-2", "Let us look again.", {"reply": "Let us look again.", "seen": {}})
+        assert any(button["intent"] == "dispute" for button in marked["items"]["buttons"])
+        _turn(session_id, "I think I'm right", "d-3", intent="dispute")
+        reviewed = _decide(
+            session_id,
+            "d-3",
+            "That question was faulty.",
+            {"reply": "That question was faulty.", "check_review": {"reviewed": True, "key_stands": False}, "seen": {}},
+        )
+        assert reviewed["items"]["last_check"]["counted"] == "void"
+        db = SessionLocal()
+        try:
+            session = db.get(KcSession, session_id)
+            assert session.item_state["goals"]["g1"]["misses"] == 0
+            assert session.item_state["goals"]["g1"]["evidence"]["check"] == "none"
+        finally:
+            db.close()
+    finally:
+        _wipe_zz()
+
+
+def test_placement_and_harness_see_a_goals_lesson() -> None:
+    from app.kc_placement import _extract_node_check
+    from app.models import KcNode
+    from uuid import UUID
+
+    _wipe_zz()
+    course_id, node_id = _ready("zz-item-place")
+    try:
+        db = SessionLocal()
+        try:
+            node = db.get(KcNode, UUID(node_id))
+            check = _extract_node_check(node)
+            assert check["input_mode"] == "choice"
+            assert check["expected_summary"] == "The conditioned stimulus"
+        finally:
+            db.close()
+        from app import harness
+
+        db = SessionLocal()
+        try:
+            personas = harness.add_starter_set(db)
+            try:
+                harness.create_run(
+                    db,
+                    {
+                        "course_ids": [course_id],
+                        "persona_ids": [str(personas[0]["id"])],
+                        "tutor_models": ["gpt-4.1"],
+                        "iterations": 1,
+                    },
+                )
+                raised = False
+            except Exception as exc:
+                raised = "goals lessons" in str(getattr(exc, "detail", exc))
+            assert raised
+        finally:
+            db.close()
+    finally:
+        _wipe_zz()

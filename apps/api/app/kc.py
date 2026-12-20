@@ -1979,11 +1979,18 @@ def _summary_unit(
             "core_truth": node.core_truth or "",
             "updated_at": touched,
         }
-    done, total = _block_counts(node, chosen)
-    details = _build_block_details(node, chosen, cfg, goal, unit_status=status)
-    passed_b = sum(1 for block in details if block.get("outcome") == "passed")
-    revealed_b = sum(1 for block in details if block.get("revealed"))
-    first_try_b = sum(1 for block in details if block.get("passed_on_first_try"))
+    if goal.lesson_format == "items":
+        from app.item_loop import goals_course_counts
+
+        done, total, first_try_b, revealed_b = goals_course_counts(chosen, node)
+        details = []
+        passed_b = first_try_b
+    else:
+        done, total = _block_counts(node, chosen)
+        details = _build_block_details(node, chosen, cfg, goal, unit_status=status)
+        passed_b = sum(1 for block in details if block.get("outcome") == "passed")
+        revealed_b = sum(1 for block in details if block.get("revealed"))
+        first_try_b = sum(1 for block in details if block.get("passed_on_first_try"))
     result = state.result if state is not None and isinstance(state.result, dict) else {}
     stored_just = str(result.get("justification") or "").strip()
     locked = status == "not_started" and not _prerequisites_ready(node, course_by_code, nodes_by_code, states)
@@ -2871,13 +2878,20 @@ def progress(db: Session, goal: KcGoal, student: Student) -> dict:
         node_sessions = sessions.get(node.id, [])
         state = states.get(node.id)
         chosen = _count_session(node, node_sessions)
-        done, total = _block_counts(node, chosen)
         status = _unit_status(state, node, node_sessions)
         mastery = _mastery_label(state, node, node_sessions, cfg)
-        b_details = _build_block_details(node, chosen, cfg, goal, unit_status=status)
-        passed_b = sum(1 for b in b_details if b.get("outcome") == "passed")
-        revealed_b = sum(1 for b in b_details if b.get("revealed"))
-        first_try_b = sum(1 for b in b_details if b.get("passed_on_first_try"))
+        if goal.lesson_format == "items":
+            from app.item_loop import goals_course_counts
+
+            done, total, first_try_b, revealed_b = goals_course_counts(chosen, node)
+            b_details = []
+            passed_b = first_try_b
+        else:
+            done, total = _block_counts(node, chosen)
+            b_details = _build_block_details(node, chosen, cfg, goal, unit_status=status)
+            passed_b = sum(1 for b in b_details if b.get("outcome") == "passed")
+            revealed_b = sum(1 for b in b_details if b.get("revealed"))
+            first_try_b = sum(1 for b in b_details if b.get("passed_on_first_try"))
         total_attempts = sum(int(b.get("attempts") or 0) for b in b_details)
         if chosen is not None and int(chosen.attempts or 0) > total_attempts:
             total_attempts = int(chosen.attempts or 0)
@@ -3569,6 +3583,10 @@ def loop_result_label(facts: dict) -> str:
 
 
 def session_out(db: Session, session: KcSession) -> dict:
+    if session.recipe == "item_walk":
+        from app.item_loop import item_session_out
+
+        return item_session_out(db, session)
     node = db.get(KcNode, session.kc_id)
     profile, _goal, messages, _fragment, cfg, blocks, index, block, state = _block_context(db, session, node)
     needs_speech = _needs_speech(session, messages)
@@ -3647,7 +3665,11 @@ def open_session(
     fast_open: bool = False,
 ) -> KcSession:
     if goal.lesson_format == "items":
-        raise HTTPException(status_code=422, detail="Goals lessons cannot be opened yet.")
+        from app.item_loop import open_item_session
+
+        return open_item_session(
+            db, student, goal, node, tutor_profile_id=tutor_profile_id, fast_open=fast_open
+        )
     if not goal.ready:
         raise HTTPException(status_code=422, detail="This course is not ready.")
     if not _authored_blocks(node.blocks):
@@ -4141,6 +4163,10 @@ def tutor_variables(
         student = _student_or_404(db, session.student_id)
         goal = _course_or_404(db, session.goal_id)
         node = _node_or_404(db, session.kc_id)
+        if session.recipe == "item_walk":
+            from app.item_loop import item_variables
+
+            return item_variables(db, session)
     else:
         student = _student_or_404(db, student_id) if student_id is not None else None
         goal = _course_or_404(db, course_id) if course_id is not None else None
@@ -4410,6 +4436,10 @@ def tutor_variables(
 
 
 def prompt_for(db: Session, session: KcSession, pending_answer: str = "") -> dict:
+    if session.recipe == "item_walk":
+        from app.item_loop import item_prompt_for
+
+        return item_prompt_for(db, session, pending_answer)
     student = _student_or_404(db, session.student_id)
     goal = _course_or_404(db, session.goal_id)
     node = _node_or_404(db, session.kc_id)
@@ -4746,8 +4776,30 @@ def turn(
     answer: str,
     turn_id: str | None = None,
     revision: int | None = None,
+    intent: str | None = None,
+    item_id: str | None = None,
+    check_id: str | None = None,
+    choice_index: int | None = None,
+    sureness: str | None = None,
 ) -> dict:
     """Return the layer bundle. A turn id claims the answer and leaves the line for the decision."""
+    if session.recipe == "item_walk":
+        from app.item_loop import item_turn
+
+        return item_turn(
+            db,
+            session,
+            {
+                "answer": answer,
+                "turn_id": turn_id,
+                "revision": revision,
+                "intent": intent,
+                "item_id": item_id,
+                "check_id": check_id,
+                "choice_index": choice_index,
+                "sureness": sureness,
+            },
+        )
     cleaned = answer.strip()
     if not cleaned:
         raise HTTPException(status_code=422, detail="Write an answer first.")
@@ -4798,6 +4850,10 @@ def turn(
 
 def apply_decision(db: Session, session: KcSession, body: dict) -> dict:
     """Check the model's decision and write mastery, edges, and the reply."""
+    if session.recipe == "item_walk":
+        from app.item_loop import apply_item_decision
+
+        return apply_item_decision(db, session, body)
     turn_id = str(body.get("turn_id") or "").strip()
     pending = None
     receipt = None
@@ -5509,6 +5565,7 @@ def commit_speech_opening(
     content: str,
     generated_mcq: dict | None,
     safety_flag: str,
+    item_decision: dict | None = None,
 ) -> dict:
     """Write the opening once. A late worker keeps the first key and the first reply."""
     owner = speech_commit_owner(db, session, turn_id)
@@ -5516,7 +5573,7 @@ def commit_speech_opening(
         if isinstance(owner.get("result"), dict):
             return owner["result"]
         raise HTTPException(status_code=409, detail="The opening is already in progress.")
-    result = record_speech(db, session, content, generated_mcq, safety_flag)
+    result = record_speech(db, session, content, generated_mcq, safety_flag, item_decision)
     return seal_receipt(db, session, owner.get("receipt"), result)
 
 
@@ -5526,8 +5583,13 @@ def record_speech(
     content: str,
     generated_mcq: dict | None = None,
     safety_flag: str = "none",
+    item_decision: dict | None = None,
 ) -> dict:
     """Store the model's wording of the current step. Scoring stays in turn."""
+    if session.recipe == "item_walk":
+        from app.item_loop import record_item_opening
+
+        return record_item_opening(db, session, content, item_decision, safety_flag)
     if session.status != "in_progress":
         raise HTTPException(status_code=422, detail="This component session is already finished.")
     text = content.strip()

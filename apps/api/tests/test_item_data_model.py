@@ -302,7 +302,7 @@ def test_opening_a_session_on_an_items_course_returns_422() -> None:
             json={"student_id": student_id, "course_id": course_id, "kc_id": node_id},
         )
         assert opened.status_code == 422
-        assert opened.json()["detail"] == "Goals lessons cannot be opened yet."
+        assert opened.json()["detail"] == "This course is not ready."
     finally:
         _drop(course_id)
         _wipe_zz()
