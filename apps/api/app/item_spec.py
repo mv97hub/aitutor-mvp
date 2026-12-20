@@ -15,6 +15,7 @@ LESSON_FORMATS = ("blocks", "items")
 STEERING_MODES = ("free_chat_scored", "tutor_proposes")
 DEFAULT_STEERING_MODE = "tutor_proposes"
 BUILT_STEERING_MODES = ("tutor_proposes",)
+SPEC_VERSION = 2
 
 _DONE_RULE_DEFAULTS = {
     "version": 1,
@@ -31,6 +32,7 @@ _MATERIAL_TYPES = ("passage_ela", "worked_example", "case_study", "mcq")
 _GOAL_ID = re.compile(r"^g\d+$")
 _MISCONCEPTION_ID = re.compile(r"^m\d+$")
 _SPACE = re.compile(r"\s+")
+_DEPTH_WORDS = {"recall": 1, "explain": 2, "use": 3}
 
 
 def _trim(value: object) -> str:
@@ -118,23 +120,44 @@ def _clean_misconceptions(raw: object) -> list[dict]:
     return rows
 
 
-def _clean_item(raw: object) -> dict:
+def _target_level(raw: object) -> object:
+    if isinstance(raw, str):
+        word = raw.strip().lower()
+        if word in _DEPTH_WORDS:
+            return _DEPTH_WORDS[word]
+    if isinstance(raw, int) and not isinstance(raw, bool):
+        return raw
+    return raw
+
+
+def _outcome_sentence(body: dict) -> str:
+    """The child's sentence. Version 1 child text wins; an empty child text uses the statement."""
+    for key in ("text", "child_text", "statement"):
+        sentence = _trim(body.get(key))
+        if sentence:
+            return sentence
+    return ""
+
+
+def _clean_outcome(raw: object) -> dict:
     body = raw if isinstance(raw, dict) else {}
     skills_raw = body.get("skills") if isinstance(body.get("skills"), list) else []
-    outcomes_raw = body.get("outcome_ids") if isinstance(body.get("outcome_ids"), list) else []
-    level = body.get("target_level")
     return {
         "id": _trim(body.get("id")),
-        "statement": _trim(body.get("statement")),
-        "child_text": _trim(body.get("child_text")),
+        "text": _outcome_sentence(body),
         "kind": _trim(body.get("kind")),
-        "target_level": level if isinstance(level, int) and not isinstance(level, bool) else level,
+        "target_level": _target_level(body.get("target_level")),
         "priority": _trim(body.get("priority")),
         "success": _clean_success(body.get("success")),
         "skills": [_trim(item) for item in skills_raw if _trim(item)],
         "misconceptions": _clean_misconceptions(body.get("misconceptions")),
-        "outcome_ids": [_trim(item) for item in outcomes_raw if _trim(item)],
     }
+
+
+def _clean_key_items(raw: object) -> list[str]:
+    if not isinstance(raw, list):
+        return []
+    return [_trim(item) for item in raw if _trim(item)]
 
 
 def _clean_material(raw: object) -> list[dict]:
@@ -157,6 +180,15 @@ def _clean_material(raw: object) -> list[dict]:
     return rows
 
 
+def _fixed_check_present(raw: object) -> bool:
+    if not isinstance(raw, dict):
+        return False
+    if _trim(raw.get("question")):
+        return True
+    options = raw.get("options") if isinstance(raw.get("options"), list) else []
+    return any(_trim(item) for item in options)
+
+
 def _clean_fixed_check(raw: object) -> dict:
     body = raw if isinstance(raw, dict) else {}
     options_raw = body.get("options") if isinstance(body.get("options"), list) else []
@@ -169,21 +201,73 @@ def _clean_fixed_check(raw: object) -> dict:
     }
 
 
-def clean_spec(raw: object) -> dict:
-    """Trim strings and drop unknown keys. Missing content stays missing."""
+def _source_outcomes(body: dict) -> list:
+    if isinstance(body.get("outcomes"), list):
+        return body["outcomes"]
+    if isinstance(body.get("items"), list):
+        return body["items"]
+    return []
+
+
+def store_spec(raw: object) -> dict:
+    """Canonical version 2 spec for storage. Version 1 is converted on the way in."""
     body = raw if isinstance(raw, dict) else {}
+    if not body:
+        return {}
     hooks_raw = body.get("hooks") if isinstance(body.get("hooks"), list) else []
-    items_raw = body.get("items") if isinstance(body.get("items"), list) else []
-    version = body.get("version")
-    cleaned: dict[str, Any] = {
-        "version": version,
+    stored: dict[str, Any] = {
+        "version": SPEC_VERSION,
         "big_question": _trim(body.get("big_question")),
-        "hooks": [_trim(item) for item in hooks_raw],
-        "items": [_clean_item(item) for item in items_raw],
+        "hooks": [_trim(item) for item in hooks_raw if _trim(item)],
+        "outcomes": [_clean_outcome(item) for item in _source_outcomes(body)],
+        "key_items": _clean_key_items(body.get("key_items")),
         "material": _clean_material(body.get("material")),
-        "fixed_check": _clean_fixed_check(body.get("fixed_check")),
     }
-    return cleaned
+    if _fixed_check_present(body.get("fixed_check")):
+        stored["fixed_check"] = _clean_fixed_check(body.get("fixed_check"))
+    return stored
+
+
+def _alias_outcome(outcome: dict) -> dict:
+    """Keep the version 1 names the turn loop and child screen still read."""
+    sentence = _trim(outcome.get("text"))
+    aliased = dict(outcome)
+    aliased["statement"] = sentence
+    aliased["child_text"] = sentence
+    aliased["outcome_ids"] = []
+    return aliased
+
+
+def read_spec(raw: object) -> dict:
+    """Accept version 1 or version 2. Always return version 2, plus aliases for current readers."""
+    stored = store_spec(raw)
+    if not stored:
+        return {
+            "version": SPEC_VERSION,
+            "big_question": "",
+            "hooks": [],
+            "outcomes": [],
+            "key_items": [],
+            "material": [],
+            "items": [],
+        }
+    outcomes = [_alias_outcome(item) for item in stored.get("outcomes") or [] if isinstance(item, dict)]
+    runtime = dict(stored)
+    runtime["outcomes"] = outcomes
+    runtime["items"] = outcomes
+    if "fixed_check" not in runtime:
+        runtime["fixed_check"] = _clean_fixed_check({})
+    return runtime
+
+
+def clean_spec(raw: object) -> dict:
+    """Trim strings and convert to version 2. Missing content stays missing."""
+    return read_spec(raw)
+
+
+def convert_spec(raw: object) -> dict:
+    """Stored conversion of a version 1 or version 2 lesson spec."""
+    return store_spec(raw)
 
 
 def _schema_problems(value: object, schema: object, path: str) -> list[str]:
@@ -268,55 +352,58 @@ def _schema_problems(value: object, schema: object, path: str) -> list[str]:
 
 
 def spec_problems(spec: object, outcomes: object, rule: object) -> list[str]:
-    """Readable problems in one lesson spec. Outcome ids are skipped when outcomes is None."""
+    """Readable problems in one lesson spec. Course outcomes are not required."""
+    del outcomes
     filled = done_rule_of({"done_rule": rule} if isinstance(rule, dict) else rule)
-    body = spec if isinstance(spec, dict) else {}
+    body = store_spec(spec) if isinstance(spec, dict) else {}
     problems: list[str] = []
-    if body.get("version") != 1:
-        problems.append("The lesson spec version must be 1.")
+    raw_version = spec.get("version") if isinstance(spec, dict) else None
+    if raw_version not in (1, 2, None) and body:
+        problems.append("The lesson spec version must be 1 or 2.")
     question = _trim(body.get("big_question"))
     if not 8 <= len(question) <= 200:
         problems.append("The big question must be 8 to 200 characters.")
     hooks = body.get("hooks") if isinstance(body.get("hooks"), list) else []
-    if not 1 <= len(hooks) <= 2:
-        problems.append("A lesson needs one or two curiosity hooks.")
-    items = body.get("items") if isinstance(body.get("items"), list) else []
+    if len(hooks) > 2:
+        problems.append("A lesson can have at most two curiosity hooks.")
+    key_items = body.get("key_items") if isinstance(body.get("key_items"), list) else []
+    if not 3 <= len(key_items) <= 7:
+        problems.append("A lesson needs three to seven key items.")
+    else:
+        for item in key_items:
+            text = _trim(item)
+            if not 3 <= len(text) <= 120:
+                problems.append("Each key item must be 3 to 120 characters.")
+                break
+    items = body.get("outcomes") if isinstance(body.get("outcomes"), list) else []
     seen_ids: set[str] = set()
     core = 0
     stretch = 0
-    outcome_ids = None
-    if outcomes is not None:
-        rows = outcomes if isinstance(outcomes, list) else []
-        outcome_ids = {_trim(item.get("id") if isinstance(item, dict) else "") for item in rows}
-        outcome_ids.discard("")
     core_ids: set[str] = set()
     for item in items:
         if not isinstance(item, dict):
-            problems.append("Each goal needs an object.")
+            problems.append("Each outcome needs an object.")
             continue
         gid = _trim(item.get("id"))
-        label = gid or "A goal"
+        label = gid or "An outcome"
         if not _GOAL_ID.match(gid):
             problems.append(f"{label} needs an id like g1.")
         elif gid in seen_ids:
-            problems.append(f"Goal id {gid} is used twice.")
+            problems.append(f"Outcome id {gid} is used twice.")
         else:
             seen_ids.add(gid)
-        statement = _trim(item.get("statement"))
-        if not 12 <= len(statement) <= 240:
-            problems.append(f"{label} needs a statement of 12 to 240 characters.")
-        elif _first_word(statement) in _BANNED_FIRST_WORDS:
+        sentence = _trim(item.get("text"))
+        if not 8 <= len(sentence) <= 160:
+            problems.append(f"{label} needs a sentence of 8 to 160 characters.")
+        elif _first_word(sentence) in _BANNED_FIRST_WORDS:
             problems.append(
-                f"{label} needs a statement that starts with an observable verb, not {_first_word(statement)!r}."
+                f"{label} needs a sentence that starts with an observable verb, not {_first_word(sentence)!r}."
             )
-        child = _trim(item.get("child_text"))
-        if not 8 <= len(child) <= 160:
-            problems.append(f"{label} needs child text of 8 to 160 characters.")
         if _trim(item.get("kind")) not in _GOAL_KINDS:
             problems.append(f"{label} needs a kind of fact, concept, procedure, cause or judgement.")
         level = item.get("target_level")
         if level not in (1, 2, 3):
-            problems.append(f"{label} needs a target level of 1, 2 or 3.")
+            problems.append(f"{label} needs a depth of recall, explain or use.")
         priority = _trim(item.get("priority"))
         if priority not in ("core", "stretch"):
             problems.append(f"{label} needs a priority of core or stretch.")
@@ -329,7 +416,7 @@ def spec_problems(spec: object, outcomes: object, rule: object) -> list[str]:
         success = item.get("success") if isinstance(item.get("success"), dict) else {}
         line = _trim(success.get("line"))
         if not 8 <= len(line) <= 300:
-            problems.append(f"{label} needs a success line of 8 to 300 characters.")
+            problems.append(f"{label} needs a grading line of 8 to 300 characters.")
         checks = success.get("checks") if isinstance(success.get("checks"), list) else []
         if not 1 <= len(checks) <= 3:
             problems.append(f"{label} needs one to three success checks.")
@@ -364,23 +451,15 @@ def spec_problems(spec: object, outcomes: object, rule: object) -> list[str]:
                 seen_m.add(mid)
             if not 8 <= len(text) <= 240:
                 problems.append(f"{label} needs each misconception text to be 8 to 240 characters.")
-        goal_outcomes = item.get("outcome_ids") if isinstance(item.get("outcome_ids"), list) else []
-        if not goal_outcomes:
-            problems.append(f"{label} needs at least one outcome id.")
-        elif outcome_ids is not None:
-            for oid in goal_outcomes:
-                if _trim(oid) not in outcome_ids:
-                    problems.append(f"{label} names outcome {_trim(oid)!r}, which is not on this course.")
-                    break
     core_min = int(filled.get("core_min") or 3)
     core_max = int(filled.get("core_max") or 5)
     stretch_max = int(filled.get("stretch_max") or 2)
     if core < core_min:
-        problems.append(f"A lesson needs {core_min} to {core_max} must-have goals.")
+        problems.append(f"A lesson needs {core_min} to {core_max} must-have outcomes.")
     elif core > core_max:
-        problems.append(f"A lesson needs {core_min} to {core_max} must-have goals.")
+        problems.append(f"A lesson needs {core_min} to {core_max} must-have outcomes.")
     if stretch > stretch_max:
-        problems.append(f"A lesson can have at most {stretch_max} extra goals.")
+        problems.append(f"A lesson can have at most {stretch_max} extra outcomes.")
     material = body.get("material") if isinstance(body.get("material"), list) else []
     if len(material) > 4:
         problems.append("A lesson can have at most four pieces of authored material.")
@@ -405,24 +484,25 @@ def spec_problems(spec: object, outcomes: object, rule: object) -> list[str]:
             if _trim(item_id) not in seen_ids:
                 problems.append(f"{mid} names goal {_trim(item_id)!r}, which is not on this lesson.")
                 break
-    check = body.get("fixed_check") if isinstance(body.get("fixed_check"), dict) else {}
-    question = _trim(check.get("question"))
-    options = check.get("options") if isinstance(check.get("options"), list) else []
-    trimmed_options = [_trim(item) for item in options]
-    if not 8 <= len(question) <= 240:
-        problems.append("The fixed check needs a question of 8 to 240 characters.")
-    if not 3 <= len(trimmed_options) <= 4:
-        problems.append("The fixed check needs three or four options.")
-    elif len({item.lower() for item in trimmed_options}) != len(trimmed_options):
-        problems.append("The fixed check needs distinct options.")
-    elif any(not item for item in trimmed_options):
-        problems.append("The fixed check needs every option to have text.")
-    index = check.get("answer_index")
-    if not isinstance(index, int) or isinstance(index, bool) or not 0 <= index < len(trimmed_options):
-        problems.append("The fixed check answer_index is out of range.")
-    item_id = _trim(check.get("item_id"))
-    if item_id not in core_ids:
-        problems.append("The fixed check must name a must-have goal.")
+    if _fixed_check_present(body.get("fixed_check")):
+        check = body.get("fixed_check") if isinstance(body.get("fixed_check"), dict) else {}
+        question = _trim(check.get("question"))
+        options = check.get("options") if isinstance(check.get("options"), list) else []
+        trimmed_options = [_trim(item) for item in options]
+        if not 8 <= len(question) <= 240:
+            problems.append("The fixed check needs a question of 8 to 240 characters.")
+        if not 3 <= len(trimmed_options) <= 4:
+            problems.append("The fixed check needs three or four options.")
+        elif len({item.lower() for item in trimmed_options}) != len(trimmed_options):
+            problems.append("The fixed check needs distinct options.")
+        elif any(not item for item in trimmed_options):
+            problems.append("The fixed check needs every option to have text.")
+        index = check.get("answer_index")
+        if not isinstance(index, int) or isinstance(index, bool) or not 0 <= index < len(trimmed_options):
+            problems.append("The fixed check answer_index is out of range.")
+        item_id = _trim(check.get("item_id"))
+        if item_id not in core_ids:
+            problems.append("The fixed check must name a must-have outcome.")
     return problems
 
 
@@ -441,54 +521,29 @@ def _node_spec(node: object) -> dict:
 
 
 def course_problem_groups(goal: object, nodes: object) -> dict:
-    """Readiness problems grouped by lesson, plus the course-level lines."""
-    outcomes_raw = goal.get("outcomes") if isinstance(goal, dict) else getattr(goal, "outcomes", None)
-    try:
-        outcomes = clean_outcomes(outcomes_raw or [])
-    except ValueError as exc:
-        outcomes = []
-        course = [str(exc)]
-    else:
-        course = []
-    if not 3 <= len(outcomes) <= 6:
-        course.append("A goals course needs three to six outcomes.")
+    """Readiness problems grouped by lesson. Course outcomes are not a required list."""
     rule = done_rule_of(goal)
     lessons = list(nodes or [])
-    served: set[str] = set()
     grouped: list[dict] = []
+    course: list[str] = []
+    if not lessons:
+        course.append("The course has no components.")
     for node in lessons:
         title = _node_title(node)
         spec = _node_spec(node)
-        problems = list(spec_problems(spec, outcomes, rule))
-        items = spec.get("items") if isinstance(spec.get("items"), list) else []
-        for item in items:
-            if not isinstance(item, dict):
-                continue
-            if _trim(item.get("priority")) != "core":
-                continue
-            for oid in item.get("outcome_ids") or []:
-                served.add(_trim(oid))
-        check = spec.get("fixed_check") if isinstance(spec.get("fixed_check"), dict) else {}
-        if not _trim(check.get("question")):
-            problems.append("The lesson needs its fixed check.")
+        problems = list(spec_problems(spec, None, rule))
         grouped.append({"id": _node_id(node), "title": title, "problems": problems})
-    for outcome in outcomes:
-        if outcome["id"] not in served:
-            course.append(f"Outcome {outcome['id']} is not served by any must-have goal.")
     return {"lessons": grouped, "course": course}
 
 
 def course_problems(goal: object, nodes: object) -> list[str]:
-    """The four course-level rules. Each lesson problem names the lesson by title."""
+    """Course readiness. Each lesson problem names the lesson by title."""
     groups = course_problem_groups(goal, nodes)
-    problems = [line for line in groups["course"] if not str(line).startswith("Outcome ")]
+    problems = list(groups["course"])
     for lesson in groups["lessons"]:
         title = lesson["title"]
         for issue in lesson["problems"]:
             problems.append(f"{title}: {issue}")
-    for line in groups["course"]:
-        if str(line).startswith("Outcome "):
-            problems.append(line)
     return problems
 
 
@@ -503,10 +558,10 @@ def required_kinds(target_level: int) -> tuple[str, ...]:
 
 
 def derive_claims(spec: object) -> list[dict]:
-    """One mastery claim per must-have goal."""
-    body = spec if isinstance(spec, dict) else {}
+    """One mastery claim per must-have outcome."""
+    body = read_spec(spec)
     claims: list[dict] = []
-    for item in body.get("items") or []:
+    for item in body.get("outcomes") or []:
         if not isinstance(item, dict):
             continue
         if _trim(item.get("priority")) != "core":
@@ -514,18 +569,34 @@ def derive_claims(spec: object) -> list[dict]:
         claims.append(
             {
                 "id": _trim(item.get("id")),
-                "statement": _trim(item.get("statement")),
+                "statement": _trim(item.get("text") or item.get("statement")),
                 "skills": list(item.get("skills") or []),
             }
         )
     return claims
 
 
-def fixed_check_of(node: object) -> dict | None:
+def spec_of_node(node: object) -> dict:
     spec = getattr(node, "learning_spec", None) if not isinstance(node, dict) else node.get("learning_spec")
-    if not isinstance(spec, dict):
-        return None
-    check = spec.get("fixed_check")
+    return spec if isinstance(spec, dict) else {}
+
+
+def first_must_have_sentence(spec: object) -> str:
+    body = read_spec(spec)
+    for item in body.get("outcomes") or []:
+        if isinstance(item, dict) and _trim(item.get("priority")) != "stretch":
+            sentence = _trim(item.get("text") or item.get("child_text"))
+            if sentence:
+                return sentence
+    return ""
+
+
+def fixed_check_of(node: object) -> dict | None:
+    spec = spec_of_node(node) if not isinstance(node, dict) or "learning_spec" in node or hasattr(node, "learning_spec") else node
+    if isinstance(node, dict) and "fixed_check" in node and "learning_spec" not in node:
+        spec = node
+    body = store_spec(spec) if spec else {}
+    check = body.get("fixed_check")
     if not isinstance(check, dict) or not _trim(check.get("question")):
         return None
     return {
@@ -534,3 +605,40 @@ def fixed_check_of(node: object) -> dict | None:
         "answer_index": check.get("answer_index"),
         "item_id": _trim(check.get("item_id")),
     }
+
+
+def downgrade_spec(raw: object) -> dict:
+    """Rebuild a version 1 spec from version 2. Course outcomes are not restored."""
+    stored = store_spec(raw)
+    if not stored:
+        return {}
+    items = []
+    for item in stored.get("outcomes") or []:
+        if not isinstance(item, dict):
+            continue
+        sentence = _trim(item.get("text"))
+        items.append(
+            {
+                "id": _trim(item.get("id")),
+                "statement": sentence,
+                "child_text": sentence,
+                "kind": _trim(item.get("kind")),
+                "target_level": item.get("target_level"),
+                "priority": _trim(item.get("priority")),
+                "success": item.get("success") if isinstance(item.get("success"), dict) else {"line": "", "checks": []},
+                "skills": list(item.get("skills") or []),
+                "misconceptions": list(item.get("misconceptions") or []),
+                "outcome_ids": [],
+            }
+        )
+    body = {
+        "version": 1,
+        "big_question": stored.get("big_question") or "",
+        "hooks": list(stored.get("hooks") or []),
+        "items": items,
+        "material": list(stored.get("material") or []),
+        "fixed_check": stored.get("fixed_check")
+        if isinstance(stored.get("fixed_check"), dict)
+        else {"question": "", "options": [], "answer_index": 0, "item_id": ""},
+    }
+    return body

@@ -181,9 +181,13 @@ def _extract_node_check(node: KcNode, *, for_warmup: bool = False) -> dict:
     Includes private server-only grading keys (`expected_choice_id`, `expected_phrases`,
     `expected_summary`); always strip via `_public_check()` before returning to clients.
     """
+    from app.item_spec import first_must_have_sentence, store_spec
+
     blocks = node.blocks if isinstance(node.blocks, list) else []
-    spec = node.learning_spec if isinstance(getattr(node, "learning_spec", None), dict) else {}
+    raw_spec = node.learning_spec if isinstance(getattr(node, "learning_spec", None), dict) else {}
+    spec = store_spec(raw_spec) if raw_spec else {}
     fixed = spec.get("fixed_check") if isinstance(spec.get("fixed_check"), dict) else None
+    goals_lesson = bool(spec.get("outcomes")) and not blocks
     if fixed and not blocks:
         options = [str(option) for option in (fixed.get("options") or []) if str(option).strip()]
         try:
@@ -202,6 +206,18 @@ def _extract_node_check(node: KcNode, *, for_warmup: bool = False) -> dict:
                 "expected_summary": correct["text"],
                 "source_block_type": "mcq",
             }
+    if goals_lesson:
+        sentence = first_must_have_sentence(spec)
+        expected = _clean_text(node.core_truth) or sentence
+        return {
+            "prompt": sentence or f"In your own words, what is the big idea behind {node.title}?",
+            "input_mode": "open",
+            "choices": [],
+            "expected_choice_id": None,
+            "expected_phrases": [p for p in (expected, sentence, _clean_text(node.core_truth), node.title) if p],
+            "expected_summary": expected or sentence or node.title,
+            "source_block_type": "outcome",
+        }
 
     # 1. For warmups, prefer an authored retrieval_check block first.
     if for_warmup:

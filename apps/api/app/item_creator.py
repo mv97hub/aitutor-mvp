@@ -7,7 +7,7 @@ and checks the reply.
 from __future__ import annotations
 
 from app.block_catalog import SKILL_KEYS
-from app.item_spec import clean_spec, spec_problems
+from app.item_spec import spec_problems, store_spec
 
 HAND_EDITED_KEY = "goals_hand_edited"
 DRAFTED_KEY = "goals_drafted"
@@ -129,7 +129,7 @@ def goals_bundle(
 
 
 def clean_goals_result(result: object, outcomes: list[dict], rule: dict) -> dict:
-    spec = clean_spec(result)
+    spec = store_spec(result)
     problems = spec_problems(spec, outcomes, rule)
     if problems:
         raise ValueError(" ".join(problems[:3]))
@@ -175,7 +175,8 @@ def lesson_hand_edited(goal: object, node: object) -> bool:
         return True
     spec = getattr(node, "learning_spec", None)
     spec = spec if isinstance(spec, dict) else {}
-    items = spec.get("items") if isinstance(spec.get("items"), list) else []
+    items = spec.get("outcomes") if isinstance(spec.get("outcomes"), list) else spec.get("items")
+    items = items if isinstance(items, list) else []
     question = str(spec.get("big_question") or "").strip()
     if (items or question) and node_id not in _id_list(drafting, DRAFTED_KEY):
         return True

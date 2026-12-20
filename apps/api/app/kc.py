@@ -462,6 +462,15 @@ def _stored_spec(node: KcNode) -> dict:
     return stored_spec(node)
 
 
+def _public_learning_spec(node: KcNode) -> dict:
+    from app.item_spec import read_spec
+
+    spec = node.learning_spec if isinstance(getattr(node, "learning_spec", None), dict) else {}
+    if not spec:
+        return {}
+    return read_spec(spec)
+
+
 def _public_blocks(node: KcNode | None) -> list[dict]:
     if node is None:
         return []
@@ -549,7 +558,7 @@ def _detail(node: KcNode, *, target: bool, codes: set[str]) -> dict:
             "encompasses_codes": list(node.encompasses_codes or []),
             "type_fields": dict(node.type_fields or {}),
             "mastery_spec": _stored_spec(node),
-            "learning_spec": dict(node.learning_spec or {}),
+            "learning_spec": _public_learning_spec(node),
             "blocks": _public_blocks(node),
             "marked_complete": bool(node.marked_complete),
             "missing": gaps_for(node, codes),
@@ -1006,7 +1015,7 @@ def push_course(db: Session, goal: KcGoal, components: list[dict]) -> KcGoal:
             node.updated_at = _now()
         if goal.lesson_format == "items":
             spec_now = node.learning_spec if isinstance(getattr(node, "learning_spec", None), dict) else {}
-            if not spec_now.get("items"):
+            if not spec_now.get("items") and not spec_now.get("outcomes"):
                 node.blocks = []
         else:
             _ensure_topic_blocks(node)
@@ -2819,16 +2828,18 @@ def _lesson_goals_for_parent(db: Session, student: Student, goal: KcGoal, node: 
         return []
     from app.item_memory import priority_overrides
 
-    spec = node.learning_spec if isinstance(node.learning_spec, dict) else {}
+    from app.item_spec import read_spec
+
+    spec = read_spec(node.learning_spec if isinstance(node.learning_spec, dict) else {})
     overrides = priority_overrides(db, student, goal, node)
     rows = []
-    for item in spec.get("items") or []:
+    for item in spec.get("outcomes") or spec.get("items") or []:
         if isinstance(item, dict):
             goal_id = str(item.get("id") or "")
             rows.append(
                 {
                     "id": goal_id,
-                    "text": str(item.get("child_text") or ""),
+                    "text": str(item.get("text") or item.get("child_text") or ""),
                     "priority": overrides.get(goal_id, str(item.get("priority") or "core")),
                 }
             )

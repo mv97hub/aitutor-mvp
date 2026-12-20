@@ -108,9 +108,15 @@ def _add_lesson(course_id: str) -> str:
     if course.json().get("lesson_format") == "items":
         saved_outcomes = client.put(f"/kc/courses/{course_id}/outcomes", json={"outcomes": GOALS_OUTCOMES})
         assert saved_outcomes.status_code == 200, saved_outcomes.text
+        spec = json.loads(GOALS_FIXTURE.read_text())
+        spec["key_items"] = [
+            "Unconditioned stimulus and response",
+            "Conditioned stimulus and response",
+            "Pairing a signal with the unconditioned stimulus",
+        ]
         stored = client.post(
             f"/kc/nodes/{node_id}/lesson",
-            json={"result": json.loads(GOALS_FIXTURE.read_text())},
+            json={"result": spec},
         )
         assert stored.status_code == 200, stored.text
         return node_id

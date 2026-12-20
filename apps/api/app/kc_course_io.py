@@ -13,7 +13,7 @@ from typing import Any
 from sqlalchemy.orm import Session
 
 from app.block_catalog import BLOCK_AUTHORING_RULES, BLOCK_FIELDS
-from app.item_spec import LESSON_FORMATS, clean_outcomes, clean_spec
+from app.item_spec import LESSON_FORMATS, clean_outcomes, store_spec
 from app.mastery import claim_ids_of, parse_mastery_spec
 from app.kc_blocks import clean_passage_ela_data
 from app.kc_pipeline import passage_ela_generation_lines
@@ -211,7 +211,7 @@ def _learning_spec_field(raw: dict) -> dict:
     spec = raw.get("learning_spec")
     if not isinstance(spec, dict) or spec == {}:
         return {"learning_spec": {}}
-    return {"learning_spec": clean_spec(spec)}
+    return {"learning_spec": store_spec(spec)}
 
 
 def _clean_unit(raw: object, statements: list[dict[str, str]]) -> dict:
@@ -718,8 +718,8 @@ def _export_component(item: dict, node: KcNode | None, description: str) -> dict
         "mastery_spec": _stored_spec(node) if node is not None else (
             item.get("mastery_spec") if isinstance(item.get("mastery_spec"), dict) else {}
         ),
-        "learning_spec": dict(getattr(node, "learning_spec", None) or {}) if node is not None else (
-            item.get("learning_spec") if isinstance(item.get("learning_spec"), dict) else {}
+        "learning_spec": store_spec(getattr(node, "learning_spec", None) or {}) if node is not None else (
+            store_spec(item.get("learning_spec")) if isinstance(item.get("learning_spec"), dict) else {}
         ),
         "blocks": _public_blocks(node),
     }

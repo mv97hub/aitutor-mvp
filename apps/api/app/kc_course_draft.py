@@ -810,14 +810,18 @@ def store_lesson(db: Session, node: KcNode, result: object) -> dict:
         stored["skills"] = skills or stored.get("skills") or ["explaining"]
         stored["target_level"] = stored.get("target_level") if stored.get("target_level") in (0, 1, 2, 3) else 2
         node.mastery_spec = stored
-        core = [item for item in spec.get("items") or [] if isinstance(item, dict) and item.get("priority") == "core"]
+        core = [
+            item
+            for item in (spec.get("outcomes") or spec.get("items") or [])
+            if isinstance(item, dict) and item.get("priority") == "core"
+        ]
         node.core_truth = " ".join(
             str((item.get("success") or {}).get("line") or "").strip()
             for item in core
             if str((item.get("success") or {}).get("line") or "").strip()
         )
         misconceptions = []
-        for item in spec.get("items") or []:
+        for item in spec.get("outcomes") or spec.get("items") or []:
             if not isinstance(item, dict):
                 continue
             for misconception in item.get("misconceptions") or []:
