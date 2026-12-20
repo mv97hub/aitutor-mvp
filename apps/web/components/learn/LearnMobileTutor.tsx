@@ -174,7 +174,7 @@ export function LearnMobileTutor({
           )}
           {session.recipe === "item_walk" && session.items ? (
             <button type="button" onClick={() => setSheet(true)}>
-              Goals and progress
+              Key success and progress
             </button>
           ) : null}
         </>
@@ -185,7 +185,7 @@ export function LearnMobileTutor({
       )}
       {sheet && session?.recipe === "item_walk" && session.items ? (
         <div className="learn-mobile-sheet-root">
-          <button type="button" className="learn-mobile-sheet-backdrop" aria-label="Close goals" onClick={() => setSheet(false)} />
+            <button type="button" className="learn-mobile-sheet-backdrop" aria-label="Close key success" onClick={() => setSheet(false)} />
           <div className="learn-mobile-sheet">
             <GoalsPanel items={session.items} />
             <WonderJar items={session.items} />

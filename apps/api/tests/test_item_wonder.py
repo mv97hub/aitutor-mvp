@@ -36,7 +36,11 @@ def test_save_list_explore_and_a_wonder_changes_no_goal() -> None:
         assert decided["items"]["offered_wonder"]["text"] == "why dogs dream at night"
         assert any(button["intent"] == "save_wonder" for button in decided["items"]["buttons"])
         assert any(button["intent"] == "explore_wonder" for button in decided["items"]["buttons"])
-        _turn(session_id, "Save it for later", "w-2", intent="save_wonder")
+        labels = [button["label"] for button in decided["items"]["buttons"]]
+        assert labels[:3] == ["Explore it now", "Save it to my Wonder Jar", "Back to the lesson"]
+        assert labels.count("Save it to my Wonder Jar") == 1
+        assert "Save it for later" not in labels
+        _turn(session_id, "Save it to my Wonder Jar", "w-2", intent="save_wonder")
         listed = client.get(f"/kc/students/{storm.id}/courses/{course_id}/wonders")
         assert listed.status_code == 200, listed.text
         assert listed.json()[0]["text"] == "why dogs dream at night"
@@ -100,8 +104,12 @@ def test_tutor_curiosity_moves_do_not_spend_the_explore_budget() -> None:
             {"reply": "Birds sing to talk to each other.", "move": "chat", "seen": {"wonder": "why birds sing", "goals": []}},
         )
         spent_intents = [button["intent"] for button in spent["items"]["buttons"]]
+        spent_labels = [button["label"] for button in spent["items"]["buttons"]]
         assert "save_wonder" in spent_intents
         assert "explore_wonder" not in spent_intents
+        assert "Save it to my Wonder Jar" in spent_labels
+        assert "Back to the lesson" in spent_labels
+        assert "Save it for later" not in spent_labels
     finally:
         _wipe_zz()
 
@@ -141,8 +149,10 @@ def test_a_wonder_missing_from_the_message_is_ignored_and_the_budget_hides_explo
             {"reply": "That is a side question.", "seen": {"wonder": "why bells can stand for food", "goals": []}},
         )
         intents = [button["intent"] for button in decided["items"]["buttons"]]
+        labels = [button["label"] for button in decided["items"]["buttons"]]
         assert "save_wonder" in intents
         assert "explore_wonder" not in intents
+        assert labels[:2] == ["Save it to my Wonder Jar", "Back to the lesson"]
     finally:
         _wipe_zz()
 

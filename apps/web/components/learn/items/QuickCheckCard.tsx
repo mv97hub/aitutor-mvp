@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 
-import type { KcItemsPayload } from "@/lib/kc-items";
+import { outcomeText, type KcItemsPayload } from "@/lib/kc-items";
 
 const SURENESS = [
   { id: "guessing", label: "Guessing" },
@@ -10,39 +10,59 @@ const SURENESS = [
   { id: "certain", label: "Certain" },
 ] as const;
 
+const LETTERS = ["A", "B", "C", "D"];
+
 export function QuickCheckCard({
   check,
   last,
+  goals,
   disabled,
   onAnswer,
 }: {
   check: NonNullable<KcItemsPayload["open_check"]>;
   last?: KcItemsPayload["last_check"];
+  goals: KcItemsPayload["goals"];
   disabled: boolean;
   onAnswer: (choiceIndex: number, sureness: string, text: string) => void;
 }) {
   const [picked, setPicked] = useState<number | null>(null);
   const answered = last && last.id === check.id ? last : null;
   const chosen = answered ? answered.picked_index : picked;
+  const outcome = outcomeText(goals, check.item_ids);
   useEffect(() => {
     setPicked(null);
   }, [check.id]);
   return (
     <section className="il-check" aria-label="Quick check">
-      <p>{check.question}</p>
+      <p className="il-check-for">
+        Quick check{outcome ? ` · checks “${outcome}”` : ""}
+      </p>
+      <p className="il-check-question">{check.question}</p>
       <div className="il-options">
-        {check.options.map((option, index) => (
-          <button
-            key={option}
-            type="button"
-            className={chosen === index ? "is-picked" : undefined}
-            disabled={disabled || picked !== null || Boolean(answered)}
-            aria-pressed={chosen === index}
-            onClick={() => setPicked(index)}
-          >
-            {option}
-          </button>
-        ))}
+        {check.options.map((option, index) => {
+          const mark =
+            answered && chosen === index
+              ? answered.counted === "void"
+                ? "This one didn't count."
+                : answered.correct
+                  ? "Your answer · Right"
+                  : "Your answer · Wrong"
+              : "";
+          return (
+            <button
+              key={option}
+              type="button"
+              className={chosen === index ? "is-picked" : undefined}
+              disabled={disabled || picked !== null || Boolean(answered)}
+              aria-pressed={chosen === index}
+              onClick={() => setPicked(index)}
+            >
+              <span className="il-letter">{LETTERS[index] ?? index + 1}</span>
+              <span>{option}</span>
+              {mark ? <span className="il-mark">{mark}</span> : null}
+            </button>
+          );
+        })}
       </div>
       {picked !== null && !answered ? (
         <div className="il-sure">
@@ -63,7 +83,17 @@ export function QuickCheckCard({
         </div>
       ) : null}
       {answered ? (
-        <p>{answered.counted === "void" ? "This one didn't count." : answered.correct ? "Right." : "Not quite."}</p>
+        <>
+          {answered.sureness ? (
+            <p className="il-sure-kept">
+              Asked before marking: how sure are you?{" "}
+              {answered.sureness === "pretty_sure" ? "Pretty sure" : answered.sureness === "certain" ? "Certain" : "Guessing"}
+            </p>
+          ) : null}
+          <p className="il-check-result">
+            {answered.counted === "void" ? "This one didn't count." : answered.correct ? "Right." : "Wrong."}
+          </p>
+        </>
       ) : null}
     </section>
   );

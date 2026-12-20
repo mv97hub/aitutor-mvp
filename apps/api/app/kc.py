@@ -2823,7 +2823,9 @@ def _latest_redirect(db: Session, student_id: uuid.UUID, goal_id: uuid.UUID) -> 
     return db.get(KcNode, session.redirect_kc_id)
 
 
-def _lesson_goals_for_parent(db: Session, student: Student, goal: KcGoal, node: KcNode) -> list[dict]:
+def _lesson_goals_for_parent(
+    db: Session, student: Student, goal: KcGoal, node: KcNode, session: KcSession | None = None
+) -> list[dict]:
     if goal.lesson_format != "items":
         return []
     from app.item_memory import priority_overrides
@@ -2832,15 +2834,19 @@ def _lesson_goals_for_parent(db: Session, student: Student, goal: KcGoal, node: 
 
     spec = read_spec(node.learning_spec if isinstance(node.learning_spec, dict) else {})
     overrides = priority_overrides(db, student, goal, node)
+    held = session.item_state if session is not None and isinstance(session.item_state, dict) else {}
+    state_goals = held.get("goals") if isinstance(held.get("goals"), dict) else {}
     rows = []
     for item in spec.get("outcomes") or spec.get("items") or []:
         if isinstance(item, dict):
             goal_id = str(item.get("id") or "")
+            stored = state_goals.get(goal_id) if isinstance(state_goals.get(goal_id), dict) else {}
             rows.append(
                 {
                     "id": goal_id,
                     "text": str(item.get("text") or item.get("child_text") or ""),
                     "priority": overrides.get(goal_id, str(item.get("priority") or "core")),
+                    "status": str(stored.get("status") or "not_yet"),
                 }
             )
     return rows
@@ -3094,7 +3100,7 @@ def progress(db: Session, goal: KcGoal, student: Student) -> dict:
             "block_details": b_details,
             "rubric": derive_rubric_from_blocks(stored_blocks(node)),
             "result": None if state is None else state.result,
-            "goals": _lesson_goals_for_parent(db, student, goal, node),
+            "goals": _lesson_goals_for_parent(db, student, goal, node, chosen),
         }
 
     unit_rows = [unit_row(node) for node in everyone]

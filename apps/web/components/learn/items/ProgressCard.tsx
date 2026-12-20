@@ -6,7 +6,7 @@ export function ProgressCard({ items }: { items: KcItemsPayload }) {
     <section className="il-panel" aria-label="How this chat is going">
       <h2>How this chat is going</h2>
       <p>
-        {items.core_shown} of {items.core_total} goals
+        {items.core_shown} of {items.core_total} outcomes
       </p>
       <div className="il-ring" style={{ ["--il-ring" as string]: String(fraction) }} />
       <ul>

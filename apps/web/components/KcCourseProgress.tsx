@@ -65,17 +65,26 @@ function GoalPriorityList({
     });
   }
   return (
-    <section aria-label="Lesson goals">
+    <section className="progress-goals" aria-label="Key success">
       {units.map((unit) =>
         (unit.goals ?? []).length ? (
           <div key={unit.id}>
             <h3>{unit.title}</h3>
+            <p>Key success</p>
             <ul>
               {(unit.goals ?? []).map((goal) => (
                 <li key={goal.id}>
-                  <span>{goal.text}</span>
+                  <strong>{goal.text}</strong>
+                  <span>
+                    {goal.status === "shown"
+                      ? "Got it · on their own"
+                      : goal.status === "shown_with_help"
+                        ? "Got it with a hint"
+                        : goal.status === "working"
+                          ? "Working on it"
+                          : "Not yet"}
+                  </span>
                   <label>
-                    Must-have
                     <input
                       type="checkbox"
                       checked={goal.priority !== "stretch"}
@@ -83,8 +92,8 @@ function GoalPriorityList({
                         void setPriority(unit.id, goal.id, event.target.checked ? "core" : "stretch")
                       }
                     />
+                    {goal.priority === "stretch" ? "Extra" : "Must-have"}
                   </label>
-                  <span>{goal.priority === "stretch" ? "Extra" : "Must-have"}</span>
                 </li>
               ))}
             </ul>

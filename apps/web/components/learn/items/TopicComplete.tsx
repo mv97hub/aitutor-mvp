@@ -1,4 +1,4 @@
-import { goalStateLabel, type KcItemsPayload } from "@/lib/kc-items";
+import { goalStateLabel, howOutcomeWasMet, type KcItemsPayload } from "@/lib/kc-items";
 
 export function TopicComplete({
   items,
@@ -12,12 +12,15 @@ export function TopicComplete({
   const helped = finished.goals.some((goal) => goal.status === "shown_with_help");
   return (
     <section className="il-complete" aria-label="Topic complete">
-      <h2>{helped ? "You got every goal, some with a hint" : "You got every goal"}</h2>
+      <h2>{helped ? "You met every outcome, some with a hint" : "You met every outcome"}</h2>
       <ul>
         {finished.goals.map((goal) => (
           <li key={goal.id}>
-            {goal.text}: {goalStateLabel(goal.status)}
-            {goal.child_view ? ` · You said you were ${goal.child_view.replace("_", " ")}` : ""}
+            <strong>{goal.text}</strong>
+            <span>
+              {goalStateLabel(goal.status)} · {howOutcomeWasMet(goal.status)}
+            </span>
+            {goal.child_view ? <span>You said you were {goal.child_view.replace("_", " ")}</span> : null}
           </li>
         ))}
       </ul>
@@ -32,7 +35,7 @@ export function TopicComplete({
         </>
       ) : null}
       <h3>What the tutor will remember</h3>
-      <p>Your tutor keeps the goals you showed and the questions you saved.</p>
+      <p>Your tutor keeps the outcomes you showed and the questions you saved.</p>
       <a href={courseHref}>Back to the course</a>
     </section>
   );

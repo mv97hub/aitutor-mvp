@@ -320,10 +320,12 @@ def item_session_out(db: Session, session: KcSession) -> dict:
             "id": last_id,
             "question": check.get("question") or "",
             "options": list(check.get("options") or []),
+            "item_ids": list(check.get("item_ids") or []),
             "picked_index": check.get("picked_index"),
             "correct": bool(check.get("correct")),
             "correct_index": check.get("key_index"),
             "counted": "void" if check.get("void") else "yes",
+            "sureness": str(check.get("sureness") or ""),
         }
     signals = state.get("signals") if isinstance(state.get("signals"), dict) else {}
     items = {
@@ -681,6 +683,37 @@ def _code_buttons(state: dict) -> list[dict]:
     return buttons
 
 
+def opening_buttons(spec: dict, state: dict, reading_level: str) -> list[dict]:
+    """Fallback opening choices when the tutor returns none."""
+    outcomes = _outcomes(spec)
+    goals = state.get("goals") if isinstance(state.get("goals"), dict) else {}
+    unmet = []
+    for item in outcomes:
+        goal_id = str(item.get("id") or "")
+        row = goals.get(goal_id) if isinstance(goals.get(goal_id), dict) else {}
+        status = str(row.get("status") or "not_yet")
+        if goal_id and status not in {"shown", "shown_with_help"}:
+            unmet.append(item)
+    first = unmet[0] if unmet else (outcomes[0] if outcomes else None)
+    suggestions: list[dict] = []
+    if first is not None:
+        goal_id = str(first.get("id") or "")
+        suggestions.append({"label": "Quiz me on this", "intent": "check", "item_id": goal_id})
+        suggestions.append({"label": "I want to dig deeper", "intent": "deeper", "item_id": goal_id})
+    suggestions.append({"label": "I have a question", "intent": "wonder", "item_id": ""})
+    suggestions.append({"label": "I'm curious", "intent": "wonder", "item_id": ""})
+    return validate_buttons(suggestions, state, spec, reading_level)
+
+
+def wonder_offer_buttons(*, explore: bool) -> list[dict]:
+    buttons = []
+    if explore:
+        buttons.append({"id": "explore-wonder", "label": "Explore it now", "intent": "explore_wonder", "item_id": ""})
+    buttons.append({"id": "save-wonder", "label": "Save it to my Wonder Jar", "intent": "save_wonder", "item_id": ""})
+    buttons.append({"id": "back-lesson", "label": "Back to the lesson", "intent": "continue", "item_id": ""})
+    return buttons
+
+
 def item_turn(db: Session, session: KcSession, body: dict) -> dict:
     from app.kc import _add_message, session_out
     from app.kc_loop import reply_is_unreadable
@@ -952,11 +985,11 @@ def apply_item_decision(db: Session, session: KcSession, body: dict) -> dict:
     child_text = "" if child is None else child.content
     if wonder and wonder.casefold() in child_text.casefold():
         state["offered_wonder"] = {"text": wonder}
-        buttons.append({"id": "save-wonder", "label": "Save it for later", "intent": "save_wonder", "item_id": ""})
         goal_row = db.get(KcGoal, session.goal_id)
         budget = int(done_rule_of(goal_row).get("wonder_turns") or 2) if goal_row is not None else 2
-        if int(state.get("wonder_turns_used") or 0) < budget:
-            buttons.append({"id": "explore-wonder", "label": "Explore it now", "intent": "explore_wonder", "item_id": ""})
+        explore = int(state.get("wonder_turns_used") or 0) < budget
+        kept = [button for button in buttons if button.get("intent") in {"dispute", "retry"}]
+        buttons = wonder_offer_buttons(explore=explore) + kept
     else:
         state["offered_wonder"] = None
     state["buttons"] = buttons
@@ -1015,12 +1048,16 @@ def record_item_opening(db: Session, session: KcSession, content: str, item_deci
     spec = session_spec(session, node, persist=True, state=state)
     student = db.get(Student, session.student_id)
     decision = item_decision if isinstance(item_decision, dict) else {}
-    state["buttons"] = validate_buttons(
+    reading = effective_child_profile(student).get("reading_level") or ""
+    buttons = validate_buttons(
         decision.get("suggestions"),
         state,
         spec,
-        effective_child_profile(student).get("reading_level") or "",
+        reading,
     )
+    if not buttons:
+        buttons = opening_buttons(spec, state, reading)
+    state["buttons"] = buttons
     _save(session, state)
     result = item_session_out(db, session)
     result["safety_flag"] = flag

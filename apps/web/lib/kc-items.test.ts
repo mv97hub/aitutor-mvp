@@ -63,11 +63,18 @@ test("an answered quick check stays on the card with the pick and the mark", () 
     options: ["The sun", "The wind", "The moon"],
     item_ids: [],
   });
+  assert.deepEqual(
+    answeredCheckCard({ ...last, item_ids: ["g1"] })?.item_ids,
+    ["g1"],
+  );
   assert.equal(answeredCheckCard({ id: "chk_1", picked_index: 0, correct: true, correct_index: 0, counted: "yes" }), null);
   const lesson = readFileSync(join(webRoot, "components/learn/items/ItemLesson.tsx"), "utf8");
   const card = readFileSync(join(webRoot, "components/learn/items/QuickCheckCard.tsx"), "utf8");
   assert.match(lesson, /answeredCheckCard\(items\?\.last_check\)/);
-  assert.match(card, /answered\.correct \? "Right\." : "Not quite\."/);
+  assert.match(card, /answered\.correct \? "Right\." : "Wrong\."/);
+  assert.match(card, /How sure are you\?/);
+  assert.match(card, /Asked before marking/);
+  assert.match(card, /Quick check/);
   assert.match(card, /aria-pressed=\{chosen === index\}/);
 });
 
@@ -87,7 +94,7 @@ test("learner lesson settings, phone goals, and the course creator stay usable",
   assert.ok(settingsAt > learnRail);
   assert.match(tutor, /Tutor settings/);
   assert.match(tutor, /<GoalsStrip items=\{session\.items\} \/>/);
-  assert.match(tutor, /Goals and progress/);
+  assert.match(tutor, /Key success and progress/);
   assert.match(css, /\.il-learn-phone-goals \{ display: none; \}/);
   assert.match(css, /\.ds-shell\.kc-screen\.studio-shell \{[\s\S]*grid-template-rows: auto auto minmax\(0, 1fr\);/);
   assert.match(editor, /This course is ready\./);
@@ -100,6 +107,30 @@ test("learner lesson settings, phone goals, and the course creator stay usable",
   assert.doesNotMatch(editor, /Statement/);
 });
 
+
+test("the child screen shows key success, reply buttons, and the wonder offer", () => {
+  const panel = readFileSync(join(webRoot, "components/learn/items/GoalsPanel.tsx"), "utf8");
+  const replies = readFileSync(join(webRoot, "components/learn/items/ReplyButtons.tsx"), "utf8");
+  const lesson = readFileSync(join(webRoot, "components/learn/items/ItemLesson.tsx"), "utf8");
+  const finish = readFileSync(join(webRoot, "components/learn/items/TopicComplete.tsx"), "utf8");
+  const always = readFileSync(join(webRoot, "components/learn/items/AlwaysRow.tsx"), "utf8");
+  const parent = readFileSync(join(webRoot, "components/KcCourseProgress.tsx"), "utf8");
+  const css = readFileSync(join(webRoot, "app/globals.css"), "utf8");
+  assert.match(panel, /Key success/);
+  assert.doesNotMatch(panel, /Learning goals/);
+  assert.doesNotMatch(panel, /key_items/);
+  assert.match(replies, /What next\? Pick one, or just type\./);
+  assert.match(replies, /il-reply-outcome/);
+  assert.match(lesson, /<ReplyButtons/);
+  assert.match(lesson, /goals=\{items\.goals\}/);
+  assert.match(always, /Quiz me/);
+  assert.match(always, /I wonder/);
+  assert.match(finish, /howOutcomeWasMet/);
+  assert.match(parent, /aria-label="Key success"/);
+  assert.match(parent, /Got it with a hint/);
+  assert.match(parent, /className="progress-goals"/);
+  assert.match(css, /\.progress-goals li \{ display: grid;/);
+});
 
 test("goals lesson scrolls inside the clipped lesson shell", () => {
   const css = readFileSync(join(webRoot, "app/globals.css"), "utf8");

@@ -136,6 +136,7 @@ def test_scripted_lesson_reaches_known_and_the_course_page_shows_it_complete() -
             assert last["question"] == question
             assert last["options"] == check["options"]
             assert last["picked_index"] == picked
+            assert last["item_ids"] == [goal]
             assert "open_check" not in marked_turn["items"]
             _decide(session_id, f"play-{turn_no}", "That check is marked.", {"reply": "That check is marked.", "move": "chat", "seen": {}})
 
@@ -224,6 +225,31 @@ def test_opening_quiz_button_carries_an_outcome_id_and_unknown_ids_are_dropped()
         assert all(button["label"] != "Explain pairing" for button in buttons)
         refused = client.post(f"/kc/tutor/sessions/{session_id}/items/finish", json={"revision": spoken.json()["revision"]})
         assert refused.status_code == 422
+    finally:
+        _wipe_zz()
+
+
+def test_opening_without_tutor_buttons_still_offers_quiz_and_a_question() -> None:
+    _wipe_zz()
+    storm = _storm()
+    _clear_progress(storm.id)
+    course_id, node_id = _ready("zz-item-open-fallback")
+    try:
+        session_id = _open(course_id, node_id)["id"]
+        spoken = _speak(session_id)
+        buttons = spoken["items"]["buttons"]
+        intents = [button["intent"] for button in buttons]
+        assert "check" in intents
+        assert "wonder" in intents
+        quiz = next(button for button in buttons if button["intent"] == "check")
+        assert quiz["item_id"] == "g1"
+        progress = client.get(f"/kc/tutor/courses/{course_id}", params={"student_id": str(storm.id)})
+        assert progress.status_code == 200, progress.text
+        unit = next(item for item in progress.json()["units"] if item["id"] == node_id)
+        assert unit["goals"]
+        assert unit["goals"][0]["text"]
+        assert unit["goals"][0]["status"] == "not_yet"
+        assert "key_items" not in unit
     finally:
         _wipe_zz()
 
