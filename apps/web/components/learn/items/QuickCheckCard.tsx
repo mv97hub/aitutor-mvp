@@ -2,13 +2,8 @@
 
 import { useEffect, useState } from "react";
 
+import { SURENESS_CHOICES } from "@/lib/item-voice";
 import { outcomeText, type KcItemsPayload } from "@/lib/kc-items";
-
-const SURENESS = [
-  { id: "guessing", label: "Guessing" },
-  { id: "pretty_sure", label: "Pretty sure" },
-  { id: "certain", label: "Certain" },
-] as const;
 
 const LETTERS = ["A", "B", "C", "D"];
 
@@ -17,12 +12,16 @@ export function QuickCheckCard({
   last,
   goals,
   disabled,
+  forcedPick = null,
+  onPick,
   onAnswer,
 }: {
   check: NonNullable<KcItemsPayload["open_check"]>;
   last?: KcItemsPayload["last_check"];
   goals: KcItemsPayload["goals"];
   disabled: boolean;
+  forcedPick?: number | null;
+  onPick?: (index: number) => void;
   onAnswer: (choiceIndex: number, sureness: string, text: string) => void;
 }) {
   const [picked, setPicked] = useState<number | null>(null);
@@ -32,6 +31,14 @@ export function QuickCheckCard({
   useEffect(() => {
     setPicked(null);
   }, [check.id]);
+  useEffect(() => {
+    if (forcedPick === null || forcedPick === undefined) return;
+    setPicked(forcedPick);
+  }, [forcedPick]);
+  function choose(index: number) {
+    setPicked(index);
+    onPick?.(index);
+  }
   return (
     <section className="il-check" aria-label="Quick check">
       <p className="il-check-for">
@@ -55,7 +62,7 @@ export function QuickCheckCard({
               className={chosen === index ? "is-picked" : undefined}
               disabled={disabled || picked !== null || Boolean(answered)}
               aria-pressed={chosen === index}
-              onClick={() => setPicked(index)}
+              onClick={() => choose(index)}
             >
               <span className="il-letter">{LETTERS[index] ?? index + 1}</span>
               <span>{option}</span>
@@ -67,7 +74,7 @@ export function QuickCheckCard({
       {picked !== null && !answered ? (
         <div className="il-sure">
           <p>How sure are you?</p>
-          {SURENESS.map((item) => (
+          {SURENESS_CHOICES.map((item) => (
             <button
               key={item.id}
               type="button"

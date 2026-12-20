@@ -7,6 +7,18 @@ import { GoalLine } from "@/components/learn/items/GoalLine";
 import { QuickCheckCard } from "@/components/learn/items/QuickCheckCard";
 import { ReplyButtons } from "@/components/learn/items/ReplyButtons";
 import { TopicComplete } from "@/components/learn/items/TopicComplete";
+import { ListenButton } from "@/components/learn/speech/ListenButton";
+import { VoiceComposerControls } from "@/components/learn/speech/VoiceComposerControls";
+import { useTutorSpeech } from "@/components/learn/speech/useTutorSpeech";
+import { tutorAudioManager } from "@/lib/audio-manager";
+import {
+  ITEM_VOICE_CACHE_SCOPE,
+  SURENESS_CHOICES,
+  SURENESS_SPEECH,
+  handsFreeLessonSpeech,
+  quickCheckSpeech,
+  replyButtonLabel,
+} from "@/lib/item-voice";
 import type { KcTutorSession } from "@/lib/kc";
 import {
   answeredCheckCard,
@@ -16,6 +28,7 @@ import {
   lessonThread,
   type KcItemGoal,
 } from "@/lib/kc-items";
+import { spokenChoiceIndex } from "@/lib/spoken-choice";
 
 export function ItemLesson({
   session,
@@ -24,6 +37,8 @@ export function ItemLesson({
   onSession,
   goDeeper,
   onGoDeeperHandled,
+  learnMode = false,
+  voiceSuspended = false,
 }: {
   session: KcTutorSession;
   model: string;
@@ -31,25 +46,56 @@ export function ItemLesson({
   onSession: (session: KcTutorSession) => void;
   goDeeper?: KcItemGoal | null;
   onGoDeeperHandled?: () => void;
+  learnMode?: boolean;
+  voiceSuspended?: boolean;
 }) {
   const [live, setLive] = useState(session);
   const [draft, setDraft] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [askOpen, setAskOpen] = useState(false);
+  const [checkPick, setCheckPick] = useState<number | null>(null);
+  const [cancelAutoSendSignal, setCancelAutoSendSignal] = useState(0);
   const started = useRef("");
   const deeperSent = useRef("");
   const answerRef = useRef<HTMLTextAreaElement>(null);
+  const draftValueRef = useRef("");
+  const lastAutoPlayedId = useRef("");
+  const lastSurenessCheckId = useRef("");
+  draftValueRef.current = draft;
   const items = live.items;
+  const speech = useTutorSpeech({
+    studentId: live.student_id,
+    courseId: live.course_id,
+    sessionId: live.id,
+    surface: "lesson",
+    enabled: learnMode && !voiceSuspended,
+  });
 
   useEffect(() => {
     setLive(session);
   }, [session]);
 
   useEffect(() => {
+    setCheckPick(null);
+  }, [items?.open_check?.id]);
+
+  useEffect(() => {
     if (!askOpen) return;
     answerRef.current?.focus();
   }, [askOpen]);
+
+  useEffect(() => {
+    return () => {
+      tutorAudioManager.stop();
+    };
+  }, []);
+
+  useEffect(() => {
+    if (!voiceSuspended) return;
+    tutorAudioManager.stop();
+    setCancelAutoSendSignal((n) => n + 1);
+  }, [voiceSuspended]);
 
   useEffect(() => {
     if (!live.needs_speech || started.current === live.id) return;
@@ -70,6 +116,82 @@ export function ItemLesson({
       .finally(() => setBusy(false));
   }, [live.id, live.needs_speech, live.revision, model, onSession]);
 
+  const lastAssistant = [...live.messages].reverse().find((message) => message.role === "assistant");
+  const showReplies = Boolean(items && lastAssistant && live.status !== "completed" && !items.open_check && !busy);
+
+  useEffect(() => {
+    if (!learnMode || voiceSuspended || !speech.ttsAvailable) return;
+    if (!speech.autoPlayReplies && !speech.handsFree) return;
+    if (!lastAssistant || !lastAssistant.content.trim()) return;
+    if (lastAutoPlayedId.current === lastAssistant.id) return;
+    lastAutoPlayedId.current = lastAssistant.id;
+    const text = speech.handsFree
+      ? handsFreeLessonSpeech({
+          reply: lastAssistant.content,
+          buttons: showReplies ? items?.buttons : [],
+          openCheck: items?.open_check ?? null,
+        })
+      : lastAssistant.content;
+    void tutorAudioManager.play({
+      id: `msg-${lastAssistant.id}`,
+      text,
+      studentId: live.student_id,
+      courseId: live.course_id,
+      sessionId: live.id,
+      surface: "lesson",
+      presetId: speech.voicePreset,
+      speed: speech.speed,
+      cacheScope: ITEM_VOICE_CACHE_SCOPE,
+      explicitUserIntent: false,
+    });
+  }, [
+    items?.buttons,
+    items?.open_check,
+    lastAssistant,
+    learnMode,
+    live.course_id,
+    live.id,
+    live.student_id,
+    showReplies,
+    speech.autoPlayReplies,
+    speech.handsFree,
+    speech.speed,
+    speech.ttsAvailable,
+    speech.voicePreset,
+    voiceSuspended,
+  ]);
+
+  useEffect(() => {
+    if (!learnMode || voiceSuspended || !speech.handsFree || !speech.ttsAvailable) return;
+    if (checkPick === null || !items?.open_check) return;
+    if (lastSurenessCheckId.current === `${items.open_check.id}:${checkPick}`) return;
+    lastSurenessCheckId.current = `${items.open_check.id}:${checkPick}`;
+    void tutorAudioManager.play({
+      id: `sure-${items.open_check.id}`,
+      text: SURENESS_SPEECH,
+      studentId: live.student_id,
+      courseId: live.course_id,
+      sessionId: live.id,
+      surface: "lesson",
+      presetId: speech.voicePreset,
+      speed: speech.speed,
+      cacheScope: ITEM_VOICE_CACHE_SCOPE,
+      explicitUserIntent: false,
+    });
+  }, [
+    checkPick,
+    items?.open_check,
+    learnMode,
+    live.course_id,
+    live.id,
+    live.student_id,
+    speech.handsFree,
+    speech.speed,
+    speech.ttsAvailable,
+    speech.voicePreset,
+    voiceSuspended,
+  ]);
+
   function publish(next: KcTutorSession) {
     setLive(next);
     onSession(next);
@@ -78,6 +200,8 @@ export function ItemLesson({
   async function send(answer: string, extra: Record<string, unknown> = {}) {
     const cleaned = answer.trim();
     if (!cleaned || busy) return;
+    tutorAudioManager.stop();
+    setCancelAutoSendSignal((n) => n + 1);
     if (extra.intent === "wonder" && isPlaceholderQuestion(cleaned)) {
       setAskOpen(true);
       setDraft("");
@@ -121,6 +245,51 @@ export function ItemLesson({
     }
   }
 
+  function pickReply(button: NonNullable<KcTutorSession["items"]>["buttons"][number]) {
+    if (asksForQuestion(button)) {
+      setAskOpen(true);
+      setDraft("");
+      return;
+    }
+    void send(button.label, { intent: button.intent, itemId: button.item_id || undefined });
+  }
+
+  function handleSpoken(text: string) {
+    const spoken = text.trim();
+    if (!spoken) return;
+    const openCheck = live.items?.open_check;
+    if (openCheck && live.status !== "completed") {
+      if (checkPick === null) {
+        const optionAt = spokenChoiceIndex(spoken, openCheck.options);
+        if (optionAt !== null) {
+          setCheckPick(optionAt);
+          return;
+        }
+      } else {
+        const sureAt = spokenChoiceIndex(
+          spoken,
+          SURENESS_CHOICES.map((item) => item.label),
+        );
+        const sureness = sureAt !== null ? SURENESS_CHOICES[sureAt] : null;
+        const choice = openCheck.options[checkPick];
+        if (sureness && choice) {
+          void send(choice, { checkId: openCheck.id, choiceIndex: checkPick, sureness: sureness.id });
+          return;
+        }
+      }
+    }
+    if (showReplies && live.items) {
+      const labels = live.items.buttons.map((button) => replyButtonLabel(button));
+      const buttonAt = spokenChoiceIndex(spoken, labels);
+      const button = buttonAt !== null ? live.items.buttons[buttonAt] : null;
+      if (button) {
+        pickReply(button);
+        return;
+      }
+    }
+    void send(spoken);
+  }
+
   async function finish() {
     setBusy(true);
     setError("");
@@ -155,16 +324,20 @@ export function ItemLesson({
   }, [busy, goDeeper, live.id, live.revision, live.status, onGoDeeperHandled]);
 
   const entries = lessonThread(live.messages, items?.notes ?? [], items?.last_check, items?.open_check);
-  const lastAssistant = [...live.messages].reverse().find((message) => message.role === "assistant");
   const answeredCheck = items?.open_check ? null : answeredCheckCard(items?.last_check);
-  const showReplies = Boolean(items && lastAssistant && live.status !== "completed" && !items.open_check && !busy);
   const waiting = busy && !live.needs_speech;
+  const voiceOn = learnMode && !voiceSuspended;
 
   return (
     <div className="il-lesson">
       {error ? (
         <p className="banner" role="alert">
           {error}
+        </p>
+      ) : null}
+      {speech.audioToast ? (
+        <p className="banner" role="status">
+          {speech.audioToast}
         </p>
       ) : null}
       <div className="il-thread">
@@ -181,22 +354,54 @@ export function ItemLesson({
               onAnswer={() => undefined}
             />
           ) : entry.kind === "message" ? (
-            <p key={entry.id} className={entry.role === "user" ? "il-child" : "il-tutor"}>
-              {entry.content}
-            </p>
+            <div key={entry.id} className={entry.role === "user" ? "il-child" : "il-tutor"}>
+              {entry.role === "assistant" && voiceOn && speech.ttsAvailable ? (
+                <ListenButton
+                  id={`msg-${entry.id}`}
+                  text={entry.content}
+                  ttsAvailable={speech.ttsAvailable}
+                  studentId={live.student_id}
+                  courseId={live.course_id}
+                  sessionId={live.id}
+                  surface="lesson"
+                  presetId={speech.voicePreset}
+                  cacheScope={ITEM_VOICE_CACHE_SCOPE}
+                  compact
+                />
+              ) : null}
+              <p>{entry.content}</p>
+            </div>
           ) : null,
         )}
         {items?.open_check && live.status !== "completed" ? (
-          <QuickCheckCard
-            key={items.open_check.id}
-            check={items.open_check}
-            last={items.last_check}
-            goals={items.goals}
-            disabled={busy}
-            onAnswer={(choiceIndex, sureness, text) =>
-              void send(text, { checkId: items.open_check?.id, choiceIndex, sureness })
-            }
-          />
+          <div className="il-check-voice">
+            <QuickCheckCard
+              key={items.open_check.id}
+              check={items.open_check}
+              last={items.last_check}
+              goals={items.goals}
+              disabled={busy}
+              forcedPick={checkPick}
+              onPick={setCheckPick}
+              onAnswer={(choiceIndex, sureness, text) =>
+                void send(text, { checkId: items.open_check?.id, choiceIndex, sureness })
+              }
+            />
+            {voiceOn && speech.ttsAvailable ? (
+              <ListenButton
+                id={`check-${items.open_check.id}`}
+                text={quickCheckSpeech(items.open_check.question, items.open_check.options)}
+                ttsAvailable={speech.ttsAvailable}
+                studentId={live.student_id}
+                courseId={live.course_id}
+                sessionId={live.id}
+                surface="lesson"
+                presetId={speech.voicePreset}
+                cacheScope={ITEM_VOICE_CACHE_SCOPE}
+                label="Read question"
+              />
+            ) : null}
+          </div>
         ) : null}
         {waiting || (live.needs_speech && busy) ? (
           <p className="il-tutor il-waiting" aria-live="polite">
@@ -208,14 +413,7 @@ export function ItemLesson({
             buttons={items.buttons}
             goals={items.goals}
             disabled={busy}
-            onPick={(button) => {
-              if (asksForQuestion(button)) {
-                setAskOpen(true);
-                setDraft("");
-                return;
-              }
-              void send(button.label, { intent: button.intent, itemId: button.item_id || undefined });
-            }}
+            onPick={pickReply}
           />
         ) : null}
       </div>
@@ -263,14 +461,45 @@ export function ItemLesson({
               <textarea
                 ref={answerRef}
                 value={draft}
-                onChange={(event) => setDraft(event.target.value)}
+                onChange={(event) => {
+                  tutorAudioManager.stop();
+                  setCancelAutoSendSignal((n) => n + 1);
+                  setDraft(event.target.value);
+                }}
+                onFocus={() => setCancelAutoSendSignal((n) => n + 1)}
                 disabled={busy}
                 placeholder={askOpen ? "What's your question?" : undefined}
               />
             </label>
-            <button type="submit" disabled={busy || !draft.trim()}>
-              Send
-            </button>
+            <div className="il-composer-row">
+              {voiceOn && speech.asrAvailable ? (
+                <VoiceComposerControls
+                  asrAvailable={speech.asrAvailable}
+                  studentId={live.student_id}
+                  courseId={live.course_id}
+                  sessionId={live.id}
+                  surface="lesson"
+                  disabled={busy}
+                  handsFree={speech.handsFree}
+                  onToggleHandsFree={speech.setHandsFree}
+                  allowAutoSend
+                  cancelSignal={cancelAutoSendSignal}
+                  onTranscript={(spoken) => {
+                    const base = draftValueRef.current.trim();
+                    const merged = base ? `${base} ${spoken}` : spoken;
+                    draftValueRef.current = merged;
+                    setDraft(merged);
+                    return merged;
+                  }}
+                  onAutoSend={(finalText) => {
+                    handleSpoken(finalText);
+                  }}
+                />
+              ) : null}
+              <button type="submit" disabled={busy || !draft.trim()}>
+                Send
+              </button>
+            </div>
           </form>
         </>
       ) : null}

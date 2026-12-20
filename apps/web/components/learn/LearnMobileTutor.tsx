@@ -162,6 +162,7 @@ export function LearnMobileTutor({
               onSession={(next) => setSession(next)}
               goDeeper={goDeeper}
               onGoDeeperHandled={() => setGoDeeper(null)}
+              learnMode
             />
           ) : (
           <KcLesson
