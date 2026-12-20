@@ -136,6 +136,7 @@ export function ItemLesson({
       ) : null}
       {items?.open_check && live.status !== "completed" ? (
         <QuickCheckCard
+          key={items.open_check.id}
           check={items.open_check}
           last={items.last_check}
           disabled={busy}
