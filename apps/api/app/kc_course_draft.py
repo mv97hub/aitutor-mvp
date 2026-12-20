@@ -788,7 +788,16 @@ def store_lesson(db: Session, node: KcNode, result: object) -> dict:
         node.learning_spec = spec
         node.blocks = []
         stored = dict(node.mastery_spec) if isinstance(node.mastery_spec, dict) else {}
-        stored["claims"] = derive_claims(spec)
+        claims = derive_claims(spec)
+        skills = []
+        for claim in claims:
+            for skill in claim.get("skills") or []:
+                if skill not in skills:
+                    skills.append(skill)
+        stored["claims"] = claims
+        stored["archetype"] = stored.get("archetype") or "causal_systems"
+        stored["skills"] = skills or stored.get("skills") or ["explaining"]
+        stored["target_level"] = stored.get("target_level") if stored.get("target_level") in (0, 1, 2, 3) else 2
         node.mastery_spec = stored
         core = [item for item in spec.get("items") or [] if isinstance(item, dict) and item.get("priority") == "core"]
         node.core_truth = " ".join(

@@ -2753,6 +2753,27 @@ def _latest_redirect(db: Session, student_id: uuid.UUID, goal_id: uuid.UUID) -> 
     return db.get(KcNode, session.redirect_kc_id)
 
 
+def _lesson_goals_for_parent(db: Session, student: Student, goal: KcGoal, node: KcNode) -> list[dict]:
+    if goal.lesson_format != "items":
+        return []
+    from app.item_memory import priority_overrides
+
+    spec = node.learning_spec if isinstance(node.learning_spec, dict) else {}
+    overrides = priority_overrides(db, student, goal, node)
+    rows = []
+    for item in spec.get("items") or []:
+        if isinstance(item, dict):
+            goal_id = str(item.get("id") or "")
+            rows.append(
+                {
+                    "id": goal_id,
+                    "text": str(item.get("child_text") or ""),
+                    "priority": overrides.get(goal_id, str(item.get("priority") or "core")),
+                }
+            )
+    return rows
+
+
 def progress(db: Session, goal: KcGoal, student: Student) -> dict:
     if not goal.ready:
         raise HTTPException(status_code=422, detail="This course is not ready.")
@@ -3001,6 +3022,7 @@ def progress(db: Session, goal: KcGoal, student: Student) -> dict:
             "block_details": b_details,
             "rubric": derive_rubric_from_blocks(stored_blocks(node)),
             "result": None if state is None else state.result,
+            "goals": _lesson_goals_for_parent(db, student, goal, node),
         }
 
     unit_rows = [unit_row(node) for node in everyone]

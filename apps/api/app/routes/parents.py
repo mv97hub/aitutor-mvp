@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import uuid
 
-from fastapi import APIRouter, Depends, Query
+from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
 
@@ -256,6 +256,35 @@ def get_parent_child_network(
 ) -> dict:
     require_linked_child(db, parent_id, student_id)
     return network(db, _course_or_404(db, course_id))
+
+
+class GoalPriorityIn(BaseModel):
+    kc_id: str
+    item_id: str
+    priority: str
+
+
+@router.put("/parents/{parent_id}/children/{student_id}/courses/{course_id}/goal-priority")
+def put_goal_priority(
+    parent_id: uuid.UUID,
+    student_id: uuid.UUID,
+    course_id: uuid.UUID,
+    body: GoalPriorityIn,
+    db: Session = Depends(get_db),
+) -> dict:
+    from app.item_memory import set_goal_priority
+    from app.models import KcNode
+
+    student = require_linked_child(db, parent_id, student_id)
+    goal = _course_or_404(db, course_id)
+    try:
+        node_id = uuid.UUID(body.kc_id)
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail="That lesson was not found.") from exc
+    node = db.get(KcNode, node_id)
+    if node is None:
+        raise HTTPException(status_code=404, detail="That lesson was not found.")
+    return {"goals": set_goal_priority(db, student, goal, node, body.item_id, body.priority)}
 
 
 @router.get("/parents/{parent_id}/children/{student_id}/radar")
