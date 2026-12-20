@@ -90,6 +90,47 @@ def test_prompt_cache_prefix_schema_and_forbidden_words() -> None:
         _strict(schema)
         prompt = first.json()["system_prompt"]
         assert "Never say item, block, substep, rubric or scorer." in prompt
+        assert "Never say an outcome is met" in prompt
         assert "seen" in tutor_response_schema(json.loads(Path(FIXTURE).read_text()))["properties"]
+    finally:
+        _wipe_zz()
+
+
+def _teach(prompt: str) -> str:
+    return prompt.split("\n\nWhat to teach\n", 1)[1].split("\n\nThis turn\n", 1)[0]
+
+
+def test_opening_prompt_lists_outcomes_and_key_items() -> None:
+    _wipe_zz()
+    storm = _storm()
+    _clear_progress(storm.id)
+    course, node_id = _ready_goals()
+    try:
+        opened = client.post(
+            "/kc/tutor/sessions",
+            json={"student_id": str(storm.id), "course_id": course["id"], "kc_id": node_id},
+        )
+        assert opened.status_code == 200, opened.text
+        session_id = opened.json()["id"]
+        prompt = client.get(f"/kc/tutor/sessions/{session_id}/prompt")
+        assert prompt.status_code == 200, prompt.text
+        text = prompt.json()["system_prompt"]
+        teach = _teach(text)
+        spec = json.loads(FIXTURE.read_text())
+        assert "Name the four parts of classical conditioning in an example." in teach
+        assert "Explain how a signal that meant nothing comes to cause a response." in teach
+        assert "Predict what happens when the signal keeps coming but the real thing never follows." in teach
+        assert "Key item: Unconditioned stimulus and response" in teach
+        assert "Key item: Conditioned stimulus and response" in teach
+        assert "Statement:" not in teach
+        assert "Target:" not in teach
+        assert "Course outcomes" not in text
+        assert spec["items"][0]["statement"] not in teach
+        assert "name the component" in text
+        assert "what success looks like here" in text
+        assert "ask how they want to start" in text
+        assert "at most four" in text
+        assert "Never say an outcome is met" in text
+        assert prompt.json()["user_message"] == "Open the lesson."
     finally:
         _wipe_zz()

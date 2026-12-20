@@ -14,7 +14,7 @@ from sqlalchemy.orm.attributes import flag_modified
 from app.ai_safety import AiSafetyError, normalize_safety_flag, read_ai_safety, record_safety_event
 from app.item_prompt import build_tutor_prompt
 from app.item_score import apply_claims, is_new_case, mark_check, recompute, set_latch, verdict, void_check
-from app.item_spec import BUILT_STEERING_MODES, clean_spec, done_rule_of, spec_problems
+from app.item_spec import BUILT_STEERING_MODES, clean_spec, done_rule_of, spec_problems, store_spec
 from app.models import KcEvidence, KcGoal, KcMessage, KcNode, KcSession, Student, effective_child_profile
 
 _SPACE = re.compile(r"\s+")
@@ -28,10 +28,13 @@ _INTENTS = {
     "stuck",
     "dispute",
     "retry",
+    "explain",
     "save_wonder",
     "explore_wonder",
 }
 _BUTTON_INTENTS = {"check", "example", "deeper", "again", "wonder", "continue"}
+_NAMED_BUTTON_INTENTS = {"check", "deeper", "again"}
+_MAX_BUTTONS = 4
 
 
 def _norm(text: object) -> str:
@@ -43,12 +46,53 @@ def _contains(haystack: str, needle: str) -> bool:
     return len(text) >= 8 and text in _norm(haystack)
 
 
+def _outcomes(spec: dict) -> list[dict]:
+    rows = spec.get("outcomes") if isinstance(spec.get("outcomes"), list) else spec.get("items")
+    return [item for item in (rows or []) if isinstance(item, dict)]
+
+
+def _sentence(item: dict) -> str:
+    return str(item.get("text") or item.get("child_text") or "")
+
+
+def _node_spec(node: KcNode | None) -> dict:
+    raw = node.learning_spec if node is not None and isinstance(getattr(node, "learning_spec", None), dict) else {}
+    return clean_spec(raw)
+
+
+def _frozen_spec(state: dict) -> dict | None:
+    frozen = state.get("spec") if isinstance(state, dict) else None
+    if isinstance(frozen, dict) and (frozen.get("outcomes") or frozen.get("items") or frozen.get("big_question")):
+        return clean_spec(frozen)
+    return None
+
+
+def session_spec(session: KcSession, node: KcNode | None, *, persist: bool = False, state: dict | None = None) -> dict:
+    """The spec this session started with. A later edit of the lesson does not change it."""
+    held = state if isinstance(state, dict) else (session.item_state if isinstance(session.item_state, dict) else {})
+    frozen = _frozen_spec(held) or _frozen_spec(session.item_state if isinstance(session.item_state, dict) else {})
+    if frozen is not None:
+        if persist and isinstance(state, dict) and not _frozen_spec(state):
+            state["spec"] = store_spec(frozen)
+        return frozen
+    spec = _node_spec(node)
+    if persist and spec:
+        stored_spec = store_spec(spec)
+        if isinstance(state, dict):
+            state["spec"] = stored_spec
+        stored = dict(session.item_state or {})
+        stored["spec"] = stored_spec
+        session.item_state = stored
+        flag_modified(session, "item_state")
+    return spec
+
+
 def new_item_state(spec: dict, overrides: dict | None = None) -> dict:
     spec = clean_spec(spec)
     overrides = overrides or {}
     goals = {}
-    for item in spec.get("items") or []:
-        if not isinstance(item, dict) or not item.get("id"):
+    for item in _outcomes(spec):
+        if not item.get("id"):
             continue
         goal_id = str(item["id"])
         priority = str(overrides.get(goal_id) or item.get("priority") or "core")
@@ -68,6 +112,7 @@ def new_item_state(spec: dict, overrides: dict | None = None) -> dict:
         }
     state = {
         "version": 1,
+        "spec": store_spec(spec),
         "goals": goals,
         "checks": {},
         "open_check_id": None,
@@ -112,6 +157,10 @@ def _state(session: KcSession) -> dict:
 
 
 def _save(session: KcSession, state: dict) -> None:
+    existing = session.item_state if isinstance(session.item_state, dict) else {}
+    if "spec" not in state and isinstance(existing.get("spec"), dict):
+        state = dict(state)
+        state["spec"] = existing["spec"]
     session.item_state = state
     flag_modified(session, "item_state")
 
@@ -161,7 +210,8 @@ def open_item_session(
     if existing is not None:
         if tutor_profile_id is not None and str(tutor_profile_id).strip():
             existing.tutor_profile_id = active_profile.id
-            db.flush()
+        session_spec(existing, node, persist=True)
+        db.flush()
         return existing
     course_run = _ensure_course_run(db, student.id, goal.id)
     from app.item_memory import learner_brief, priority_overrides
@@ -211,7 +261,7 @@ def item_session_out(db: Session, session: KcSession) -> dict:
     student = _student_or_404(db, session.student_id)
     profile = resolve_active_profile(db, session=session, student=student)
     messages = _session_messages(db, session)
-    spec = clean_spec(node.learning_spec if isinstance(node.learning_spec, dict) else {})
+    spec = session_spec(session, node)
     state = _state(session)
     goals_out = []
     core_total = 0
@@ -219,9 +269,7 @@ def item_session_out(db: Session, session: KcSession) -> dict:
     evidence_total = 0
     evidence_done = 0
     retry_ids = []
-    for item in spec.get("items") or []:
-        if not isinstance(item, dict):
-            continue
+    for item in _outcomes(spec):
         goal_id = str(item.get("id") or "")
         row = (state.get("goals") or {}).get(goal_id) or {}
         kinds = _required_kinds(int(row.get("target_level") or item.get("target_level") or 1))
@@ -243,7 +291,7 @@ def item_session_out(db: Session, session: KcSession) -> dict:
         goals_out.append(
             {
                 "id": goal_id,
-                "text": str(item.get("child_text") or ""),
+                "text": _sentence(item),
                 "priority": str(row.get("priority") or item.get("priority") or "core"),
                 "status": status,
                 "evidence": evidence,
@@ -383,7 +431,7 @@ def item_prompt_for(db: Session, session: KcSession, pending_answer: str = "") -
         student = student_for_overlay(student, overlay)
     messages = _messages(db, session)
     state = _state(session)
-    spec = clean_spec(node.learning_spec if isinstance(node.learning_spec, dict) else {})
+    spec = session_spec(session, node, persist=True, state=state)
     opening = not any(message.role == "assistant" for message in messages)
     last_check = None
     checks = state.get("checks") if isinstance(state.get("checks"), dict) else {}
@@ -405,6 +453,7 @@ def item_prompt_for(db: Session, session: KcSession, pending_answer: str = "") -
         last_check=last_check,
         notes=steering_notes(state, spec, done_rule_of(goal)),
         wonders=[row["text"] for row in __import__("app.item_wonder", fromlist=["wonders_for_open"]).wonders_for_open(db, student, goal, node)],
+        spec=spec,
     )
     bundle["recipe"] = session.recipe
     bundle["step"] = 0
@@ -418,25 +467,25 @@ def item_prompt_for(db: Session, session: KcSession, pending_answer: str = "") -
 
 def steering_notes(state: dict, spec: dict, rule: dict) -> list[str]:
     notes: list[str] = []
-    texts = {str(item.get("id") or ""): str(item.get("child_text") or "") for item in spec.get("items") or [] if isinstance(item, dict)}
+    texts = {str(item.get("id") or ""): _sentence(item) for item in _outcomes(spec)}
     goals = state.get("goals") if isinstance(state.get("goals"), dict) else {}
     if state.get("ready_to_close") and str(state.get("last_intent") or "") != "retry":
-        notes.append("Every goal is met. Answer in one or two sentences and tell the child they can finish the topic.")
+        notes.append("Every must-have outcome is met. Answer in one or two sentences and tell the child they can finish the topic.")
     if state.get("open_check_id"):
         notes.append("A quick check is open. Do not ask another.")
     for goal_id, row in goals.items():
         if not isinstance(row, dict):
             continue
         evidence = row.get("evidence") if isinstance(row.get("evidence"), dict) else {}
-        label = texts.get(goal_id, "this goal")
+        label = texts.get(goal_id, "this outcome")
         if (row.get("taught") or str(evidence.get("own_words") or "none") != "none") and str(evidence.get("check") or "none") == "none":
-            notes.append(f"Goal '{label}' still needs a quick check. Offer one within two turns.")
+            notes.append(f"Outcome '{label}' still needs a quick check. Offer one within two turns.")
         if int(row.get("target_level") or 0) >= 3 and str(evidence.get("check") or "none") != "none" and str(evidence.get("new_case") or "none") == "none":
-            notes.append(f"Goal '{label}' needs a quick check on a situation that has not come up in this lesson.")
+            notes.append(f"Outcome '{label}' needs a quick check on a situation that has not come up in this lesson.")
         if int(row.get("misses") or 0) >= 2:
-            notes.append(f"The child has missed goal '{label}' twice. Teach it another way before checking again.")
+            notes.append(f"The child has missed outcome '{label}' twice. Teach it another way before checking again.")
         if int(row.get("own_words_rejects") or 0) >= 2:
-            notes.append(f"Offer a quick check for goal '{label}' that asks which explanation is best.")
+            notes.append(f"Offer a quick check for outcome '{label}' that asks which explanation is best.")
     if int(state.get("explain_streak") or 0) >= 2:
         notes.append("You have explained twice in a row. Ask the child to do something now.")
     checks = state.get("checks") if isinstance(state.get("checks"), dict) else {}
@@ -464,11 +513,13 @@ def validate_buttons(raw: object, state: dict, spec: dict, reading_level: str) -
         if 0 <= key < len(options):
             answer = str(options[key])
     kept: list[dict] = []
-    goal_ids = {str(item.get("id") or "") for item in spec.get("items") or [] if isinstance(item, dict)}
+    goal_ids = {str(item.get("id") or "") for item in _outcomes(spec) if item.get("id")}
     for index, item in enumerate(raw if isinstance(raw, list) else [], start=1):
-        if not isinstance(item, dict) or len(kept) >= 3:
+        if not isinstance(item, dict) or len(kept) >= _MAX_BUTTONS:
             continue
         intent = str(item.get("intent") or "")
+        if intent == "explain":
+            intent = "again"
         label = str(item.get("label") or "").strip()
         if intent not in _BUTTON_INTENTS or not (2 <= len(label) <= limit):
             continue
@@ -476,7 +527,9 @@ def validate_buttons(raw: object, state: dict, spec: dict, reading_level: str) -
             continue
         item_id = str(item.get("item_id") or "")
         if item_id and item_id not in goal_ids:
-            item_id = ""
+            continue
+        if intent in _NAMED_BUTTON_INTENTS and item_id not in goal_ids:
+            continue
         kept.append({"id": f"b{index}", "label": label, "intent": intent, "item_id": item_id})
     return kept
 
@@ -506,7 +559,7 @@ def validate_quick_check(raw: object, reply: str, state: dict, spec: dict, earli
         return None
     if _contains(reply, options[correct_index]):
         return None
-    goal_ids = {str(item.get("id") or "") for item in spec.get("items") or [] if isinstance(item, dict)}
+    goal_ids = {str(item.get("id") or "") for item in _outcomes(spec) if item.get("id")}
     item_ids = [str(item) for item in (raw.get("item_ids") or []) if str(item) in goal_ids]
     if not item_ids:
         return None
@@ -601,15 +654,15 @@ def _insert_evidence(db: Session, session: KcSession, rows: list[dict]) -> None:
 
 
 def _goal_lines(state: dict, spec: dict, changed: list[dict], after_seq: int) -> None:
-    texts = {str(item.get("id") or ""): str(item.get("child_text") or "") for item in spec.get("items") or [] if isinstance(item, dict)}
+    texts = {str(item.get("id") or ""): _sentence(item) for item in _outcomes(spec)}
     notes = list(state.get("notes") or [])
     for change in changed:
         status = change.get("status")
         label = texts.get(str(change.get("id") or ""), "")
         if status == "shown":
-            notes.append({"after_seq": after_seq, "text": f"Goal met: {label}"})
+            notes.append({"after_seq": after_seq, "text": f"Outcome met: {label}"})
         elif status == "shown_with_help":
-            notes.append({"after_seq": after_seq, "text": f"Goal met with a hint: {label}"})
+            notes.append({"after_seq": after_seq, "text": f"Outcome met with a hint: {label}"})
     state["notes"] = notes
 
 
@@ -659,11 +712,13 @@ def item_turn(db: Session, session: KcSession, body: dict) -> dict:
     state["child_turns"] = int(state.get("child_turns") or 0) + 1
     state["last_recorded"] = []
     intent = str(body.get("intent") or "")
+    if intent == "explain":
+        intent = "again"
     if intent not in _INTENTS:
         intent = ""
     state["last_intent"] = intent
     node = db.get(KcNode, session.kc_id)
-    spec = clean_spec(node.learning_spec if isinstance(getattr(node, "learning_spec", None), dict) else {})
+    spec = session_spec(session, node, persist=True, state=state)
     check_id = str(body.get("check_id") or "")
     choice_index = body.get("choice_index")
     if check_id and check_id == state.get("open_check_id") and isinstance(choice_index, int):
@@ -762,7 +817,7 @@ def apply_item_decision(db: Session, session: KcSession, body: dict) -> dict:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
     state = _state(session)
     node = db.get(KcNode, session.kc_id)
-    spec = clean_spec(node.learning_spec if isinstance(getattr(node, "learning_spec", None), dict) else {})
+    spec = session_spec(session, node, persist=True, state=state)
     messages = _messages(db, session)
     child = next((message for message in reversed(messages) if message.role == "user"), None)
     if blank:
@@ -839,7 +894,7 @@ def apply_item_decision(db: Session, session: KcSession, body: dict) -> dict:
     _insert_evidence(db, session, applied["rows"])
     state.setdefault("last_recorded", []).extend(applied["recorded"])
     move = str(decision.get("move") or "")
-    goal_ids = {str(item.get("id") or "") for item in spec.get("items") or [] if isinstance(item, dict)}
+    goal_ids = {str(item.get("id") or "") for item in _outcomes(spec) if item.get("id")}
     item_ids = [str(item) for item in (decision.get("item_ids") or []) if str(item) in goal_ids]
     state["last_move"] = move
     state["last_item_ids"] = item_ids
@@ -957,7 +1012,7 @@ def record_item_opening(db: Session, session: KcSession, content: str, item_deci
         )
     state = _state(session)
     node = db.get(KcNode, session.kc_id)
-    spec = clean_spec(node.learning_spec if isinstance(getattr(node, "learning_spec", None), dict) else {})
+    spec = session_spec(session, node, persist=True, state=state)
     student = db.get(Student, session.student_id)
     decision = item_decision if isinstance(item_decision, dict) else {}
     state["buttons"] = validate_buttons(
@@ -994,11 +1049,11 @@ def finish_item_session(db: Session, session: KcSession, revision: int | None) -
         _mark_known(db, session, node)
     else:
         _mark_fragile(db, session, node)
-    spec = clean_spec(node.learning_spec if isinstance(node.learning_spec, dict) else {})
+    spec = session_spec(session, node, persist=True, state=state)
     rows = []
     goals_result = {}
-    for item in spec.get("items") or []:
-        if not isinstance(item, dict) or item.get("priority") == "stretch":
+    for item in _outcomes(spec):
+        if item.get("priority") == "stretch":
             continue
         goal_id = str(item.get("id") or "")
         row = (state.get("goals") or {}).get(goal_id) or {}
@@ -1120,8 +1175,8 @@ def item_variables(db: Session, session: KcSession) -> list[dict[str, str]]:
 
 
 def goals_course_counts(session: KcSession | None, node: KcNode) -> tuple[int, int, int, int]:
-    spec = clean_spec(node.learning_spec if isinstance(node.learning_spec, dict) else {})
-    core = [item for item in spec.get("items") or [] if isinstance(item, dict) and item.get("priority") != "stretch"]
+    spec = session_spec(session, node) if session is not None else _node_spec(node)
+    core = [item for item in _outcomes(spec) if item.get("priority") != "stretch"]
     total = len(core)
     if session is None:
         return 0, total, 0, 0
