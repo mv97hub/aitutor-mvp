@@ -2,7 +2,7 @@
 
 import { redirect } from "next/navigation";
 
-import { api } from "@/lib/api";
+import { api, ApiError } from "@/lib/api";
 import type { KcCourse } from "@/lib/kc";
 import { draftKcComponent } from "@/lib/kc-draft";
 import { kcModel } from "@/lib/kc-models";
@@ -99,6 +99,9 @@ export async function markKcReady(formData: FormData) {
   try {
     await api(`/kc/courses/${courseId}/ready`, { method: "POST" });
   } catch (error) {
+    if (error instanceof ApiError && error.status === 422) {
+      redirect(`/kc-studio?course=${courseId}&ready=0`);
+    }
     bounce(`/kc-studio?course=${courseId}`, error);
   }
   redirect(`/kc-studio?course=${courseId}`);
@@ -141,16 +144,18 @@ export async function deleteKcUnit(formData: FormData) {
 
 export async function pushKcDraft(formData: FormData) {
   const courseId = String(formData.get("course_id") || "");
+  let goals = false;
   try {
     const components = JSON.parse(String(formData.get("components") || "[]")) as unknown[];
-    await api(`/kc/courses/${courseId}/push`, {
+    const course = await api<KcCourse>(`/kc/courses/${courseId}/push`, {
       method: "POST",
       body: JSON.stringify({ components }),
     });
+    goals = course.lesson_format === "items";
   } catch (error) {
     bounce(`/kc-studio?course=${courseId}`, error);
   }
-  redirect(`/kc-studio?course=${courseId}`);
+  redirect(goals ? `/kc-studio?course=${courseId}&draft=1` : `/kc-studio?course=${courseId}`);
 }
 
 export async function pushKcComponent(formData: FormData) {

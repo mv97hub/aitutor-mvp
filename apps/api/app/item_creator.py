@@ -9,6 +9,9 @@ from __future__ import annotations
 from app.block_catalog import SKILL_KEYS
 from app.item_spec import clean_spec, spec_problems
 
+HAND_EDITED_KEY = "goals_hand_edited"
+DRAFTED_KEY = "goals_drafted"
+
 GOALS_RULES = "\n".join(
     [
         "You write the learning goals for one lesson of a children's course. You do not write activities, scripts or a list of steps.",
@@ -131,3 +134,49 @@ def clean_goals_result(result: object, outcomes: list[dict], rule: dict) -> dict
     if problems:
         raise ValueError(" ".join(problems[:3]))
     return spec
+
+
+def _id_list(drafting: object, key: str) -> list[str]:
+    raw = drafting.get(key) if isinstance(drafting, dict) else None
+    if not isinstance(raw, list):
+        return []
+    return [str(item) for item in raw if str(item).strip()]
+
+
+def mark_goals_hand_edited(goal: object, node_id: str) -> None:
+    """A creator saved this lesson in the goals editor."""
+    drafting = dict(getattr(goal, "drafting", None) or {})
+    edited = _id_list(drafting, HAND_EDITED_KEY)
+    drafted = [item for item in _id_list(drafting, DRAFTED_KEY) if item != node_id]
+    if node_id not in edited:
+        edited.append(node_id)
+    drafting[HAND_EDITED_KEY] = edited
+    drafting[DRAFTED_KEY] = drafted
+    goal.drafting = drafting
+
+
+def mark_goals_drafted(goal: object, node_id: str) -> None:
+    """The model wrote this lesson. A later hand edit is recorded separately."""
+    drafting = dict(getattr(goal, "drafting", None) or {})
+    drafted = _id_list(drafting, DRAFTED_KEY)
+    edited = [item for item in _id_list(drafting, HAND_EDITED_KEY) if item != node_id]
+    if node_id not in drafted:
+        drafted.append(node_id)
+    drafting[DRAFTED_KEY] = drafted
+    drafting[HAND_EDITED_KEY] = edited
+    goal.drafting = drafting
+
+
+def lesson_hand_edited(goal: object, node: object) -> bool:
+    """True when a creator edited this lesson, or it already has goals the drafter did not write."""
+    node_id = str(getattr(node, "id", "") or "")
+    drafting = getattr(goal, "drafting", None)
+    if node_id and node_id in _id_list(drafting, HAND_EDITED_KEY):
+        return True
+    spec = getattr(node, "learning_spec", None)
+    spec = spec if isinstance(spec, dict) else {}
+    items = spec.get("items") if isinstance(spec.get("items"), list) else []
+    question = str(spec.get("big_question") or "").strip()
+    if (items or question) and node_id not in _id_list(drafting, DRAFTED_KEY):
+        return True
+    return False
