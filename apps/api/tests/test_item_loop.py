@@ -262,6 +262,8 @@ def test_opening_without_tutor_buttons_still_offers_quiz_and_a_question() -> Non
         assert unit["goals"]
         assert unit["goals"][0]["text"]
         assert unit["goals"][0]["status"] == "not_yet"
+        assert unit["goals"][0]["depth_label"] == "Not yet"
+        assert unit["component_depth_label"] == "Not yet"
         assert "key_items" not in unit
     finally:
         _wipe_zz()
@@ -646,6 +648,11 @@ def test_a_basic_lesson_can_finish_at_basic_and_later_rise_to_deeper() -> None:
         assert marked is not None
         assert marked["items"]["ready_to_close"] is True
         assert all(goal["depth_shown"] == "basic" for goal in marked["items"]["goals"])
+        progress = client.get(f"/kc/tutor/courses/{course_id}", params={"student_id": str(storm.id)}).json()
+        unit = next(item for item in progress["units"] if item["id"] == node_id)
+        assert all(goal["depth_shown"] == "basic" for goal in unit["goals"])
+        assert unit["component_depth"] == "basic"
+        assert unit["component_depth_label"] == "Basic"
         own = "The pairing is repeated until the bell predicts food, so the signal itself starts to cause the response."
         turn_no += 1
         _turn(session_id, own, f"basic-{turn_no}")
@@ -674,8 +681,16 @@ def test_a_basic_lesson_can_finish_at_basic_and_later_rise_to_deeper() -> None:
         g2 = next(goal for goal in raised["items"]["goals"] if goal["id"] == "g2")
         assert g2["depth_shown"] == "deeper"
         assert raised["items"]["ready_to_close"] is True
+        progress = client.get(f"/kc/tutor/courses/{course_id}", params={"student_id": str(storm.id)}).json()
+        unit = next(item for item in progress["units"] if item["id"] == node_id)
+        parent_g2 = next(goal for goal in unit["goals"] if goal["id"] == "g2")
+        assert parent_g2["depth_shown"] == "deeper"
+        assert parent_g2["depth_label"] == "Deeper"
+        assert unit["component_depth_label"] == "Basic"
         finished = client.post(f"/kc/tutor/sessions/{session_id}/items/finish", json={"revision": raised["revision"]})
         assert finished.status_code == 200, finished.text
+        finished_goals = finished.json()["items"]["finished"]["goals"]
+        assert next(goal for goal in finished_goals if goal["id"] == "g2")["depth_label"] == "Deeper"
     finally:
         _wipe_zz()
 

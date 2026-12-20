@@ -18,6 +18,7 @@ import { SessionPanels } from "@/components/learn/SessionPanels";
 import { TutorAvatar } from "@/components/TutorAvatar";
 import { api } from "@/lib/api";
 import type { KcBlockProgress, KcDebugVariable, KcProgress, KcTutorCourse, KcTutorSession } from "@/lib/kc";
+import type { KcItemGoal } from "@/lib/kc-items";
 import type { KcDebugTurn } from "@/lib/kc-debug";
 import {
   CHALLENGE_APPETITE_OPTIONS,
@@ -202,6 +203,7 @@ export function KcTutor({
   const [panelOpen, setPanelOpen] = useState(false);
   const [guidebookOpen, setGuidebookOpen] = useState(false);
   const [sessionOpen, setSessionOpen] = useState(false);
+  const [goDeeper, setGoDeeper] = useState<KcItemGoal | null>(null);
   const sessionRailRef = useRef<HTMLElement>(null);
   const [mood, setMood] = useState<TutorMood>("ready");
   const [session, setSession] = useState(initialSession);
@@ -803,6 +805,8 @@ export function KcTutor({
             model={activeModel}
             courseHref={coursePathHref || (learnMode ? `/learn/${studentId}/course/${courseId}` : "/learn")}
             onSession={(next) => setSession(next)}
+            goDeeper={goDeeper}
+            onGoDeeperHandled={() => setGoDeeper(null)}
           />
         ) : session ? (
           <KcLesson
@@ -833,7 +837,20 @@ export function KcTutor({
         >
           {session?.recipe === "item_walk" && session.items ? (
             <>
-              <GoalsPanel items={session.items} />
+              <button type="button" className="learn-session-close" onClick={() => setSessionOpen(false)}>
+                Close
+              </button>
+              <GoalsPanel
+                items={session.items}
+                onGoDeeper={
+                  session.status === "completed"
+                    ? undefined
+                    : (goal) => {
+                        setGoDeeper(goal);
+                        setSessionOpen(false);
+                      }
+                }
+              />
               <WonderJar items={session.items} />
               <ProgressCard items={session.items} />
               <button type="button" onClick={openSettings}>

@@ -8,18 +8,29 @@ import { QuickCheckCard } from "@/components/learn/items/QuickCheckCard";
 import { ReplyButtons } from "@/components/learn/items/ReplyButtons";
 import { TopicComplete } from "@/components/learn/items/TopicComplete";
 import type { KcTutorSession } from "@/lib/kc";
-import { answeredCheckCard, asksForQuestion, isPlaceholderQuestion, lessonThread } from "@/lib/kc-items";
+import {
+  answeredCheckCard,
+  asksForQuestion,
+  canGoDeeper,
+  isPlaceholderQuestion,
+  lessonThread,
+  type KcItemGoal,
+} from "@/lib/kc-items";
 
 export function ItemLesson({
   session,
   model,
   courseHref,
   onSession,
+  goDeeper,
+  onGoDeeperHandled,
 }: {
   session: KcTutorSession;
   model: string;
   courseHref: string;
   onSession: (session: KcTutorSession) => void;
+  goDeeper?: KcItemGoal | null;
+  onGoDeeperHandled?: () => void;
 }) {
   const [live, setLive] = useState(session);
   const [draft, setDraft] = useState("");
@@ -27,6 +38,7 @@ export function ItemLesson({
   const [error, setError] = useState("");
   const [askOpen, setAskOpen] = useState(false);
   const started = useRef("");
+  const deeperSent = useRef("");
   const answerRef = useRef<HTMLTextAreaElement>(null);
   const items = live.items;
 
@@ -133,6 +145,15 @@ export function ItemLesson({
     void send(draft);
   }
 
+  useEffect(() => {
+    if (!goDeeper || busy || live.status === "completed") return;
+    const key = `${live.id}:${goDeeper.id}:${live.revision ?? 0}`;
+    if (deeperSent.current === key) return;
+    deeperSent.current = key;
+    onGoDeeperHandled?.();
+    void send(`I want to go deeper on: ${goDeeper.text}`, { intent: "deeper", itemId: goDeeper.id });
+  }, [busy, goDeeper, live.id, live.revision, live.status, onGoDeeperHandled]);
+
   const entries = lessonThread(live.messages, items?.notes ?? [], items?.last_check, items?.open_check);
   const lastAssistant = [...live.messages].reverse().find((message) => message.role === "assistant");
   const answeredCheck = items?.open_check ? null : answeredCheckCard(items?.last_check);
@@ -199,9 +220,28 @@ export function ItemLesson({
         ) : null}
       </div>
       {items?.ready_to_close && live.status !== "completed" ? (
-        <button type="button" className="il-finish" disabled={busy} onClick={() => void finish()}>
-          Finish topic
-        </button>
+        <div className="il-finish-bar">
+          <p>You can finish this topic, or go deeper.</p>
+          <button type="button" className="il-finish" disabled={busy} onClick={() => void finish()}>
+            Finish topic
+          </button>
+          {(items.goals ?? [])
+            .filter((goal) => canGoDeeper(goal, items.finish_depth))
+            .slice(0, 3)
+            .map((goal) => (
+              <button
+                key={goal.id}
+                type="button"
+                className="il-go-deeper"
+                disabled={busy}
+                onClick={() =>
+                  void send(`I want to go deeper on: ${goal.text}`, { intent: "deeper", itemId: goal.id })
+                }
+              >
+                Go deeper: {goal.text}
+              </button>
+            ))}
+        </div>
       ) : null}
       {items?.finished ? <TopicComplete items={items} courseHref={courseHref} /> : null}
       {live.status !== "completed" && !live.needs_speech ? (
