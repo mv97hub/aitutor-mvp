@@ -20,6 +20,16 @@ export function TopicComplete({
           </li>
         ))}
       </ul>
+      {(items.wonders ?? []).length ? (
+        <>
+          <h3>Saved questions</h3>
+          <ul>
+            {(items.wonders ?? []).map((wonder) => (
+              <li key={wonder.id}>{wonder.text}</li>
+            ))}
+          </ul>
+        </>
+      ) : null}
       <a href={courseHref}>Back to the course</a>
     </section>
   );

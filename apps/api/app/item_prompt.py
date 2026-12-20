@@ -223,6 +223,10 @@ def _what_to_teach(node: KcNode, goal: KcGoal, spec: dict) -> list[str]:
     return lines
 
 
+def _wonder_lines(wonders: list[str] | None) -> list[str]:
+    return [f"The child once asked: {text}" for text in (wonders or [])[:2]]
+
+
 def build_tutor_prompt(
     *,
     student: Student,
@@ -238,6 +242,7 @@ def build_tutor_prompt(
     intent: str = "",
     last_check: dict | None = None,
     notes: list[str] | None = None,
+    wonders: list[str] | None = None,
 ) -> dict:
     spec = clean_spec(node.learning_spec if isinstance(node.learning_spec, dict) else {})
     interests = ""
@@ -265,7 +270,9 @@ def build_tutor_prompt(
             this_turn.append(str(note.get("text")))
 
     happened: list[str] = []
-    if intent:
+    if intent == "explore_wonder":
+        happened.append("The child chose to explore the side question.")
+    elif intent:
         happened.append(f"The child tapped {intent}.")
     if isinstance(last_check, dict) and last_check.get("answered_seq"):
         picked = int(last_check.get("picked_index") or 0)
@@ -324,7 +331,7 @@ def build_tutor_prompt(
         _section("How to sound", _how_to_sound(profile=profile, student=student, turn_kind="ask")),
         _section("How to teach", _HOW_TO_TEACH),
         _section("What to return", [*_WHAT_TO_RETURN, safety_return_line(safety_cfg)]),
-        _section("What to teach", _what_to_teach(node, goal, spec)),
+        _section("What to teach", [*_what_to_teach(node, goal, spec), *_wonder_lines(wonders)]),
         _section("This turn", this_turn),
         _section("What just happened", happened),
     ]

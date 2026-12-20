@@ -22,6 +22,8 @@ export type KcItemsPayload = {
   notes: { after_seq: number; text: string }[];
   ready_to_close: boolean;
   retry_goal_ids: string[];
+  wonders?: { id: string; text: string; source: string; status: string }[];
+  offered_wonder?: { text: string } | null;
   finished?: {
     verdict: string;
     goals: { id: string; text: string; status: string; level_shown: number; child_view: string }[];

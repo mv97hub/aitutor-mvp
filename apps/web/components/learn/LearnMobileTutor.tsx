@@ -11,6 +11,7 @@ import { GoalsPanel } from "@/components/learn/items/GoalsPanel";
 import { GoalsStrip } from "@/components/learn/items/GoalsStrip";
 import { ItemLesson } from "@/components/learn/items/ItemLesson";
 import { ProgressCard } from "@/components/learn/items/ProgressCard";
+import { WonderJar } from "@/components/learn/items/WonderJar";
 import { LearnQuestPanel, type TutorMood } from "@/components/learn/LearnQuestPanel";
 import { UnitGuidebookDrawer } from "@/components/learn/path/UnitGuidebookDrawer";
 import type { KcProgress, KcTutorSession } from "@/lib/kc";
@@ -187,6 +188,7 @@ export function LearnMobileTutor({
           <button type="button" className="learn-mobile-sheet-backdrop" aria-label="Close goals" onClick={() => setSheet(false)} />
           <div className="learn-mobile-sheet">
             <GoalsPanel items={session.items} />
+            <WonderJar items={session.items} />
             <ProgressCard items={session.items} />
           </div>
         </div>

@@ -9,6 +9,7 @@ import { KcLesson } from "@/components/learn/KcLesson";
 import { GoalsPanel } from "@/components/learn/items/GoalsPanel";
 import { ItemLesson } from "@/components/learn/items/ItemLesson";
 import { ProgressCard } from "@/components/learn/items/ProgressCard";
+import { WonderJar } from "@/components/learn/items/WonderJar";
 import { LearnCourseBar, LearnQuestPanel, type TutorMood } from "@/components/learn/LearnQuestPanel";
 import { TesterFeedbackDialog } from "@/components/learn/TesterFeedbackDialog";
 import { UnitGuidebookDrawer } from "@/components/learn/path/UnitGuidebookDrawer";
@@ -831,6 +832,7 @@ export function KcTutor({
           {session?.recipe === "item_walk" && session.items ? (
             <>
               <GoalsPanel items={session.items} />
+              <WonderJar items={session.items} />
               <ProgressCard items={session.items} />
               <button type="button" onClick={openSettings}>
                 Tutor settings
