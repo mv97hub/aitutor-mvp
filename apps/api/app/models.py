@@ -996,6 +996,7 @@ class KcNode(Base):
     topics: Mapped[list] = mapped_column(JSON, nullable=False, default=list, server_default="[]")
     blocks: Mapped[list] = mapped_column(BlockList, nullable=False, default=list, server_default="[]")
     mastery_spec: Mapped[dict] = mapped_column(JSON, nullable=False, default=dict, server_default="{}")
+    learning_spec: Mapped[dict] = mapped_column(JSON, nullable=False, default=dict, server_default="{}")
     core_truth: Mapped[str] = mapped_column(Text, nullable=False, default="")
     rubric: Mapped[list] = mapped_column(JSON, nullable=False, default=list)
     misconceptions: Mapped[list] = mapped_column(JSON, nullable=False, default=list)
@@ -1081,6 +1082,14 @@ class KcGoal(Base):
             "upvotes_count >= 0",
             name="ck_kc_goals_upvotes_non_negative",
         ),
+        CheckConstraint(
+            "lesson_format IN ('blocks', 'items')",
+            name="ck_kc_goals_lesson_format",
+        ),
+        CheckConstraint(
+            "steering_mode IN ('free_chat_scored', 'tutor_proposes')",
+            name="ck_kc_goals_steering_mode",
+        ),
     )
 
     id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=uuid.uuid4)
@@ -1112,6 +1121,12 @@ class KcGoal(Base):
     # When the course was first marked ready. An edit that takes it off the child
     # list keeps this date.
     published_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    lesson_format: Mapped[str] = mapped_column(String(16), nullable=False, default="blocks", server_default="blocks")
+    steering_mode: Mapped[str] = mapped_column(
+        String(24), nullable=False, default="tutor_proposes", server_default="tutor_proposes"
+    )
+    outcomes: Mapped[list] = mapped_column(JSON, nullable=False, default=list, server_default="[]")
+    done_rule: Mapped[dict] = mapped_column(JSON, nullable=False, default=dict, server_default="{}")
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), default=_utcnow, server_default=func.now(), nullable=False
     )
@@ -1226,6 +1241,9 @@ class KcSession(Base):
     session_overlay: Mapped[dict] = mapped_column(
         JSON, nullable=False, default=dict, server_default=text("'{}'")
     )
+    steering_mode: Mapped[str | None] = mapped_column(String(24), nullable=True)
+    item_state: Mapped[dict] = mapped_column(JSON, nullable=False, default=dict, server_default="{}")
+    learner_model: Mapped[dict] = mapped_column(JSON, nullable=False, default=dict, server_default="{}")
     graph2_judge_status: Mapped[str] = mapped_column(
         String(16), nullable=False, default="none", server_default="none"
     )
@@ -1412,6 +1430,49 @@ class KcMessage(Base):
     session: Mapped[KcSession] = relationship(back_populates="messages")
 
 
+class KcEvidence(Base):
+    """One recorded moment where the child showed a learning goal."""
+
+    __tablename__ = "kc_evidence"
+    __table_args__ = (
+        UniqueConstraint("session_id", "item_id", "kind", "message_seq", name="uq_kc_evidence_once"),
+        CheckConstraint("kind IN ('check', 'own_words')", name="ck_kc_evidence_kind"),
+        CheckConstraint(
+            "status IN ('pending', 'counted', 'rejected', 'void')",
+            name="ck_kc_evidence_status",
+        ),
+        CheckConstraint(
+            "decided_by IN ('code', 'scorer', 'tutor')",
+            name="ck_kc_evidence_decided_by",
+        ),
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=uuid.uuid4)
+    session_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("kc_sessions.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    student_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("students.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    kc_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("kc_nodes.id", ondelete="CASCADE"), nullable=False
+    )
+    item_id: Mapped[str] = mapped_column(String(32), nullable=False)
+    kind: Mapped[str] = mapped_column(String(16), nullable=False)
+    level: Mapped[int] = mapped_column(Integer, nullable=False)
+    status: Mapped[str] = mapped_column(String(16), nullable=False)
+    correct: Mapped[bool | None] = mapped_column(Boolean, nullable=True)
+    with_help: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False, server_default="false")
+    decided_by: Mapped[str] = mapped_column(String(16), nullable=False)
+    message_seq: Mapped[int] = mapped_column(Integer, nullable=False)
+    check_id: Mapped[str | None] = mapped_column(String(32), nullable=True)
+    quote: Mapped[str] = mapped_column(Text, nullable=False, default="", server_default="")
+    reason: Mapped[str] = mapped_column(String(48), nullable=False, default="", server_default="")
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=_utcnow, server_default=func.now(), nullable=False
+    )
+
+
 class KcTesterNote(Base):
     """Product feedback written during a lesson. Not a grade, and not a chat line.
 
@@ -1507,11 +1568,11 @@ class TutorTokenUsage(Base):
     __tablename__ = "tutor_token_usage"
     __table_args__ = (
         CheckConstraint(
-            "kind IN ('speak', 'answer', 'judge', 'tts', 'asr')",
+            "kind IN ('speak', 'answer', 'judge', 'score', 'tts', 'asr')",
             name="ck_tutor_token_usage_kind",
         ),
         CheckConstraint(
-            "(kind IN ('speak', 'answer', 'judge') AND session_id IS NOT NULL) OR kind IN ('tts', 'asr')",
+            "(kind IN ('speak', 'answer', 'judge', 'score') AND session_id IS NOT NULL) OR kind IN ('tts', 'asr')",
             name="ck_tutor_token_usage_session_for_chat",
         ),
         Index("ix_tutor_token_usage_student_created", "student_id", "created_at"),

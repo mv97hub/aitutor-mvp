@@ -133,6 +133,7 @@ class CourseIn(BaseModel):
     code: str | None = None
     allowed_block_types: list[str] | None = None
     intake: dict | None = None
+    lesson_format: str = "blocks"
 
 
 class CoursePatch(BaseModel):
@@ -375,6 +376,7 @@ def post_course(body: CourseIn, db: Session = Depends(get_db)) -> dict:
         code=body.code,
         allowed_block_types=body.allowed_block_types,
         intake=body.intake,
+        lesson_format=body.lesson_format,
     )
     return course_out(db, goal)
 

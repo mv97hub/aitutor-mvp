@@ -66,8 +66,8 @@ def record_token_usage(
     cached_tokens: object,
     message_id: uuid.UUID | None = None,
 ) -> TutorTokenUsage:
-    if kind not in {"speak", "answer", "judge"}:
-        raise HTTPException(status_code=422, detail="kind must be speak, answer, or judge.")
+    if kind not in {"speak", "answer", "judge", "score"}:
+        raise HTTPException(status_code=422, detail="kind must be speak, answer, judge, or score.")
     linked = None
     if message_id is not None:
         linked = db.get(KcMessage, message_id)

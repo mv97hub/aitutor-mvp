@@ -549,6 +549,7 @@ def _detail(node: KcNode, *, target: bool, codes: set[str]) -> dict:
             "encompasses_codes": list(node.encompasses_codes or []),
             "type_fields": dict(node.type_fields or {}),
             "mastery_spec": _stored_spec(node),
+            "learning_spec": dict(node.learning_spec or {}),
             "blocks": _public_blocks(node),
             "marked_complete": bool(node.marked_complete),
             "missing": gaps_for(node, codes),
@@ -581,6 +582,10 @@ def course_out(db: Session, goal: KcGoal) -> dict:
         "ready": goal.ready,
         "history": goal.history or "",
         "updated_at": goal.updated_at.isoformat(),
+        "lesson_format": goal.lesson_format or "blocks",
+        "steering_mode": goal.steering_mode or "tutor_proposes",
+        "outcomes": list(goal.outcomes or []),
+        "done_rule": dict(goal.done_rule or {}),
         "components": [_detail(node, target=True, codes=codes) for node in targets],
         "patches": [_detail(node, target=False, codes=codes) for node in patches],
     }
@@ -721,6 +726,10 @@ def gaps_for(node: KcNode, codes: set[str]) -> list[str]:
 
 
 def readiness_problems(db: Session, goal: KcGoal) -> list[str]:
+    if goal.lesson_format == "items":
+        from app.item_spec import course_problems
+
+        return course_problems(goal, load_targets(db, goal))
     targets = load_targets(db, goal)
     if not targets:
         return ["The course has no components."]
@@ -774,9 +783,13 @@ def create_course(
     code: str | None,
     allowed_block_types: list[str] | None = None,
     intake: dict | None = None,
+    lesson_format: str = "blocks",
 ) -> KcGoal:
+    from app.item_spec import LESSON_FORMATS
     from app.kc_model import clean_allowed_block_types
 
+    if lesson_format not in LESSON_FORMATS:
+        raise HTTPException(status_code=422, detail="Lesson format is blocks or items.")
     _validate_course_fields(title=title, audience=audience, kind=kind, minutes=minutes)
     cleaned_intake = _clean_course_intake(intake)
     original = (description or "").strip()
@@ -809,6 +822,7 @@ def create_course(
         allowed_block_types=clean_allowed_block_types(allowed_block_types),
         intake=cleaned_intake,
         standards=standards,
+        lesson_format=lesson_format,
     )
     db.add(goal)
     db.flush()
@@ -3632,6 +3646,8 @@ def open_session(
     tutor_profile_id: str | int | None = None,
     fast_open: bool = False,
 ) -> KcSession:
+    if goal.lesson_format == "items":
+        raise HTTPException(status_code=422, detail="Goals lessons cannot be opened yet.")
     if not goal.ready:
         raise HTTPException(status_code=422, detail="This course is not ready.")
     if not _authored_blocks(node.blocks):

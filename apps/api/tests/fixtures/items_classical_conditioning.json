@@ -1,0 +1,59 @@
+{
+  "version": 1,
+  "big_question": "How can a sound make a dog's mouth water?",
+  "hooks": ["Why might the sound of a dentist's drill make someone tense before anything touches them?"],
+  "items": [
+    {
+      "id": "g1",
+      "statement": "Identify the unconditioned stimulus, unconditioned response, conditioned stimulus and conditioned response in an example of classical conditioning.",
+      "child_text": "Name the four parts of classical conditioning in an example.",
+      "kind": "fact",
+      "target_level": 1,
+      "priority": "core",
+      "success": {
+        "line": "Each of the four terms is matched to the right part of the example.",
+        "checks": ["The unconditioned stimulus is the thing that causes the response with no learning.", "The conditioned stimulus is the once-neutral signal."]
+      },
+      "skills": ["evidence"],
+      "misconceptions": [{"id": "m1", "text": "The conditioned stimulus and the unconditioned stimulus are the same thing."}],
+      "outcome_ids": ["o1"]
+    },
+    {
+      "id": "g2",
+      "statement": "Explain how a neutral stimulus becomes a conditioned stimulus.",
+      "child_text": "Explain how a signal that meant nothing comes to cause a response.",
+      "kind": "cause",
+      "target_level": 2,
+      "priority": "core",
+      "success": {
+        "line": "The neutral stimulus is paired repeatedly with the unconditioned stimulus until it produces the response by itself.",
+        "checks": ["Says the neutral stimulus is paired with the unconditioned stimulus.", "Says the pairing is repeated or that the signal comes to predict the unconditioned stimulus."]
+      },
+      "skills": ["causes", "explaining"],
+      "misconceptions": [{"id": "m2", "text": "The response is learned because it is rewarded afterwards, which is operant conditioning."}],
+      "outcome_ids": ["o1", "o2"]
+    },
+    {
+      "id": "g3",
+      "statement": "Predict what happens to a conditioned response when the conditioned stimulus is presented repeatedly without the unconditioned stimulus.",
+      "child_text": "Predict what happens when the signal keeps coming but the real thing never follows.",
+      "kind": "concept",
+      "target_level": 3,
+      "priority": "core",
+      "success": {
+        "line": "The conditioned response weakens (extinction) and can briefly return after a rest (spontaneous recovery).",
+        "checks": ["Predicts the response weakens or stops."]
+      },
+      "skills": ["transfer", "causes"],
+      "misconceptions": [{"id": "m3", "text": "Extinction erases the learning for good."}],
+      "outcome_ids": ["o3"]
+    }
+  ],
+  "material": [],
+  "fixed_check": {
+    "question": "In Pavlov's experiment, after training, what was the sound of the bell?",
+    "options": ["The unconditioned stimulus", "The conditioned stimulus", "The unconditioned response", "The conditioned response"],
+    "answer_index": 1,
+    "item_id": "g1"
+  }
+}
