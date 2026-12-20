@@ -28,6 +28,8 @@ _INTENTS = {
     "stuck",
     "dispute",
     "retry",
+    "save_wonder",
+    "explore_wonder",
 }
 _BUTTON_INTENTS = {"check", "example", "deeper", "again", "wonder", "continue"}
 
@@ -289,7 +291,17 @@ def item_session_out(db: Session, session: KcSession) -> dict:
         "notes": list(state.get("notes") or []),
         "ready_to_close": bool(state.get("ready_to_close")),
         "retry_goal_ids": retry_ids if state.get("ready_to_close") else [],
+        "wonders": [],
+        "offered_wonder": state.get("offered_wonder"),
     }
+    from app.item_wonder import list_wonders
+
+    goal = db.get(KcGoal, session.goal_id)
+    if goal is not None:
+        items["wonders"] = [
+            {"id": row["id"], "text": row["text"], "source": row["source"], "status": row["status"]}
+            for row in list_wonders(db, session.student_id, goal.id)
+        ]
     if open_check is not None:
         items["open_check"] = open_check
     if last_check is not None:
@@ -388,6 +400,7 @@ def item_prompt_for(db: Session, session: KcSession, pending_answer: str = "") -
         intent=str(state.get("last_intent") or ""),
         last_check=last_check,
         notes=steering_notes(state, spec, done_rule_of(goal)),
+        wonders=[row["text"] for row in __import__("app.item_wonder", fromlist=["wonders_for_open"]).wonders_for_open(db, student, goal, node)],
     )
     bundle["recipe"] = session.recipe
     bundle["step"] = 0
@@ -669,6 +682,27 @@ def item_turn(db: Session, session: KcSession, body: dict) -> dict:
         targets = [named] if named else list(state.get("last_item_ids") or [])
         for goal_id in targets:
             set_latch(state, goal_id)
+    if intent == "save_wonder":
+        from app.item_wonder import save_wonder
+
+        offered = state.get("offered_wonder") if isinstance(state.get("offered_wonder"), dict) else {}
+        student = db.get(Student, session.student_id)
+        goal = db.get(KcGoal, session.goal_id)
+        if student is not None and goal is not None and offered.get("text"):
+            save_wonder(db, student, goal, text=str(offered.get("text") or ""), source="child", node=node, session=session)
+        state["offered_wonder"] = None
+    if intent == "explore_wonder":
+        from app.item_wonder import save_wonder, set_status
+
+        offered = state.get("offered_wonder") if isinstance(state.get("offered_wonder"), dict) else {}
+        student = db.get(Student, session.student_id)
+        goal = db.get(KcGoal, session.goal_id)
+        if student is not None and goal is not None and offered.get("text"):
+            saved = save_wonder(db, student, goal, text=str(offered.get("text") or ""), source="child", node=node, session=session)
+            if saved is not None:
+                set_status(db, uuid.UUID(saved["id"]), "explored")
+        state["last_intent"] = "explore_wonder"
+        state["offered_wonder"] = None
     if intent == "dispute":
         state["disputes"] = int(state.get("disputes") or 0) + 1
         state["disputed_check_id"] = _disputable(state)
@@ -854,6 +888,17 @@ def apply_item_decision(db: Session, session: KcSession, body: dict) -> dict:
     reading = effective_child_profile(student).get("reading_level") or ""
     buttons = validate_buttons(decision.get("suggestions"), state, spec, reading)
     buttons.extend(_code_buttons(state))
+    wonder = str(((decision.get("seen") or {}) if isinstance(decision.get("seen"), dict) else {}).get("wonder") or "").strip()
+    child_text = "" if child is None else child.content
+    if wonder and wonder.casefold() in child_text.casefold():
+        state["offered_wonder"] = {"text": wonder}
+        buttons.append({"id": "save-wonder", "label": "Save it for later", "intent": "save_wonder", "item_id": ""})
+        goal_row = db.get(KcGoal, session.goal_id)
+        budget = int(done_rule_of(goal_row).get("wonder_turns") or 2) if goal_row is not None else 2
+        if int(state.get("wonder_turns_used") or 0) < budget:
+            buttons.append({"id": "explore-wonder", "label": "Explore it now", "intent": "explore_wonder", "item_id": ""})
+    else:
+        state["offered_wonder"] = None
     state["buttons"] = buttons
     attached = bool(state.get("open_check_id")) and not open_id
     if move in {"explanation", "worked_example", "chat"} and not attached:

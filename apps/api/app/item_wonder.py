@@ -1,0 +1,88 @@
+"""Wonder Jar storage. Curiosity is never scored."""
+
+from __future__ import annotations
+
+import uuid
+from datetime import datetime, timezone
+
+from fastapi import HTTPException
+from sqlalchemy import select
+from sqlalchemy.orm import Session
+
+from app.models import KcGoal, KcNode, KcSession, LearnerCuriosityNode, Student
+
+
+def _out(row: LearnerCuriosityNode) -> dict:
+    return {
+        "id": str(row.id),
+        "text": row.text,
+        "source": row.source,
+        "status": row.status,
+        "kc_id": str(row.kc_id) if row.kc_id else None,
+        "created_at": row.created_at.isoformat() if row.created_at else None,
+    }
+
+
+def save_wonder(
+    db: Session,
+    student: Student,
+    goal: KcGoal,
+    *,
+    text: str,
+    source: str,
+    node: KcNode | None = None,
+    session: KcSession | None = None,
+) -> dict | None:
+    cleaned = " ".join(str(text or "").split())
+    if not cleaned or source not in {"child", "tutor"}:
+        raise HTTPException(status_code=422, detail="Write the question to save.")
+    if student.is_test:
+        return None
+    row = LearnerCuriosityNode(
+        student_id=student.id,
+        goal_id=goal.id,
+        kc_id=None if node is None else node.id,
+        session_id=None if session is None else session.id,
+        text=cleaned,
+        source=source,
+        status="saved",
+    )
+    db.add(row)
+    db.flush()
+    return _out(row)
+
+
+def list_wonders(db: Session, student_id: uuid.UUID, course_id: uuid.UUID) -> list[dict]:
+    rows = db.scalars(
+        select(LearnerCuriosityNode)
+        .where(LearnerCuriosityNode.student_id == student_id, LearnerCuriosityNode.goal_id == course_id)
+        .order_by(LearnerCuriosityNode.created_at)
+    )
+    return [_out(row) for row in rows]
+
+
+def set_status(db: Session, wonder_id: uuid.UUID, status: str) -> dict:
+    if status not in {"saved", "explored", "dismissed"}:
+        raise HTTPException(status_code=422, detail="A wonder is saved, explored, or dismissed.")
+    row = db.get(LearnerCuriosityNode, wonder_id)
+    if row is None:
+        raise HTTPException(status_code=404, detail="That wonder is not saved.")
+    row.status = status
+    if status == "explored":
+        row.explored_at = datetime.now(timezone.utc)
+    db.flush()
+    return _out(row)
+
+
+def wonders_for_open(db: Session, student: Student, goal: KcGoal, node: KcNode) -> list[dict]:
+    rows = db.scalars(
+        select(LearnerCuriosityNode)
+        .where(
+            LearnerCuriosityNode.student_id == student.id,
+            LearnerCuriosityNode.goal_id == goal.id,
+            LearnerCuriosityNode.status == "saved",
+            LearnerCuriosityNode.kc_id != node.id,
+        )
+        .order_by(LearnerCuriosityNode.created_at.desc())
+    )
+    return [_out(row) for row in list(rows)[:2]]

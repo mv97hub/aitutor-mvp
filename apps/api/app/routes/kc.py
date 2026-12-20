@@ -1134,6 +1134,43 @@ def post_items_finish(session_id: uuid.UUID, body: FinishIn, db: Session = Depen
     return finish_item_session(db, session, body.revision)
 
 
+@router.get("/kc/students/{student_id}/courses/{course_id}/wonders")
+def get_wonders(student_id: uuid.UUID, course_id: uuid.UUID, db: Session = Depends(get_db)) -> list[dict]:
+    from app.item_wonder import list_wonders
+
+    _student_or_404(db, student_id)
+    _course_or_404(db, course_id)
+    return list_wonders(db, student_id, course_id)
+
+
+class WonderIn(BaseModel):
+    text: str
+    source: str = "child"
+
+
+@router.post("/kc/tutor/sessions/{session_id}/wonders")
+def post_wonder(session_id: uuid.UUID, body: WonderIn, db: Session = Depends(get_db)) -> dict:
+    from app.item_wonder import save_wonder
+
+    session = _session_or_404(db, session_id)
+    student = _student_or_404(db, session.student_id)
+    goal = _course_or_404(db, session.goal_id)
+    node = _node_or_404(db, session.kc_id)
+    saved = save_wonder(db, student, goal, text=body.text, source=body.source, node=node, session=session)
+    return saved or {"saved": False}
+
+
+class WonderStatusIn(BaseModel):
+    status: str
+
+
+@router.put("/kc/wonders/{wonder_id}")
+def put_wonder(wonder_id: uuid.UUID, body: WonderStatusIn, db: Session = Depends(get_db)) -> dict:
+    from app.item_wonder import set_status
+
+    return set_status(db, wonder_id, body.status)
+
+
 @router.get("/kc/sessions", response_model=list[KcChatSummary])
 def list_kc_chats(
     student_id: uuid.UUID | None = None,

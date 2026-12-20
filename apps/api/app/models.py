@@ -1962,6 +1962,7 @@ class StudentEducationalState(Base):
     tutor_note_course_id: Mapped[uuid.UUID | None] = mapped_column(
         ForeignKey("kc_goals.id", ondelete="SET NULL"), nullable=True
     )
+    learner_memory: Mapped[list] = mapped_column(JSON, nullable=False, default=list, server_default="[]")
     updated_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), default=_utcnow, server_default=func.now(), nullable=False
     )
@@ -1999,9 +2000,40 @@ class LearnerCourseState(Base):
         String(24), nullable=False, default="not_started", server_default="not_started"
     )
     placement_state: Mapped[dict] = mapped_column(JSON, nullable=False, default=dict, server_default="{}")
+    course_summary: Mapped[dict] = mapped_column(JSON, nullable=False, default=dict, server_default="{}")
     updated_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), default=_utcnow, server_default=func.now(), nullable=False
     )
+
+
+class LearnerCuriosityNode(Base):
+    """One side question saved in the Wonder Jar."""
+
+    __tablename__ = "learner_curiosity_nodes"
+    __table_args__ = (
+        CheckConstraint("source IN ('child', 'tutor')", name="ck_learner_curiosity_nodes_source"),
+        CheckConstraint(
+            "status IN ('saved', 'explored', 'dismissed')",
+            name="ck_learner_curiosity_nodes_status",
+        ),
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=uuid.uuid4)
+    student_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("students.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    goal_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("kc_goals.id", ondelete="CASCADE"), nullable=False)
+    kc_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("kc_nodes.id", ondelete="SET NULL"), nullable=True)
+    session_id: Mapped[uuid.UUID | None] = mapped_column(
+        ForeignKey("kc_sessions.id", ondelete="SET NULL"), nullable=True
+    )
+    text: Mapped[str] = mapped_column(Text, nullable=False)
+    source: Mapped[str] = mapped_column(String(16), nullable=False)
+    status: Mapped[str] = mapped_column(String(16), nullable=False, default="saved", server_default="saved")
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=_utcnow, server_default=func.now(), nullable=False
+    )
+    explored_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
 
 
 class SkillObservation(Base):
