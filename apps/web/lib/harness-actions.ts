@@ -5,7 +5,7 @@
 
 import { committedButtons } from "./committed-actions.ts";
 import { TELL_ME_MORE_LABEL, MOVE_ON_LABEL, goalStartActions } from "./kc-goal-start.ts";
-import { canGoDeeper, type KcItemsPayload } from "./kc-items.ts";
+import { canGoDeeper, moveOnTarget, type KcItemsPayload } from "./kc-items.ts";
 import { choiceShowing, lessonComposerVisible } from "./learn-mobile.ts";
 
 export const CONTINUE_LABEL = "No final questions — let's continue!";
@@ -76,11 +76,14 @@ function goalsActions(session: HarnessSession): {
     ...(items.buttons ?? []).map((button) => button.label),
     ...GOALS_ALWAYS_BUTTONS.map((button) => button.label),
   ];
+  for (const goal of items.goals ?? []) {
+    if (canGoDeeper(goal, items.finish_depth)) buttons.push(`Get deeper: ${goal.text}`);
+    const next = moveOnTarget(items.goals ?? [], items.finish_depth, goal.id);
+    const nextGoal = (items.goals ?? []).find((row) => row.id === next?.id);
+    if (nextGoal && !buttons.includes(`Move on: ${nextGoal.text}`)) buttons.push(`Move on: ${nextGoal.text}`);
+  }
   if (items.ready_to_close) {
     buttons.push(FINISH_TOPIC_LABEL);
-    for (const goal of items.goals ?? []) {
-      if (canGoDeeper(goal, items.finish_depth)) buttons.push(`Go deeper: ${goal.text}`);
-    }
   }
   return { canType: true, buttons, choices: [] };
 }

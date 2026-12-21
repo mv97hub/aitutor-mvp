@@ -204,6 +204,7 @@ export function KcTutor({
   const [guidebookOpen, setGuidebookOpen] = useState(false);
   const [sessionOpen, setSessionOpen] = useState(false);
   const [goDeeper, setGoDeeper] = useState<KcItemGoal | null>(null);
+  const [moveOn, setMoveOn] = useState<KcItemGoal | null>(null);
   const sessionRailRef = useRef<HTMLElement>(null);
   const [mood, setMood] = useState<TutorMood>("ready");
   const [session, setSession] = useState(initialSession);
@@ -853,6 +854,8 @@ export function KcTutor({
             onSession={(next) => setSession(next)}
             goDeeper={goDeeper}
             onGoDeeperHandled={() => setGoDeeper(null)}
+            moveOn={moveOn}
+            onMoveOnHandled={() => setMoveOn(null)}
             learnMode={learnMode}
             voiceSuspended={feedbackOpen}
           />
@@ -895,6 +898,14 @@ export function KcTutor({
                     ? undefined
                     : (goal) => {
                         setGoDeeper(goal);
+                        setSessionOpen(false);
+                      }
+                }
+                onMoveOn={
+                  session.status === "completed"
+                    ? undefined
+                    : (goal) => {
+                        setMoveOn(goal);
                         setSessionOpen(false);
                       }
                 }

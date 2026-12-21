@@ -136,6 +136,10 @@ def test_opening_prompt_lists_outcomes_and_key_items() -> None:
         assert "stop at the high-level picture or keep going" in text
         assert "say so in plain words" in text
         assert "Expert is reachable" in text
+        assert "Recall can support Basic" in text
+        assert "Deeper and Expert need understanding" in text
+        assert "broader than the one before" in text
+        assert "own words about that layer" not in text
         assert "ask how they want to start" in text
         this_turn = text.split("\n\nThis turn\n", 1)[1].split("\n\nWhat just happened\n", 1)[0]
         assert "Depth shown so far: Not yet" in this_turn
@@ -143,5 +147,82 @@ def test_opening_prompt_lists_outcomes_and_key_items() -> None:
         assert "at most four" in text
         assert "Never say an outcome is met" in text
         assert prompt.json()["user_message"] == "Open the lesson."
+        spoken = client.post(
+            f"/kc/tutor/sessions/{session_id}/speech",
+            json={"content": "Hello. What do you already think?"},
+        )
+        assert spoken.status_code == 200, spoken.text
+        asked = client.post(
+            f"/kc/tutor/sessions/{session_id}/turn",
+            json={
+                "answer": "Quiz me on the parts.",
+                "turn_id": "p1",
+                "revision": client.get(f"/kc/tutor/sessions/{session_id}").json()["revision"],
+                "intent": "check",
+                "item_id": "g1",
+            },
+        )
+        assert asked.status_code == 200, asked.text
+        opened_check = client.post(
+            f"/kc/tutor/sessions/{session_id}/decision",
+            json={
+                "reply": "Here is a quick check.",
+                "decision": "stay",
+                "turn_id": "p1",
+                "item_decision": {
+                    "reply": "Here is a quick check.",
+                    "quick_check": {
+                        "present": True,
+                        "item_ids": ["g1"],
+                        "purpose": "recall",
+                        "depth": "basic",
+                        "question": "After training, what is the bell?",
+                        "options": ["The conditioned stimulus", "Something else entirely", "A third option here"],
+                        "answer_text": "The conditioned stimulus",
+                        "why": "This option matches the lesson.",
+                        "correct_index": 0,
+                    },
+                },
+            },
+        )
+        assert opened_check.status_code == 200, opened_check.text
+        check = opened_check.json()["items"]["open_check"]
+        picked = check["options"].index("The conditioned stimulus")
+        marked = client.post(
+            f"/kc/tutor/sessions/{session_id}/turn",
+            json={
+                "answer": "The conditioned stimulus",
+                "turn_id": "p2",
+                "revision": opened_check.json()["revision"],
+                "check_id": check["id"],
+                "choice_index": picked,
+                "sureness": "pretty_sure",
+            },
+        )
+        assert marked.status_code == 200, marked.text
+        assert "A depth just changed" in marked.json()["system_prompt"]
+        saved = client.post(
+            f"/kc/tutor/sessions/{session_id}/decision",
+            json={
+                "reply": "That check is marked.",
+                "decision": "stay",
+                "turn_id": "p2",
+                "item_decision": {"reply": "That check is marked.", "seen": {}},
+            },
+        )
+        assert saved.status_code == 200, saved.text
+        later = client.post(
+            f"/kc/tutor/sessions/{session_id}/turn",
+            json={
+                "answer": "What should I try next?",
+                "turn_id": "p3",
+                "revision": saved.json()["revision"],
+            },
+        )
+        assert later.status_code == 200, later.text
+        later_prompt = later.json()["system_prompt"]
+        assert "A depth just changed" not in later_prompt
+        assert "Do not offer another check" in later_prompt
+        assert "Next layer to teach" in later_prompt
     finally:
         _wipe_zz()

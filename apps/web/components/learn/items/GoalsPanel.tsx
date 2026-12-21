@@ -4,33 +4,46 @@ import {
   finishDepthHint,
   finishDepthLabel,
   finishDepthMet,
+  moveOnTarget,
   type KcItemGoal,
   type KcItemsPayload,
 } from "@/lib/kc-items";
 
 function GoalRows({
   goals,
+  allGoals,
   finishDepth,
   onGoDeeper,
+  onMoveOn,
 }: {
   goals: KcItemGoal[];
+  allGoals: KcItemGoal[];
   finishDepth?: string;
   onGoDeeper?: (goal: KcItemGoal) => void;
+  onMoveOn?: (goal: KcItemGoal) => void;
 }) {
   return (
     <ul>
-      {goals.map((goal) => (
-        <li key={goal.id}>
-          <strong>{goal.text}</strong>
-          <span>{depthReachedLabel(goal)}</span>
-          {finishDepthMet(goal, finishDepth) ? <span>Finish depth met</span> : null}
-          {onGoDeeper && canGoDeeper(goal, finishDepth) ? (
-            <button type="button" className="il-go-deeper il-chip-btn" onClick={() => onGoDeeper(goal)}>
-              Go deeper
-            </button>
-          ) : null}
-        </li>
-      ))}
+      {goals.map((goal) => {
+        const next = moveOnTarget(allGoals, finishDepth, goal.id) as KcItemGoal | null;
+        return (
+          <li key={goal.id}>
+            <strong>{goal.text}</strong>
+            <span>{depthReachedLabel(goal)}</span>
+            {finishDepthMet(goal, finishDepth) ? <span>Finish depth met</span> : null}
+            {onMoveOn && next ? (
+              <button type="button" className="il-move-on il-chip-btn" onClick={() => onMoveOn(next)}>
+                Move on
+              </button>
+            ) : null}
+            {onGoDeeper && canGoDeeper(goal, finishDepth) ? (
+              <button type="button" className="il-go-deeper il-chip-btn" onClick={() => onGoDeeper(goal)}>
+                Get deeper
+              </button>
+            ) : null}
+          </li>
+        );
+      })}
     </ul>
   );
 }
@@ -38,9 +51,11 @@ function GoalRows({
 export function GoalsPanel({
   items,
   onGoDeeper,
+  onMoveOn,
 }: {
   items: KcItemsPayload;
   onGoDeeper?: (goal: KcItemGoal) => void;
+  onMoveOn?: (goal: KcItemGoal) => void;
 }) {
   const core = items.goals.filter((goal) => goal.priority !== "stretch");
   const extras = items.goals.filter((goal) => goal.priority === "stretch");
@@ -52,11 +67,23 @@ export function GoalsPanel({
       <p>{items.big_question}</p>
       {finish ? <p className="il-finish-depth">Finish depth: {finish}</p> : null}
       {hint ? <p className="il-finish-depth">{hint}</p> : null}
-      <GoalRows goals={core} finishDepth={items.finish_depth} onGoDeeper={onGoDeeper} />
+      <GoalRows
+        goals={core}
+        allGoals={items.goals}
+        finishDepth={items.finish_depth}
+        onGoDeeper={onGoDeeper}
+        onMoveOn={onMoveOn}
+      />
       {extras.length ? (
         <>
           <h3>Optional extras</h3>
-          <GoalRows goals={extras} finishDepth={items.finish_depth} onGoDeeper={onGoDeeper} />
+          <GoalRows
+            goals={extras}
+            allGoals={items.goals}
+            finishDepth={items.finish_depth}
+            onGoDeeper={onGoDeeper}
+            onMoveOn={onMoveOn}
+          />
         </>
       ) : null}
     </section>

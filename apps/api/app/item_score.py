@@ -16,6 +16,55 @@ _WORD_MIN = {
     "analytical": 12,
 }
 _COUNTED = {"with_help", "independent"}
+_UNDERSTANDING_MARKERS = (
+    "because",
+    "why",
+    "how ",
+    " until ",
+    " when ",
+    " if ",
+    " so ",
+    "predict",
+    "cause",
+    "together",
+    "connect",
+    "apply",
+    "compare",
+    "rather than",
+    "not the same",
+    "cannot",
+    "no longer",
+    "by itself",
+    " alone",
+    "what happens",
+    "explain how",
+)
+_EXPERT_MARKERS = (
+    "another reading",
+    "two readings",
+    "cannot stand",
+    "still belong",
+    "different work",
+    "careful reader",
+    "weigh",
+    "both claims",
+    "not the whole",
+    "on the other hand",
+    "limit",
+)
+_RECOGNITION_STARTS = (
+    "what is",
+    "what are",
+    "which set",
+    "which definition",
+    "which term",
+    "which word",
+    "which sentence",
+    "which line",
+    "define ",
+    "name the",
+    "name ",
+)
 
 
 def _norm(text: object) -> str:
@@ -24,6 +73,98 @@ def _norm(text: object) -> str:
 
 def _words(text: object) -> list[str]:
     return [part for part in _SPACE.split(str(text or "").strip()) if part]
+
+
+def _padded(text: object) -> str:
+    return f" {_norm(text)} "
+
+
+def asks_understanding(question: object) -> bool:
+    """True when the question asks the student to connect, explain why, use, or apply."""
+    text = _norm(question)
+    padded = f" {text} "
+    return any(marker in padded or marker in text for marker in _UNDERSTANDING_MARKERS)
+
+
+def recognition_question(question: object) -> bool:
+    """True when the question only asks the student to recognize a fact or a provided line."""
+    text = _norm(question)
+    if asks_understanding(text):
+        return False
+    return any(text.startswith(prefix) for prefix in _RECOGNITION_STARTS)
+
+
+def shows_understanding(text: object) -> bool:
+    padded = _padded(text)
+    raw = _norm(text)
+    return any(marker in padded or marker in raw for marker in _UNDERSTANDING_MARKERS)
+
+
+def shows_expert(text: object) -> bool:
+    padded = _padded(text)
+    raw = _norm(text)
+    return any(marker in padded or marker in raw for marker in _EXPERT_MARKERS)
+
+
+def _line_overlap(text: object, line: object) -> float:
+    held = str(line or "").strip()
+    if not held:
+        return 0.0
+    return three_gram_overlap(str(text or ""), [held])
+
+
+def option_shows_layer(option: object, goal: dict | None, layer: str) -> bool:
+    """A Deeper or Expert option has to show more than the Basic picture."""
+    if layer == "basic":
+        return True
+    body = goal if isinstance(goal, dict) else {}
+    option_text = str(option or "")
+    basic_hit = _line_overlap(option_text, body.get("basic"))
+    layer_hit = _line_overlap(option_text, body.get(layer))
+    if layer == "expert":
+        return shows_expert(option_text) or layer_hit > basic_hit
+    return shows_understanding(option_text) or layer_hit > max(basic_hit, 0.34)
+
+
+def check_shown_depth(
+    question: object,
+    option: object,
+    claimed: object,
+    goal: dict | None,
+    purpose: object = "recall",
+) -> str:
+    """Keep a quiz at the layer the question and right option actually show."""
+    asked = depth_word(claimed)
+    if not asked:
+        if str(purpose or "") == "recall" or recognition_question(question) or not asks_understanding(question):
+            asked = "basic"
+        elif shows_expert(question) or shows_expert(option):
+            asked = "expert"
+        else:
+            asked = "deeper"
+    if asked == "basic":
+        return "basic"
+    if recognition_question(question) or not asks_understanding(question):
+        return "basic"
+    if not option_shows_layer(option, goal, asked):
+        if asked == "expert" and option_shows_layer(option, goal, "deeper") and asks_understanding(question):
+            return "deeper"
+        return "basic"
+    if asked == "expert" and not (shows_expert(question) or shows_expert(option) or option_shows_layer(option, goal, "expert")):
+        return "deeper" if option_shows_layer(option, goal, "deeper") else "basic"
+    return asked
+
+
+def typed_shown_depth(child_text: object, claimed: object) -> str:
+    """Typed recall stays Basic. Deeper and Expert need understanding in the message."""
+    asked = depth_word(claimed) or "basic"
+    if asked == "basic":
+        return "basic"
+    if not shows_understanding(child_text):
+        return "basic"
+    if asked == "expert" and not shows_expert(child_text):
+        return "deeper"
+    return asked
 
 
 def _goal(state: dict, goal_id: str) -> dict | None:
@@ -155,7 +296,7 @@ def _set_evidence(row: dict, kind: str, with_help: bool) -> None:
 
 
 def mark_check(state: dict, check_id: str, choice_index: int, sureness: str, seq: int) -> dict:
-    """Mark one open check from its stored key. Sureness never changes credit. A quiz can support Basic only."""
+    """Mark one open check from its stored key. Sureness never changes credit. Depth follows what the check showed."""
     checks = state.get("checks") if isinstance(state.get("checks"), dict) else {}
     check = checks.get(check_id)
     if not isinstance(check, dict) or check.get("answered_seq"):
@@ -200,9 +341,10 @@ def mark_check(state: dict, check_id: str, choice_index: int, sureness: str, seq
                 _set_evidence(row, "check", with_help)
             else:
                 _set_evidence(row, "check", with_help)
-            raise_depth(row, "basic", with_help)
+            shown = depth_word(check.get("depth")) or "basic"
+            raise_depth(row, shown, with_help)
             row["help_latch"] = False
-            rows.append(_evidence_row(str(goal_id), kind, level, "counted", True, with_help, seq, check_id, ""))
+            rows.append(_evidence_row(str(goal_id), kind, depth_rank(shown) or level, "counted", True, with_help, seq, check_id, ""))
         else:
             row["misses"] = int(row.get("misses") or 0) + 1
             set_latch(state, str(goal_id))
@@ -363,15 +505,19 @@ def apply_claims(
             if row is not None and isinstance(seen.get("level"), int):
                 row["tutor_view"] = int(seen.get("level") or 0)
             if not seen.get("own_words_met"):
-                if row is not None and len(_words(child_text)) >= minimum:
+                if (
+                    row is not None
+                    and len(_words(child_text)) >= minimum
+                    and not _answered_check(state, seq)
+                ):
                     row["own_words_rejects"] = int(row.get("own_words_rejects") or 0) + 1
                 continue
             state["claims_made"] = int(state.get("claims_made") or 0) + 1
             reason = _claim_reason(state, spec, seen, seq, child, child_text, minimum, tutor_texts, messages)
-            claimed = _claimed_depth(seen)
+            claimed = typed_shown_depth(child_text, _claimed_depth(seen))
             if reason:
                 state["claims_rejected"] = int(state.get("claims_rejected") or 0) + 1
-                if row is not None:
+                if row is not None and reason != "was_a_check":
                     row["own_words_rejects"] = int(row.get("own_words_rejects") or 0) + 1
                 rows.append(_evidence_row(goal_id, "own_words", depth_rank(claimed) or 2, "rejected", None, False, seq, None, reason, decided_by=source, quote=str(seen.get("quote") or "")))
                 recorded.append({"item_id": goal_id, "what": "own_words", "result": "rejected", "reason": reason})
@@ -446,7 +592,7 @@ def _claim_reason(
         return "copied_tutor"
     if _answered_check(state, seq):
         return "was_a_check"
-    claimed = _claimed_depth(seen)
+    claimed = typed_shown_depth(child_text, _claimed_depth(seen))
     if claimed in {"deeper", "expert"} and len(_words(child_text)) < minimum:
         return "too_short"
     return ""
