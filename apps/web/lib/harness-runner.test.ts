@@ -862,3 +862,105 @@ test("an opening that exhausts a chat budget stops before child generation", asy
     assert.deepEqual(events, ["opening", cap]);
   }
 });
+
+function goalsSession(overrides: Partial<SessionSnap> = {}): SessionSnap {
+  return session({
+    recipe: "item_walk",
+    items: {
+      finish_depth: "deeper",
+      goals: [{
+        id: "g1", text: "Name the four parts.", priority: "core", status: "working",
+        depth_shown: "", evidence: [], child_view: "",
+      }],
+      core_shown: 0,
+      core_total: 1,
+      open_check: {
+        id: "chk_1",
+        question: "After training, what is the bell?",
+        options: ["The unconditioned stimulus", "The conditioned stimulus", "The response"],
+        item_ids: ["g1"],
+      },
+      buttons: [],
+      ready_to_close: false,
+    },
+    ...overrides,
+  });
+}
+
+test("a goals lesson answers an open check with a sureness tap", async () => {
+  const sent: PreparedTurn[] = [];
+  const transport: HarnessTransport = {
+    prepareTurn: async (_id, _gen, prepared) => prepared,
+    dispatchTurn: async () => "send",
+    runStatus: async () => ({ status: "running" }),
+    session: async () => goalsSession(),
+    speak: async () => goalsSession(),
+    answer: async (_id, pending) => {
+      sent.push(pending);
+      return goalsSession({
+        items: {
+          ...goalsSession().items!,
+          open_check: undefined,
+        },
+        messages: [
+          { role: "assistant", content: "What is the bell?" },
+          { role: "user", content: pending.child_text },
+          { role: "assistant", content: "That check is marked." },
+        ],
+      });
+    },
+    answerKey: async () => ({ expected: "The conditioned stimulus", lesson_format: "items" } as never),
+    childText: async () => {
+      throw new Error("script mode should not call the child model");
+    },
+    recordTurn: async () => ({ stop: "completed", cost_usd: "0", luna_tokens: 0 }),
+    finish: async () => undefined,
+  };
+  const scripted = chat();
+  scripted.script = ["The conditioned stimulus"];
+  assert.equal(await playChat(scripted, transport), "done");
+  assert.equal(sent[0]?.check_id, "chk_1");
+  assert.equal(sent[0]?.choice_index, 1);
+  assert.equal(sent[0]?.sureness, "pretty_sure");
+  assert.equal(sent[0]?.child_text, "The conditioned stimulus");
+});
+
+test("a goals lesson taps Finish topic when the finish depth is met", async () => {
+  const finished: string[] = [];
+  let closed = false;
+  const ready = goalsSession({
+    items: {
+      finish_depth: "basic",
+      goals: [{
+        id: "g1", text: "Name the four parts.", priority: "core", status: "shown",
+        depth_shown: "basic", evidence: [], child_view: "",
+      }],
+      core_shown: 1,
+      core_total: 1,
+      buttons: [],
+      ready_to_close: true,
+    },
+  });
+  const transport: HarnessTransport = {
+    prepareTurn: async (_id, _gen, prepared) => prepared,
+    dispatchTurn: async () => "send",
+    runStatus: async () => ({ status: "running" }),
+    session: async () => (closed ? { ...ready, status: "completed" } : ready),
+    speak: async () => ready,
+    answer: async () => {
+      throw new Error("Finish topic should not send a tutor answer");
+    },
+    answerKey: async () => ({}),
+    childText: async () => ({ text: "ok", input_tokens: 0, output_tokens: 0, model: "gpt-4.1-mini" }),
+    recordTurn: async () => ({ stop: "", cost_usd: "0", luna_tokens: 0 }),
+    finish: async (_id, reason) => {
+      finished.push(reason);
+    },
+    finishTopic: async () => {
+      closed = true;
+      return { ...ready, status: "completed" };
+    },
+  };
+  assert.equal(await playChat(chat(), transport), "done");
+  assert.deepEqual(finished, ["completed"]);
+});
