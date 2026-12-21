@@ -162,6 +162,9 @@ async function work(courseId: string, model: string): Promise<void> {
     pipeline = await readPipeline(courseId);
   }
 
+  const held = new Set<string>();
+  let retriedHeld = false;
+  let lastFailure: unknown = null;
   for (;;) {
     view = await readRun(courseId);
     if (view.status !== "running") return;
@@ -176,13 +179,22 @@ async function work(courseId: string, model: string): Promise<void> {
       }
       return;
     }
-    const batch = view.pending.slice(0, 2);
+    const ready = view.pending.filter((lesson) => !held.has(lesson.id));
+    if (!ready.length) {
+      if (!retriedHeld) {
+        retriedHeld = true;
+        held.clear();
+        continue;
+      }
+      await stop(courseId, parentModelFailure(providerErrorKind(lastFailure), lastFailure));
+      return;
+    }
+    const batch = ready.slice(0, 2);
     await mark(courseId, "lessons", null, batch.map((lesson) => lesson.id));
     const result = await writeLessons(batch, (lesson) => writeOne(courseId, chosen, lesson.id), 2);
     if (result.failed.length) {
-      const reason = result.failed[0]?.error;
-      await stop(courseId, parentModelFailure(providerErrorKind(reason), reason));
-      return;
+      lastFailure = result.failed[0]?.error;
+      for (const item of result.failed) held.add(item.job.id);
     }
   }
 }
@@ -199,6 +211,7 @@ async function writeOne(courseId: string, model: KcModel, nodeId: string): Promi
   });
   await runModelAttempt(
     {
+      replyAttempts: 4,
       generate: (note) =>
         generateStageObject(model, {
           instructions: bundle.system_prompt,

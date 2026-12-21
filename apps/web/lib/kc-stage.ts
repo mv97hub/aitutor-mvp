@@ -42,9 +42,9 @@ export function providerErrorKind(error: unknown): ProviderErrorKind {
  * Milliseconds to wait before another try, or null when this failure stops.
  * `attempt` is how many tries have already failed, starting at 0.
  */
-export function providerRetryWait(kind: ProviderErrorKind, attempt: number): number | null {
+export function providerRetryWait(kind: ProviderErrorKind, attempt: number, replyAttempts = STAGE_ATTEMPTS): number | null {
   if (kind === "key") return null;
-  if (kind === "reply") return attempt + 1 < STAGE_ATTEMPTS ? 0 : null;
+  if (kind === "reply") return attempt + 1 < replyAttempts ? 0 : null;
   if (attempt < 0 || attempt >= BUSY_RETRY_WAITS_MS.length) return null;
   return BUSY_RETRY_WAITS_MS[attempt];
 }
@@ -274,6 +274,8 @@ export type ModelAttempt = {
   generate: (note: string) => Promise<unknown>;
   /** Used by tests to record a busy-provider wait without sleeping. */
   wait?: (ms: number) => Promise<void>;
+  /** Lesson goals can need more than the usual two reply tries. */
+  replyAttempts?: number;
 };
 
 /**
@@ -295,7 +297,7 @@ export async function runModelAttempt<T>(
       return await deps.accept(result);
     } catch (error) {
       const kind = providerErrorKind(error);
-      const waitMs = providerRetryWait(kind, attempt);
+      const waitMs = providerRetryWait(kind, attempt, deps.replyAttempts ?? STAGE_ATTEMPTS);
       last = messageOf(error, last);
       if (waitMs == null) break;
       emit({ type: "retry", message: last, kind, wait: waitMs });

@@ -5,8 +5,8 @@ from pathlib import Path
 
 from fastapi.testclient import TestClient
 
-from app.item_creator import clean_goals_result, goals_bundle, goals_schema
-from app.item_spec import done_rule_of
+from app.item_creator import clean_goals_result, goals_bundle, goals_schema, repair_goals_draft
+from app.item_spec import done_rule_of, spec_problems
 from app.kc_pipeline import blueprint_bundle
 from app.main import app
 from tests.test_kc import _wipe_zz
@@ -99,6 +99,9 @@ def test_goals_bundle_returns_the_three_keys_and_a_strict_schema() -> None:
     assert "in the child's words" in bundle["system_prompt"]
     assert "Do not write course outcomes" in bundle["system_prompt"]
     assert "Do not write a fixed check" in bundle["system_prompt"]
+    assert "one to three success checks" in bundle["system_prompt"]
+    assert "Do not leave the checks empty" in bundle["system_prompt"]
+    assert "The author can leave the checks for you to fill" not in bundle["system_prompt"]
     assert "Course outcomes:" not in bundle["system_prompt"]
     schema = goals_schema()
     _strict(schema)
@@ -136,19 +139,11 @@ def test_clean_goals_result_accepts_the_fixture_and_rejects_phase_one_failures()
     two = _spec()
     two["items"] = two["items"][:2]
     cases.append(two)
-    understand = _spec()
-    understand["items"][0]["child_text"] = "Understand the four parts of classical conditioning in an example."
-    understand["items"][0]["statement"] = "Understand the four parts of classical conditioning in an example."
-    cases.append(understand)
-    no_check = _spec()
-    no_check["items"][0]["success"]["checks"] = []
-    cases.append(no_check)
     no_keys = _spec()
+    no_keys["items"] = []
+    no_keys["outcomes"] = []
     no_keys["key_items"] = []
     cases.append(no_keys)
-    bad_index = _spec()
-    bad_index["fixed_check"]["answer_index"] = 9
-    cases.append(bad_index)
     for spec in cases:
         try:
             clean_goals_result(spec, OUTCOMES, rule)
@@ -160,6 +155,71 @@ def test_clean_goals_result_accepts_the_fixture_and_rejects_phase_one_failures()
     stored_v2 = clean_goals_result(version2, [], rule)
     assert stored_v2["key_items"]
     assert "fixed_check" not in stored_v2
+
+
+def test_a_goals_draft_repairs_skill_and_key_item_checks() -> None:
+    rule = done_rule_of({})
+    spec = _spec()
+    spec["outcomes"] = spec.get("outcomes") or spec.get("items")
+    spec["outcomes"][0]["skills"] = ["causes", "explaining", "evidence", "inquiry"]
+    spec["outcomes"][0]["text"] = "Understand the four parts of classical conditioning in an example."
+    spec["key_items"][0] = {
+        "text": "x",
+        "basic": "The high-level picture of pairing.",
+        "deeper": "How pairing connects to the rest of the lesson.",
+        "expert": "The limits of pairing and a second reading.",
+    }
+    spec["key_items"].append(
+        {
+            "text": "A very long key item that keeps going past the one hundred and twenty character limit so the draft check would otherwise stop the parent build.",
+            "basic": "The high-level picture of the long item.",
+            "deeper": "How the long item connects to the rest of the lesson.",
+            "expert": "The limits of the long item and a second reading.",
+        }
+    )
+    stored = clean_goals_result(spec, OUTCOMES, rule)
+    assert stored["outcomes"][0]["skills"] == ["causes", "explaining", "evidence"]
+    assert stored["outcomes"][0]["text"].startswith("Explain ")
+    assert all(3 <= len(item["text"]) <= 120 for item in stored["key_items"])
+    assert stored["outcomes"][0]["basic"]
+    assert stored["outcomes"][0]["deeper"]
+    assert stored["outcomes"][0]["expert"]
+    assert stored["finish_depth"] in {"basic", "deeper", "expert"}
+    repaired = repair_goals_draft(stored, rule)
+    assert len(repaired["outcomes"][0]["skills"]) <= 3
+
+    empty_checks = _spec()
+    empty_checks["items"][0]["success"]["checks"] = []
+    empty_checks["items"][1]["success"]["checks"] = []
+    stored_checks = clean_goals_result(empty_checks, OUTCOMES, rule)
+    assert 1 <= len(stored_checks["outcomes"][0]["success"]["checks"]) <= 3
+    assert 1 <= len(stored_checks["outcomes"][1]["success"]["checks"]) <= 3
+    assert spec_problems(stored_checks, OUTCOMES, rule) == []
+
+    too_many = _spec()
+    too_many["items"][0]["success"]["checks"] = [
+        "The unconditioned stimulus is named.",
+        "The conditioned stimulus is named.",
+        "The unconditioned response is named.",
+        "The conditioned response is named.",
+    ]
+    stored_many = clean_goals_result(too_many, OUTCOMES, rule)
+    assert len(stored_many["outcomes"][0]["success"]["checks"]) == 3
+
+    hand = _spec()
+    hand["items"][0]["skills"] = ["causes", "explaining", "evidence", "inquiry"]
+    problems = spec_problems(hand, OUTCOMES, rule)
+    assert any("more than three thinking skills" in item for item in problems)
+    hand_checks = _spec()
+    hand_checks["items"][0]["success"]["checks"] = []
+    check_problems = spec_problems(hand_checks, OUTCOMES, rule)
+    assert any("one to three success checks" in item for item in check_problems)
+
+    bad_check = _spec()
+    bad_check["fixed_check"]["answer_index"] = 9
+    stored_bad = clean_goals_result(bad_check, OUTCOMES, rule)
+    assert "fixed_check" not in stored_bad
+    assert spec_problems(stored_bad, OUTCOMES, rule) == []
 
 
 def convert_ready() -> dict:
@@ -231,12 +291,17 @@ def test_store_lesson_on_a_goals_course_and_a_blocks_course() -> None:
         assert trimmed.status_code == 200, trimmed.text
         assert [item["id"] for item in trimmed.json()["outcomes"]] == ["o1", "o2", "o3"]
         node_id = _push(goals_id, "zz-goals-lesson-1", "Classical conditioning")
-        stored = client.post(f"/kc/nodes/{node_id}/lesson", json={"result": _spec()})
+        draft = _spec()
+        draft["items"][0]["success"]["checks"] = []
+        draft["items"][1]["success"]["checks"] = []
+        stored = client.post(f"/kc/nodes/{node_id}/lesson", json={"result": draft})
         assert stored.status_code == 200, stored.text
         assert stored.json()["written"] is True
         detail = client.get(f"/kc/nodes/{node_id}").json()
         assert detail["learning_spec"]["outcomes"][0]["id"] == "g1"
         assert detail["learning_spec"]["items"][0]["id"] == "g1"
+        assert 1 <= len(detail["learning_spec"]["outcomes"][0]["success"]["checks"]) <= 3
+        assert 1 <= len(detail["learning_spec"]["outcomes"][1]["success"]["checks"]) <= 3
         assert detail["blocks"] == []
         from app.database import SessionLocal
         from app.models import KcNode
