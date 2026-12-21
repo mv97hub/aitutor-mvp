@@ -319,14 +319,15 @@ def item_session_out(db: Session, session: KcSession) -> dict:
     checks = state.get("checks") if isinstance(state.get("checks"), dict) else {}
     open_id = state.get("open_check_id")
     open_check = None
-    if open_id and isinstance(checks.get(open_id), dict):
+    if open_id and session.status != "completed" and isinstance(checks.get(open_id), dict):
         check = checks[open_id]
-        open_check = {
-            "id": open_id,
-            "question": check.get("question") or "",
-            "options": list(check.get("options") or []),
-            "item_ids": list(check.get("item_ids") or []),
-        }
+        if not check.get("answered_seq") and not check.get("dismissed"):
+            open_check = {
+                "id": open_id,
+                "question": check.get("question") or "",
+                "options": list(check.get("options") or []),
+                "item_ids": list(check.get("item_ids") or []),
+            }
     last_check = None
     answered = [check for check in checks.values() if isinstance(check, dict) and check.get("answered_seq")]
     if answered:
@@ -439,6 +440,8 @@ def item_session_out(db: Session, session: KcSession) -> dict:
         ],
         **_tutor_meta_dict(profile),
         "items": items,
+        "completion_pct": 100 if session.status == "completed" else (round(100 * core_shown / core_total) if core_total else 0),
+        "stage_completion_pct": 100 if session.status == "completed" else (round(100 * core_shown / core_total) if core_total else 0),
     }
 
 
@@ -513,7 +516,7 @@ def steering_notes(state: dict, spec: dict, rule: dict) -> list[str]:
                 f"Outcome '{label}' is at {depth_label(shown) if shown else 'Not yet'}. Teach the {depth_label(next_word)} layer next."
             )
         elif shown < 3 and state.get("ready_to_close"):
-            notes.append(f"Outcome '{label}' can go deeper if the child asks. Do not push it.")
+            notes.append(f"Outcome '{label}' can go to Expert if the child asks. Teach that layer only when asked. Do not push it.")
         if int(row.get("misses") or 0) >= 2:
             notes.append(f"The child has missed outcome '{label}' twice. Teach it another way before checking again.")
         if int(row.get("own_words_rejects") or 0) >= 2:
@@ -556,6 +559,15 @@ def validate_buttons(raw: object, state: dict, spec: dict, reading_level: str) -
         if intent == "explain":
             intent = "again"
         label = str(item.get("label") or "").strip()
+        if len(label) > limit:
+            if intent == "check":
+                label = "Quiz me on this"
+            elif intent == "deeper":
+                label = "I want to dig deeper"
+            elif intent == "wonder":
+                label = "I have a question"
+            else:
+                label = label[:limit].rstrip()
         if intent not in _BUTTON_INTENTS or not (2 <= len(label) <= limit):
             continue
         if answer and _contains(label, answer):
@@ -692,17 +704,24 @@ def _insert_evidence(db: Session, session: KcSession, rows: list[dict]) -> None:
 def _goal_lines(state: dict, spec: dict, changed: list[dict], after_seq: int) -> None:
     texts = {str(item.get("id") or ""): _sentence(item) for item in _outcomes(spec)}
     notes = list(state.get("notes") or [])
+    seen = {str(note.get("text") or "") for note in notes if isinstance(note, dict)}
     for change in changed:
         status = change.get("status")
         label = texts.get(str(change.get("id") or ""), "")
         depth = depth_word(change.get("depth_shown") or change.get("level_shown"))
         before_depth = int(change.get("before_depth") or 0)
+        pending = []
         if status == "shown":
-            notes.append({"after_seq": after_seq, "text": f"Outcome met: {label}"})
+            pending.append(f"Outcome met: {label}")
         elif status == "shown_with_help":
-            notes.append({"after_seq": after_seq, "text": f"Outcome met with a hint: {label}"})
+            pending.append(f"Outcome met with a hint: {label}")
         if depth and depth_rank(depth) > before_depth:
-            notes.append({"after_seq": after_seq, "text": f"Reached {depth_label(depth)}: {label}"})
+            pending.append(f"Reached {depth_label(depth)}: {label}")
+        for text in pending:
+            if text in seen:
+                continue
+            notes.append({"after_seq": after_seq, "text": text})
+            seen.add(text)
     state["notes"] = notes
 
 
@@ -719,6 +738,62 @@ def _code_buttons(state: dict) -> list[dict]:
         if any(isinstance(row, dict) and row.get("status") == "shown_with_help" and row.get("priority") == "core" for row in goals.values()):
             buttons.append({"id": "retry", "label": "Try once more without a hint", "intent": "retry", "item_id": ""})
     return buttons
+
+
+def complete_opening_buttons(buttons: list[dict], spec: dict, state: dict, reading_level: str) -> list[dict]:
+    """Keep the tutor's opening choices, and fill quiz, dig deeper, question, and curiosity."""
+    kept = list(buttons)
+    fallback = opening_buttons(spec, state, reading_level)
+    labels = {str(button.get("label") or "").casefold() for button in kept}
+    intents = {str(button.get("intent") or "") for button in kept}
+    wonder_count = sum(1 for button in kept if button.get("intent") == "wonder")
+    for extra in fallback:
+        if len(kept) >= _MAX_BUTTONS:
+            break
+        intent = str(extra.get("intent") or "")
+        label = str(extra.get("label") or "")
+        if intent == "wonder":
+            if wonder_count >= 2 or label.casefold() in labels:
+                continue
+            kept.append({**extra, "id": f"b{len(kept) + 1}"})
+            labels.add(label.casefold())
+            wonder_count += 1
+            intents.add(intent)
+            continue
+        if intent not in intents:
+            kept.append({**extra, "id": f"b{len(kept) + 1}"})
+            intents.add(intent)
+            labels.add(label.casefold())
+    if "check" not in intents or "deeper" not in intents or wonder_count < 1:
+        return fallback
+    return kept[:_MAX_BUTTONS]
+
+
+def dismiss_open_check(state: dict) -> None:
+    open_id = state.get("open_check_id")
+    checks = state.get("checks") if isinstance(state.get("checks"), dict) else {}
+    check = checks.get(open_id) if open_id else None
+    if isinstance(check, dict) and not check.get("answered_seq"):
+        check["dismissed"] = True
+    state["open_check_id"] = None
+
+
+def depth_change_sentence(changed: list[dict], spec: dict) -> str:
+    texts = {str(item.get("id") or ""): _sentence(item) for item in _outcomes(spec)}
+    lines: list[str] = []
+    for change in changed:
+        depth = depth_word(change.get("depth_shown") or change.get("level_shown"))
+        before = int(change.get("before_depth") or 0)
+        if not depth or depth_rank(depth) <= before:
+            continue
+        label = texts.get(str(change.get("id") or ""), "this outcome").rstrip(".!?")
+        if depth == "basic":
+            lines.append(f"You made a start on {label}.")
+        elif depth == "deeper":
+            lines.append(f"You went deeper on {label}.")
+        else:
+            lines.append(f"You showed a careful expert understanding of {label}.")
+    return " ".join(lines)
 
 
 def opening_buttons(spec: dict, state: dict, reading_level: str) -> list[dict]:
@@ -806,7 +881,8 @@ def item_turn(db: Session, session: KcSession, body: dict) -> dict:
     spec = session_spec(session, node, persist=True, state=state)
     check_id = str(body.get("check_id") or "")
     choice_index = body.get("choice_index")
-    if check_id and check_id == state.get("open_check_id") and isinstance(choice_index, int):
+    answering_check = bool(check_id and check_id == state.get("open_check_id") and isinstance(choice_index, int))
+    if answering_check:
         marked = mark_check(state, check_id, choice_index, str(body.get("sureness") or ""), stored.seq)
         _insert_evidence(db, session, marked["rows"])
         check = (state.get("checks") or {}).get(check_id) or {}
@@ -821,9 +897,16 @@ def item_turn(db: Session, session: KcSession, body: dict) -> dict:
             )
         changed = recompute(state)
         _goal_lines(state, spec, changed, stored.seq)
+        state["pending_depth_changes"] = changed
+    elif state.get("open_check_id") and intent != "stuck":
+        dismiss_open_check(state)
     if intent == "stuck":
         named = str(body.get("item_id") or "")
-        targets = [named] if named else list(state.get("last_item_ids") or [])
+        if state.get("open_check_id"):
+            open_row = (state.get("checks") or {}).get(state.get("open_check_id")) or {}
+            targets = [str(goal_id) for goal_id in (open_row.get("item_ids") or [])]
+        else:
+            targets = [named] if named else list(state.get("last_item_ids") or [])
         for goal_id in targets:
             set_latch(state, goal_id)
     if intent == "save_wonder":
@@ -1035,19 +1118,29 @@ def apply_item_decision(db: Session, session: KcSession, body: dict) -> dict:
     reading = effective_child_profile(student).get("reading_level") or ""
     buttons = validate_buttons(decision.get("suggestions"), state, spec, reading)
     buttons.extend(_code_buttons(state))
-    from app.item_wonder import is_real_child_question
+    from app.item_wonder import is_real_child_question, looks_like_child_question
 
     wonder = str(((decision.get("seen") or {}) if isinstance(decision.get("seen"), dict) else {}).get("wonder") or "").strip()
     child_text = "" if child is None else child.content
     last_intent = str(state.get("last_intent") or "")
     asked_placeholder = last_intent == "wonder" and not is_real_child_question(child_text)
-    if (
+    tutor_wonder = (
         wonder
         and is_real_child_question(wonder)
         and is_real_child_question(child_text)
         and wonder.casefold() in child_text.casefold()
         and not asked_placeholder
-    ):
+    )
+    folded_child = child_text.casefold()
+    child_wonder = (
+        looks_like_child_question(child_text)
+        and not asked_placeholder
+        and not state.get("open_check_id")
+        and ("?" in child_text or folded_child.startswith("i wonder") or last_intent == "wonder")
+    )
+    if tutor_wonder or child_wonder:
+        if not tutor_wonder:
+            wonder = child_text
         state["offered_wonder"] = {"text": wonder}
         goal_row = db.get(KcGoal, session.goal_id)
         budget = int(done_rule_of(goal_row).get("wonder_turns") or 2) if goal_row is not None else 2
@@ -1065,7 +1158,25 @@ def apply_item_decision(db: Session, session: KcSession, body: dict) -> dict:
         state["explain_streak"] = int(state.get("explain_streak") or 0) + 1
     else:
         state["explain_streak"] = 0
-    changed = recompute(state)
+    changed = list(state.pop("pending_depth_changes", None) or [])
+    seen_ids = {str(change.get("id") or "") for change in changed}
+    for change in applied.get("changes") or []:
+        goal_id = str(change.get("id") or "")
+        if goal_id in seen_ids:
+            held = next(item for item in changed if str(item.get("id") or "") == goal_id)
+            if depth_rank(change.get("depth_shown") or change.get("level_shown")) > depth_rank(held.get("depth_shown") or held.get("level_shown")):
+                held.update(change)
+            continue
+        changed.append(change)
+        seen_ids.add(goal_id)
+    for change in recompute(state):
+        if str(change.get("id") or "") not in seen_ids:
+            changed.append(change)
+    spoken = depth_change_sentence(changed, spec)
+    if spoken and spoken.casefold() not in reply.casefold():
+        reply = f"{reply} {spoken}".strip()
+    if last_intent in {"example", "again"} or move in {"worked_example", "explanation"}:
+        state["last_example"] = reply[:240]
     stored = _add_message(db, session, "assistant", reply)
     _goal_lines(state, spec, changed, stored.seq)
     if child is not None:
@@ -1122,8 +1233,7 @@ def record_item_opening(db: Session, session: KcSession, content: str, item_deci
         spec,
         reading,
     )
-    if not buttons:
-        buttons = opening_buttons(spec, state, reading)
+    buttons = complete_opening_buttons(buttons, spec, state, reading)
     state["buttons"] = buttons
     _save(session, state)
     result = item_session_out(db, session)
@@ -1143,6 +1253,7 @@ def finish_item_session(db: Session, session: KcSession, revision: int | None) -
     recompute(state)
     if not state.get("ready_to_close"):
         raise HTTPException(status_code=422, detail="There are goals still open.")
+    dismiss_open_check(state)
     node = _node_or_404(db, session.kc_id)
     student = _student_or_404(db, session.student_id)
     goal = db.get(KcGoal, session.goal_id)

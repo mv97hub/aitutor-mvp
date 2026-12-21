@@ -29,6 +29,7 @@ export function VoiceComposerControls({
   cancelSignal = 0,
   onTranscript,
   onAutoSend,
+  onNeedType,
   compact = false,
 }: {
   asrAvailable: boolean;
@@ -45,6 +46,7 @@ export function VoiceComposerControls({
   /** Receives transcribed text and returns the resulting merged draft text. */
   onTranscript: (text: string) => string;
   onAutoSend?: (finalText: string) => void;
+  onNeedType?: () => void;
   compact?: boolean;
 }) {
   const [phase, setPhase] = useState<"idle" | "recording" | "transcribing">("idle");
@@ -376,7 +378,20 @@ export function VoiceComposerControls({
 
       {error ? (
         <span className="speech-inline-error" role="alert">
-          {error}
+          {error}{" "}
+          <button type="button" className="speech-retry-btn" onClick={() => void startRecording()}>
+            Try speaking again
+          </button>{" "}
+          <button
+            type="button"
+            className="speech-type-btn"
+            onClick={() => {
+              setError(null);
+              onNeedType?.();
+            }}
+          >
+            Type your answer
+          </button>
         </span>
       ) : null}
     </div>

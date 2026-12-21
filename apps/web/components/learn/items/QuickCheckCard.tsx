@@ -15,6 +15,7 @@ export function QuickCheckCard({
   forcedPick = null,
   onPick,
   onAnswer,
+  onDismiss,
 }: {
   check: NonNullable<KcItemsPayload["open_check"]>;
   last?: KcItemsPayload["last_check"];
@@ -23,6 +24,7 @@ export function QuickCheckCard({
   forcedPick?: number | null;
   onPick?: (index: number) => void;
   onAnswer: (choiceIndex: number, sureness: string, text: string) => void;
+  onDismiss?: () => void;
 }) {
   const [picked, setPicked] = useState<number | null>(null);
   const answered = last && last.id === check.id ? last : null;
@@ -88,6 +90,11 @@ export function QuickCheckCard({
             </button>
           ))}
         </div>
+      ) : null}
+      {!answered && onDismiss ? (
+        <button type="button" className="il-skip-check" disabled={disabled} onClick={onDismiss}>
+          Skip this check
+        </button>
       ) : null}
       {answered ? (
         <>

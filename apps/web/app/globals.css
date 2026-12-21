@@ -6247,8 +6247,41 @@ a.ds-row { text-decoration: none; }
   .learn-session-stack { grid-template-rows: auto minmax(0, 1fr) minmax(0, 1fr); }
   .ds-shell.kc-screen.learn-course,
   .ds-shell.kc-screen.learn-course.is-debug {
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 1fr);
     grid-template-rows: auto minmax(0, 1fr);
+    width: 100%;
+    max-width: 100%;
+    height: 100dvh;
+    max-height: 100dvh;
+    overflow-x: hidden;
+  }
+  .ds-shell.kc-screen.learn-course > * {
+    min-width: 0;
+    max-width: 100%;
+  }
+  .ds-shell.kc-screen.learn-course .learn-course-bar {
+    min-height: 48px;
+    padding: 6px 10px;
+    gap: 8px;
+  }
+  .ds-shell.kc-screen.learn-course .learn-course-title h1 { font-size: 1rem; }
+  .ds-shell.kc-screen.learn-course .learn-course-tools {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    max-width: 100%;
+  }
+  .ds-shell.kc-screen.learn-course .ds-stage {
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
+  }
+  .ds-shell.kc-screen.learn-course .learn-topic-head { flex: none; }
+  .ds-shell.kc-screen.learn-course .il-learn-phone-goals { flex: none; }
+  .learn-session-close {
+    position: sticky;
+    top: 0;
+    z-index: 1;
+    background: #f7f1e6;
   }
   .ds-shell.kc-screen.learn-course .learn-quest,
   .ds-shell.kc-screen.learn-course .learn-session-rail { display: none; }
@@ -9581,7 +9614,7 @@ textarea.lib-comment-box:disabled,
 .il-chip-on { background: var(--paper); }
 .il-next { display: grid; gap: 0.4rem; }
 .il-next-label { margin: 0; font-size: 0.78rem; letter-spacing: 0.04em; text-transform: uppercase; color: var(--ink-soft); }
-.il-replies button, .il-always button, .il-sure button, .il-options button {
+.il-replies button, .il-always button, .il-sure button, .il-options button, .il-chip-btn, .il-skip-check, .il-finish-bar button {
   border: 1px solid #d7cbb8;
   border-radius: 999px;
   background: #fff;
@@ -9618,5 +9651,31 @@ textarea.lib-comment-box:disabled,
 .il-go-deeper { justify-self: start; }
 .il-finish-bar { display: grid; gap: 0.5rem; }
 .il-finish-bar p { margin: 0; }
-.learn-mobile-key-success { flex: none; }
+.il-finish-bar button, .il-skip-check { justify-self: start; }
+.il-learn-phone-goals .il-strip { max-height: 4.6rem; overflow: auto; }
+.il-chip, .il-replies button, .il-always button, .il-finish-bar button, .il-chip-btn {
+  max-width: 100%;
+  white-space: normal;
+}
+@media (max-width: 860px) {
+  .ds-shell.kc-screen.learn-course .learn-course-bar,
+  .ds-shell.kc-screen.learn-course .learn-course-tools,
+  .ds-shell.kc-screen.learn-course .il-lesson,
+  .ds-shell.kc-screen.learn-course .il-replies,
+  .ds-shell.kc-screen.learn-course .il-always,
+  .ds-shell.kc-screen.learn-course .il-composer-row {
+    min-width: 0;
+    max-width: 100%;
+  }
+  .ds-shell.kc-screen.learn-course .il-learn-phone-goals .il-chip,
+  .ds-shell.kc-screen.learn-course .il-replies button {
+    overflow-wrap: anywhere;
+  }
+}
+.learn-mobile-key-success {
+  flex: none;
+  width: 100%;
+  background: #fff;
+  border-top: 1px solid rgba(0, 0, 0, 0.08);
+}
 .learn-session-rail .il-panel { position: static; }

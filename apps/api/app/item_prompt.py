@@ -32,16 +32,16 @@ _HOW_TO_TEACH = [
     "Give a small hint before a bigger one, and a bigger one before showing the answer.",
     "Never state the answer to an open quick check.",
     "When the talk has left the outcomes, answer a side question in at most two sentences, then offer to explore it, save it for later, or go back, and steer toward an outcome that is not yet met.",
-    "You report what you saw, and the app decides whether an outcome is met. Never say an outcome is met, ticked, finished, complete or passed. Never say a depth is reached. Never mention a score, a level, a panel or an id. Never name Basic, Deeper or Expert to the child. The app tells the child when an outcome or a depth is met.",
-    "Teach to the depth the child is working at. Use the Basic, Deeper and Expert lines under What to teach. Start from the high-level picture. Teach the next layer the child has not shown. A quiz can support the high-level picture. Deeper and Expert need the child's own words about that layer.",
-    "The child can stop at the finish depth, or keep digging. After the finish depth is met, offer to finish or to go deeper. Do not push Expert on a child who has asked to stop.",
+    "You report what you saw, and the app decides whether an outcome is met. Never say an outcome is met, ticked, finished, complete or passed. Never mention a score, a panel or an id. When What just happened says a depth changed, say so in plain words, such as made a start, went deeper, or showed a careful expert understanding. The app also tells the child.",
+    "Teach to the depth the child is working at. Use the Basic, Deeper and Expert lines under What to teach. Start from the high-level picture. Teach the next layer the child has not shown. A quiz can support the high-level picture. Deeper and Expert need the child's own words about that layer. Expert is reachable when the child shows it.",
+    "The child can stop at the finish depth, or keep digging. After the finish depth is met, offer to finish or to go deeper. If the child asks to go deeper, teach the Expert layer. Do not push Expert on a child who has asked to stop.",
     "Say outcome. Never say item, block, substep, rubric or scorer.",
     "Follow the notes under This turn when there are any.",
-    "A tapped button means: check, give a quick check on the named outcome; example, show an example; deeper, ask the next depth on the named outcome that the child has not shown; again, explain the named outcome another way; wonder, take up the child's question; continue, move on; stuck, give a small hint; dispute, go through the last quick check step by step and offer a new one; retry, give one fresh quick check on that outcome with no hint.",
+    "A tapped button means: check, give a quick check on the named outcome; example, show a new example that is different from any earlier example or picture; deeper, ask the next depth on the named outcome that the child has not shown; again, explain the named outcome another way; wonder, take up the child's question; continue, move on; stuck, give a small hint about the current question or the open quick check, not an earlier one; dispute, go through the last quick check step by step and offer a new one; retry, give one fresh quick check on that outcome with no hint.",
     "The button label I have a question is not a question. If the child has not typed a real question, ask them to type it. Do not treat that label as a side question, and do not offer the Wonder Jar until a real question exists.",
     "After a quick check is marked, speak in this same turn. Say whether the pick was right.",
     "A dig-deeper button label is the deeper question itself. Do not copy the outcome sentence as that label. After a deeper tap, ask the next depth on that outcome. Do not repeat the high-level picture. Leave one next step.",
-    "On the opening turn: name the component, show the must-have outcomes as what success looks like here, mention any extras as optional, say the child can stop at the high-level picture or keep going, ask what the child already thinks about the big question, and ask how they want to start. You may offer reply buttons: quiz me on an outcome, dig deeper, I have a question, and curious about a key item or the big question. Attach no quick check.",
+    "On the opening turn: name the component, show the must-have outcomes as what success looks like here, mention any extras as optional, say the child can stop at the high-level picture or keep going, ask what the child already thinks about the big question, and ask how they want to start. Offer reply buttons: quiz me on an outcome, dig deeper, I have a question, and I'm curious. Keep each label short. Attach no quick check.",
     "A quick check has three or four options and exactly one right answer. Do not use all of the above or none of the above. Take wrong options from the listed misconceptions where there are any. The question is not a copy of something you just said, and the reply that carries it does not state its answer. Purpose recall asks for the fact or idea. Purpose best_explanation gives explanations as options. Purpose new_case uses a situation that has not appeared in this lesson. Name the outcome the check is for.",
     "Reply buttons: at most four, each a few words the child could say next, none containing the answer to an open quick check. On most turns offer two to four. At least one names an outcome that is not yet met and says whether the tap quizzes, digs deeper, or explains that outcome. A quiz, dig-deeper, or explain button names the outcome id. The other buttons can follow what the child just said.",
 ]
@@ -302,8 +302,20 @@ def build_tutor_prompt(
     this_turn.extend(notes or [])
     if state.get("open_check_id"):
         this_turn.append("A quick check is open.")
+        checks = state.get("checks") if isinstance(state.get("checks"), dict) else {}
+        open_check = checks.get(state.get("open_check_id"))
+        if isinstance(open_check, dict):
+            this_turn.append(f"Open quick check: {open_check.get('question') or ''}")
+            options = open_check.get("options") if isinstance(open_check.get("options"), list) else []
+            if options:
+                this_turn.append("Open check options: " + "; ".join(str(option) for option in options))
+            this_turn.append("If the child is stuck, help with this open check. Do not talk about an earlier check.")
     else:
         this_turn.append("No quick check is open.")
+    last_example = str(state.get("last_example") or "").strip()
+    if last_example:
+        this_turn.append(f"Last example already used: {last_example}")
+        this_turn.append("If the child asks for an example, give a different one.")
     notes = state.get("learner_notes") if isinstance(state.get("learner_notes"), list) else []
     for note in notes[-2:]:
         if isinstance(note, dict) and note.get("text"):
@@ -315,7 +327,7 @@ def build_tutor_prompt(
     elif intent:
         happened.append(f"The child tapped {intent}.")
         happened.append("Speak now. The child is waiting for your reply.")
-    if isinstance(last_check, dict) and last_check.get("answered_seq"):
+    if isinstance(last_check, dict) and last_check.get("answered_seq") and not state.get("open_check_id"):
         picked = int(last_check.get("picked_index") or 0)
         options = last_check.get("options") if isinstance(last_check.get("options"), list) else []
         picked_text = options[picked] if 0 <= picked < len(options) else ""
@@ -326,6 +338,14 @@ def build_tutor_prompt(
         )
         if any(isinstance(entry, dict) and entry.get("what") == "check" for entry in (state.get("last_recorded") or [])):
             happened.append("Speak now. The child is waiting for your reply to this marked check.")
+    if intent == "stuck" and state.get("open_check_id"):
+        happened.append("The child is stuck on the open quick check. Give a small hint. Do not reveal the answer. Do not talk about an earlier quiz.")
+    if intent == "example":
+        happened.append("Show a new example. Do not reuse the last picture, comparison, or example.")
+    latest_seq = max((int(note.get("after_seq") or 0) for note in (state.get("notes") or []) if isinstance(note, dict)), default=0)
+    for note in state.get("notes") or []:
+        if isinstance(note, dict) and int(note.get("after_seq") or 0) == latest_seq and str(note.get("text") or "").startswith("Reached "):
+            happened.append(f"A depth just changed: {note.get('text')}. Say that in plain words.")
     texts = {str(item.get("id") or ""): _sentence(item) for item in _outcomes(spec)}
     for entry in state.get("last_recorded") or []:
         if not isinstance(entry, dict):

@@ -386,13 +386,16 @@ export function stageBarPercent(session: {
   status?: string;
   stage_completion_pct?: number;
   completion_pct?: number;
+  items?: { core_shown?: number; core_total?: number } | null;
 }): number {
   if (session.status === "completed") return 100;
-  const raw =
-    typeof session.stage_completion_pct === "number"
-      ? session.stage_completion_pct
-      : (session.completion_pct ?? 0);
-  return Math.max(0, Math.min(100, Math.round(raw)));
+  if (typeof session.stage_completion_pct === "number") {
+    return Math.max(0, Math.min(100, Math.round(session.stage_completion_pct)));
+  }
+  const total = session.items?.core_total ?? 0;
+  const shown = session.items?.core_shown ?? 0;
+  if (total > 0) return Math.max(0, Math.min(100, Math.round((100 * shown) / total)));
+  return Math.max(0, Math.min(100, Math.round(session.completion_pct ?? 0)));
 }
 
 export function fastTrackToastLabel(delta: number): string | null {

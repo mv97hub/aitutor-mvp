@@ -11,6 +11,8 @@ import {
   canGoDeeper,
   componentDepthLabel,
   depthReachedLabel,
+  courseHeaderCounts,
+  finishDepthHint,
   finishDepthLabel,
   finishDepthMet,
   goalStateLabel,
@@ -24,6 +26,16 @@ const webRoot = join(dirname(fileURLToPath(import.meta.url)), "..");
 
 test("goal helpers label states and place goal lines after their message", () => {
   assert.equal(ringFraction(1, 4), 0.25);
+  assert.equal(
+    finishDepthHint([{ priority: "core", depth_shown: "basic" }], "deeper", 0, 3),
+    "Basic is a start. This topic counts an outcome when it reaches Deeper.",
+  );
+  assert.equal(finishDepthHint([{ priority: "core", depth_shown: "deeper" }], "deeper", 3, 3), "");
+  assert.deepEqual(courseHeaderCounts({ courseStars: 0, progressStars: 45, courseDone: 0, progressDone: 1, courseTotal: 9, progressTotal: 9 }), {
+    stars: 45,
+    done: 1,
+    total: 9,
+  });
   assert.equal(ringFraction(0, 0), 0);
   assert.equal(goalStateLabel("shown"), "Got it");
   assert.equal(goalStateLabel("shown_with_help"), "Got it with a hint");
@@ -99,6 +111,7 @@ test("an answered quick check stays on the card with the pick and the mark", () 
   assert.match(lesson, /lessonThread\(/);
   assert.match(card, /answered\.correct \? "Right\." : "Wrong\."/);
   assert.match(card, /How sure are you\?/);
+  assert.match(card, /Skip this check/);
   assert.match(card, /Asked before marking/);
   assert.match(card, /Quick check/);
   assert.match(card, /aria-pressed=\{chosen === index\}/);
@@ -153,7 +166,7 @@ test("the child screen shows key success, reply buttons, and the wonder offer", 
   assert.doesNotMatch(panel, /key_items/);
   assert.match(replies, /What next\? Pick one, or just type\./);
   assert.match(replies, /il-reply-outcome/);
-  assert.match(replies, /asksForQuestion/);
+  assert.match(replies, /replyButtonLabel/);
   assert.match(replies, /replySubtitle/);
   assert.match(lesson, /<ReplyButtons/);
   assert.match(lesson, /goals=\{items\.goals\}/);
@@ -191,6 +204,7 @@ test("question and dig-deeper cards do not reuse the outcome sentence", () => {
   assert.equal(isPlaceholderQuestion("I have a question"), true);
   assert.equal(isPlaceholderQuestion("Why did the German states want to unite?"), false);
   assert.equal(asksForQuestion({ intent: "wonder", label: "I have a question" }), true);
+  assert.equal(asksForQuestion({ intent: "wonder", label: "I'm curious" }), true);
   assert.equal(
     replySubtitle({ intent: "deeper", item_id: "g1", label: "How does rain form?" }, [{ id: "g1", text: "Explain evaporation." }]),
     "",

@@ -141,7 +141,8 @@ def test_scripted_lesson_reaches_known_and_the_course_page_shows_it_complete() -
             assert "open_check" not in marked_turn["items"]
             marked = _decide(session_id, f"play-{turn_no}", "That check is marked.", {"reply": "That check is marked.", "move": "chat", "seen": {}})
             assert marked["messages"][-1]["role"] == "assistant"
-            assert marked["messages"][-1]["content"] == "That check is marked."
+            assert marked["messages"][-1]["content"].startswith("That check is marked.")
+            assert "made a start" in marked["messages"][-1]["content"]
 
         deeper_turns = [
             ("g1", [True, True], "The food is the unconditioned stimulus, the bell is the conditioned stimulus, and the watering is the learned response.", "conditioned stimulus"),
@@ -732,5 +733,271 @@ def test_a_quiz_alone_does_not_raise_an_outcome_to_expert() -> None:
         assert g3["depth_shown"] == "basic"
         assert g3["status"] != "shown"
         assert marked["items"]["ready_to_close"] is False
+    finally:
+        _wipe_zz()
+
+
+def test_opening_fills_quiz_deeper_and_curiosity_when_the_tutor_offers_only_a_question() -> None:
+    _wipe_zz()
+    storm = _storm()
+    _clear_progress(storm.id)
+    course_id, node_id = _ready("zz-item-open-fill")
+    try:
+        session_id = _open(course_id, node_id)["id"]
+        spoken = client.post(
+            f"/kc/tutor/sessions/{session_id}/speech",
+            json={
+                "content": "How do you want to start?",
+                "item_decision": {
+                    "suggestions": [
+                        {
+                            "label": "I have a question about this very long outcome sentence that will not fit",
+                            "intent": "wonder",
+                            "item_id": "",
+                        }
+                    ]
+                },
+            },
+        )
+        assert spoken.status_code == 200, spoken.text
+        buttons = spoken.json()["items"]["buttons"]
+        intents = [button["intent"] for button in buttons]
+        labels = [button["label"] for button in buttons]
+        assert "check" in intents
+        assert "deeper" in intents
+        assert "wonder" in intents
+        assert any("curious" in label.casefold() or label == "I have a question" for label in labels)
+        assert spoken.json()["stage_completion_pct"] == 0
+    finally:
+        _wipe_zz()
+
+
+def test_an_unanswered_check_closes_when_the_lesson_moves_on_and_after_finish() -> None:
+    _wipe_zz()
+    storm = _storm()
+    _clear_progress(storm.id)
+    course_id, node_id = _ready("zz-item-dismiss-check")
+    try:
+        session_id = _open(course_id, node_id)["id"]
+        _speak(session_id)
+        _turn(session_id, "Quiz me on the parts.", "d-1", intent="check", item_id="g1")
+        decided = _decide(
+            session_id,
+            "d-1",
+            "Here is a quick check.",
+            {
+                "reply": "Here is a quick check.",
+                "quick_check": _check("g1", "recall", "After training, what is the bell?", "The conditioned stimulus"),
+            },
+        )
+        assert decided["items"]["open_check"]["id"]
+        moved = _turn(session_id, "Tell me more about pairing instead.", "d-2")
+        assert "open_check" not in moved["items"]
+        prompt = client.get(f"/kc/tutor/sessions/{session_id}/prompt")
+        assert "Open quick check" not in prompt.json()["system_prompt"] or "No quick check is open." in prompt.json()["system_prompt"]
+        decided = _decide(session_id, "d-2", "Pairing means the bell comes with the food.", {"reply": "Pairing means the bell comes with the food.", "seen": {}})
+        turn_no = 2
+        for goal, purpose, question, answer, child in [
+            ("g1", "recall", "After training, what is the bell in this lesson?", "The conditioned stimulus", "The bell is the conditioned stimulus."),
+            ("g2", "recall", "What happens when the bell is paired with food?", "The bell comes to cause the response", "The neutral stimulus is paired with the unconditioned stimulus again and again."),
+            ("g3", "new_case", "A new kennel bell rings and dinner never comes. What happens next?", "The response weakens over time", "The response weakens and can return after a rest."),
+        ]:
+            turn_no += 1
+            _turn(session_id, child, f"d-{turn_no}")
+            opened_check = _decide(
+                session_id,
+                f"d-{turn_no}",
+                "Here is a quick check.",
+                {"reply": "Here is a quick check.", "move": "mcq", "item_ids": [goal], "quick_check": _check(goal, purpose, question, answer), "seen": {}},
+            )
+            check = opened_check["items"]["open_check"]
+            picked = check["options"].index(answer)
+            turn_no += 1
+            _turn(session_id, answer, f"d-{turn_no}", check_id=check["id"], choice_index=picked, sureness="pretty_sure")
+            _decide(session_id, f"d-{turn_no}", "That check is marked.", {"reply": "That check is marked.", "move": "chat", "seen": {}})
+        for goal, checks_met, child, quote in [
+            ("g1", [True, True], "The food is the unconditioned stimulus, the bell is the conditioned stimulus, and the watering is the learned response.", "conditioned stimulus"),
+            ("g2", [True, True], "The bell is paired with food until the dog salivates when it hears the bell alone.", "paired with food"),
+            ("g3", [True], "If the bell keeps ringing and dinner never comes, the watering weakens because the signal no longer predicts food.", "watering weakens"),
+        ]:
+            turn_no += 1
+            _turn(session_id, child, f"d-{turn_no}")
+            decided = _decide(
+                session_id,
+                f"d-{turn_no}",
+                "Say a little more if you want.",
+                {
+                    "reply": "Say a little more if you want.",
+                    "move": "chat",
+                    "seen": {
+                        "goals": [
+                            {
+                                "item_id": goal,
+                                "checks_met": checks_met,
+                                "own_words_met": True,
+                                "quote": quote,
+                                "misconception_id": "",
+                                "level": 2,
+                                "depth": "deeper",
+                            }
+                        ]
+                    },
+                },
+            )
+        assert decided["items"]["ready_to_close"] is True
+        turn_no += 1
+        _turn(session_id, "Quiz me once more.", f"d-{turn_no}", intent="check", item_id="g1")
+        leftover = _decide(
+            session_id,
+            f"d-{turn_no}",
+            "Here is one more check.",
+            {
+                "reply": "Here is one more check.",
+                "quick_check": _check("g1", "recall", "Which part is the bell after training?", "The conditioned stimulus"),
+            },
+        )
+        assert leftover["items"]["open_check"]["id"]
+        finished = client.post(f"/kc/tutor/sessions/{session_id}/items/finish", json={"revision": leftover["revision"]})
+        assert finished.status_code == 200, finished.text
+        assert "open_check" not in finished.json()["items"]
+    finally:
+        _wipe_zz()
+
+
+def test_show_an_example_asks_for_a_different_picture() -> None:
+    _wipe_zz()
+    storm = _storm()
+    _clear_progress(storm.id)
+    course_id, node_id = _ready("zz-item-example")
+    try:
+        session_id = _open(course_id, node_id)["id"]
+        _speak(session_id)
+        _turn(session_id, "Say it another way.", "e-1", intent="again", item_id="g1")
+        _decide(session_id, "e-1", "Think of a relay race: the baton is the signal.", {"reply": "Think of a relay race: the baton is the signal.", "move": "explanation", "seen": {}})
+        _turn(session_id, "Show an example", "e-2", intent="example", item_id="g1")
+        prompt = client.get(f"/kc/tutor/sessions/{session_id}/prompt").json()["system_prompt"]
+        assert "Show a new example. Do not reuse the last picture, comparison, or example." in prompt
+        assert "Last example already used:" in prompt
+        assert "relay race" in prompt
+        decided = _decide(
+            session_id,
+            "e-2",
+            "A lunch bell at school can become the signal for lining up.",
+            {"reply": "A lunch bell at school can become the signal for lining up.", "move": "worked_example", "seen": {}},
+        )
+        later = client.get(f"/kc/tutor/sessions/{session_id}/prompt").json()["system_prompt"]
+        assert "Last example already used:" in later
+        assert "lunch bell" in later
+        assert decided["reply"].startswith("A lunch bell")
+    finally:
+        _wipe_zz()
+
+
+def test_stuck_while_a_check_is_open_talks_about_that_check() -> None:
+    _wipe_zz()
+    storm = _storm()
+    _clear_progress(storm.id)
+    course_id, node_id = _ready("zz-item-stuck-check")
+    try:
+        session_id = _open(course_id, node_id)["id"]
+        _speak(session_id)
+        _turn(session_id, "Quiz me on the parts.", "s-1", intent="check", item_id="g1")
+        decided = _decide(
+            session_id,
+            "s-1",
+            "Here is a quick check.",
+            {
+                "reply": "Here is a quick check.",
+                "quick_check": _check("g1", "recall", "After training, what is the bell?", "The conditioned stimulus"),
+            },
+        )
+        check = decided["items"]["open_check"]
+        _turn(session_id, "I'm stuck", "s-2", intent="stuck")
+        prompt = client.get(f"/kc/tutor/sessions/{session_id}/prompt").json()["system_prompt"]
+        assert "Open quick check: After training, what is the bell?" in prompt
+        assert "stuck on the open quick check" in prompt
+        still = client.get(f"/kc/tutor/sessions/{session_id}").json()
+        assert still["items"]["open_check"]["id"] == check["id"]
+    finally:
+        _wipe_zz()
+
+
+def test_a_right_quiz_records_basic_and_progress_moves_when_finish_depth_is_met() -> None:
+    _wipe_zz()
+    storm = _storm()
+    _clear_progress(storm.id)
+    course_id, node_id = _ready("zz-item-progress")
+    try:
+        session_id = _open(course_id, node_id)["id"]
+        _speak(session_id)
+        _turn(session_id, "Quiz me on the parts.", "p-1", intent="check", item_id="g1")
+        decided = _decide(
+            session_id,
+            "p-1",
+            "Here is a quick check.",
+            {
+                "reply": "Here is a quick check.",
+                "quick_check": _check("g1", "recall", "After training, what is the bell?", "The conditioned stimulus"),
+            },
+        )
+        check = decided["items"]["open_check"]
+        picked = check["options"].index("The conditioned stimulus")
+        _turn(session_id, "The conditioned stimulus", "p-2", check_id=check["id"], choice_index=picked, sureness="pretty_sure")
+        marked = _decide(session_id, "p-2", "Right. Say it in your own words.", {"reply": "Right. Say it in your own words.", "seen": {}})
+        goal = next(item for item in marked["items"]["goals"] if item["id"] == "g1")
+        assert goal["depth_shown"] == "basic"
+        assert marked["items"]["core_shown"] == 0
+        assert any("Reached Basic" in note["text"] for note in marked["items"]["notes"])
+        assert "made a start" in marked["reply"]
+        _turn(
+            session_id,
+            "The food is the unconditioned stimulus, the bell is the conditioned stimulus, and the watering is the learned response.",
+            "p-3",
+        )
+        deeper = _decide(
+            session_id,
+            "p-3",
+            "That explanation works.",
+            {
+                "reply": "That explanation works.",
+                "seen": {
+                    "goals": [
+                        {
+                            "item_id": "g1",
+                            "checks_met": [True, True],
+                            "own_words_met": True,
+                            "quote": "conditioned stimulus",
+                            "misconception_id": "",
+                            "level": 2,
+                            "depth": "deeper",
+                        }
+                    ]
+                },
+            },
+        )
+        assert deeper["items"]["core_shown"] == 1
+        assert deeper["stage_completion_pct"] > 0
+        assert "went deeper" in deeper["reply"]
+    finally:
+        _wipe_zz()
+
+
+def test_a_later_wonder_is_offered_even_when_the_tutor_omits_seen_wonder() -> None:
+    _wipe_zz()
+    storm = _storm()
+    _clear_progress(storm.id)
+    course_id, node_id = _ready("zz-item-later-wonder")
+    try:
+        session_id = _open(course_id, node_id)["id"]
+        _speak(session_id)
+        _turn(session_id, "I wonder why some stories leave out parts?", "w-later")
+        decided = _decide(
+            session_id,
+            "w-later",
+            "Sometimes a teller leaves a part out to keep the focus.",
+            {"reply": "Sometimes a teller leaves a part out to keep the focus.", "move": "chat", "seen": {"goals": []}},
+        )
+        assert decided["items"]["offered_wonder"]["text"]
+        assert any(button["intent"] == "save_wonder" for button in decided["items"]["buttons"])
     finally:
         _wipe_zz()

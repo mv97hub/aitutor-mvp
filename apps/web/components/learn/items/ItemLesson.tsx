@@ -373,7 +373,7 @@ export function ItemLesson({
             </div>
           ) : null,
         )}
-        {items?.open_check && live.status !== "completed" ? (
+        {items?.open_check && live.status !== "completed" && !items.finished ? (
           <div className="il-check-voice">
             <QuickCheckCard
               key={items.open_check.id}
@@ -386,6 +386,7 @@ export function ItemLesson({
               onAnswer={(choiceIndex, sureness, text) =>
                 void send(text, { checkId: items.open_check?.id, choiceIndex, sureness })
               }
+              onDismiss={() => void send("Skip this check", { intent: "continue" })}
             />
             {voiceOn && speech.ttsAvailable ? (
               <ListenButton
@@ -420,7 +421,7 @@ export function ItemLesson({
       {items?.ready_to_close && live.status !== "completed" ? (
         <div className="il-finish-bar">
           <p>You can finish this topic, or go deeper.</p>
-          <button type="button" className="il-finish" disabled={busy} onClick={() => void finish()}>
+          <button type="button" className="il-finish il-chip-btn" disabled={busy} onClick={() => void finish()}>
             Finish topic
           </button>
           {(items.goals ?? [])
@@ -430,7 +431,7 @@ export function ItemLesson({
               <button
                 key={goal.id}
                 type="button"
-                className="il-go-deeper"
+                className="il-go-deeper il-chip-btn"
                 disabled={busy}
                 onClick={() =>
                   void send(`I want to go deeper on: ${goal.text}`, { intent: "deeper", itemId: goal.id })
@@ -494,6 +495,7 @@ export function ItemLesson({
                   onAutoSend={(finalText) => {
                     handleSpoken(finalText);
                   }}
+                  onNeedType={() => answerRef.current?.focus()}
                 />
               ) : null}
               <button type="submit" disabled={busy || !draft.trim()}>

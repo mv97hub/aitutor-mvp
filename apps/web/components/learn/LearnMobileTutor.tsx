@@ -49,6 +49,7 @@ export function LearnMobileTutor({
   const [guidebookOpen, setGuidebookOpen] = useState(false);
   const [mood, setMood] = useState<TutorMood>("ready");
   const [session, setSession] = useState(initialSession);
+  const [liveStars, setLiveStars] = useState(stars);
   const activeId = session?.kc_id || "";
   const nextTopic = nextOpenTopic(progress?.units ?? [], activeId);
   const currentTopic = (progress?.units ?? []).find((unit) => !unit.patch && unit.id === activeId) ?? null;
@@ -67,6 +68,9 @@ export function LearnMobileTutor({
   useEffect(() => {
     setSession(initialSession);
   }, [initialSession]);
+  useEffect(() => {
+    setLiveStars(stars);
+  }, [stars]);
 
   useEffect(() => {
     if (!sheet) return;
@@ -105,7 +109,7 @@ export function LearnMobileTutor({
         <h1>{session?.title || courseTitle}</h1>
         <span className="learn-stars" title={STAR_TOOLTIP}>
           <StarIcon size={15} />
-          <span>{stars}</span>
+          <span>{liveStars}</span>
         </span>
         <SoundToggleButton compact />
         {activePathUnit ? (
