@@ -7398,7 +7398,17 @@ button.progress-card {
 .parent-outline,
 .parent-outline-plan,
 .parent-outline-unit,
-.parent-outline-chat { display: grid; gap: 14px; }
+.parent-outline-chat,
+.parent-outline-wait { display: grid; gap: 14px; }
+
+.parent-outline-wait {
+  padding: 14px;
+  border: 1px solid var(--line);
+  border-radius: 18px;
+  background: var(--paper-2);
+}
+
+.parent-outline-wait p { margin: 0; }
 
 .parent-outline-unit {
   padding: 14px;
