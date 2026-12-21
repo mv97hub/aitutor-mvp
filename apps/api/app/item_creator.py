@@ -7,7 +7,7 @@ and checks the reply.
 from __future__ import annotations
 
 from app.block_catalog import SKILL_KEYS
-from app.item_spec import spec_problems, store_spec
+from app.item_spec import depth_from_verb, done_rule_of, spec_problems, store_spec
 
 HAND_EDITED_KEY = "goals_hand_edited"
 DRAFTED_KEY = "goals_drafted"
@@ -18,11 +18,12 @@ GOALS_RULES = "\n".join(
         "Write three to five must-have outcomes and at most two extras. One idea per outcome.",
         "Each outcome is one sentence in the child's words, starting with a verb that can be observed: name, explain, compare, predict, solve, choose, justify. Never \"understand\", \"know\", \"learn\" or \"appreciate\".",
         "Set depth from the verb: recall when naming or listing is enough, explain when the child should say why, use when the child should apply it on a new case. At least one outcome is explain or use.",
-        "The grading line states what a correct answer contains. Each success check is one statement that can be tested alone against a child's answer. The author can leave the checks for you to fill.",
+        "The grading line states what a correct answer contains. Each outcome needs one to three success checks. Each success check is one statement of 8 to 200 characters that can be tested alone against a child's answer. Do not leave the checks empty.",
         "On each outcome and each key item, write three short lines: Basic, Deeper, and Expert. They describe how far into the same topic the child went, not how the answer was given. Basic is the high-level picture. Deeper names the causes, parts, or choices. Expert weighs readings, limits, or why the idea holds.",
         "Match the wording of those lines to the age band. A younger course still writes all three lines, so a child can stop at the high-level picture or keep digging.",
         "Set finish_depth from the age band: ages 9 to 11 Basic, ages 12 to 17 Deeper, adult or university Expert. The author can change it later.",
-        "Write three to seven key items: short points the lesson must cover, such as ideas, names, or steps. They are teaching content, not a second scored list. Each key item has text plus Basic, Deeper, and Expert.",
+        "Write three to seven key items: short points the lesson must cover, such as ideas, names, or steps. They are teaching content, not a second scored list. Each key item has text plus Basic, Deeper, and Expert. Each key item text is 3 to 120 characters.",
+        "Each outcome lists at most three thinking skills from: evidence, perspectives, causes, inquiry, errors, transfer, explaining, calibration.",
         "Misconceptions are real, common errors for this topic. Leave the list empty rather than invent one.",
         "The big question is one the lesson answers. A hook is optional, a short question or fact that makes a child curious. At most two hooks.",
         "Do not write course outcomes. Do not write a fixed check.",
@@ -129,9 +130,213 @@ def goals_bundle(
     }
 
 
+_BANNED_OPENERS = {
+    "understand": "Explain",
+    "know": "Explain",
+    "learn": "Explain",
+    "appreciate": "Explain",
+    "be": "Explain",
+    "become": "Explain",
+}
+
+
+def _clip(text: object, limit: int) -> str:
+    cleaned = " ".join(str(text or "").split())
+    if len(cleaned) <= limit:
+        return cleaned
+    cut = cleaned[:limit].rstrip()
+    if " " in cut:
+        cut = cut.rsplit(" ", 1)[0]
+    return cut[:limit].rstrip()
+
+
+def _filled_line(current: object, fallback: object, minimum: int = 8, maximum: int = 300) -> str:
+    line = _clip(current, maximum)
+    if len(line) >= minimum:
+        return line
+    filled = _clip(fallback, maximum)
+    return filled if len(filled) >= minimum else line
+
+
+def _rewrite_opener(sentence: str) -> str:
+    words = sentence.split(" ", 1)
+    if not words:
+        return sentence
+    opener = "".join(ch for ch in words[0] if ch.isalpha()).lower()
+    replacement = _BANNED_OPENERS.get(opener)
+    if not replacement:
+        return sentence
+    rest = words[1] if len(words) > 1 else ""
+    return f"{replacement} {rest}".strip()
+
+
+def _key_item_row(text: str, row: dict | None = None) -> dict:
+    body = row if isinstance(row, dict) else {}
+    fallback = f"The high-level picture of {text}."
+    return {
+        "text": text,
+        "basic": _filled_line(body.get("basic"), fallback),
+        "deeper": _filled_line(body.get("deeper"), f"How {text} connects to the rest of the lesson."),
+        "expert": _filled_line(body.get("expert"), f"The limits of {text} and a second reading."),
+    }
+
+
+def repair_goals_draft(spec: dict, rule: dict | None = None) -> dict:
+    """Fix a model draft that is close enough to store. Hand edits stay strict."""
+    filled = done_rule_of({"done_rule": rule} if isinstance(rule, dict) else {})
+    repaired = dict(spec)
+    repaired["version"] = 2
+    hooks = repaired.get("hooks") if isinstance(repaired.get("hooks"), list) else []
+    repaired["hooks"] = [_clip(item, 200) for item in hooks if _clip(item, 200)][:2]
+
+    outcomes = []
+    for item in repaired.get("outcomes") if isinstance(repaired.get("outcomes"), list) else []:
+        if not isinstance(item, dict):
+            continue
+        row = dict(item)
+        sentence = _clip(_rewrite_opener(_clip(row.get("text"), 160)), 160)
+        if len(sentence) < 8:
+            continue
+        success = row.get("success") if isinstance(row.get("success"), dict) else {}
+        line = _filled_line(success.get("line"), f"A correct answer covers {sentence}.")
+        raw_checks = success.get("checks")
+        if isinstance(raw_checks, str):
+            raw_checks = [raw_checks]
+        elif not isinstance(raw_checks, list):
+            raw_checks = []
+        checks = []
+        for check in raw_checks:
+            text = _clip(check.get("text") if isinstance(check, dict) else check, 200)
+            if len(text) >= 8 and text not in checks:
+                checks.append(text)
+        if not checks:
+            filled_check = _clip(line if len(line) >= 8 else sentence, 200)
+            if len(filled_check) >= 8:
+                checks = [filled_check]
+        skills = []
+        for skill in row.get("skills") if isinstance(row.get("skills"), list) else []:
+            key = str(skill or "").strip()
+            if key in SKILL_KEYS and key not in skills:
+                skills.append(key)
+        misconceptions = []
+        for misconception in row.get("misconceptions") if isinstance(row.get("misconceptions"), list) else []:
+            if not isinstance(misconception, dict):
+                continue
+            text = _clip(misconception.get("text"), 240)
+            if len(text) < 8:
+                continue
+            misconceptions.append({"id": f"m{len(misconceptions) + 1}", "text": text})
+        kind = str(row.get("kind") or "").strip()
+        if kind not in _GOAL_KINDS:
+            kind = "concept"
+        level = row.get("target_level")
+        if level not in (1, 2, 3):
+            level = depth_from_verb(sentence)
+        priority = str(row.get("priority") or "").strip()
+        if priority not in ("core", "stretch"):
+            priority = "core"
+        fallback = line or sentence
+        outcomes.append(
+            {
+                **row,
+                "text": sentence,
+                "kind": kind,
+                "target_level": level,
+                "priority": priority,
+                "success": {"line": line, "checks": checks[:3]},
+                "skills": skills[:3],
+                "misconceptions": misconceptions[:4],
+                "basic": _filled_line(row.get("basic"), fallback),
+                "deeper": _filled_line(row.get("deeper"), fallback),
+                "expert": _filled_line(row.get("expert"), fallback),
+            }
+        )
+
+    core_max = int(filled.get("core_max") or 5)
+    stretch_max = int(filled.get("stretch_max") or 2)
+    core = [item for item in outcomes if item.get("priority") != "stretch"]
+    stretch = [item for item in outcomes if item.get("priority") == "stretch"]
+    if len(core) > core_max:
+        extra = core[core_max:]
+        core = core[:core_max]
+        stretch = extra + stretch
+    repaired["outcomes"] = core + stretch[:stretch_max]
+    for index, item in enumerate(repaired["outcomes"], start=1):
+        item["id"] = f"g{index}"
+
+    question = _clip(repaired.get("big_question"), 200)
+    if len(question) < 8:
+        seed = repaired["outcomes"][0]["text"] if repaired["outcomes"] else "this lesson"
+        question = _clip(f"What should a child be able to do after {seed}?", 200)
+        if len(question) < 8:
+            question = "What does this lesson explain?"
+    repaired["big_question"] = question
+
+    key_items = []
+    seen_keys: set[str] = set()
+    for item in repaired.get("key_items") if isinstance(repaired.get("key_items"), list) else []:
+        row = dict(item) if isinstance(item, dict) else {"text": item}
+        text = _clip(row.get("text"), 120)
+        if len(text) < 3 or text.lower() in seen_keys:
+            continue
+        seen_keys.add(text.lower())
+        key_items.append(_key_item_row(text, row))
+    if len(key_items) < 3:
+        for item in repaired["outcomes"]:
+            text = _clip(item.get("text"), 120)
+            if len(text) < 3 or text.lower() in seen_keys:
+                continue
+            seen_keys.add(text.lower())
+            key_items.append(_key_item_row(text))
+            if len(key_items) >= 3:
+                break
+    repaired["key_items"] = key_items[:7]
+    repaired.pop("material", None)
+    repaired.pop("items", None)
+    return repaired
+
+
+def _prepare_goals_draft(result: object) -> object:
+    """Keep success checks readable before the stored spec drops a non-list."""
+    if not isinstance(result, dict):
+        return result
+    body = dict(result)
+    key = "outcomes" if isinstance(body.get("outcomes"), list) else "items"
+    rows = body.get(key)
+    if not isinstance(rows, list):
+        return body
+    prepared = []
+    for item in rows:
+        if not isinstance(item, dict):
+            prepared.append(item)
+            continue
+        row = dict(item)
+        success = dict(row.get("success")) if isinstance(row.get("success"), dict) else {}
+        checks = success.get("checks")
+        if isinstance(checks, str):
+            checks = [checks]
+        elif isinstance(checks, list):
+            checks = [entry.get("text") if isinstance(entry, dict) else entry for entry in checks]
+        else:
+            checks = []
+        success["checks"] = checks
+        row["success"] = success
+        prepared.append(row)
+    body[key] = prepared
+    return body
+
+
 def clean_goals_result(result: object, outcomes: list[dict] | None, rule: dict, audience: object = None) -> dict:
-    spec = store_spec(result, audience=audience)
+    spec = repair_goals_draft(store_spec(_prepare_goals_draft(result), audience=audience), rule)
     problems = spec_problems(spec, outcomes, rule)
+    if problems and spec.get("fixed_check"):
+        stripped = dict(spec)
+        stripped.pop("fixed_check", None)
+        stripped_problems = spec_problems(stripped, outcomes, rule)
+        if not stripped_problems:
+            return stripped
+        spec = stripped
+        problems = stripped_problems
     if problems:
         raise ValueError(" ".join(problems[:3]))
     return spec

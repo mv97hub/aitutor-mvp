@@ -27,6 +27,8 @@ test("provider failures sort into a bad reply, a busy provider, or a bad key", (
 
   assert.equal(providerRetryWait("reply", 0), 0);
   assert.equal(providerRetryWait("reply", 1), null);
+  assert.equal(providerRetryWait("reply", 2, 4), 0);
+  assert.equal(providerRetryWait("reply", 3, 4), null);
   assert.equal(providerRetryWait("busy", 0), BUSY_RETRY_WAITS_MS[0]);
   assert.equal(providerRetryWait("busy", 1), BUSY_RETRY_WAITS_MS[1]);
   assert.equal(providerRetryWait("busy", 2), null);
@@ -84,6 +86,26 @@ test("a busy provider waits before each retry and does not put that error in the
   assert.equal(retries.length, 2);
   assert.equal(retries[0]?.type === "retry" ? retries[0].wait : 0, BUSY_RETRY_WAITS_MS[0]);
   assert.equal(retries[1]?.type === "retry" ? retries[1].kind : "", "busy");
+});
+
+test("lesson goals can try a bad reply four times", async () => {
+  let calls = 0;
+  await assert.rejects(
+    runModelAttempt(
+      {
+        replyAttempts: 4,
+        generate: async () => {
+          calls += 1;
+          throw new Error("g1 needs one to three success checks.");
+        },
+        accept: async (result) => result,
+        wait: async () => undefined,
+      },
+      () => {},
+    ),
+    /success checks/,
+  );
+  assert.equal(calls, 4);
 });
 
 test("a bad reply is tried once more and the reason is passed back in", async () => {

@@ -189,5 +189,7 @@ test("the build page writes descriptions, checks the course, and pushes", () => 
   assert.match(server, /\/push/);
   assert.match(server, /parent-build\/lesson/);
   assert.match(server, /writeLessons\(/);
+  assert.match(server, /replyAttempts: 4/);
+  assert.match(server, /retriedHeld/);
   assert.doesNotMatch(server, /stage: "blueprint"|request\.signal/);
 });
