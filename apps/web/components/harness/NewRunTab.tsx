@@ -169,6 +169,7 @@ export function NewRunTab({
                 onChange={() => setPlan({ ...plan, course_ids: toggle(plan.course_ids, course.id) })}
               />
               {course.title}
+              {course.lesson_format === "items" ? " (goals)" : ""}
               {course.code === "harness-every-block" ? " (every block type)" : ""}
             </label>
           ))}

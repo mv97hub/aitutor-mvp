@@ -29,6 +29,8 @@ export const INTENTS = [
   "free_play",
   "choice",
   "wrong_choice",
+  "finish_topic",
+  "sureness",
 ] as const;
 
 export type Intent = (typeof INTENTS)[number];
@@ -66,6 +68,8 @@ export const EMPTY_INNER: InnerState = { boredom: 0, frustration: 0, confusion: 
 export const MOVE_ON_LABEL = "Got it - move on";
 export const TELL_MORE_LABEL = "Tell me more";
 export const CONTINUE_LABEL = "No final questions — let's continue!";
+export const FINISH_TOPIC_LABEL = "Finish topic";
+export const QUIZ_ME_LABEL = "Quiz me";
 
 export function mulberry32(seed: number): () => number {
   let state = seed >>> 0;
@@ -234,6 +238,8 @@ export type VisibleLesson = {
   choices: { id: string; text: string }[];
   buttons: string[];
   canType: boolean;
+  finishDepth?: string;
+  outcomes?: string[];
 };
 
 export function pickMove(input: {
@@ -313,6 +319,12 @@ export function pickMove(input: {
     };
   }
   const offered = new Set(buttons);
+  if (offered.has(FINISH_TOPIC_LABEL)) {
+    return { intent: "finish_topic", text: FINISH_TOPIC_LABEL, needsModel: false, inner };
+  }
+  if (offered.has(QUIZ_ME_LABEL) && trait(traits, "prior_knowledge") >= 3 && roll < 0.35) {
+    return { intent: "answer_part", text: QUIZ_ME_LABEL, needsModel: false, inner };
+  }
   if (offered.has(CONTINUE_LABEL) && (trait(traits, "curiosity") <= 3 || roll > 0.4)) {
     return { intent: "move_on", text: CONTINUE_LABEL, needsModel: false, inner };
   }
@@ -460,6 +472,8 @@ export function childPrompt(input: {
     if (!input.visible.canType) lines.push("Only a choice is available. Return one of the displayed option labels or IDs.");
   }
   if (input.visible?.buttons.length) lines.push(`Available buttons: ${input.visible.buttons.join(" | ")}`);
+  if (input.visible?.finishDepth) lines.push(`Finish depth for this lesson: ${input.visible.finishDepth}.`);
+  if (input.visible?.outcomes?.length) lines.push(`Outcomes: ${input.visible.outcomes.join(" | ")}`);
   lines.push("One short message only. Do not mention that you are a test.");
   lines.push("Do not quit. If you are asked to move on, or a way to continue is offered, say yes or give a short answer.");
   return lines.join("\n");

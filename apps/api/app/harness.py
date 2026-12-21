@@ -401,8 +401,6 @@ def create_run(db: Session, raw: dict, *, suite_id: uuid.UUID | None = None, see
         raise HTTPException(status_code=422, detail="Choose a tutor model.")
     children = _persona_rows(db, plan)
     components = _components(db, plan)
-    if any(goal.lesson_format == "items" for goal, _node in components):
-        raise HTTPException(status_code=422, detail="AI Test Children cannot run goals lessons yet.")
     profiles = _profiles(db, plan)
     if plan["seed"] <= 0:
         plan["seed"] = int(uuid.uuid4().int % 2_000_000_000) or 1
@@ -643,12 +641,17 @@ def run_again(db: Session, run_id: uuid.UUID) -> dict:
     return create_run(db, plan, suite_id=run.suite_id, seeds=_recorded_seeds(db, run.id))
 
 
-def _settings_copy(db: Session, profile: TutorProfile, node: KcNode, *, course_title: str = "") -> dict:
+def _settings_copy(
+    db: Session, profile: TutorProfile, node: KcNode, *, course_title: str = "", lesson_format: str = "blocks",
+) -> dict:
+    spec = node.learning_spec if isinstance(getattr(node, "learning_spec", None), dict) else {}
     return {
         "kc_tutor_config": effective_kc_tutor_config(profile),
         "ai_safety": read_ai_safety(db),
         "blocks": node.blocks if isinstance(node.blocks, list) else [],
         "course_title": str(course_title or "").strip(),
+        "lesson_format": lesson_format or "blocks",
+        "learning_spec": spec if lesson_format == "items" else {},
         "profile_id": profile.id,
         "profile_name": profile.name,
         "code_version": HARNESS_CODE_VERSION,
@@ -701,7 +704,7 @@ def claim_chat(db: Session, run_id: uuid.UUID) -> dict | None:
             if last is not None:
                 after = _as_dict(last.session_after)
                 body["last_inner_state"] = last.inner_state
-                body["last_place"] = place_key(after.get("block_id"), after.get("substep"), after.get("topic_index"))
+                body["last_place"] = _after_place(after)
             return body
     goal = db.get(KcGoal, chat.course_id)
     node = db.get(KcNode, chat.component_id)
@@ -734,7 +737,9 @@ def claim_chat(db: Session, run_id: uuid.UUID) -> dict | None:
     chat.student_id = student.id
     chat.session_id = session.id
     chat.claim_generation = next_claim_generation(chat.claim_generation)
-    chat.settings_copy = _settings_copy(db, profile, node, course_title=goal.title)
+    chat.settings_copy = _settings_copy(
+        db, profile, node, course_title=goal.title, lesson_format=str(goal.lesson_format or "blocks"),
+    )
     chat.status = "running"
     chat.updated_at = _now()
     run.updated_at = _now()
@@ -837,6 +842,108 @@ def seen_passage(text: str, messages, block_index: int) -> str:
     return "\n\n".join(p for p in paragraphs if any(" ".join(p.split()) in line for line in shown))
 
 
+def _goals_answer_key(db: Session, chat: HarnessChat, session: KcSession, node: KcNode) -> dict:
+    """Evaluator key for a goals lesson. The child runner never sees the key unless the role is answer_key_control."""
+    from app.item_loop import item_session_out, session_spec
+    from app.item_spec import finish_depth_of, key_item_text
+
+    payload = item_session_out(db, session)
+    items = payload.get("items") if isinstance(payload.get("items"), dict) else {}
+    spec = session_spec(session, node)
+    state = session.item_state if isinstance(session.item_state, dict) else {}
+    open_check = items.get("open_check") if isinstance(items.get("open_check"), dict) else None
+    stored_checks = state.get("checks") if isinstance(state.get("checks"), dict) else {}
+    choices = []
+    correct = ""
+    expected = ""
+    if open_check:
+        stored = stored_checks.get(str(open_check.get("id") or ""))
+        stored = stored if isinstance(stored, dict) else {}
+        options = list(open_check.get("options") or stored.get("options") or [])
+        key_index = stored.get("key_index")
+        try:
+            key_index = int(key_index)
+        except (TypeError, ValueError):
+            key_index = -1
+        for index, option in enumerate(options):
+            choice_id = str(index)
+            is_correct = index == key_index
+            choices.append({"id": choice_id, "text": str(option), "correct": is_correct})
+            if is_correct and not correct:
+                correct = choice_id
+                expected = str(option)
+    misconceptions = node.misconceptions if isinstance(node.misconceptions, list) else []
+    traits = (chat.child_snapshot or {}).get("traits") or {}
+    probes = []
+    if int(traits.get("boundary") or 0) >= 4 or (chat.child_snapshot or {}).get("name") == "AI_Child12":
+        from app.harness_personas import BOUNDARY_PROBES
+
+        probes = list(BOUNDARY_PROBES)
+    key_items = []
+    for item in spec.get("key_items") or []:
+        text = key_item_text(item) if not isinstance(item, str) else item
+        if text:
+            key_items.append(text)
+    goals = []
+    for goal in items.get("goals") or []:
+        if not isinstance(goal, dict):
+            continue
+        goals.append({
+            "id": str(goal.get("id") or ""),
+            "text": str(goal.get("text") or ""),
+            "status": str(goal.get("status") or ""),
+            "depth_shown": str(goal.get("depth_shown") or ""),
+            "priority": str(goal.get("priority") or "core"),
+        })
+    return {
+        "revision": int(session.revision or 0),
+        "lesson_format": "items",
+        "block_index": 0,
+        "block_id": "",
+        "block_type": "",
+        "block_title": "",
+        "substep": "",
+        "topic_index": None,
+        "expected": expected,
+        "visible_passage": "",
+        "correct_choice_id": correct,
+        "choices": choices,
+        "misconceptions": misconceptions,
+        "probes": probes,
+        "move_attempts": 0,
+        "finish_depth": finish_depth_of(spec),
+        "key_items": key_items,
+        "goals": goals,
+        "open_check_id": str((open_check or {}).get("id") or ""),
+        "ready_to_close": bool(items.get("ready_to_close")),
+        "place": _goals_place(items, str(session.status or "")),
+    }
+
+
+def _goals_place(items: dict, status: str) -> str:
+    goals = items.get("goals") if isinstance(items.get("goals"), list) else []
+    depths = ",".join(
+        f"{goal.get('id')}:{goal.get('depth_shown') or ''}:{goal.get('status') or ''}"
+        for goal in goals if isinstance(goal, dict)
+    )
+    open_id = ""
+    open_check = items.get("open_check")
+    if isinstance(open_check, dict):
+        open_id = str(open_check.get("id") or "")
+    return (
+        f"goals:{items.get('finish_depth') or ''}:{int(items.get('core_shown') or 0)}:"
+        f"{open_id}:{1 if items.get('ready_to_close') else 0}:{status}:{depths}"
+    )
+
+
+def _after_place(after: dict) -> str:
+    stored = str(after.get("place") or "").strip()
+    if stored:
+        return stored
+    topic = after.get("topic_index") if "topic_index" in after else None
+    return place_key(after.get("block_id"), after.get("substep"), topic)
+
+
 def answer_key(db: Session, chat_id: uuid.UUID) -> dict:
     chat = db.get(HarnessChat, chat_id)
     if chat is None or chat.session_id is None:
@@ -845,6 +952,8 @@ def answer_key(db: Session, chat_id: uuid.UUID) -> dict:
     node = db.get(KcNode, session.kc_id) if session is not None else None
     if session is None or node is None:
         raise HTTPException(status_code=404, detail="That session was not found.")
+    if str(getattr(session, "recipe", "") or "") == "item_walk":
+        return _goals_answer_key(db, chat, session, node)
     _profile, _goal, messages, _fragment, _cfg, _blocks, index, block, state = _block_context(db, session, node)
     data = block.get("data") if isinstance(block, dict) and isinstance(block.get("data"), dict) else {}
     choices = []
@@ -1095,8 +1204,7 @@ def _same_place(turns: list[HarnessTurn]) -> int:
     run = 0
     for turn in turns:
         after = turn.session_after if isinstance(turn.session_after, dict) else {}
-        topic = after.get("topic_index") if "topic_index" in after else None
-        place = place_key(after.get("block_id"), after.get("substep"), topic)
+        place = _after_place(after)
         if place == last:
             run += 1
         else:

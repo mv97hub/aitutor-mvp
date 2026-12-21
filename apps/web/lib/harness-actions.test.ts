@@ -49,3 +49,42 @@ test("a choice card hides typing, and an explanation offers its buttons", () => 
   });
   assert.deepEqual(summary.buttons, ["No final questions — let's continue!"]);
 });
+
+test("a goals lesson offers the open check, reply buttons, and Finish topic", () => {
+  const checking = availableActions({
+    status: "in_progress",
+    needs_speech: false,
+    recipe: "item_walk",
+    items: {
+      finish_depth: "deeper",
+      goals: [{ id: "g1", text: "Name the four parts.", priority: "core", status: "working", evidence: [], child_view: "" }],
+      core_shown: 0,
+      core_total: 1,
+      open_check: { id: "chk_1", question: "What is the bell?", options: ["Food", "The bell", "Watering"], item_ids: ["g1"] },
+      buttons: [],
+      ready_to_close: false,
+    },
+  });
+  assert.equal(checking.canType, false);
+  assert.deepEqual(checking.choices.map((choice) => choice.text), ["Food", "The bell", "Watering"]);
+  const ready = availableActions({
+    status: "in_progress",
+    needs_speech: false,
+    recipe: "item_walk",
+    items: {
+      finish_depth: "basic",
+      goals: [{
+        id: "g1", text: "Name the four parts.", priority: "core", status: "shown",
+        depth_shown: "basic", evidence: [], child_view: "",
+      }],
+      core_shown: 1,
+      core_total: 1,
+      buttons: [{ id: "b1", label: "Quiz me", intent: "check", item_id: "g1" }],
+      ready_to_close: true,
+    },
+  });
+  assert.equal(ready.canType, true);
+  assert.equal(ready.buttons.includes("Finish topic"), true);
+  assert.equal(ready.buttons.includes("Quiz me"), true);
+  assert.equal(ready.buttons.includes("I'm stuck"), true);
+});

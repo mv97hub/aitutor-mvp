@@ -3,7 +3,8 @@
 import { ApiError } from "./api.ts";
 import { findHarnessScenario, scenarioMove } from "./harness-scenarios.ts";
 import { CARGO_ANSWER, READER_PRACTICE } from "./harness-reader-practice.ts";
-import { availableActions } from "./harness-actions.ts";
+import { FINISH_TOPIC_LABEL, GOALS_ALWAYS_BUTTONS, availableActions, goalsPlace } from "./harness-actions.ts";
+import { SURENESS_CHOICES } from "./item-voice.ts";
 import {
   EMPTY_INNER, holdQuit, mulberry32, nudgeAllowed, nudgeTurn, pickMove, soundsLikeQuit, updateInner,
   type InnerState, type SimulationRole, type VisibleLesson, type Traits,
@@ -43,6 +44,16 @@ export type SessionSnap = {
     attempt_counted?: boolean;
   } | null;
   topic_index?: number | null;
+  recipe?: string;
+  items?: {
+    finish_depth?: string;
+    goals: { id: string; text: string; priority: string; status: string; depth_shown?: string; evidence: { kind: string; state: string }[]; child_view: string }[];
+    core_shown: number;
+    core_total: number;
+    open_check?: { id: string; question: string; options: string[]; item_ids: string[] };
+    buttons: { id: string; label: string; intent: string; item_id: string }[];
+    ready_to_close: boolean;
+  } | null;
 };
 
 export type ClaimedChat = {
@@ -82,6 +93,12 @@ export type PreparedTurn = {
   session_before: Record<string, unknown>;
   move_inner: InnerState;
   move_intent: string;
+  check_id?: string;
+  choice_index?: number;
+  sureness?: string;
+  lesson_intent?: string;
+  item_id?: string;
+  finish_topic?: boolean;
 };
 
 export type TurnRecord = {
@@ -130,6 +147,7 @@ export type HarnessTransport = {
   }) => Promise<{ text: string; input_tokens: number; output_tokens: number; model: string; prompt?: string }>;
   recordTurn: (chatId: string, body: Record<string, unknown>) => Promise<TurnRecord>;
   finish: (chatId: string, reason: string, generation?: number) => Promise<void>;
+  finishTopic?: (sessionId: string, revision: number) => Promise<SessionSnap>;
 };
 
 function lastTutorMessage(session: SessionSnap) {
@@ -177,12 +195,14 @@ function placeOf(
   const topic = topicOf(session, key);
   const loop = session.loop_result;
   const accepted = Boolean(loop && loop.closed !== "revealed" && (loop.closed === "passed" || loop.advanced));
+  const goals = Boolean(session.items || session.recipe === "item_walk");
   const row: Record<string, unknown> = {
     status: session.status,
-    block_id: key?.block_id || session.block_id || String(session.active_block_index ?? ""),
+    block_id: goals ? goalsPlace(session) : (key?.block_id || session.block_id || String(session.active_block_index ?? "")),
     block_type: key?.block_type || session.active_block_type || "",
     block_title: key?.block_title || "",
-    substep: session.active_substep || "",
+    substep: goals ? "" : (session.active_substep || ""),
+    place: goals ? goalsPlace(session) : undefined,
     move_attempts: key?.move_attempts ?? session.move_attempts ?? 0,
     tutor_reply: lastTutor(session),
     tutor_message_id: lastTutorMessage(session)?.id ?? null,
@@ -247,6 +267,8 @@ async function planSubmission(
     readingLevel: chat.child.child_profile?.reading_level,
     responseLength: chat.child.child_profile?.response_length,
     expressionStyle: chat.child.child_profile?.expression_style,
+    finishDepth: session.items?.finish_depth,
+    outcomes: session.items?.goals?.map((goal) => goal.text),
   };
   if (role === "answer_key_control" && key.choices?.length && actions.choices.length) {
     actions.choices = actions.choices.map((choice) => ({
@@ -324,6 +346,10 @@ async function planSubmission(
     }
   }
   if (!text.trim()) text = "ok";
+  const extras = goalsTurnFields(session, text, intent, traits);
+  if (extras.choice_index !== undefined && session.items?.open_check) {
+    text = session.items.open_check.options[extras.choice_index] || text;
+  }
   const before = placeOf(session, key);
   before.expected = key.expected || ""; // Evaluator-only, never sent to realistic child generation.
   before.planned_intent = move.intent;
@@ -345,7 +371,44 @@ async function planSubmission(
     session_before: before,
     move_inner: move.inner,
     move_intent: move.intent,
+    ...extras,
   };
+}
+
+function pickSureness(intent: string, traits: Traits, seed: number, turn: number): string {
+  if (intent === "guess" || intent === "wrong_choice" || intent === "answer_wrong") return "guessing";
+  const roll = mulberry32((seed + turn * 13) >>> 0)();
+  if ((traits.prior_knowledge ?? 3) >= 4 && roll > 0.4) return "certain";
+  return SURENESS_CHOICES[1].id;
+}
+
+function goalsTurnFields(
+  session: SessionSnap, text: string, intent: string, traits: Traits,
+): Pick<PreparedTurn, "check_id" | "choice_index" | "sureness" | "lesson_intent" | "item_id" | "finish_topic"> {
+  const items = session.items;
+  if (!items) return {};
+  if (text === FINISH_TOPIC_LABEL || intent === "finish_topic") return { finish_topic: true };
+  const open = items.open_check;
+  if (open?.options?.length) {
+    const proposed = text.trim().toLowerCase();
+    let index = open.options.findIndex((option, at) =>
+      [String(at), option, `${at}. ${option}`].some((label) => label.trim().toLowerCase() === proposed));
+    if (index < 0) index = 0;
+    return {
+      check_id: open.id,
+      choice_index: index,
+      sureness: pickSureness(intent, traits, 1, 0),
+    };
+  }
+  const reply = (items.buttons ?? []).find((button) => button.label === text);
+  if (reply) return { lesson_intent: reply.intent, item_id: reply.item_id || undefined };
+  const always = GOALS_ALWAYS_BUTTONS.find((button) => button.label === text);
+  if (always) return { lesson_intent: always.intent };
+  if (text.startsWith("Go deeper: ")) {
+    const goal = (items.goals ?? []).find((row) => text === `Go deeper: ${row.text}`);
+    return { lesson_intent: "deeper", item_id: goal?.id };
+  }
+  return {};
 }
 
 /** The server treats these checkpoint and record writes as idempotent. Retry the identical body. */
@@ -406,6 +469,20 @@ export async function playChat(
       await transport.finish(chat.id, "completed", generation);
       return "done";
     }
+    if (!pending && session.items?.ready_to_close && session.status !== "completed" && transport.finishTopic) {
+      try {
+        session = await transport.finishTopic(session.id, session.revision ?? 0);
+        emitNew(seen, session, chat.id, onLive);
+        errors = 0;
+      } catch {
+        errors += 1;
+        if (errors >= 2) {
+          await transport.finish(chat.id, "route_error", generation);
+          return "done";
+        }
+      }
+      continue;
+    }
     if (!pending) {
       const planned = await planSubmission(chat, transport, session, turn, inner, nudgesLeft, stuckAnswers);
       if (!planned) {
@@ -435,9 +512,14 @@ export async function playChat(
     attempts++;
     let afterSession: SessionSnap | null = null;
     let error = "";
+    const answeredAt = Date.now();
     try {
       if (receiptOnly) recovering = true;
-      afterSession = await transport.answer(chat.session_id, pending, chat.tutor_model, receiptOnly ? chat.id : undefined);
+      if (pending.finish_topic && transport.finishTopic) {
+        afterSession = await transport.finishTopic(chat.session_id, pending.revision);
+      } else {
+        afterSession = await transport.answer(chat.session_id, pending, chat.tutor_model, receiptOnly ? chat.id : undefined);
+      }
     } catch (err) {
       if (attempts === 1) {
         recovering = true;
@@ -465,7 +547,7 @@ export async function playChat(
         error: error || "The tutor did not write a new reply.",
       });
     }
-    const place = placeKey(after.block_id, after.substep, after.topic_index);
+    const place = String(after.place || placeKey(after.block_id, after.substep, after.topic_index));
     let nextInner = updateInner(pending.move_inner, {
       traits,
       tutorMessage: reply || "",
@@ -492,7 +574,7 @@ export async function playChat(
       turn_id: pending.turn_id, seq: pending.seq, claim_generation: generation ?? 0,
       intent: pending.intent, child_text: pending.child_text, child_prompt: pending.child_prompt,
       child_tokens: pending.child_tokens, inner_state: nextInner, session_before: before, session_after: after,
-      elapsed_ms: 0, defer: attempts >= 3 && !afterSession,
+      elapsed_ms: Math.max(0, Date.now() - answeredAt), defer: attempts >= 3 && !afterSession,
     };
     const recorded = await writeWithRetry(() => transport.recordTurn(chat.id, body));
     if (recorded.recover && attempts < 3) {

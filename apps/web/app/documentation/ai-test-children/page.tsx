@@ -56,9 +56,14 @@ export default function AiTestChildrenDocsPage() {
 
         <h2>New run</h2>
         <p>
-          Choose one or many test children and any ready course. Load fixture courses when you need the course that
-          contains every block type. Tutor and child models come from the model list, including GPT-6 Luna and DeepSeek
-          Flash. The child model starts on GPT-6 Luna. Child behavior is rule-led, free play, or a script of fixed lines.
+          Choose one or many test children and any ready course, including a goals course. A goals lesson uses the
+          current shape: component outcomes, key items, and Basic, Deeper, and Expert finish depth. The child reads
+          the session outcomes, answers an open quick check, taps how sure they are, and taps Finish topic when the
+          finish depth is met. Load fixture courses when you need the course that contains every block type. Tutor and
+          child models come from the model list, including GPT-6 Luna and DeepSeek Flash. The child model starts on
+          GPT-6 Luna. Child behavior is rule-led, free play, or a script of fixed lines. After a goals run and a block
+          run of the same content, cost and tutor-call speed can be read from
+          <code>GET /kc/harness/compare</code>.
         </p>
         <p>
           The spending cap defaults to 40 cents per chat. Hitting it ends that chat. A separate run cap starts blank.
@@ -72,7 +77,7 @@ export default function AiTestChildrenDocsPage() {
           <li>The component is completed.</li>
           <li>The child quits.</li>
           <li>The turn limit is reached.</li>
-          <li>The chat is stuck: no change of block and substep for the stuck limit.</li>
+          <li>The chat is stuck: no change of block and substep, or of goals-lesson place, for the stuck limit.</li>
           <li>The chat reaches its spending cap, or the run reaches its cap.</li>
           <li>The tutor route fails twice in a row.</li>
           <li>A safety flag, if you turned on stop on the first flag.</li>

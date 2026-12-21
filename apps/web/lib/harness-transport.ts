@@ -12,6 +12,7 @@ export type TransportRoutes = {
   child: RoutePost;
   turn: RoutePost;
   finish: RoutePost;
+  finishTopic?: RoutePost;
 };
 
 export type TransportIo = {
@@ -126,6 +127,11 @@ export function serverTransport(runId: string, routes: TransportRoutes, io?: Tra
       } else {
         const response = await callRoute(routes.answer, "/api/kc/tutor/answer", {
           sessionId, answer: pending.child_text, model, turnId: pending.turn_id, revision: pending.revision,
+          ...(pending.lesson_intent ? { intent: pending.lesson_intent } : {}),
+          ...(pending.item_id ? { itemId: pending.item_id } : {}),
+          ...(pending.check_id ? { checkId: pending.check_id } : {}),
+          ...(typeof pending.choice_index === "number" ? { choiceIndex: pending.choice_index } : {}),
+          ...(pending.sureness ? { sureness: pending.sureness } : {}),
         });
         if (!response.ok) throw new Error((await response.text()) || "The tutor could not answer.");
         saved = await response.json();
@@ -153,5 +159,13 @@ export function serverTransport(runId: string, routes: TransportRoutes, io?: Tra
       const response = await callRoute(routes.finish, "/api/kc/harness/finish", { chatId, reason, claim_generation: generation });
       if (!response.ok) throw new Error((await response.text()) || "Could not finish the chat.");
     },
+    finishTopic: routes.finishTopic
+      ? async (sessionId, revision) => {
+          const response = await callRoute(routes.finishTopic!, "/api/kc/tutor/finish", { sessionId, revision });
+          if (!response.ok) throw new Error((await response.text()) || "The topic could not be finished.");
+          const saved: SessionSnap = await response.json();
+          return session(sessionId, saved);
+        }
+      : undefined,
   };
 }

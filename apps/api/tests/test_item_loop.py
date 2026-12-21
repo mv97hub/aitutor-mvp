@@ -527,20 +527,18 @@ def test_placement_and_harness_see_a_goals_lesson() -> None:
         db = SessionLocal()
         try:
             personas = harness.add_starter_set(db)
-            try:
-                harness.create_run(
-                    db,
-                    {
-                        "course_ids": [course_id],
-                        "persona_ids": [str(personas[0]["id"])],
-                        "tutor_models": ["gpt-4.1"],
-                        "iterations": 1,
-                    },
-                )
-                raised = False
-            except Exception as exc:
-                raised = "goals lessons" in str(getattr(exc, "detail", exc))
-            assert raised
+            run = harness.create_run(
+                db,
+                {
+                    "course_ids": [course_id],
+                    "persona_ids": [str(personas[0]["id"])],
+                    "tutor_models": ["gpt-4.1"],
+                    "iterations": 1,
+                },
+            )
+            assert run["id"]
+            harness.delete_run(db, run["id"])
+            db.commit()
         finally:
             db.close()
     finally:

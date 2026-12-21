@@ -4,6 +4,7 @@ import { POST as child } from "@/app/api/kc/harness/child/route";
 import { POST as finish } from "@/app/api/kc/harness/finish/route";
 import { POST as turn } from "@/app/api/kc/harness/turn/route";
 import { POST as answer } from "@/app/api/kc/tutor/answer/route";
+import { POST as finishTopic } from "@/app/api/kc/tutor/finish/route";
 import { POST as speak } from "@/app/api/kc/tutor/speak/route";
 import { api } from "@/lib/api";
 import { beginBackgroundRun, clampConcurrency, finishBackgroundRun, launchBackgroundRun } from "@/lib/harness-background";
@@ -30,7 +31,7 @@ export async function startStoredRun(id: string): Promise<Response> {
         const claimed = await api<{ chat: ClaimedChat | null }>(`/kc/harness/runs/${id}/claim`, { method: "POST" });
         return claimed.chat;
       },
-      transport: serverTransport(id, { speak, answer, child, turn, finish }),
+      transport: serverTransport(id, { speak, answer, child, turn, finish, finishTopic }),
     });
     return Response.json({ ok: true, running: true });
   } catch (error) {
