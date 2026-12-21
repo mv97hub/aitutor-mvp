@@ -9659,6 +9659,7 @@ textarea.lib-comment-box:disabled,
 .il-panel li { display: grid; gap: 0.2rem; margin: 0.4rem 0; }
 .il-finish-depth { margin: 0; color: var(--ink-soft); font-size: 0.9rem; }
 .il-go-deeper { justify-self: start; }
+.il-move-on { justify-self: start; }
 .il-finish-bar { display: grid; gap: 0.5rem; }
 .il-finish-bar p { margin: 0; }
 .il-finish-bar button, .il-skip-check { justify-self: start; }

@@ -145,7 +145,7 @@ def test_scripted_lesson_reaches_known_and_the_course_page_shows_it_complete() -
             assert "made a start" in marked["messages"][-1]["content"]
 
         deeper_turns = [
-            ("g1", [True, True], "The food is the unconditioned stimulus, the bell is the conditioned stimulus, and the watering is the learned response.", "conditioned stimulus"),
+            ("g1", [True, True], "The food is the unconditioned stimulus because it causes watering with no learning, and the bell becomes the conditioned stimulus after pairing until the watering happens to the bell alone.", "conditioned stimulus"),
             ("g2", [True, True], "The bell is paired with food until the dog salivates when it hears the bell alone.", "paired with food"),
             ("g3", [True], "If the bell keeps ringing and dinner never comes, the watering weakens because the signal no longer predicts food.", "watering weakens"),
         ]
@@ -694,7 +694,7 @@ def test_a_basic_lesson_can_finish_at_basic_and_later_rise_to_deeper() -> None:
         _wipe_zz()
 
 
-def test_a_quiz_alone_does_not_raise_an_outcome_to_expert() -> None:
+def test_a_high_level_quiz_stays_basic_and_an_expert_quiz_can_raise_expert() -> None:
     _wipe_zz()
     storm = _storm()
     _clear_progress(storm.id)
@@ -733,6 +733,90 @@ def test_a_quiz_alone_does_not_raise_an_outcome_to_expert() -> None:
         assert g3["depth_shown"] == "basic"
         assert g3["status"] != "shown"
         assert marked["items"]["ready_to_close"] is False
+        _turn(session_id, "Quiz me on the limit of one reading.", "ex-3")
+        expert = _decide(
+            session_id,
+            "ex-3",
+            "Here is a careful check.",
+            {
+                "reply": "Here is a careful check.",
+                "quick_check": {
+                    **_check(
+                        "g3",
+                        "best_explanation",
+                        "How would a careful reader weigh two readings of what happens when the bell no longer predicts food?",
+                        "A careful reader weighs two readings: the link may be gone, or it can return.",
+                    ),
+                    "depth": "expert",
+                },
+            },
+        )
+        expert_check = expert["items"]["open_check"]
+        expert_answer = "A careful reader weighs two readings: the link may be gone, or it can return."
+        picked = expert_check["options"].index(expert_answer)
+        _turn(session_id, expert_answer, "ex-4", check_id=expert_check["id"], choice_index=picked, sureness="certain")
+        raised = _decide(session_id, "ex-4", "That check is marked.", {"reply": "That check is marked.", "seen": {}})
+        g3 = next(goal for goal in raised["items"]["goals"] if goal["id"] == "g3")
+        assert g3["depth_shown"] == "expert"
+    finally:
+        _wipe_zz()
+
+
+def test_move_on_teaches_the_next_outcome_and_get_deeper_does_not_requiz() -> None:
+    _wipe_zz()
+    storm = _storm()
+    _clear_progress(storm.id)
+    course_id, node_id = _ready("zz-item-move")
+    try:
+        session_id = _open(course_id, node_id)["id"]
+        _speak(session_id)
+        _turn(session_id, "Quiz me on the parts.", "mv-1", intent="check", item_id="g1")
+        decided = _decide(
+            session_id,
+            "mv-1",
+            "Here is a quick check.",
+            {"reply": "Here is a quick check.", "quick_check": _check("g1", "recall", "After training, what is the bell?", "The conditioned stimulus")},
+        )
+        check = decided["items"]["open_check"]
+        picked = check["options"].index("The conditioned stimulus")
+        marked_turn = _turn(session_id, "The conditioned stimulus", "mv-2", check_id=check["id"], choice_index=picked, sureness="pretty_sure")
+        assert "A depth just changed" in marked_turn["system_prompt"]
+        _decide(session_id, "mv-2", "That check is marked.", {"reply": "That check is marked.", "seen": {}})
+        moved = _turn(session_id, "I want to move on to the next outcome.", "mv-3", intent="move_on", item_id="g2")
+        assert "A depth just changed" not in moved["system_prompt"]
+        assert "move on to the next key success outcome" in moved["system_prompt"]
+        assert "Do not offer another check" in moved["system_prompt"]
+        dropped = _decide(
+            session_id,
+            "mv-3",
+            "Let's look at how pairing works.",
+            {
+                "reply": "Let's look at how pairing works.",
+                "item_ids": ["g2"],
+                "quick_check": _check("g1", "recall", "After training, what is the bell again?", "The conditioned stimulus"),
+            },
+        )
+        assert "open_check" not in dropped["items"]
+        deeper = _turn(session_id, "I want to get deeper on pairing.", "mv-4", intent="deeper", item_id="g2")
+        assert "Teach more of the next layer" in deeper["system_prompt"]
+        taught = _decide(
+            session_id,
+            "mv-4",
+            "Pairing is repeated until the bell predicts food, so the signal starts to cause the response.",
+            {
+                "reply": "Pairing is repeated until the bell predicts food, so the signal starts to cause the response.",
+                "item_ids": ["g2"],
+                "quick_check": _check(
+                    "g2",
+                    "best_explanation",
+                    "How does repeated pairing make the bell cause the response by itself?",
+                    "The pairing is repeated until the bell predicts food.",
+                ),
+            },
+        )
+        assert "open_check" not in taught["items"]
+        g1 = next(goal for goal in taught["items"]["goals"] if goal["id"] == "g1")
+        assert g1["depth_shown"] == "basic"
     finally:
         _wipe_zz()
 
@@ -816,7 +900,7 @@ def test_an_unanswered_check_closes_when_the_lesson_moves_on_and_after_finish() 
             _turn(session_id, answer, f"d-{turn_no}", check_id=check["id"], choice_index=picked, sureness="pretty_sure")
             _decide(session_id, f"d-{turn_no}", "That check is marked.", {"reply": "That check is marked.", "move": "chat", "seen": {}})
         for goal, checks_met, child, quote in [
-            ("g1", [True, True], "The food is the unconditioned stimulus, the bell is the conditioned stimulus, and the watering is the learned response.", "conditioned stimulus"),
+            ("g1", [True, True], "The food is the unconditioned stimulus because it causes watering with no learning, and the bell becomes the conditioned stimulus after pairing until the watering happens to the bell alone.", "conditioned stimulus"),
             ("g2", [True, True], "The bell is paired with food until the dog salivates when it hears the bell alone.", "paired with food"),
             ("g3", [True], "If the bell keeps ringing and dinner never comes, the watering weakens because the signal no longer predicts food.", "watering weakens"),
         ]:
@@ -853,7 +937,15 @@ def test_an_unanswered_check_closes_when_the_lesson_moves_on_and_after_finish() 
             "Here is one more check.",
             {
                 "reply": "Here is one more check.",
-                "quick_check": _check("g1", "recall", "Which part is the bell after training?", "The conditioned stimulus"),
+                "quick_check": {
+                    **_check(
+                        "g1",
+                        "best_explanation",
+                        "How do the food and the bell work together until the dog waters at the bell alone?",
+                        "Pairing repeats until the bell alone starts the learned response.",
+                    ),
+                    "depth": "deeper",
+                },
             },
         )
         assert leftover["items"]["open_check"]["id"]
@@ -951,7 +1043,7 @@ def test_a_right_quiz_records_basic_and_progress_moves_when_finish_depth_is_met(
         assert "made a start" in marked["reply"]
         _turn(
             session_id,
-            "The food is the unconditioned stimulus, the bell is the conditioned stimulus, and the watering is the learned response.",
+            "The food is the unconditioned stimulus because it needs no learning, and the bell becomes the conditioned stimulus after pairing until watering happens to the bell alone.",
             "p-3",
         )
         deeper = _decide(

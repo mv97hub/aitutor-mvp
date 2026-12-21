@@ -37,6 +37,8 @@ export function ItemLesson({
   onSession,
   goDeeper,
   onGoDeeperHandled,
+  moveOn,
+  onMoveOnHandled,
   learnMode = false,
   voiceSuspended = false,
 }: {
@@ -46,6 +48,8 @@ export function ItemLesson({
   onSession: (session: KcTutorSession) => void;
   goDeeper?: KcItemGoal | null;
   onGoDeeperHandled?: () => void;
+  moveOn?: KcItemGoal | null;
+  onMoveOnHandled?: () => void;
   learnMode?: boolean;
   voiceSuspended?: boolean;
 }) {
@@ -58,6 +62,7 @@ export function ItemLesson({
   const [cancelAutoSendSignal, setCancelAutoSendSignal] = useState(0);
   const started = useRef("");
   const deeperSent = useRef("");
+  const moveOnSent = useRef("");
   const answerRef = useRef<HTMLTextAreaElement>(null);
   const draftValueRef = useRef("");
   const lastAutoPlayedId = useRef("");
@@ -320,8 +325,17 @@ export function ItemLesson({
     if (deeperSent.current === key) return;
     deeperSent.current = key;
     onGoDeeperHandled?.();
-    void send(`I want to go deeper on: ${goDeeper.text}`, { intent: "deeper", itemId: goDeeper.id });
+    void send(`I want to get deeper on: ${goDeeper.text}`, { intent: "deeper", itemId: goDeeper.id });
   }, [busy, goDeeper, live.id, live.revision, live.status, onGoDeeperHandled]);
+
+  useEffect(() => {
+    if (!moveOn || busy || live.status === "completed") return;
+    const key = `${live.id}:${moveOn.id}:${live.revision ?? 0}`;
+    if (moveOnSent.current === key) return;
+    moveOnSent.current = key;
+    onMoveOnHandled?.();
+    void send(`I want to move on to: ${moveOn.text}`, { intent: "move_on", itemId: moveOn.id });
+  }, [busy, live.id, live.revision, live.status, moveOn, onMoveOnHandled]);
 
   const entries = lessonThread(live.messages, items?.notes ?? [], items?.last_check, items?.open_check);
   const answeredCheck = items?.open_check ? null : answeredCheckCard(items?.last_check);
@@ -434,10 +448,10 @@ export function ItemLesson({
                 className="il-go-deeper il-chip-btn"
                 disabled={busy}
                 onClick={() =>
-                  void send(`I want to go deeper on: ${goal.text}`, { intent: "deeper", itemId: goal.id })
+                  void send(`I want to get deeper on: ${goal.text}`, { intent: "deeper", itemId: goal.id })
                 }
               >
-                Go deeper: {goal.text}
+                Get deeper: {goal.text}
               </button>
             ))}
         </div>

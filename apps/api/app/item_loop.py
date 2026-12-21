@@ -13,7 +13,7 @@ from sqlalchemy.orm.attributes import flag_modified
 
 from app.ai_safety import AiSafetyError, normalize_safety_flag, read_ai_safety, record_safety_event
 from app.item_prompt import build_tutor_prompt
-from app.item_score import apply_claims, is_new_case, mark_check, recompute, set_latch, verdict, void_check
+from app.item_score import apply_claims, check_shown_depth, is_new_case, mark_check, recompute, set_latch, verdict, void_check
 from app.item_spec import (
     BUILT_STEERING_MODES,
     depth_label,
@@ -41,6 +41,7 @@ _INTENTS = {
     "explain",
     "save_wonder",
     "explore_wonder",
+    "move_on",
 }
 _BUTTON_INTENTS = {"check", "example", "deeper", "again", "wonder", "continue"}
 _NAMED_BUTTON_INTENTS = {"check", "deeper", "again"}
@@ -492,12 +493,36 @@ def item_prompt_for(db: Session, session: KcSession, pending_answer: str = "") -
     return bundle
 
 
+def _answered_checks_for(state: dict, goal_id: str) -> list[dict]:
+    checks = state.get("checks") if isinstance(state.get("checks"), dict) else {}
+    rows = []
+    for check in checks.values():
+        if not isinstance(check, dict) or not check.get("answered_seq"):
+            continue
+        if goal_id in [str(item) for item in (check.get("item_ids") or [])]:
+            rows.append(check)
+    return rows
+
+
 def steering_notes(state: dict, spec: dict, rule: dict) -> list[str]:
     notes: list[str] = []
     texts = {str(item.get("id") or ""): _sentence(item) for item in _outcomes(spec)}
     goals = state.get("goals") if isinstance(state.get("goals"), dict) else {}
     finish = finish_depth_of(spec)
-    if state.get("ready_to_close") and str(state.get("last_intent") or "") != "retry":
+    intent = str(state.get("last_intent") or "")
+    if intent == "deeper":
+        notes.append(
+            "The child asked to get deeper. Teach more of the next layer: more of the topic, the connections, and a wider use. Do not repeat the high-level picture. Do not open a quiz on this turn unless the child also asked to be quizzed. Then probe for understanding. Leave one next step."
+        )
+    if intent == "move_on":
+        notes.append(
+            "The child asked to move on to the next key success outcome. Teach that next outcome. Leave the outcome they left at the depth already shown. Do not open another same-layer quiz on the outcome they left."
+        )
+    if intent == "again":
+        notes.append("The child asked you to say it another way. Explain the current layer another way. Do not open a quiz.")
+    if intent == "stuck" and not state.get("open_check_id"):
+        notes.append("The child is stuck. Give a small hint toward the missing connection, why, or use. Do not open a new same-layer quiz.")
+    if state.get("ready_to_close") and intent != "retry":
         notes.append(
             "Every must-have outcome has met the finish depth. Answer in one or two sentences. The child can finish the topic, or keep digging deeper. Do not push a deeper layer if the child asked to stop."
         )
@@ -506,37 +531,44 @@ def steering_notes(state: dict, spec: dict, rule: dict) -> list[str]:
     for goal_id, row in goals.items():
         if not isinstance(row, dict):
             continue
-        evidence = row.get("evidence") if isinstance(row.get("evidence"), dict) else {}
         label = texts.get(goal_id, "this outcome")
         shown = depth_rank(row.get("depth_shown") or row.get("level_shown"))
         need = depth_rank(finish)
+        answered = _answered_checks_for(state, goal_id)
         if shown < need:
             next_word = depth_word(shown + 1) or "basic"
             notes.append(
-                f"Outcome '{label}' is at {depth_label(shown) if shown else 'Not yet'}. Teach the {depth_label(next_word)} layer next."
+                f"Outcome '{label}' is at {depth_label(shown) if shown else 'Not yet'}. Teach the broader {depth_label(next_word)} layer next: more of the topic, the connections, and a wider use. Then probe for that understanding."
             )
         elif shown < 3 and state.get("ready_to_close"):
-            notes.append(f"Outcome '{label}' can go to Expert if the child asks. Teach that layer only when asked. Do not push it.")
+            notes.append(f"Outcome '{label}' can go to Expert if the child asks. Teach that broader layer only when asked. Do not push it.")
+        if answered and answered[-1].get("correct") is True:
+            notes.append(
+                f"A correct check on '{label}' is already recorded. Do not offer another check on that outcome at the same layer. Teach or probe the missing connection, why, or use."
+            )
+        if len(answered) >= 2:
+            notes.append(
+                f"The child has already had two checks on '{label}'. Teach or ask an open question. Do not attach a third similar check."
+            )
         if int(row.get("misses") or 0) >= 2:
             notes.append(f"The child has missed outcome '{label}' twice. Teach it another way before checking again.")
         if int(row.get("own_words_rejects") or 0) >= 2:
-            notes.append(f"Offer a quick check for outcome '{label}' that asks which explanation is best.")
+            notes.append(
+                f"The last typed answers on '{label}' stayed thin. Name the missing connection or use, and ask for that. Do not offer another best-explanation quiz of the same definitions."
+            )
     if int(state.get("explain_streak") or 0) >= 2:
         notes.append("You have explained twice in a row. Ask the child to do something now.")
     checks = state.get("checks") if isinstance(state.get("checks"), dict) else {}
-    answered = [check for check in checks.values() if isinstance(check, dict) and check.get("answered_seq")]
-    if answered:
-        last = max(answered, key=lambda item: int(item.get("answered_seq") or 0))
+    answered_all = [check for check in checks.values() if isinstance(check, dict) and check.get("answered_seq")]
+    if answered_all:
+        last = max(answered_all, key=lambda item: int(item.get("answered_seq") or 0))
         if last.get("sureness") == "certain" and last.get("correct") is False:
             notes.append("The child was certain and wrong. Be kind, and ask how they know.")
     if int(state.get("wonder_turns_used") or 0) >= int(rule.get("wonder_turns") or 2):
         notes.append("The curiosity budget is used. Save new side questions to the Wonder Jar.")
     if int(state.get("child_turns") or 0) >= int(rule.get("turn_box") or 30):
         notes.append("This has been a long session. Offer to pause.")
-    intent = str(state.get("last_intent") or "")
-    if intent == "deeper":
-        notes.insert(0, "The child asked to dig deeper. Ask the next depth on that outcome. Do not repeat the high-level picture. Leave one next step.")
-    return notes[:6]
+    return notes[:16]
 
 
 def validate_buttons(raw: object, state: dict, spec: dict, reading_level: str) -> list[dict]:
@@ -615,9 +647,12 @@ def validate_quick_check(raw: object, reply: str, state: dict, spec: dict, earli
         purpose = "recall"
     if purpose == "new_case" and not is_new_case(question, earlier_texts):
         purpose = "recall"
+    goal = next((item for item in _outcomes(spec) if str(item.get("id") or "") == item_ids[0]), None)
+    depth = check_shown_depth(question, options[correct_index], raw.get("depth"), goal if isinstance(goal, dict) else None, purpose)
     return {
         "item_ids": item_ids,
         "purpose": purpose,
+        "depth": depth,
         "question": question,
         "options": options,
         "answer_text": options[correct_index],
@@ -877,6 +912,9 @@ def item_turn(db: Session, session: KcSession, body: dict) -> dict:
     if intent not in _INTENTS:
         intent = ""
     state["last_intent"] = intent
+    named_item = str(body.get("item_id") or "")
+    if named_item:
+        state["last_item_ids"] = [named_item]
     node = db.get(KcNode, session.kc_id)
     spec = session_spec(session, node, persist=True, state=state)
     check_id = str(body.get("check_id") or "")
@@ -1087,6 +1125,17 @@ def apply_item_decision(db: Session, session: KcSession, body: dict) -> dict:
         earlier = [message.content for message in messages if message.role == "assistant"]
         earlier.extend(str(check.get("question") or "") for check in checks.values() if isinstance(check, dict))
         valid = validate_quick_check(decision.get("quick_check"), reply, state, spec, earlier)
+        intent_now = str(state.get("last_intent") or "")
+        if valid is not None and intent_now in {"deeper", "move_on", "again", "stuck"}:
+            valid = None
+        if valid is not None:
+            goal_id = str((valid.get("item_ids") or [""])[0])
+            answered = _answered_checks_for(state, goal_id)
+            last_depth = str((answered[-1].get("depth") if answered else "") or "basic")
+            if answered and answered[-1].get("correct") is True and str(valid.get("depth") or "basic") == last_depth:
+                valid = None
+            elif len(answered) >= 2 and str(valid.get("depth") or "basic") == last_depth:
+                valid = None
         if isinstance(decision.get("quick_check"), dict) and decision["quick_check"].get("present") and valid is None:
             state["dropped_checks"] = int(state.get("dropped_checks") or 0) + 1
         elif valid is not None:
@@ -1099,6 +1148,7 @@ def apply_item_decision(db: Session, session: KcSession, body: dict) -> dict:
             checks[check_id] = {
                 "item_ids": valid["item_ids"],
                 "purpose": valid["purpose"],
+                "depth": valid.get("depth") or "basic",
                 "source": "tutor",
                 "question": valid["question"],
                 "options": shuffled,

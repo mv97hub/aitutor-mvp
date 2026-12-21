@@ -9,6 +9,7 @@ import {
   asksForQuestion,
   chatEntries,
   canGoDeeper,
+  moveOnTarget,
   componentDepthLabel,
   depthReachedLabel,
   courseHeaderCounts,
@@ -48,8 +49,18 @@ test("goal helpers label states and place goal lines after their message", () =>
   assert.equal(finishDepthLabel("basic"), "Basic");
   assert.equal(finishDepthMet({ depth_shown: "basic" }, "basic"), true);
   assert.equal(finishDepthMet({ depth_shown: "basic" }, "deeper"), false);
+  assert.equal(canGoDeeper({ depth_shown: "basic" }, "deeper"), true);
   assert.equal(canGoDeeper({ depth_shown: "basic" }, "basic"), true);
   assert.equal(canGoDeeper({ depth_shown: "expert" }, "basic"), false);
+  assert.equal(canGoDeeper({ depth_shown: "not_yet" }, "deeper"), false);
+  const goals = [
+    { id: "g1", priority: "core", depth_shown: "basic" },
+    { id: "g2", priority: "core", depth_shown: "" },
+    { id: "g3", priority: "core", depth_shown: "deeper" },
+  ];
+  assert.equal(moveOnTarget(goals, "deeper", "g1")?.id, "g2");
+  assert.equal(moveOnTarget(goals, "deeper", "g3")?.id, "g1");
+  assert.equal(moveOnTarget([{ id: "g1", priority: "core", depth_shown: "deeper" }], "deeper", "g1"), null);
   assert.equal(componentDepthLabel([{ priority: "core", depth_shown: "deeper" }, { priority: "core", depth_shown: "basic" }]), "Basic");
   assert.equal(componentDepthLabel([{ priority: "core" }, { priority: "stretch", depth_shown: "expert" }]), "Not yet");
   const entries = chatEntries(
@@ -185,13 +196,16 @@ test("the child screen shows key success, reply buttons, and the wonder offer", 
   assert.match(css, /\.progress-goals li \{ display: grid;/);
   assert.match(panel, /depthReachedLabel/);
   assert.match(panel, /Finish depth/);
-  assert.match(panel, /Go deeper/);
+  assert.match(panel, /Get deeper/);
+  assert.match(panel, /Move on/);
   assert.match(panel, /Finish depth met/);
   assert.doesNotMatch(panel, /Medium/);
   assert.doesNotMatch(panel, /Advanced/);
   const strip = readFileSync(join(webRoot, "components/learn/items/GoalsStrip.tsx"), "utf8");
   const mobile = readFileSync(join(webRoot, "components/learn/LearnMobileTutor.tsx"), "utf8");
   const tutor = readFileSync(join(webRoot, "components/KcTutor.tsx"), "utf8");
+  assert.match(mobile, /onMoveOn/);
+  assert.match(tutor, /onMoveOn/);
   assert.match(strip, /depthReachedLabel/);
   assert.match(mobile, /learn-mobile-key-success-sheet/);
   assert.match(mobile, /Key success and progress/);

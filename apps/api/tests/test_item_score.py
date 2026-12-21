@@ -3,7 +3,16 @@
 import ast
 from pathlib import Path
 
-from app.item_score import apply_claims, goal_status, mark_check, raise_depth, recompute, verdict
+from app.item_score import (
+    apply_claims,
+    check_shown_depth,
+    goal_status,
+    mark_check,
+    raise_depth,
+    recompute,
+    typed_shown_depth,
+    verdict,
+)
 from app.item_loop import claims_from_tutor, new_item_state
 from tests.test_item_creator import FIXTURE, with_depth_lines
 import json
@@ -64,7 +73,7 @@ def test_done_rule_follows_finish_depth() -> None:
     assert goal_status(deeper["goals"]["g2"], "deeper")[0] == "shown"
 
 
-def test_a_quiz_supports_basic_and_does_not_raise_expert() -> None:
+def test_a_recall_quiz_supports_basic_and_understanding_can_raise_deeper() -> None:
     state = new_item_state(_spec("expert"))
     state["checks"]["chk_1"] = {
         "item_ids": ["g1"],
@@ -79,6 +88,93 @@ def test_a_quiz_supports_basic_and_does_not_raise_expert() -> None:
     assert state["goals"]["g1"]["depth_shown"] == 1
     assert state["goals"]["g1"]["status"] != "shown"
     assert goal_status(state["goals"]["g1"], "expert")[1] == 1
+
+
+def test_a_quiz_raises_deeper_only_when_it_shows_understanding() -> None:
+    spec = _spec("deeper")
+    rows = spec.get("outcomes") if isinstance(spec.get("outcomes"), list) else spec.get("items")
+    goal = next(item for item in rows if item["id"] == "g2")
+    recall = check_shown_depth(
+        "Which sentence matches the deeper line for pairing?",
+        goal["deeper"],
+        "deeper",
+        goal,
+        "best_explanation",
+    )
+    understanding = check_shown_depth(
+        "How does repeated pairing make the bell cause the response by itself?",
+        "The pairing is repeated until the bell predicts food, so the signal itself starts to cause the response.",
+        "deeper",
+        goal,
+        "best_explanation",
+    )
+    assert recall == "basic"
+    assert understanding == "deeper"
+    assert typed_shown_depth("An epic is a long story and a retelling is a new version.", "deeper") == "basic"
+    state = new_item_state(spec)
+    for number in range(7):
+        check_id = f"chk_{number}"
+        state["checks"][check_id] = {
+            "item_ids": ["g2"],
+            "purpose": "recall",
+            "depth": "basic",
+            "options": ["a", "b", "c"],
+            "key_index": 0,
+            "answered_seq": None,
+        }
+        state["open_check_id"] = check_id
+        mark_check(state, check_id, 0, "certain", number + 1)
+    recompute(state)
+    assert state["goals"]["g2"]["depth_shown"] == 1
+    state["checks"]["chk_deep"] = {
+        "item_ids": ["g2"],
+        "purpose": "best_explanation",
+        "depth": understanding,
+        "options": [
+            "The pairing is repeated until the bell predicts food, so the signal itself starts to cause the response.",
+            "A list of names",
+            "Something else",
+        ],
+        "key_index": 0,
+        "answered_seq": None,
+    }
+    state["open_check_id"] = "chk_deep"
+    mark_check(state, "chk_deep", 0, "pretty_sure", 9)
+    recompute(state)
+    assert state["goals"]["g2"]["depth_shown"] == 2
+    child = "The pairing is repeated until the bell predicts food, so the signal itself starts to cause the response."
+    quiz_state = new_item_state(spec)
+    quiz_state["checks"]["chk_1"] = {"item_ids": ["g2"], "answered_seq": 2, "purpose": "recall"}
+    result = apply_claims(
+        quiz_state,
+        spec,
+        {
+            "scored": [
+                {
+                    "seq": 2,
+                    "goals": [
+                        {
+                            "item_id": "g2",
+                            "checks_met": [True, True],
+                            "own_words_met": True,
+                            "quote": "pairing is repeated",
+                            "misconception_id": "",
+                            "level": 2,
+                            "depth": "deeper",
+                        }
+                    ],
+                    "help_requested": False,
+                    "question_asked": False,
+                }
+            ],
+            "revealed": [],
+        },
+        messages=[{"seq": 2, "role": "user", "content": child}],
+        expression_style="short_phrases",
+        source="tutor",
+    )
+    assert result["rows"][0]["reason"] == "was_a_check"
+    assert quiz_state["goals"]["g2"]["own_words_rejects"] == 0
 
 
 def test_wrong_answer_does_not_lower_a_shown_goal_and_sureness_does_not_change_evidence() -> None:

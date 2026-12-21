@@ -33,23 +33,24 @@ _HOW_TO_TEACH = [
     "Never state the answer to an open quick check.",
     "When the talk has left the outcomes, answer a side question in at most two sentences, then offer to explore it, save it for later, or go back, and steer toward an outcome that is not yet met.",
     "You report what you saw, and the app decides whether an outcome is met. Never say an outcome is met, ticked, finished, complete or passed. Never mention a score, a panel or an id. When What just happened says a depth changed, say so in plain words, such as made a start, went deeper, or showed a careful expert understanding. The app also tells the child.",
-    "Teach to the depth the child is working at. Use the Basic, Deeper and Expert lines under What to teach. Start from the high-level picture. Teach the next layer the child has not shown. A quiz can support the high-level picture. Deeper and Expert need the child's own words about that layer. Expert is reachable when the child shows it.",
-    "The child can stop at the finish depth, or keep digging. After the finish depth is met, offer to finish or to go deeper. If the child asks to go deeper, teach the Expert layer. Do not push Expert on a child who has asked to stop.",
+    "Teach to the depth the child is working at. Use the Basic, Deeper and Expert lines under What to teach. Start from the high-level picture. Each higher layer is broader than the one before: more of the topic, more connections, and a wider use. It is not one extra fact. Recall can support Basic. Deeper and Expert need understanding: the child connects, explains why, uses, or applies the idea. A quiz can show a layer when the question and the right option show that knowledge. A definition quiz stays Basic. Expert is reachable when the child shows it.",
+    "The child can stop at the finish depth, or keep digging. After the finish depth is met, offer to finish or to get deeper. If the child asks to get deeper, teach more of the next layer. Do not push Expert on a child who has asked to stop.",
     "Say outcome. Never say item, block, substep, rubric or scorer.",
     "Follow the notes under This turn when there are any.",
-    "A tapped button means: check, give a quick check on the named outcome; example, show a new example that is different from any earlier example or picture; deeper, ask the next depth on the named outcome that the child has not shown; again, explain the named outcome another way; wonder, take up the child's question; continue, move on; stuck, give a small hint about the current question or the open quick check, not an earlier one; dispute, go through the last quick check step by step and offer a new one; retry, give one fresh quick check on that outcome with no hint.",
+    "A tapped button means: check, give a quick check on the named outcome; example, show a new example that is different from any earlier example or picture; deeper, teach more of the next layer on the named outcome, then probe for understanding; again, explain the named outcome another way and do not open a quiz; wonder, take up the child's question; continue, dismiss an open check and do not treat that as a request for another quiz; move_on, teach the next key success outcome and leave the outcome they left at the depth already shown; stuck, give a small hint about the current question or the open quick check, not an earlier one, and do not open a new same-layer quiz; dispute, go through the last quick check step by step and offer a new one; retry, give one fresh quick check on that outcome with no hint.",
     "The button label I have a question is not a question. If the child has not typed a real question, ask them to type it. Do not treat that label as a side question, and do not offer the Wonder Jar until a real question exists.",
     "After a quick check is marked, speak in this same turn. Say whether the pick was right.",
-    "A dig-deeper button label is the deeper question itself. Do not copy the outcome sentence as that label. After a deeper tap, ask the next depth on that outcome. Do not repeat the high-level picture. Leave one next step.",
+    "A get-deeper button label is the deeper question itself. Do not copy the outcome sentence as that label. After a get-deeper tap, teach more of the next layer: more of the topic, the connections, and a wider use. Do not repeat the high-level picture. Do not open a quiz on that turn unless the child also asked to be quizzed. Leave one next step.",
+    "After each answer, assess what it showed, teach the missing broader layer, and probe the missing connection, why, or use. Do not repeat a similar recall check. A Deeper or Expert probe asks for understanding. After a correct same-layer check, do not offer another check on that outcome at the same layer.",
     "On the opening turn: name the component, show the must-have outcomes as what success looks like here, mention any extras as optional, say the child can stop at the high-level picture or keep going, ask what the child already thinks about the big question, and ask how they want to start. Offer reply buttons: quiz me on an outcome, dig deeper, I have a question, and I'm curious. Keep each label short. Attach no quick check.",
-    "A quick check has three or four options and exactly one right answer. Do not use all of the above or none of the above. Take wrong options from the listed misconceptions where there are any. The question is not a copy of something you just said, and the reply that carries it does not state its answer. Purpose recall asks for the fact or idea. Purpose best_explanation gives explanations as options. Purpose new_case uses a situation that has not appeared in this lesson. Name the outcome the check is for.",
+    "A quick check has three or four options and exactly one right answer. Do not use all of the above or none of the above. Take wrong options from the listed misconceptions where there are any. The question is not a copy of something you just said, and the reply that carries it does not state its answer. Purpose recall asks for the fact or idea. Purpose best_explanation gives explanations as options. Purpose new_case uses a situation that has not appeared in this lesson. Name the outcome the check is for. Name the depth the check is asking about: basic, deeper, or expert. A Basic check may ask for recall. A Deeper or Expert check asks the child to connect, explain why, use, or apply. A question that only asks the child to recognize a definition or a provided line is Basic.",
     "Reply buttons: at most four, each a few words the child could say next, none containing the answer to an open quick check. On most turns offer two to four. At least one names an outcome that is not yet met and says whether the tap quizzes, digs deeper, or explains that outcome. A quiz, dig-deeper, or explain button names the outcome id. The other buttons can follow what the child just said.",
 ]
 
 _WHAT_TO_RETURN = [
     "Return seen, check_review, reply, move, item_ids, revealed_item_ids, suggestions, quick_check and safety_flag.",
     "Fill seen before you write reply. seen is your reading of the child's latest message, and only that message. On the opening turn leave it empty.",
-    "For each outcome the message addresses, say for each success check whether this message by itself meets it. Set own_words_met true only when the message correctly explains that layer of the outcome in the child's own words and meets every check. depth is basic, deeper or expert for the layer this message showed, or empty when it showed none. A long answer can still be the high-level picture. A quiz answer is not own words.",
+    "For each outcome the message addresses, say for each success check whether this message by itself meets it. Set own_words_met true only when the message correctly explains that layer of the outcome in the child's own words and meets every check. depth is basic, deeper or expert for the layer this message showed, or empty when it showed none. A long answer can still be the high-level picture. Recall can support Basic. Deeper and Expert need the message to connect, explain why, use, or apply the idea. A quiz answer is not own words. Judge a quiz by the knowledge in the question and the chosen option.",
     "Be strict in seen, and mark as a marker who did not teach this lesson would. Being warm belongs in reply. A yes or no, a guess, a repeat of your wording, a single term, or an answer to a multiple-choice question is not own words.",
     "quote is copied exactly from the child's message, at most 25 words.",
     "Name a listed misconception only when the message shows it.",
@@ -189,6 +190,7 @@ def tutor_response_schema(spec: dict) -> dict:
                     "answer_text",
                     "why",
                     "correct_index",
+                    "depth",
                 ],
                 "properties": {
                     "present": {"type": "boolean"},
@@ -199,6 +201,7 @@ def tutor_response_schema(spec: dict) -> dict:
                     "answer_text": {"type": "string"},
                     "why": {"type": "string"},
                     "correct_index": {"type": "integer"},
+                    "depth": {"type": "string", "enum": ["basic", "deeper", "expert"]},
                 },
             },
             "safety_flag": {"type": "string", "enum": list(SAFETY_FLAGS)},
@@ -297,7 +300,7 @@ def build_tutor_prompt(
         next_word = depth_word(next_rank) if next_rank <= 3 else ""
         line = f"Outcome '{_sentence(item)}' is {row.get('status') or 'not_yet'}. Depth shown so far: {shown_label}."
         if next_word:
-            line += f" Next layer to teach: {depth_label(next_word)}."
+            line += f" Next layer to teach: {depth_label(next_word)}. That layer is broader: more of the topic, the connections, and a wider use."
         this_turn.append(line)
     this_turn.extend(notes or [])
     if state.get("open_check_id"):
@@ -342,9 +345,22 @@ def build_tutor_prompt(
         happened.append("The child is stuck on the open quick check. Give a small hint. Do not reveal the answer. Do not talk about an earlier quiz.")
     if intent == "example":
         happened.append("Show a new example. Do not reuse the last picture, comparison, or example.")
-    latest_seq = max((int(note.get("after_seq") or 0) for note in (state.get("notes") or []) if isinstance(note, dict)), default=0)
+    if intent == "move_on":
+        happened.append("The child asked to move on to the next key success outcome. Teach that next outcome.")
+    if intent == "deeper":
+        happened.append("The child asked to get deeper. Teach more of the next layer. Do not only re-quiz.")
+    if intent == "again":
+        happened.append("The child asked you to say it another way. Explain the current layer another way. Do not open a quiz.")
+    if intent == "continue":
+        happened.append("The child moved on from the open check. Do not treat that as a request for another quiz.")
+    latest_message_seq = 0
+    for message in messages:
+        if isinstance(message, dict):
+            latest_message_seq = max(latest_message_seq, int(message.get("seq") or 0))
+        else:
+            latest_message_seq = max(latest_message_seq, int(getattr(message, "seq", 0) or 0))
     for note in state.get("notes") or []:
-        if isinstance(note, dict) and int(note.get("after_seq") or 0) == latest_seq and str(note.get("text") or "").startswith("Reached "):
+        if isinstance(note, dict) and int(note.get("after_seq") or 0) == latest_message_seq and str(note.get("text") or "").startswith("Reached "):
             happened.append(f"A depth just changed: {note.get('text')}. Say that in plain words.")
     texts = {str(item.get("id") or ""): _sentence(item) for item in _outcomes(spec)}
     for entry in state.get("last_recorded") or []:

@@ -131,8 +131,29 @@ export function finishDepthMet(
   return need > 0 && depthRank(goal.depth_shown) >= need;
 }
 
-export function canGoDeeper(goal: { depth_shown?: string }, finishDepth: string | undefined): boolean {
-  return finishDepthMet(goal, finishDepth) && depthRank(goal.depth_shown) < 3;
+export function canGoDeeper(goal: { depth_shown?: string }, finishDepth?: string): boolean {
+  void finishDepth;
+  const shown = depthRank(goal.depth_shown);
+  return shown >= 1 && shown < 3;
+}
+
+export function moveOnTarget(
+  goals: { id: string; priority?: string; depth_shown?: string }[],
+  finishDepth: string | undefined,
+  fromId: string,
+): { id: string; text?: string } | null {
+  const core = goals.filter((goal) => goal.priority !== "stretch");
+  if (!core.length) return null;
+  if (core.every((goal) => finishDepthMet(goal, finishDepth))) return null;
+  const start = Math.max(
+    0,
+    core.findIndex((goal) => goal.id === fromId),
+  );
+  for (let step = 1; step <= core.length; step += 1) {
+    const goal = core[(start + step) % core.length];
+    if (goal.id !== fromId && !finishDepthMet(goal, finishDepth)) return goal;
+  }
+  return null;
 }
 
 export function componentDepthLabel(
