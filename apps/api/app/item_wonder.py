@@ -43,6 +43,33 @@ def is_real_child_question(text: object) -> bool:
     return True
 
 
+def looks_like_child_question(text: object) -> bool:
+    cleaned = clean_question(text)
+    if not is_real_child_question(cleaned):
+        return False
+    folded = cleaned.casefold()
+    if "?" in cleaned:
+        return True
+    return folded.startswith(
+        (
+            "i wonder",
+            "why ",
+            "how ",
+            "what if",
+            "who ",
+            "when ",
+            "where ",
+            "can ",
+            "could ",
+            "do ",
+            "does ",
+            "did ",
+            "is ",
+            "are ",
+        )
+    )
+
+
 def _out(row: LearnerCuriosityNode) -> dict:
     return {
         "id": str(row.id),

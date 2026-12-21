@@ -39,6 +39,7 @@ test("spoken choice matches numbers, ordinals, and labels", () => {
 
 test("hands-free speech reads the reply, then numbered buttons or a quick check", () => {
   assert.equal(replyButtonLabel({ intent: "wonder", label: "I wonder" }), "I have a question");
+  assert.equal(replyButtonLabel({ intent: "wonder", label: "I'm curious" }), "I'm curious");
   assert.equal(numberedChoiceSpeech(["Tell me more", "Quiz me"]), "One, Tell me more. Two, Quiz me");
   assert.equal(
     replyButtonsSpeech([

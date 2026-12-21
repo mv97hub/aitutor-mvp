@@ -14,7 +14,10 @@ export const SURENESS_SPEECH = "How sure are you? Guessing, pretty sure, or cert
 const SPOKEN_NUMBERS = ["One", "Two", "Three", "Four"] as const;
 
 export function replyButtonLabel(button: { intent: string; label: string }): string {
-  return asksForQuestion(button) ? "I have a question" : button.label;
+  if (!asksForQuestion(button)) return button.label;
+  const folded = button.label.trim().toLocaleLowerCase().replace(/[.!?…]+$/g, "");
+  if (folded === "i'm curious" || folded === "im curious" || folded === "curious") return button.label;
+  return "I have a question";
 }
 
 export function numberedChoiceSpeech(labels: string[]): string {

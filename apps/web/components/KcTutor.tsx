@@ -18,7 +18,7 @@ import { SessionPanels } from "@/components/learn/SessionPanels";
 import { TutorAvatar } from "@/components/TutorAvatar";
 import { api } from "@/lib/api";
 import type { KcBlockProgress, KcDebugVariable, KcProgress, KcTutorCourse, KcTutorSession } from "@/lib/kc";
-import type { KcItemGoal } from "@/lib/kc-items";
+import { courseHeaderCounts, finishDepthHint, type KcItemGoal } from "@/lib/kc-items";
 import type { KcDebugTurn } from "@/lib/kc-debug";
 import {
   CHALLENGE_APPETITE_OPTIONS,
@@ -207,7 +207,17 @@ export function KcTutor({
   const sessionRailRef = useRef<HTMLElement>(null);
   const [mood, setMood] = useState<TutorMood>("ready");
   const [session, setSession] = useState(initialSession);
-  const course = courses.find((item) => item.id === courseId) ?? null;
+  const [liveProgress, setLiveProgress] = useState(progress);
+  const [liveCourses, setLiveCourses] = useState(courses);
+  const course = liveCourses.find((item) => item.id === courseId) ?? courses.find((item) => item.id === courseId) ?? null;
+  const headerCounts = courseHeaderCounts({
+    courseStars: course?.stars,
+    progressStars: liveProgress?.stars ?? progress?.stars,
+    courseDone: course?.completed_count,
+    progressDone: liveProgress?.completed_count ?? progress?.completed_count,
+    courseTotal: course?.component_count,
+    progressTotal: liveProgress?.total_count ?? progress?.total_count,
+  });
   const learner = students.find((item) => item.id === studentId) ?? null;
   const explicitModel = explicitKcModel(model);
   const activeModel =
@@ -216,6 +226,29 @@ export function KcTutor({
   useEffect(() => {
     setSession(initialSession);
   }, [initialSession]);
+  useEffect(() => {
+    setLiveProgress(progress);
+  }, [progress]);
+  useEffect(() => {
+    setLiveCourses(courses);
+  }, [courses]);
+  useEffect(() => {
+    if (!learnMode || !studentId || !courseId) return;
+    let cancelled = false;
+    void Promise.all([
+      api<KcProgress>(`/kc/tutor/courses/${courseId}?student_id=${encodeURIComponent(studentId)}`),
+      api<KcTutorCourse[]>(`/kc/tutor/courses?student_id=${encodeURIComponent(studentId)}`),
+    ])
+      .then(([nextProgress, nextCourses]) => {
+        if (cancelled) return;
+        setLiveProgress(nextProgress);
+        setLiveCourses(nextCourses);
+      })
+      .catch(() => undefined);
+    return () => {
+      cancelled = true;
+    };
+  }, [learnMode, studentId, courseId, session?.status, session?.items?.core_shown]);
   useEffect(() => {
     setReplyInFlight(false);
     setFeedbackSaved(false);
@@ -479,10 +512,10 @@ export function KcTutor({
     }
   }
 
-  const components = progress?.ring ?? [];
+  const components = (liveProgress ?? progress)?.ring ?? [];
   const openKc = session?.kc_id || kcId;
   const jumpValue = components.some((item) => item.id === openKc) ? openKc : "";
-  const topics = (progress?.units ?? []).filter((unit) => !unit.patch);
+  const topics = ((liveProgress ?? progress)?.units ?? []).filter((unit) => !unit.patch);
   const topicIndex = topics.findIndex((unit) => unit.id === (session?.kc_id || openKc));
   const nextTopic = topicIndex >= 0 ? (topics[topicIndex + 1] ?? null) : null;
   const currentTopic = topicIndex >= 0 ? topics[topicIndex] : null;
@@ -494,8 +527,8 @@ export function KcTutor({
   }
 
   const activePathUnit =
-    (progress?.path_units ?? []).find((u) => u.stones.some((s) => s.kc_id === openKc)) ??
-    progress?.path_units?.[0] ??
+    ((liveProgress ?? progress)?.path_units ?? []).find((u) => u.stones.some((s) => s.kc_id === openKc)) ??
+    (liveProgress ?? progress)?.path_units?.[0] ??
     null;
 
   return (
@@ -505,9 +538,9 @@ export function KcTutor({
           homeHref={homeHref}
           coursePathHref={coursePathHref || `/learn/${studentId}/course/${courseId}`}
           title={course?.title || progress?.title || "Course"}
-          done={progress?.completed_count ?? course?.completed_count ?? 0}
-          total={progress?.total_count ?? course?.component_count ?? 0}
-          stars={course?.stars ?? progress?.stars ?? 0}
+          done={headerCounts.done}
+          total={headerCounts.total}
+          stars={headerCounts.stars}
           tutor={activeTutor}
           debugOpen={debugOpen}
           showDebug
@@ -768,7 +801,20 @@ export function KcTutor({
           <div>
             <strong>{session.title}</strong>
             {session.recipe === "item_walk" ? (
-              <span>{session.items ? `${session.items.core_shown} of ${session.items.core_total} outcomes` : "Key success"}</span>
+              <span>
+                {session.items ? `${session.items.core_shown} of ${session.items.core_total} outcomes` : "Key success"}
+                {session.items
+                  ? (() => {
+                      const hint = finishDepthHint(
+                        session.items.goals,
+                        session.items.finish_depth,
+                        session.items.core_shown,
+                        session.items.core_total,
+                      );
+                      return hint ? ` · ${hint}` : "";
+                    })()
+                  : ""}
+              </span>
             ) : (
             <span>
               Step {Math.min((session.active_block_index ?? session.step) + 1, session.total_blocks || 1)} of{" "}

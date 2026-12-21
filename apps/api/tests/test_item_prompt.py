@@ -134,7 +134,8 @@ def test_opening_prompt_lists_outcomes_and_key_items() -> None:
         assert "name the component" in text
         assert "what success looks like here" in text
         assert "stop at the high-level picture or keep going" in text
-        assert "Never say a depth is reached" in text
+        assert "say so in plain words" in text
+        assert "Expert is reachable" in text
         assert "ask how they want to start" in text
         this_turn = text.split("\n\nThis turn\n", 1)[1].split("\n\nWhat just happened\n", 1)[0]
         assert "Depth shown so far: Not yet" in this_turn

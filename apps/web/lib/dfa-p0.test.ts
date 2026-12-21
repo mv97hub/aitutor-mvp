@@ -45,6 +45,7 @@ test("DFA-02: Substep stage bar percent, fast-track star burst & skip toast", ()
   }) => number;
   assert.equal(stageBarPercent({ status: "in_progress", stage_completion_pct: 39, completion_pct: 0 }), 39);
   assert.equal(stageBarPercent({ status: "completed", stage_completion_pct: 100, completion_pct: 100 }), 100);
+  assert.equal(stageBarPercent({ status: "in_progress", items: { core_shown: 2, core_total: 3 } }), 67);
 
   const fastTrackToastLabel = api.fastTrackToastLabel as (delta: number) => string | null;
   assert.equal(fastTrackToastLabel(0), null);

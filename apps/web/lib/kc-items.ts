@@ -57,6 +57,36 @@ export function ringFraction(shown: number, total: number): number {
   return Math.max(0, Math.min(1, shown / total));
 }
 
+export function finishDepthHint(
+  goals: { priority?: string; depth_shown?: string }[],
+  finishDepth: string | undefined,
+  coreShown: number,
+  coreTotal: number,
+): string {
+  if (!finishDepth || coreTotal <= 0 || coreShown >= coreTotal) return "";
+  const waiting = goals.some(
+    (goal) => goal.priority !== "stretch" && depthRank(goal.depth_shown) > 0 && !finishDepthMet(goal, finishDepth),
+  );
+  if (!waiting) return "";
+  const need = finishDepthLabel(finishDepth);
+  return `Basic is a start. This topic counts an outcome when it reaches ${need}.`;
+}
+
+export function courseHeaderCounts(input: {
+  courseStars?: number;
+  progressStars?: number;
+  courseDone?: number;
+  progressDone?: number;
+  courseTotal?: number;
+  progressTotal?: number;
+}): { stars: number; done: number; total: number } {
+  return {
+    stars: Math.max(input.courseStars ?? 0, input.progressStars ?? 0),
+    done: Math.max(input.courseDone ?? 0, input.progressDone ?? 0),
+    total: Math.max(input.courseTotal ?? 0, input.progressTotal ?? 0),
+  };
+}
+
 export function answeredCheckCard(
   last: KcItemsPayload["last_check"] | undefined,
 ): NonNullable<KcItemsPayload["open_check"]> | null {

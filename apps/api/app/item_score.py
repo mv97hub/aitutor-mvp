@@ -54,10 +54,11 @@ def _shown_rank(goal_state: dict) -> int:
 def raise_depth(row: dict, depth: object, with_help: bool) -> int:
     """Raise the depth shown. A quiz or a claim never lowers a depth already shown."""
     incoming = depth_rank(depth)
-    current = _shown_rank(row)
+    current = depth_rank(row.get("depth_shown") or row.get("level_shown"))
     if incoming <= 0:
-        return current
+        return current or _shown_rank(row)
     if incoming > current:
+        row["depth_from"] = current
         row["depth_shown"] = incoming
         row["depth_help"] = bool(with_help)
         row["level_shown"] = incoming
@@ -105,7 +106,10 @@ def recompute(state: dict) -> list[dict]:
             continue
         row["finish_depth"] = state["finish_depth"]
         before = str(row.get("status") or "")
-        before_depth = int(row.get("depth_shown") or 0)
+        if "depth_from" in row:
+            before_depth = int(row.pop("depth_from") or 0)
+        else:
+            before_depth = int(row.get("depth_shown") or 0)
         status, level = goal_status(row, state["finish_depth"])
         row["status"] = status
         row["level_shown"] = level

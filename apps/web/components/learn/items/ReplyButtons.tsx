@@ -1,4 +1,5 @@
-import { asksForQuestion, intentTag, replySubtitle, wonderOfferOpen, type KcItemsPayload } from "@/lib/kc-items";
+import { intentTag, replySubtitle, wonderOfferOpen, type KcItemsPayload } from "@/lib/kc-items";
+import { replyButtonLabel } from "@/lib/item-voice";
 
 export function ReplyButtons({
   buttons,
@@ -23,7 +24,7 @@ export function ReplyButtons({
           return (
             <button key={button.id} type="button" disabled={disabled} onClick={() => onPick(button)}>
               <span className="il-reply-num">{index + 1}</span>
-              <span className="il-reply-label">{asksForQuestion(button) ? "I have a question" : button.label}</span>
+              <span className="il-reply-label">{replyButtonLabel(button)}</span>
               {named ? <span className="il-reply-outcome">{named}</span> : null}
               {tag ? <span className="il-reply-tag">{tag}</span> : null}
             </button>
