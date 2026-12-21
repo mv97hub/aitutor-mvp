@@ -6,9 +6,23 @@ import { api } from "@/lib/api";
 import type { KcBlueprint, KcPipeline } from "@/lib/kc";
 import { addComponent, addUnit, editComponent, editOutcomes, editUnit, moveComponent, removeComponent, removeUnit } from "@/lib/kc-blueprint-edit";
 import { pipelineAction, stageRunner } from "@/lib/kc-pipeline";
-import { parentModelFailure, providerErrorKind, type ProviderErrorKind } from "@/lib/kc-stage";
+import { parentModelFailure, providerErrorKind } from "@/lib/kc-stage";
+import { specFromComponent } from "@/lib/kc-goals";
 import { holdModelSave, releaseModelSave } from "@/lib/parent-describe";
-import { nextLessonTitle, outlineLessonCount, outlineProgressLabel, parentOutlineProblem } from "@/lib/parent-outline";
+import {
+  nextLessonTitle,
+  outlineLessonCount,
+  outlineProgressLabel,
+  outlineRetryNote,
+  outlineWaitNote,
+  parentOutlineProblem,
+  pipelineWithOutline,
+} from "@/lib/parent-outline";
+
+type OutlineLesson = {
+  title: string;
+  learning_spec?: Record<string, unknown>;
+};
 
 type Proposal = {
   reply: string;
@@ -22,10 +36,12 @@ type Slot = {
   progress: (count: number) => void;
   status: (text: string) => void;
   start: () => void;
+  idle: () => void;
 };
 
 const slots = new Map<string, Slot>();
 const plans = new Map<string, Promise<void>>();
+const loadedPlans = new Map<string, KcPipeline>();
 
 function lessonTotal(blueprint: KcBlueprint | null): number {
   if (!blueprint) return 0;
@@ -36,6 +52,8 @@ export function ParentOutline({
   courseId,
   model,
   editable,
+  goalsCourse = true,
+  lessons = [],
   onBack,
   onDescribe,
   onBuild,
@@ -45,6 +63,8 @@ export function ParentOutline({
   courseId: string;
   model: string | null;
   editable: boolean;
+  goalsCourse?: boolean;
+  lessons?: OutlineLesson[];
   onBack: () => void;
   onDescribe: () => void;
   onBuild: () => void;
@@ -53,6 +73,7 @@ export function ParentOutline({
 }) {
   const [pipeline, setPipeline] = useState<KcPipeline | null>(null);
   const [draft, setDraft] = useState<KcBlueprint | null>(null);
+  const [loading, setLoading] = useState(true);
   const [planning, setPlanning] = useState(false);
   const [planned, setPlanned] = useState(0);
   const [status, setStatus] = useState("");
@@ -65,17 +86,22 @@ export function ParentOutline({
   const savedRef = useRef<KcBlueprint | null>(null);
   const skipSave = useRef(true);
   const started = useRef(false);
+  const appliedCache = useRef(false);
   draftRef.current = draft;
 
   function show(next: KcPipeline) {
-    setPipeline(next);
-    setPlanning(false);
+    const ready = pipelineWithOutline(next);
+    setPipeline(ready);
     setError("");
-    if (next.blueprint) {
+    if (ready.blueprint) {
+      setPlanning(false);
+      setLoading(false);
       skipSave.current = true;
-      savedRef.current = next.blueprint;
-      setDraft(next.blueprint);
-      setPlanned((current) => outlineLessonCount(current, lessonTotal(next.blueprint)));
+      savedRef.current = ready.blueprint;
+      setDraft(ready.blueprint);
+      setPlanned((current) => outlineLessonCount(current, lessonTotal(ready.blueprint)));
+    } else {
+      setDraft(null);
     }
   }
 
@@ -84,16 +110,27 @@ export function ParentOutline({
       ready: (next) => show(next),
       fail: (message) => {
         setPlanning(false);
+        setLoading(false);
         setError(message);
       },
       progress: (count) => setPlanned((current) => outlineLessonCount(current, count)),
       status: (text) => setStatus(text),
       start: () => {
+        setLoading(false);
         setPlanning(true);
         setStatus("");
       },
+      idle: () => {
+        setLoading(false);
+        setPlanning(false);
+      },
     };
     slots.set(courseId, slot);
+    const cached = loadedPlans.get(courseId);
+    if (cached && !appliedCache.current) {
+      appliedCache.current = true;
+      slot.ready(cached);
+    }
     return () => {
       if (slots.get(courseId) === slot) slots.delete(courseId);
     };
@@ -109,18 +146,23 @@ export function ParentOutline({
       (async () => {
         holdModelSave(courseId);
         try {
-          const loaded = await api<KcPipeline>(`/kc/courses/${courseId}/pipeline`);
+          const loaded = pipelineWithOutline(
+            await api<KcPipeline>(`/kc/courses/${courseId}/pipeline`, { signal: AbortSignal.timeout(60_000) }),
+          );
+          loadedPlans.set(courseId, loaded);
           slots.get(courseId)?.ready(loaded);
-          if (loaded.blueprint || !model || !editable || loaded.next?.stage !== "blueprint") return;
+          if (loaded.blueprint || !model || !editable || loaded.next?.stage !== "blueprint") {
+            if (!loaded.blueprint) slots.get(courseId)?.idle();
+            return;
+          }
           slots.get(courseId)?.start();
           await beginModelWork();
           const runner = stageRunner(courseId, model, () => 0);
           const next = await runner({ stage: "blueprint", unit: null }, (event) => {
             if (event.type === "progress") slots.get(courseId)?.progress(event.items);
-            if (event.type === "retry" && event.kind === "busy") {
-              slots.get(courseId)?.status("The model is busy. Waiting, then trying again.");
-            }
+            if (event.type === "retry") slots.get(courseId)?.status(outlineRetryNote(event.kind));
           });
+          loadedPlans.set(courseId, pipelineWithOutline(next));
           slots.get(courseId)?.ready(next);
           slots.get(courseId)?.status("");
         } catch (err) {
@@ -157,7 +199,7 @@ export function ParentOutline({
     if (!current) return;
     try {
       const sent = JSON.stringify(current);
-      const next = await pipelineAction(courseId, "blueprint", { blueprint: current, approve });
+      const next = pipelineWithOutline(await pipelineAction(courseId, "blueprint", { blueprint: current, approve }));
       setPipeline(next);
       if (!approve && next.blueprint) {
         savedRef.current = next.blueprint;
@@ -250,8 +292,10 @@ export function ParentOutline({
     }
   }
 
-  const blocked = !editable || planning || sending;
-  const waiting = pipeline && !pipeline.blueprint && !planning;
+  const blocked = !editable || planning || sending || loading;
+  const waiting = Boolean(pipeline && !pipeline.blueprint && !planning && !loading);
+  const showingWait = !draft && !error && (loading || planning);
+  const lessonByTitle = new Map(lessons.map((lesson) => [lesson.title.trim().toLowerCase(), lesson]));
   const needsDescribe = pipeline?.stage === "brief" || pipeline?.stage === "questions";
   const needsStandards = pipeline?.stage === "standards";
 
@@ -301,11 +345,20 @@ export function ParentOutline({
         ) : null}
       </form>
 
-      {planning || draft ? (
-        <div role="status">
-          <p>{outlineProgressLabel(planning ? planned : lessonTotal(draft))}</p>
+      {showingWait ? (
+        <div className="parent-outline-wait" role="status" aria-live="polite">
+          <p>{planning ? outlineProgressLabel(planned) : "Loading the outline…"}</p>
+          <p>{outlineWaitNote()}</p>
           {status ? <p>{status}</p> : null}
-          {planning && planned === 0 ? <progress className="parent-describe-progress" aria-label="Planning the lessons" /> : null}
+          <progress
+            className="parent-describe-progress"
+            aria-label={planning ? "Planning the lessons" : "Loading the outline"}
+          />
+        </div>
+      ) : null}
+      {draft && !planning ? (
+        <div role="status">
+          <p>{outlineProgressLabel(lessonTotal(draft))}</p>
         </div>
       ) : null}
       {error ? (
@@ -356,15 +409,22 @@ export function ParentOutline({
 
       {draft ? (
         <div className="parent-outline-plan">
-          <label className="learn-field">
-            <span>By the end</span>
-            <textarea
-              rows={3}
-              value={draft.outcomes.join("\n")}
-              disabled={blocked}
-              onChange={(event) => setDraft(editOutcomes(draft, event.target.value))}
-            />
-          </label>
+          {goalsCourse ? (
+            <p className="learn-quiet">
+              Each lesson gets its own outcomes, key items, and Basic, Deeper, and Expert lines when the lessons are
+              built. You can edit those on Review. This step is the units and lesson titles.
+            </p>
+          ) : (
+            <label className="learn-field">
+              <span>By the end</span>
+              <textarea
+                rows={3}
+                value={(draft.outcomes ?? []).join("\n")}
+                disabled={blocked}
+                onChange={(event) => setDraft(editOutcomes(draft, event.target.value))}
+              />
+            </label>
+          )}
           {draft.units.map((unit, unitIndex) => (
             <section key={`${unitIndex}-${unit.components.map((item) => item.code).join(",")}`} className="parent-outline-unit">
               <div className="parent-outline-row">
@@ -413,6 +473,7 @@ export function ParentOutline({
                           onChange={(event) => setDraft(editComponent(draft, spot, { summary: event.target.value }))}
                         />
                       </label>
+                      {goalsCourse ? <LessonGoals lesson={lessonByTitle.get(item.title.trim().toLowerCase())} /> : null}
                       <div className="parent-describe-actions">
                         <button
                           className="learn-btn"
@@ -508,10 +569,9 @@ export function ParentOutline({
       const runner = stageRunner(courseId, model, () => 0);
       const next = await runner({ stage: "blueprint", unit: null }, (event) => {
         if (event.type === "progress") setPlanned((current) => outlineLessonCount(current, event.items));
-        if (event.type === "retry" && (event.kind as ProviderErrorKind) === "busy") {
-          setStatus("The model is busy. Waiting, then trying again.");
-        }
+        if (event.type === "retry") setStatus(outlineRetryNote(event.kind));
       });
+      loadedPlans.set(courseId, pipelineWithOutline(next));
       show(next);
     } catch (err) {
       setPlanning(false);
@@ -521,4 +581,34 @@ export function ParentOutline({
       endModelWork();
     }
   }
+}
+
+function LessonGoals({ lesson }: { lesson: OutlineLesson | undefined }) {
+  if (!lesson?.learning_spec || Object.keys(lesson.learning_spec).length === 0) return null;
+  const spec = specFromComponent(lesson.learning_spec);
+  const finish = spec.finish_depth === "expert" ? "Expert" : spec.finish_depth === "basic" ? "Basic" : "Deeper";
+  return (
+    <div className="parent-outline-goals">
+      <p className="learn-quiet">Finish at {finish}</p>
+      {spec.outcomes.length > 0 ? (
+        <ul>
+          {spec.outcomes.map((goal) => (
+            <li key={goal.id}>
+              {goal.text || "Outcome"}
+              {goal.basic || goal.deeper || goal.expert
+                ? ` · Basic: ${goal.basic || "—"} · Deeper: ${goal.deeper || "—"} · Expert: ${goal.expert || "—"}`
+                : ""}
+            </li>
+          ))}
+        </ul>
+      ) : (
+        <p className="learn-quiet">This lesson has no outcomes yet.</p>
+      )}
+      {spec.key_items.length > 0 ? (
+        <p className="learn-quiet">
+          Key items: {spec.key_items.map((item) => item.text).filter(Boolean).join("; ")}
+        </p>
+      ) : null}
+    </div>
+  );
 }

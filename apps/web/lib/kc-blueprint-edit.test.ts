@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 
 import type { KcBlueprint } from "./kc.ts";
-import { addComponent, addUnit, earlierCodes, moveComponent, pruneLinks, removeComponent, removeUnit } from "./kc-blueprint-edit.ts";
+import { addComponent, addUnit, earlierCodes, editComponent, moveComponent, pruneLinks, removeComponent, removeUnit } from "./kc-blueprint-edit.ts";
 
 function blueprint(): KcBlueprint {
   return {
@@ -69,6 +69,16 @@ test("adding a unit appends a unit and one new component", () => {
   assert.equal(added.units[2]?.components.length, 1);
   assert.equal(added.units[2]?.components[0]?.title, "New component");
   assert.equal(added.units[2]?.components[0]?.code, "");
+});
+
+test("editing a goals blueprint does not require course outcomes", () => {
+  const row = blueprint();
+  row.outcomes = undefined as unknown as string[];
+  row.units[0]!.components[0]!.prerequisites = undefined as unknown as string[];
+  const edited = editComponent(row, { unit: 0, index: 0 }, { title: "Renamed" });
+  assert.deepEqual(edited.outcomes, []);
+  assert.equal(edited.units[0]?.components[0]?.title, "Renamed");
+  assert.deepEqual(edited.units[0]?.components[0]?.prerequisites, []);
 });
 
 test("prune keeps only prerequisites that already appeared", () => {

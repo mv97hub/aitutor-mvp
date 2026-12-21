@@ -153,6 +153,7 @@ export function ParentBuilder({
   const skipSave = useRef(true);
   const firstStep = useRef(true);
   const hold = useRef(false);
+  const heldSave = useRef(false);
   const applying = useRef(false);
   const tail = useRef<Promise<void>>(Promise.resolve());
   draftRef.current = draft;
@@ -219,6 +220,10 @@ export function ParentBuilder({
 
   function endModelWork() {
     hold.current = false;
+    if (!heldSave.current || savesBlocked()) return;
+    heldSave.current = false;
+    dirty.current = false;
+    void persist(draftRef.current);
   }
 
   function replaceFromServer(next: ParentBuilderCourse) {
@@ -247,7 +252,11 @@ export function ParentBuilder({
       applying.current = false;
       return;
     }
-    if (savesBlocked()) return;
+    if (savesBlocked()) {
+      heldSave.current = true;
+      dirty.current = true;
+      return;
+    }
     if (skipSave.current) {
       skipSave.current = false;
       if (choice.model && choice.model !== course.model) void persist(draftRef.current);
@@ -423,6 +432,8 @@ export function ParentBuilder({
                 courseId={course.id}
                 model={choice.model}
                 editable={editable}
+                goalsCourse={record.lesson_format !== "blocks"}
+                lessons={record.lessons ?? []}
                 onBack={() => go("shape")}
                 onDescribe={() => go("describe")}
                 onBuild={() => go("build")}

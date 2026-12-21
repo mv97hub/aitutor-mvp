@@ -59,8 +59,8 @@ export function KcBlueprintEditor({
           Outcomes, one per line
           <textarea
             aria-label="Course outcomes"
-            rows={Math.max(3, draft.outcomes.length)}
-            value={draft.outcomes.join("\n")}
+            rows={Math.max(3, (draft.outcomes ?? []).length)}
+            value={(draft.outcomes ?? []).join("\n")}
             disabled={busy}
             onChange={(event) => setDraft(editOutcomes(draft, event.target.value))}
           />

@@ -4,12 +4,12 @@ type Spot = { unit: number; index: number };
 
 function copy(blueprint: KcBlueprint): KcBlueprint {
   return {
-    outcomes: [...blueprint.outcomes],
-    units: blueprint.units.map((unit) => ({
+    outcomes: [...(blueprint.outcomes ?? [])],
+    units: (blueprint.units ?? []).map((unit) => ({
       ...unit,
-      components: unit.components.map((item) => ({
+      components: (unit.components ?? []).map((item) => ({
         ...item,
-        prerequisites: [...item.prerequisites],
+        prerequisites: [...(item.prerequisites ?? [])],
         standards: [...(item.standards ?? [])],
       })),
     })),
