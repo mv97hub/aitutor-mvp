@@ -344,6 +344,20 @@ def _maybe_summary_check(steps: list[str], cfg: dict | None = None) -> list[str]
     return _with_summary_check(steps)
 
 
+def apply_session_state_cfg(
+    cfg: dict | None,
+    state: dict | None = None,
+    *,
+    fast_open: bool = False,
+) -> dict:
+    """Apply session-scoped runtime flags (e.g. fast_open) once as a single source of truth."""
+    base = dict(cfg) if isinstance(cfg, dict) else {}
+    is_fast = bool(fast_open) or (isinstance(state, dict) and bool(state.get("fast_open")))
+    if not is_fast:
+        return base
+    return {**base, "opt_in_summary_check": True, "interactive_stage_choices": True}
+
+
 def teach_back_follow_up_count(cfg: dict | None) -> int:
     """Configured follow-ups, clamped to zero, one, or two."""
     bcfg = ((cfg or {}).get("blocks") or {}).get("teach_back") or {}
@@ -4688,11 +4702,13 @@ def build_kc_prompt(
     from app.ai_safety import normalize_ai_safety, safety_lines
 
     safety_cfg = normalize_ai_safety(safety, strict=False)
+    state_dict = dict(active_block_state or {})
     cfg = effective_kc_tutor_config(profile)
     if session_overlay:
         from app.session_overlay import overlay_tutor_config
 
         cfg = overlay_tutor_config(cfg, session_overlay)
+    cfg = apply_session_state_cfg(cfg, state_dict)
     over = cfg.get("overarching") or {}
     blocks = stored_blocks(node)
     if not blocks:
@@ -4709,7 +4725,6 @@ def build_kc_prompt(
     index = min(max(int(step or 0), 0), len(blocks) - 1)
     active_block = blocks[index]
     btype = str(active_block.get("type") or "topic_goal").strip()
-    state_dict = dict(active_block_state or {})
     substep = str(state_dict.get("substep") or default_substep_for_block(active_block, cfg))
     state_dict["substep"] = substep
     ready_check = _ready_check(

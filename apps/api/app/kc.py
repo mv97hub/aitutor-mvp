@@ -66,6 +66,7 @@ from app.kc_loop import (
 from app.kc_prompt import (
     AFFECTS,
     DECISIONS,
+    apply_session_state_cfg,
     build_kc_prompt,
     block_step_label,
     block_uses_choice_widget,
@@ -3336,8 +3337,7 @@ def _block_context(db: Session, session: KcSession, node: KcNode | None):
     index = min(max(int(session.step or 0), 0), len(blocks) - 1) if blocks else 0
     block = blocks[index] if blocks else None
     state = dict(session.active_block_state or {})
-    if bool(state.get("fast_open")):
-        cfg = {**cfg, "opt_in_summary_check": True, "interactive_stage_choices": True}
+    cfg = apply_session_state_cfg(cfg, state)
     if block is not None and not str(state.get("substep") or "").strip():
         state["substep"] = default_substep_for_block(block, cfg)
     data = block.get("data") if isinstance(block, dict) and isinstance(block.get("data"), dict) else {}
@@ -3428,9 +3428,7 @@ def _session_block_progress(node: KcNode | None, session: KcSession, cfg: dict |
     if substep:
         from app.kc_prompt import format_active_substep_label
 
-        label_cfg = dict(cfg) if isinstance(cfg, dict) else {}
-        if bool(state.get("fast_open")):
-            label_cfg["opt_in_summary_check"] = True
+        label_cfg = apply_session_state_cfg(cfg, state)
         sub_label = format_active_substep_label(blocks[active], substep, label_cfg, state)
     active_kind = str(blocks[active].get("type") or "")
     return {
@@ -3677,9 +3675,7 @@ def open_session(
                     record_speech(db, existing, eopen)
         return existing
     blocks = stored_blocks(node)
-    cfg = effective_kc_tutor_config(active_profile)
-    if fast_open:
-        cfg = {**cfg, "opt_in_summary_check": True, "interactive_stage_choices": True}
+    cfg = apply_session_state_cfg(effective_kc_tutor_config(active_profile), fast_open=fast_open)
     substep = default_substep_for_block(blocks[0], cfg) if blocks else "main"
     version = scoring_version_for_blocks(blocks)
     state = initial_block_state(blocks[0], cfg) if blocks else {"substep": substep, "dialogue_turns": 0}
