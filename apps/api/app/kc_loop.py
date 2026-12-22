@@ -804,12 +804,35 @@ def last_topic_question_close(block: dict, state: dict | None, answer: str) -> b
     return summary_content_question(raw)
 
 
+def _learner_confused_on_explanation(answer: str) -> bool:
+    """True when the learner expresses confusion or inability to follow an explanation."""
+    if _gives_up(answer):
+        return True
+    text = _proceed_text(answer)
+    return any(
+        cue in text
+        for cue in (
+            "confused",
+            "dont understand",
+            "do not understand",
+            "dont get it",
+            "do not get it",
+            "doesnt make sense",
+            "does not make sense",
+            "i got it wrong",
+            "lost me",
+        )
+    )
+
+
 def last_topic_closes_block(block: dict, state: dict | None, answer: str) -> bool:
     """The last explanatory topic ends on this reply.
 
-    A non-question closes, the same rule as a passed summary. A question is
-    answered and then the block closes. The two-extra-turn cap closes too.
-    Elaborate and tell me more stay until one of those is true.
+    A non-question closes, the same rule as a passed summary, except when the
+    learner expresses confusion or gives up (which stays to re-explain until
+    the two-extra-turn cap). A question is answered and then the block closes.
+    The two-extra-turn cap closes too. Elaborate and tell me more stay until
+    one of those is true.
     """
     if not explanation_on_last_topic(block, state):
         return False
@@ -817,6 +840,8 @@ def last_topic_closes_block(block: dict, state: dict | None, answer: str) -> boo
         return False
     if explanation_topic_capped("explain_topic", state):
         return True
+    if _learner_confused_on_explanation(answer):
+        return False
     if summary_ready_signal(answer):
         return True
     return last_topic_question_close(block, state, answer)
@@ -2900,6 +2925,11 @@ def resolve_block_turn(
         return True
 
     def _enter_summary(*, revealed: bool) -> BlockResolution:
+        if "summary_check" not in substeps:
+            tries = int(state.get("block_attempts") or 0) or 1
+            if revealed:
+                return finish("revealed", tries, reveals + 1)
+            return finish(_summary_outcome(), tries, reveals)
         state["last_task_substep"] = substep
         state["substep"] = "summary_check"
         state["stall_turns"] = 0
@@ -3139,9 +3169,11 @@ def resolve_block_turn(
             if move_attempts + 1 >= max_retries:
                 return _enter_summary(revealed=True)
             return stay(move_attempts + 1, tier)
-        if decision == "stay" and not block_complete and move_attempts + 1 < max_retries:
+        if decision == "stay" and not block_complete and not satisfied:
+            if move_attempts + 1 >= max_retries:
+                return finish("revealed", int(state.get("block_attempts") or 1), reveals + 1)
             return stay(move_attempts + 1, tier)
-        outcome = "revealed" if state.get("revealed_substep") else "passed"
+        outcome = "revealed" if state.get("revealed_substep") else _summary_outcome()
         return finish(outcome, int(state.get("block_attempts") or 1), reveals)
 
     return _record_miss()
@@ -3677,6 +3709,7 @@ def _spoken_turn(
     before_substep: str,
     before_topic: int,
     before_probes: int = 0,
+    move_on_close: bool = False,
 ) -> SpokenTurn:
     state = resolution.next_block_state if isinstance(resolution.next_block_state, dict) else {}
     substep = str(state.get("substep") or "")
@@ -3684,6 +3717,20 @@ def _spoken_turn(
     probes = int(state.get("probe_turns") or 0)
     revealed = bool(state.get("revealed_substep") or state.get("recall_revealed"))
     if resolution.hint_tier == "reveal":
+        revealed = True
+    last_row = (
+        resolution.block_results[-1]
+        if resolution.block_results and isinstance(resolution.block_results[-1], dict)
+        else {}
+    )
+    if (
+        not move_on_close
+        and (resolution.unit_complete or resolution.advance_block)
+        and (
+            str(last_row.get("outcome") or "").strip() == "revealed"
+            or bool(last_row.get("revealed"))
+        )
+    ):
         revealed = True
     if resolution.unit_complete or resolution.advance_block:
         speech = "close"
@@ -3796,6 +3843,7 @@ def forecast_this_turn(
             before_substep=before_substep,
             before_topic=before_topic,
             before_probes=before_probes,
+            move_on_close=learner_ready_to_proceed(answer, False),
         )
 
     accepted = run(True)
