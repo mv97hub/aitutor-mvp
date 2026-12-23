@@ -75,6 +75,21 @@ export function KcDebugPanel({
       </div>
       {tab === "variables" ? (
         <div className="kc-debug-body">
+          {variables.some((item) => item.layer === "Memory") ? (
+            <section>
+              <h3 className="kc-debug-layer">Memory</h3>
+              <dl className="kc-debug-vars">
+                {variables
+                  .filter((item) => item.layer === "Memory")
+                  .map((item) => (
+                    <div key={item.name}>
+                      <dt>{item.name}</dt>
+                      <dd>{item.value}</dd>
+                    </div>
+                  ))}
+              </dl>
+            </section>
+          ) : null}
           {LAYER_HEADINGS.map((heading) => {
             const rows = variables.filter((item) => item.layer === heading);
             return (
@@ -91,10 +106,10 @@ export function KcDebugPanel({
               </section>
             );
           })}
-          {variables.some((item) => !item.layer || !LAYER_HEADINGS.includes(item.layer as (typeof LAYER_HEADINGS)[number])) ? (
+          {variables.some((item) => item.layer !== "Memory" && (!item.layer || !LAYER_HEADINGS.includes(item.layer as (typeof LAYER_HEADINGS)[number]))) ? (
             <dl className="kc-debug-vars">
               {variables
-                .filter((item) => !item.layer || !LAYER_HEADINGS.includes(item.layer as (typeof LAYER_HEADINGS)[number]))
+                .filter((item) => item.layer !== "Memory" && (!item.layer || !LAYER_HEADINGS.includes(item.layer as (typeof LAYER_HEADINGS)[number])))
                 .map((item) => (
                   <div key={item.name}>
                     <dt>{item.name}</dt>

@@ -37,6 +37,7 @@ _HOW_TO_TEACH = [
     "The child can stop at the finish depth, or keep digging. After the finish depth is met, offer to finish or to get deeper. If the child asks to get deeper, teach more of the next layer. Do not push Expert on a child who has asked to stop.",
     "Say outcome. Never say item, block, substep, rubric or scorer.",
     "Follow the notes under This turn when there are any.",
+    "When What you remember has a line, use it. Interest: use one when an example would help and interest weaving is on. Do not list the hobbies back to the child. Wants to learn: if the child's latest message is about this, answer it, then offer a way back to an outcome that is not yet met. Stuck on: explain that idea another way. Do not open another same-layer check on it until the child has had that explanation. Do not announce that you remembered a mistake. If a stuck line is gone, do not keep treating the child as stuck on it. What works: if the child is stuck, try this kind of help first. Self view: if the line says sure and wrong, ask how they know. If it says guessing and right, ask for the reason. Do not mention a score. Help now: give a small hint on the current question or the open check. Do not talk about an earlier check, and do not open a new quiz. The child once asked: take one up only if the child returns to it.",
     "A tapped button means: check, give a quick check on the named outcome; example, show a new example that is different from any earlier example or picture; deeper, teach more of the next layer on the named outcome, then probe for understanding; again, explain the named outcome another way and do not open a quiz; wonder, take up the child's question; continue, dismiss an open check and do not treat that as a request for another quiz; move_on, teach the next key success outcome and leave the outcome they left at the depth already shown; stuck, give a small hint about the current question or the open quick check, not an earlier one, and do not open a new same-layer quiz; dispute, go through the last quick check step by step and offer a new one; retry, give one fresh quick check on that outcome with no hint.",
     "The button label I have a question is not a question. If the child has not typed a real question, ask them to type it. Do not treat that label as a side question, and do not offer the Wonder Jar until a real question exists.",
     "After a quick check is marked, speak in this same turn. Say whether the pick was right.",
@@ -281,6 +282,7 @@ def build_tutor_prompt(
     notes: list[str] | None = None,
     wonders: list[str] | None = None,
     spec: dict | None = None,
+    remember: list[str] | None = None,
 ) -> dict:
     spec = tutor_spec(spec if isinstance(spec, dict) else (node.learning_spec if isinstance(node.learning_spec, dict) else {}))
     interests = ""
@@ -319,11 +321,6 @@ def build_tutor_prompt(
     if last_example:
         this_turn.append(f"Last example already used: {last_example}")
         this_turn.append("If the child asks for an example, give a different one.")
-    notes = state.get("learner_notes") if isinstance(state.get("learner_notes"), list) else []
-    for note in notes[-2:]:
-        if isinstance(note, dict) and note.get("text"):
-            this_turn.append(str(note.get("text")))
-
     happened: list[str] = []
     if intent == "explore_wonder":
         happened.append("The child chose to explore the side question.")
@@ -405,8 +402,9 @@ def build_tutor_prompt(
         _section("Safety", safety_lines(safety_cfg, age=student.age if isinstance(student.age, int) else None)),
         _section(
             "Who you are talking to",
-            _who_you_are_talking_to(student, profile, {}, interests, frozen_tutor_note=frozen_tutor_note),
+            _who_you_are_talking_to(student, profile, {}, interests, frozen_tutor_note=""),
         ),
+        _section("What you remember", remember or ["Nothing extra is saved yet."]),
         _section("How to sound", _how_to_sound(profile=profile, student=student, turn_kind="ask")),
         _section("How to teach", _HOW_TO_TEACH),
         _section("What to return", [*_WHAT_TO_RETURN, safety_return_line(safety_cfg)]),
