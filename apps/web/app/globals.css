@@ -9656,6 +9656,8 @@ textarea.lib-comment-box:disabled,
 .il-composer-menu button:focus-visible { background: var(--paper); }
 .il-composer-own { border-top: 1px solid var(--line) !important; border-radius: 0 !important; margin-top: 0.15rem; }
 .il-always button.is-open { background: var(--paper); border-color: #0f6e6b; }
+.il-always button { display: inline-flex; align-items: center; gap: 0.28rem; }
+.il-menu-caret { font-size: 0.78em; line-height: 1; }
 .il-goal-line { color: var(--ink-soft); }
 .il-replies, .il-always, .il-sure, .il-strip, .il-chips { display: flex; flex-wrap: wrap; gap: 0.4rem; }
 .il-options { display: grid; gap: 0.4rem; }
@@ -9696,35 +9698,35 @@ textarea.lib-comment-box:disabled,
 }
 .il-panel { padding: 0.8rem; background: var(--paper-2); }
 .il-panel li { display: grid; gap: 0.2rem; margin: 0.4rem 0; }
-.il-goals-panel { gap: 0.75rem; padding: 1rem; }
-.il-goals-panel h2 { margin: 0; font-size: 1.15rem; }
-.il-goals-panel h3 { margin: 0.2rem 0 0; font-size: 0.95rem; }
-.il-goals-question { margin: 0; line-height: 1.45; }
-.il-goals-panel ul { margin: 0; padding: 0; list-style: none; display: grid; gap: 0.75rem; }
+.il-goals-panel { gap: 0.45rem; padding: 0.7rem 0.75rem; }
+.il-goals-panel h2 { margin: 0; font-size: 1.05rem; }
+.il-goals-panel h3 { margin: 0.1rem 0 0; font-size: 0.9rem; }
+.il-goals-question { margin: 0; line-height: 1.35; }
+.il-goals-panel ul { margin: 0; padding: 0; list-style: none; display: grid; gap: 0.4rem; }
 .il-goals-panel li {
-  gap: 0.4rem;
+  gap: 0.28rem;
   margin: 0;
-  padding: 0.7rem 0.75rem;
+  padding: 0.48rem 0.55rem;
   border: 1px solid var(--line);
-  border-radius: 0.7rem;
+  border-radius: 0.6rem;
   background: #fff;
 }
-.il-goals-panel li strong { line-height: 1.35; }
-.il-goal-depth, .il-goal-met { color: var(--ink-soft); font-size: 0.86rem; }
-.il-goal-actions { display: flex; flex-wrap: wrap; gap: 0.4rem; }
+.il-goals-panel li strong { line-height: 1.3; font-size: 0.92rem; }
+.il-goal-depth, .il-goal-met { color: var(--ink-soft); font-size: 0.8rem; }
+.il-goal-actions { display: flex; flex-wrap: wrap; gap: 0.3rem; }
 .il-depth-bar {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 0.3rem;
+  gap: 0.22rem;
 }
 .il-depth-bar span {
   display: block;
-  padding: 0.22rem 0.2rem;
+  padding: 0.14rem 0.15rem;
   border: 1px solid var(--line);
-  border-radius: 0.4rem;
+  border-radius: 0.35rem;
   background: #f4eee4;
   color: var(--ink-soft);
-  font-size: 0.72rem;
+  font-size: 0.7rem;
   font-weight: 700;
   text-align: center;
 }
@@ -9735,7 +9737,6 @@ textarea.lib-comment-box:disabled,
 }
 .il-finish-depth { margin: 0; color: var(--ink-soft); font-size: 0.9rem; }
 .il-go-deeper { justify-self: start; }
-.il-move-on { justify-self: start; }
 .il-finish-bar { display: grid; gap: 0.5rem; }
 .il-finish-bar p { margin: 0; }
 .il-finish-bar button, .il-skip-check { justify-self: start; }

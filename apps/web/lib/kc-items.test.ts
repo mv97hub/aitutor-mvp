@@ -195,6 +195,8 @@ test("the child screen shows key success, reply buttons, and the wonder offer", 
   assert.match(pills, /Quiz me/);
   assert.match(pills, /Get deeper/);
   assert.match(pills, /Help/);
+  assert.match(pills, /▾/);
+  assert.match(pills, /il-menu-caret/);
   assert.match(pills, /Tell me a fun fact about this/);
   assert.match(pills, /I'll type my own question/);
   assert.match(pills, /Say it another way/);
@@ -213,7 +215,7 @@ test("the child screen shows key success, reply buttons, and the wonder offer", 
   assert.match(panel, /depthReachedLabel/);
   assert.match(panel, /Finish depth/);
   assert.match(panel, /Get deeper/);
-  assert.match(panel, /Move on/);
+  assert.doesNotMatch(panel, /Move on/);
   assert.match(panel, /Finish depth met/);
   assert.equal(shortOutcome("Name the four parts of classical conditioning in an example."), "the four parts of classical conditioning");
   assert.equal(depthBlocksReached("basic"), 1);
@@ -243,8 +245,10 @@ test("the child screen shows key success, reply buttons, and the wonder offer", 
   const strip = readFileSync(join(webRoot, "components/learn/items/GoalsStrip.tsx"), "utf8");
   const mobile = readFileSync(join(webRoot, "components/learn/LearnMobileTutor.tsx"), "utf8");
   const tutor = readFileSync(join(webRoot, "components/KcTutor.tsx"), "utf8");
-  assert.match(mobile, /onMoveOn/);
-  assert.match(tutor, /onMoveOn/);
+  assert.match(mobile, /onGoDeeper/);
+  assert.match(tutor, /onGoDeeper/);
+  assert.doesNotMatch(mobile, /onMoveOn/);
+  assert.doesNotMatch(tutor, /onMoveOn/);
   assert.match(strip, /depthReachedLabel/);
   assert.match(mobile, /learn-mobile-key-success-sheet/);
   assert.match(mobile, /Key success and progress/);

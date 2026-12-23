@@ -165,6 +165,7 @@ export function ComposerPills({
           onClick={() => setOpen((current) => (current === "curious" ? null : "curious"))}
         >
           I'm curious
+          <MenuCaret />
         </button>
         {quizOpen ? null : (
           <button
@@ -176,6 +177,7 @@ export function ComposerPills({
             onClick={() => setOpen((current) => (current === "quiz" ? null : "quiz"))}
           >
             Quiz me
+            <MenuCaret />
           </button>
         )}
         {deeperGoals.length ? (
@@ -188,6 +190,7 @@ export function ComposerPills({
             onClick={() => setOpen((current) => (current === "deeper" ? null : "deeper"))}
           >
             Get deeper
+            <MenuCaret />
           </button>
         ) : null}
         <button
@@ -199,9 +202,18 @@ export function ComposerPills({
           onClick={() => setOpen((current) => (current === "help" ? null : "help"))}
         >
           Help
+          <MenuCaret />
         </button>
       </div>
     </div>
+  );
+}
+
+function MenuCaret() {
+  return (
+    <span className="il-menu-caret" aria-hidden="true">
+      ▾
+    </span>
   );
 }
 
