@@ -1,28 +1,62 @@
+"use client";
+
+import { useState } from "react";
+
 import {
-  DEPTH_BLOCKS,
-  canGoDeeper,
-  depthBlocksReached,
+  DEPTH_LEVELS,
+  currentDepthLevel,
   depthReachedLabel,
   finishDepthHint,
   finishDepthLabel,
   finishDepthMet,
+  levelIsShown,
+  nextOpenDepthLevel,
+  type DepthLevel,
   type KcItemGoal,
   type KcItemsPayload,
 } from "@/lib/kc-items";
 
-function DepthBar({ goal }: { goal: KcItemGoal }) {
-  const reached = depthBlocksReached(goal.depth_shown);
+export type ReachLevelRequest = {
+  goal: KcItemGoal;
+  level: DepthLevel;
+  label: string;
+};
+
+function DepthBar({
+  goal,
+  onPick,
+}: {
+  goal: KcItemGoal;
+  onPick: (level: DepthLevel, label: string) => void;
+}) {
+  const current = currentDepthLevel(goal);
+  const nextOpen = nextOpenDepthLevel(goal);
   return (
-    <div
-      className="il-depth-bar"
-      role="img"
-      aria-label={`Progress to mastery: ${depthReachedLabel(goal)}`}
-    >
-      {DEPTH_BLOCKS.map((label, index) => (
-        <span key={label} className={reached > index ? "is-filled" : undefined}>
-          {label}
-        </span>
-      ))}
+    <div className="il-depth-bar" role="group" aria-label={`Progress to mastery: ${depthReachedLabel(goal)}`}>
+      {DEPTH_LEVELS.map(({ word, label }) => {
+        const shown = levelIsShown(goal, word);
+        const classes = [
+          shown ? "is-filled" : "",
+          current === word ? "is-current" : "",
+          nextOpen === word ? "is-ready" : "",
+        ]
+          .filter(Boolean)
+          .join(" ");
+        return (
+          <button
+            key={word}
+            type="button"
+            className={classes || undefined}
+            aria-pressed={current === word}
+            aria-label={
+              shown ? `${label}, complete` : nextOpen === word ? `${label}, ready to tap` : `${label}, not yet shown`
+            }
+            onClick={() => onPick(word, label)}
+          >
+            {label}
+          </button>
+        );
+      })}
     </div>
   );
 }
@@ -30,42 +64,50 @@ function DepthBar({ goal }: { goal: KcItemGoal }) {
 function GoalRows({
   goals,
   finishDepth,
-  onGoDeeper,
+  onReachLevel,
 }: {
   goals: KcItemGoal[];
   finishDepth?: string;
-  onGoDeeper?: (goal: KcItemGoal) => void;
+  onReachLevel?: (request: ReachLevelRequest) => void;
 }) {
+  const [notice, setNotice] = useState("");
   return (
     <ul>
       {goals.map((goal) => {
-        const deeper = Boolean(onGoDeeper && canGoDeeper(goal, finishDepth));
         const met = finishDepthMet(goal, finishDepth);
         return (
           <li key={goal.id}>
             <strong>{goal.text}</strong>
-            <DepthBar goal={goal} />
+            <DepthBar
+              goal={goal}
+              onPick={(level, label) => {
+                if (levelIsShown(goal, level)) {
+                  setNotice(`${label} is complete`);
+                  return;
+                }
+                setNotice("");
+                onReachLevel?.({ goal, level, label });
+              }}
+            />
             {met ? <span className="il-goal-met">Finish depth met</span> : null}
-            {deeper ? (
-              <div className="il-goal-actions">
-                <button type="button" className="il-go-deeper il-chip-btn" onClick={() => onGoDeeper?.(goal)}>
-                  Get deeper
-                </button>
-              </div>
-            ) : null}
           </li>
         );
       })}
+      {notice ? (
+        <li className="il-level-note" role="status">
+          {notice}
+        </li>
+      ) : null}
     </ul>
   );
 }
 
 export function GoalsPanel({
   items,
-  onGoDeeper,
+  onReachLevel,
 }: {
   items: KcItemsPayload;
-  onGoDeeper?: (goal: KcItemGoal) => void;
+  onReachLevel?: (request: ReachLevelRequest) => void;
 }) {
   const core = items.goals.filter((goal) => goal.priority !== "stretch");
   const extras = items.goals.filter((goal) => goal.priority === "stretch");
@@ -77,11 +119,11 @@ export function GoalsPanel({
       <p className="il-goals-question">{items.big_question}</p>
       {finish ? <p className="il-finish-depth">Finish depth: {finish}</p> : null}
       {hint ? <p className="il-finish-depth">{hint}</p> : null}
-      <GoalRows goals={core} finishDepth={items.finish_depth} onGoDeeper={onGoDeeper} />
+      <GoalRows goals={core} finishDepth={items.finish_depth} onReachLevel={onReachLevel} />
       {extras.length ? (
         <>
           <h3>Optional extras</h3>
-          <GoalRows goals={extras} finishDepth={items.finish_depth} onGoDeeper={onGoDeeper} />
+          <GoalRows goals={extras} finishDepth={items.finish_depth} onReachLevel={onReachLevel} />
         </>
       ) : null}
     </section>

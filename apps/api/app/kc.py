@@ -4916,6 +4916,7 @@ def turn(
     check_id: str | None = None,
     choice_index: int | None = None,
     sureness: str | None = None,
+    depth: str | None = None,
 ) -> dict:
     """Return the layer bundle. A turn id claims the answer and leaves the line for the decision."""
     if session.recipe == "item_walk":
@@ -4930,6 +4931,7 @@ def turn(
                 "revision": revision,
                 "intent": intent,
                 "item_id": item_id,
+                "depth": depth,
                 "check_id": check_id,
                 "choice_index": choice_index,
                 "sureness": sureness,

@@ -143,8 +143,49 @@ export function canStillGoDeeper(goal: { depth_shown?: string }): boolean {
 
 export const DEPTH_BLOCKS = ["Basic", "Deeper", "Expert"] as const;
 
+export const DEPTH_LEVELS = [
+  { word: "basic", label: "Basic" },
+  { word: "deeper", label: "Deeper" },
+  { word: "expert", label: "Expert" },
+] as const;
+
+export type DepthLevel = (typeof DEPTH_LEVELS)[number]["word"];
+
 export function depthBlocksReached(depth: string | undefined): number {
   return depthRank(depth);
+}
+
+export function depthLevelWord(label: string): DepthLevel | "" {
+  const cleaned = label.trim().toLowerCase();
+  if (cleaned === "basic" || cleaned === "deeper" || cleaned === "expert") return cleaned;
+  return "";
+}
+
+export function reachLevelLine(levelLabel: string, outcome: string): string {
+  const text = outcome.replace(/\s+/g, " ").trim();
+  return `Help me reach ${levelLabel} on ${text}`;
+}
+
+export function levelIsShown(goal: { depth_shown?: string }, level: string): boolean {
+  const need = depthRank(level);
+  return need > 0 && depthRank(goal.depth_shown) >= need;
+}
+
+export function currentDepthLevel(goal: { depth_shown?: string }): DepthLevel | "" {
+  const shown = depthRank(goal.depth_shown);
+  if (shown < 1 || shown > 3) return "";
+  return DEPTH_LEVELS[shown - 1].word;
+}
+
+export function nextOpenDepthLevel(goal: { depth_shown?: string }): DepthLevel | "" {
+  const shown = depthRank(goal.depth_shown);
+  if (shown >= 3) return "";
+  return DEPTH_LEVELS[shown].word;
+}
+
+export function requestedDepthFromLine(text: string): DepthLevel | "" {
+  const match = text.match(/\bhelp me reach (basic|deeper|expert)\b/i);
+  return match ? depthLevelWord(match[1]) : "";
 }
 
 export function shortOutcome(text: string): string {

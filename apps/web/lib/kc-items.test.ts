@@ -11,8 +11,13 @@ import {
   canGoDeeper,
   canStillGoDeeper,
   curiousQuestions,
+  currentDepthLevel,
   decisionButtons,
   depthBlocksReached,
+  levelIsShown,
+  nextOpenDepthLevel,
+  reachLevelLine,
+  requestedDepthFromLine,
   moveOnTarget,
   componentDepthLabel,
   depthReachedLabel,
@@ -218,7 +223,7 @@ test("the child screen shows key success and composer suggestions", () => {
   assert.match(css, /\.il-composer-menu \{[\s\S]*position: fixed;/);
   assert.match(css, /\.il-composer-menu \{[\s\S]*z-index: 70;/);
   assert.match(panel, /il-depth-bar/);
-  assert.match(panel, /DEPTH_BLOCKS/);
+  assert.match(panel, /DEPTH_LEVELS/);
   assert.match(finish, /howOutcomeWasMet/);
   assert.match(finish, /depthReachedLabel/);
   assert.match(parent, /aria-label="Key success"/);
@@ -229,7 +234,14 @@ test("the child screen shows key success and composer suggestions", () => {
   assert.match(css, /\.progress-goals li \{ display: grid;/);
   assert.match(panel, /depthReachedLabel/);
   assert.match(panel, /Finish depth/);
-  assert.match(panel, /Get deeper/);
+  assert.doesNotMatch(panel, /Get deeper/);
+  assert.match(panel, /is-current/);
+  assert.match(panel, /is-ready/);
+  assert.match(panel, /is complete/);
+  assert.match(panel, /Help me reach|reachLevelLine|onReachLevel/);
+  assert.match(lesson, /reachLevelLine/);
+  assert.match(lesson, /Help me reach|reachLevelLine/);
+  assert.doesNotMatch(lesson, /I want to get deeper on:/);
   assert.doesNotMatch(panel, /Move on/);
   assert.match(panel, /Finish depth met/);
   assert.equal(shortOutcome("Name the four parts of classical conditioning in an example."), "the four parts of classical conditioning");
@@ -251,6 +263,16 @@ test("the child screen shows key success and composer suggestions", () => {
   assert.equal(depthBlocksReached("deeper"), 2);
   assert.equal(depthBlocksReached("expert"), 3);
   assert.equal(canStillGoDeeper({ depth_shown: "expert" }), false);
+  assert.equal(reachLevelLine("Deeper", "Name the four parts of classical conditioning in an example."), "Help me reach Deeper on Name the four parts of classical conditioning in an example.");
+  assert.equal(levelIsShown({ depth_shown: "basic" }, "basic"), true);
+  assert.equal(levelIsShown({ depth_shown: "basic" }, "deeper"), false);
+  assert.equal(currentDepthLevel({ depth_shown: "deeper" }), "deeper");
+  assert.equal(currentDepthLevel({}), "");
+  assert.equal(nextOpenDepthLevel({}), "basic");
+  assert.equal(nextOpenDepthLevel({ depth_shown: "basic" }), "deeper");
+  assert.equal(nextOpenDepthLevel({ depth_shown: "deeper" }), "expert");
+  assert.equal(nextOpenDepthLevel({ depth_shown: "expert" }), "");
+  assert.equal(requestedDepthFromLine("Help me reach Expert on pairing"), "expert");
   assert.deepEqual(
     curiousQuestions("How can a sound make a dog's mouth water?", [
       { text: "Name the four parts of classical conditioning in an example." },
@@ -274,8 +296,10 @@ test("the child screen shows key success and composer suggestions", () => {
   const strip = readFileSync(join(webRoot, "components/learn/items/GoalsStrip.tsx"), "utf8");
   const mobile = readFileSync(join(webRoot, "components/learn/LearnMobileTutor.tsx"), "utf8");
   const tutor = readFileSync(join(webRoot, "components/KcTutor.tsx"), "utf8");
-  assert.match(mobile, /onGoDeeper/);
-  assert.match(tutor, /onGoDeeper/);
+  assert.match(mobile, /onReachLevel/);
+  assert.match(tutor, /onReachLevel/);
+  assert.doesNotMatch(mobile, /onGoDeeper/);
+  assert.doesNotMatch(tutor, /onGoDeeper/);
   assert.doesNotMatch(mobile, /onMoveOn/);
   assert.doesNotMatch(tutor, /onMoveOn/);
   assert.match(strip, /depthReachedLabel/);

@@ -6,7 +6,7 @@ import { KcBanner } from "@/components/KcBanner";
 import { KcDebugPanel } from "@/components/KcDebugPanel";
 import { LearnTutorAvatar } from "@/components/learn/art/KinderCharacters";
 import { KcLesson } from "@/components/learn/KcLesson";
-import { GoalsPanel } from "@/components/learn/items/GoalsPanel";
+import { GoalsPanel, type ReachLevelRequest } from "@/components/learn/items/GoalsPanel";
 import { GoalsStrip } from "@/components/learn/items/GoalsStrip";
 import { ItemLesson } from "@/components/learn/items/ItemLesson";
 import { ProgressCard } from "@/components/learn/items/ProgressCard";
@@ -18,7 +18,7 @@ import { SessionPanels } from "@/components/learn/SessionPanels";
 import { TutorAvatar } from "@/components/TutorAvatar";
 import { api } from "@/lib/api";
 import type { KcBlockProgress, KcDebugVariable, KcProgress, KcTutorCourse, KcTutorSession } from "@/lib/kc";
-import { courseHeaderCounts, finishDepthHint, type KcItemGoal } from "@/lib/kc-items";
+import { courseHeaderCounts, finishDepthHint } from "@/lib/kc-items";
 import type { KcDebugTurn } from "@/lib/kc-debug";
 import {
   CHALLENGE_APPETITE_OPTIONS,
@@ -203,7 +203,7 @@ export function KcTutor({
   const [panelOpen, setPanelOpen] = useState(false);
   const [guidebookOpen, setGuidebookOpen] = useState(false);
   const [sessionOpen, setSessionOpen] = useState(false);
-  const [goDeeper, setGoDeeper] = useState<KcItemGoal | null>(null);
+  const [reachLevel, setReachLevel] = useState<ReachLevelRequest | null>(null);
   const sessionRailRef = useRef<HTMLElement>(null);
   const [mood, setMood] = useState<TutorMood>("ready");
   const [session, setSession] = useState(initialSession);
@@ -860,8 +860,8 @@ export function KcTutor({
             model={activeModel}
             courseHref={coursePathHref || (learnMode ? `/learn/${studentId}/course/${courseId}` : "/learn")}
             onSession={(next) => setSession(next)}
-            goDeeper={goDeeper}
-            onGoDeeperHandled={() => setGoDeeper(null)}
+            reachLevel={reachLevel}
+            onReachLevelHandled={() => setReachLevel(null)}
             learnMode={learnMode}
             voiceSuspended={feedbackOpen}
           />
@@ -899,11 +899,11 @@ export function KcTutor({
               </button>
               <GoalsPanel
                 items={session.items}
-                onGoDeeper={
+                onReachLevel={
                   session.status === "completed"
                     ? undefined
-                    : (goal) => {
-                        setGoDeeper(goal);
+                    : (request) => {
+                        setReachLevel(request);
                         setSessionOpen(false);
                       }
                 }

@@ -29,6 +29,7 @@ from app.item_spec import (
 from app.models import KcEvidence, KcGoal, KcMessage, KcNode, KcSession, Student, effective_child_profile
 
 _SPACE = re.compile(r"\s+")
+_REACH_LEVEL = re.compile(r"\bhelp me reach (basic|deeper|expert)\b", re.I)
 _INTENTS = {
     "check",
     "example",
@@ -577,7 +578,12 @@ def steering_notes(state: dict, spec: dict, rule: dict) -> list[str]:
     goals = state.get("goals") if isinstance(state.get("goals"), dict) else {}
     finish = finish_depth_of(spec)
     intent = str(state.get("last_intent") or "")
-    if intent == "deeper":
+    requested = depth_word(state.get("last_requested_depth"))
+    if intent == "deeper" and requested:
+        notes.append(
+            f"The child asked to reach {depth_label(requested)}. Teach the {depth_label(requested)} layer on the named outcome, then check that understanding. Do not stop at a lower layer already shown. Leave one next step."
+        )
+    elif intent == "deeper":
         notes.append(
             "The child asked to get deeper. Teach more of the next layer: more of the topic, the connections, and a wider use. Do not repeat the high-level picture. Do not open a quiz on this turn unless the child also asked to be quizzed. Then probe for understanding. Leave one next step."
         )
@@ -985,7 +991,14 @@ def item_turn(db: Session, session: KcSession, body: dict) -> dict:
         intent = "again"
     if intent not in _INTENTS:
         intent = ""
+    requested = depth_word(body.get("depth"))
+    if not requested:
+        match = _REACH_LEVEL.search(answer)
+        requested = depth_word(match.group(1) if match else "")
+    if requested and not intent:
+        intent = "deeper"
     state["last_intent"] = intent
+    state["last_requested_depth"] = requested
     named_item = str(body.get("item_id") or "")
     if named_item:
         state["last_item_ids"] = [named_item]

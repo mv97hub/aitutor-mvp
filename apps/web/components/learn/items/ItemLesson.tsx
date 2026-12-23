@@ -4,6 +4,7 @@ import { useEffect, useLayoutEffect, useRef, useState, type FormEvent } from "re
 
 import { ComposerPills, type ComposerFill } from "@/components/learn/items/ComposerPills";
 import { GoalLine } from "@/components/learn/items/GoalLine";
+import type { ReachLevelRequest } from "@/components/learn/items/GoalsPanel";
 import { LessonDiagram } from "@/components/learn/items/LessonDiagram";
 import { QuickCheckCard } from "@/components/learn/items/QuickCheckCard";
 import { TopicComplete } from "@/components/learn/items/TopicComplete";
@@ -24,6 +25,7 @@ import {
   canGoDeeper,
   isPlaceholderQuestion,
   lessonThread,
+  reachLevelLine,
   type KcItemGoal,
 } from "@/lib/kc-items";
 import { lessonDiagramCaption, readLessonDiagram } from "@/lib/lesson-diagram";
@@ -39,8 +41,8 @@ export function ItemLesson({
   model,
   courseHref,
   onSession,
-  goDeeper,
-  onGoDeeperHandled,
+  reachLevel,
+  onReachLevelHandled,
   moveOn,
   onMoveOnHandled,
   learnMode = false,
@@ -50,8 +52,8 @@ export function ItemLesson({
   model: string;
   courseHref: string;
   onSession: (session: KcTutorSession) => void;
-  goDeeper?: KcItemGoal | null;
-  onGoDeeperHandled?: () => void;
+  reachLevel?: ReachLevelRequest | null;
+  onReachLevelHandled?: () => void;
   moveOn?: KcItemGoal | null;
   onMoveOnHandled?: () => void;
   learnMode?: boolean;
@@ -59,14 +61,14 @@ export function ItemLesson({
 }) {
   const [live, setLive] = useState(session);
   const [draft, setDraft] = useState("");
-  const [pending, setPending] = useState<{ intent: string; itemId?: string } | null>(null);
+  const [pending, setPending] = useState<{ intent: string; itemId?: string; depth?: string } | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [askOpen, setAskOpen] = useState(false);
   const [checkPick, setCheckPick] = useState<number | null>(null);
   const [cancelAutoSendSignal, setCancelAutoSendSignal] = useState(0);
   const started = useRef("");
-  const deeperSent = useRef("");
+  const reachFilled = useRef("");
   const moveOnSent = useRef("");
   const answerRef = useRef<HTMLTextAreaElement>(null);
   const lessonRef = useRef<HTMLDivElement>(null);
@@ -260,7 +262,7 @@ export function ItemLesson({
     setCancelAutoSendSignal((n) => n + 1);
     setAskOpen(Boolean(next.ask));
     setDraft(next.ask ? "" : next.text);
-    setPending({ intent: next.intent, itemId: next.itemId });
+    setPending({ intent: next.intent, itemId: next.itemId, depth: next.depth });
     answerRef.current?.focus();
   }
 
@@ -312,17 +314,22 @@ export function ItemLesson({
 
   function submit(event: FormEvent) {
     event.preventDefault();
-    void send(draft, pending ? { intent: pending.intent, itemId: pending.itemId } : {});
+    void send(draft, pending ? { intent: pending.intent, itemId: pending.itemId, depth: pending.depth } : {});
   }
 
   useEffect(() => {
-    if (!goDeeper || busy || live.status === "completed") return;
-    const key = `${live.id}:${goDeeper.id}:${live.revision ?? 0}`;
-    if (deeperSent.current === key) return;
-    deeperSent.current = key;
-    onGoDeeperHandled?.();
-    void send(`I want to get deeper on: ${goDeeper.text}`, { intent: "deeper", itemId: goDeeper.id });
-  }, [busy, goDeeper, live.id, live.revision, live.status, onGoDeeperHandled]);
+    if (!reachLevel || busy || live.status === "completed") return;
+    const key = `${live.id}:${reachLevel.goal.id}:${reachLevel.level}:${live.revision ?? 0}`;
+    if (reachFilled.current === key) return;
+    reachFilled.current = key;
+    onReachLevelHandled?.();
+    fillComposer({
+      text: reachLevelLine(reachLevel.label, reachLevel.goal.text),
+      intent: "deeper",
+      itemId: reachLevel.goal.id,
+      depth: reachLevel.level,
+    });
+  }, [busy, live.id, live.revision, live.status, onReachLevelHandled, reachLevel]);
 
   useEffect(() => {
     if (!moveOn || busy || live.status === "completed") return;

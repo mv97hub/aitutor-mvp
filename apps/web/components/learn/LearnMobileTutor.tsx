@@ -7,7 +7,7 @@ import { useRouter } from "next/navigation";
 import { GuidebookIcon, StarIcon } from "@/components/learn/art/KinderIcons";
 import { SoundToggleButton } from "@/components/learn/art/SoundToggleButton";
 import { KcLesson } from "@/components/learn/KcLesson";
-import { GoalsPanel } from "@/components/learn/items/GoalsPanel";
+import { GoalsPanel, type ReachLevelRequest } from "@/components/learn/items/GoalsPanel";
 import { GoalsStrip } from "@/components/learn/items/GoalsStrip";
 import { ItemLesson } from "@/components/learn/items/ItemLesson";
 import { ProgressCard } from "@/components/learn/items/ProgressCard";
@@ -16,7 +16,6 @@ import { LearnQuestPanel, type TutorMood } from "@/components/learn/LearnQuestPa
 import { UnitGuidebookDrawer } from "@/components/learn/path/UnitGuidebookDrawer";
 import { SessionPanels } from "@/components/learn/SessionPanels";
 import type { KcProgress, KcTutorCourse, KcTutorSession } from "@/lib/kc";
-import type { KcItemGoal } from "@/lib/kc-items";
 import { friendlyStrength, STAR_TOOLTIP, stageBarPercent, topicStars } from "@/lib/learn";
 import { learnMobileCoursePath, learnMobileHome, nextOpenTopic } from "@/lib/learn-mobile";
 import type { Student, TutorProfile } from "@/lib/types";
@@ -50,7 +49,7 @@ export function LearnMobileTutor({
 }) {
   const router = useRouter();
   const [sheet, setSheet] = useState(false);
-  const [goDeeper, setGoDeeper] = useState<KcItemGoal | null>(null);
+  const [reachLevel, setReachLevel] = useState<ReachLevelRequest | null>(null);
   const [guidebookOpen, setGuidebookOpen] = useState(false);
   const [mood, setMood] = useState<TutorMood>("ready");
   const [session, setSession] = useState(initialSession);
@@ -169,8 +168,8 @@ export function LearnMobileTutor({
               model={model}
               courseHref={coursePathHref || learnMobileCoursePath(studentId, courseId)}
               onSession={(next) => setSession(next)}
-              goDeeper={goDeeper}
-              onGoDeeperHandled={() => setGoDeeper(null)}
+              reachLevel={reachLevel}
+              onReachLevelHandled={() => setReachLevel(null)}
               learnMode
             />
           ) : (
@@ -220,11 +219,11 @@ export function LearnMobileTutor({
             </header>
             <GoalsPanel
               items={session.items}
-              onGoDeeper={
+              onReachLevel={
                 session.status === "completed"
                   ? undefined
-                  : (goal) => {
-                      setGoDeeper(goal);
+                  : (request) => {
+                      setReachLevel(request);
                       setSheet(false);
                     }
               }

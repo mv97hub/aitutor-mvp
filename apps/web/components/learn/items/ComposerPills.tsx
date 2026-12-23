@@ -15,6 +15,7 @@ export type ComposerFill = {
   text: string;
   intent: string;
   itemId?: string;
+  depth?: string;
   ask?: boolean;
 };
 
