@@ -202,7 +202,8 @@ test("the child screen shows key success and composer suggestions", () => {
   assert.match(pills, /Quiz me/);
   assert.match(pills, /Get deeper/);
   assert.match(pills, /Help/);
-  assert.match(pills, /Help me understand/);
+  assert.match(pills, />\s*Explain/);
+  assert.doesNotMatch(pills, /Help me understand/);
   assert.match(pills, /▾/);
   assert.match(pills, /il-menu-caret/);
   assert.match(pills, /Tell me a fun fact about this/);
@@ -241,9 +242,9 @@ test("the child screen shows key success and composer suggestions", () => {
       { text: "Explain how a signal that meant nothing comes to cause a response." },
     ]),
     [
-      "Help me understand this topic: How can a sound make a dog's mouth water",
-      "Help me understand: Name the four parts of classical conditioning in an example.",
-      "Help me understand: Explain how a signal that meant nothing comes to cause a response.",
+      "Explain this topic: How can a sound make a dog's mouth water",
+      "Explain: Name the four parts of classical conditioning in an example.",
+      "Explain how a signal that meant nothing comes to cause a response.",
     ],
   );
   assert.equal(depthBlocksReached("basic"), 1);

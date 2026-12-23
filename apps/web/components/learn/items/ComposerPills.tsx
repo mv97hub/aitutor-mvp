@@ -289,7 +289,7 @@ export function ComposerPills({
           aria-haspopup="menu"
           onClick={() => setOpen((current) => (current === "understand" ? null : "understand"))}
         >
-          Help me understand
+          Explain
           <MenuCaret />
         </button>
       </div>
@@ -309,6 +309,6 @@ function menuLabel(open: MenuId): string {
   if (open === "curious") return "I'm curious";
   if (open === "quiz") return "Quiz me";
   if (open === "deeper") return "Get deeper";
-  if (open === "understand") return "Help me understand";
+  if (open === "understand") return "Explain";
   return "Help";
 }

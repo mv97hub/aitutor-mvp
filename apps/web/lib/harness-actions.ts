@@ -18,7 +18,7 @@ export const GOALS_ALWAYS_BUTTONS = [
   { label: "Quiz me", intent: "check" },
   { label: "Get deeper", intent: "deeper" },
   { label: "Help", intent: "again" },
-  { label: "Help me understand", intent: "again" },
+  { label: "Explain", intent: "again" },
   { label: "Say it another way", intent: "again" },
   { label: "Show an example", intent: "example" },
   { label: "I'm stuck", intent: "stuck" },
