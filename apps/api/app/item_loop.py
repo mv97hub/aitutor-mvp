@@ -13,6 +13,7 @@ from sqlalchemy.orm.attributes import flag_modified
 
 from app.ai_safety import AiSafetyError, normalize_safety_flag, read_ai_safety, record_safety_event
 from app.item_prompt import build_tutor_prompt
+from app.lesson_diagram import kept_lesson_diagram, stored_lesson_diagram
 from app.item_score import apply_claims, check_shown_depth, is_new_case, mark_check, recompute, set_latch, verdict, void_check
 from app.item_spec import (
     BUILT_STEERING_MODES,
@@ -199,6 +200,20 @@ def _messages(db: Session, session: KcSession) -> list[KcMessage]:
 
 def _message_dicts(messages: list[KcMessage]) -> list[dict]:
     return [{"seq": message.seq, "role": message.role, "content": message.content} for message in messages]
+
+
+def _message_out(message: KcMessage) -> dict:
+    row = {
+        "id": str(message.id),
+        "role": message.role,
+        "content": message.content,
+        "seq": message.seq,
+        "step": int(message.step or 0),
+    }
+    diagram = stored_lesson_diagram(getattr(message, "diagram", None))
+    if diagram is not None:
+        row["diagram"] = diagram
+    return row
 
 
 def open_item_session(
@@ -441,16 +456,7 @@ def item_session_out(db: Session, session: KcSession) -> dict:
         "redirect": None
         if redirect is None
         else {"id": str(redirect.id), "code": redirect.code, "title": redirect.title},
-        "messages": [
-            {
-                "id": str(message.id),
-                "role": message.role,
-                "content": message.content,
-                "seq": message.seq,
-                "step": int(message.step or 0),
-            }
-            for message in messages
-        ],
+        "messages": [_message_out(message) for message in messages],
         **_tutor_meta_dict(profile),
         "items": items,
         "completion_pct": 100 if session.status == "completed" else (round(100 * core_shown / core_total) if core_total else 0),
@@ -1195,6 +1201,7 @@ def apply_item_decision(db: Session, session: KcSession, body: dict) -> dict:
 
     open_id = state.get("open_check_id")
     checks = state.setdefault("checks", {})
+    attached_answer = ""
     if open_id and isinstance(checks.get(open_id), dict):
         check = checks[open_id]
         options = check.get("options") if isinstance(check.get("options"), list) else []
@@ -1202,6 +1209,8 @@ def apply_item_decision(db: Session, session: KcSession, body: dict) -> dict:
         if 0 <= key < len(options) and _contains(reply, str(options[key])):
             for goal_id in check.get("item_ids") or []:
                 set_latch(state, str(goal_id))
+        if 0 <= key < len(options):
+            attached_answer = str(options[key])
     else:
         earlier = [message.content for message in messages if message.role == "assistant"]
         earlier.extend(str(check.get("question") or "") for check in checks.values() if isinstance(check, dict))
@@ -1248,6 +1257,7 @@ def apply_item_decision(db: Session, session: KcSession, body: dict) -> dict:
             left = int(state.get("quiz_left") or 0)
             if left > 0:
                 state["quiz_left"] = left - 1
+            attached_answer = str(valid.get("answer_text") or "")
 
     reading = effective_child_profile(student).get("reading_level") or ""
     buttons = validate_buttons(decision.get("suggestions"), state, spec, reading)
@@ -1311,7 +1321,15 @@ def apply_item_decision(db: Session, session: KcSession, body: dict) -> dict:
         reply = f"{reply} {spoken}".strip()
     if last_intent in {"example", "again"} or move in {"worked_example", "explanation"}:
         state["last_example"] = reply[:240]
-    stored = _add_message(db, session, "assistant", reply)
+    diagram = kept_lesson_diagram(
+        decision.get("diagram"),
+        intent=str(state.get("last_intent") or ""),
+        move=move,
+        open_check_id=state.get("open_check_id"),
+        attaching_check=bool(state.get("open_check_id")) and not open_id,
+        answer=attached_answer,
+    )
+    stored = _add_message(db, session, "assistant", reply, diagram=diagram)
     _goal_lines(state, spec, changed, stored.seq)
     if child is not None:
         state["scored_through_seq"] = child.seq
@@ -1338,7 +1356,9 @@ def record_item_opening(db: Session, session: KcSession, content: str, item_deci
         flag = normalize_safety_flag(safety_flag)
     except AiSafetyError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
-    stored = _add_message(db, session, "assistant", reply)
+    decision = item_decision if isinstance(item_decision, dict) else {}
+    diagram = None if flag != "none" or reply == SAY_THAT_AGAIN else kept_lesson_diagram(decision.get("diagram"))
+    stored = _add_message(db, session, "assistant", reply, diagram=diagram)
     if flag != "none":
         record_safety_event(
             db,
@@ -1356,7 +1376,6 @@ def record_item_opening(db: Session, session: KcSession, content: str, item_deci
     node = db.get(KcNode, session.kc_id)
     spec = session_spec(session, node, persist=True, state=state)
     student = db.get(Student, session.student_id)
-    decision = item_decision if isinstance(item_decision, dict) else {}
     reading = effective_child_profile(student).get("reading_level") or ""
     buttons = validate_buttons(
         decision.get("suggestions"),

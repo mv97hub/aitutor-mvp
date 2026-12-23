@@ -333,6 +333,18 @@ test("a marked check sits in thread order before the tutor follow-up", () => {
   );
 });
 
+test("a stored lesson diagram stays on the tutor message", () => {
+  const diagram = { kind: "boxes", layout: "row", labels: ["Bell", "Food"] };
+  const entries = lessonThread(
+    [{ id: "a", role: "assistant", content: "The bell, then the food.", seq: 1, diagram }],
+    [],
+    undefined,
+    undefined,
+  );
+  assert.equal(entries[0]?.kind, "message");
+  if (entries[0]?.kind === "message") assert.deepEqual(entries[0].diagram, diagram);
+});
+
 test("goals lesson scrolls inside the clipped lesson shell", () => {
   const css = readFileSync(join(webRoot, "app/globals.css"), "utf8");
   const rule = css.match(/\.ds-stage > \.il-lesson,\s*\.learn-mobile-chat > \.il-lesson \{[^}]+\}/)?.[0] ?? "";

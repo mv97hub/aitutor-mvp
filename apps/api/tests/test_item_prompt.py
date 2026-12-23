@@ -92,6 +92,8 @@ def test_prompt_cache_prefix_schema_and_forbidden_words() -> None:
         prompt = first.json()["system_prompt"]
         assert "Never say item, block, substep, rubric or scorer." in prompt
         assert "Never say an outcome is met" in prompt
+        assert "The app draws the picture." in prompt
+        assert "diagram" in schema["properties"]
         assert "seen" in tutor_response_schema(json.loads(Path(FIXTURE).read_text()))["properties"]
     finally:
         _wipe_zz()

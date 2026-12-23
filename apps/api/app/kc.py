@@ -3295,6 +3295,7 @@ def _add_message(
     content: str,
     *,
     step: int | None = None,
+    diagram: dict | None = None,
 ) -> KcMessage:
     current = db.scalar(select(func.max(KcMessage.seq)).where(KcMessage.session_id == session.id)) or 0
     message = KcMessage(
@@ -3303,6 +3304,7 @@ def _add_message(
         content=content,
         seq=int(current) + 1,
         step=int(session.step if step is None else step),
+        diagram=diagram if role == "assistant" else None,
     )
     db.add(message)
     db.flush()
@@ -5372,6 +5374,22 @@ def apply_decision(db: Session, session: KcSession, body: dict) -> dict:
     return seal_receipt(db, session, receipt, result)
 
 
+def _chat_message_out(message: KcMessage) -> dict:
+    from app.lesson_diagram import stored_lesson_diagram
+
+    row = {
+        "id": message.id,
+        "role": message.role,
+        "content": message.content,
+        "seq": message.seq,
+        "created_at": message.created_at,
+    }
+    diagram = stored_lesson_diagram(getattr(message, "diagram", None))
+    if diagram is not None:
+        row["diagram"] = diagram
+    return row
+
+
 def _chat_step_label(
     node: KcNode | None,
     step: int,
@@ -5509,16 +5527,7 @@ def kc_chat_detail(db: Session, session_id: uuid.UUID) -> dict:
             "title": node.title if node is not None else "",
             "kc_type": node.kc_type if node is not None else None,
         },
-        "messages": [
-            {
-                "id": message.id,
-                "role": message.role,
-                "content": message.content,
-                "seq": message.seq,
-                "created_at": message.created_at,
-            }
-            for message in session.messages
-        ],
+        "messages": [_chat_message_out(message) for message in session.messages],
         "prompts": [kc_prompt_out(row) for row in session.prompts],
         "token_usage": session_token_usage(db, session.id),
         "tester_notes": tester_notes_for_session(db, session),

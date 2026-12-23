@@ -5,6 +5,7 @@ export type ChatDownloadMessage = {
   content: string;
   created_at: string;
   block_step?: string | null;
+  diagram?: unknown;
 };
 
 export type ChatDownloadPrompt = {
@@ -57,6 +58,7 @@ export type KcChatDownloadMessage = {
   text: string;
   time: string;
   block_step?: string;
+  diagram?: unknown;
 };
 
 export type KcChatDownloadPrompt = {
@@ -120,6 +122,7 @@ export function kcChatDownload(session: ChatDownloadSession): KcChatDownload {
       };
       const step = blockStep(message);
       if (step) row.block_step = step;
+      if (message.diagram) row.diagram = message.diagram;
       return row;
     }),
     prompts: (session.prompts ?? []).map(promptRow),

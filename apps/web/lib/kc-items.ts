@@ -330,12 +330,12 @@ export function wonderOfferOpen(buttons: { intent: string }[]): boolean {
 }
 
 export type ChatEntry =
-  | { kind: "message"; seq: number; role: string; content: string; id: string }
+  | { kind: "message"; seq: number; role: string; content: string; id: string; diagram?: unknown }
   | { kind: "note"; seq: number; text: string }
   | { kind: "check"; seq: number; id: string };
 
 export function chatEntries(
-  messages: { id: string; role: string; content: string; seq: number }[],
+  messages: { id: string; role: string; content: string; seq: number; diagram?: unknown }[],
   notes: { after_seq: number; text: string }[],
 ): ChatEntry[] {
   const entries: ChatEntry[] = messages.map((message) => ({
@@ -344,6 +344,7 @@ export function chatEntries(
     role: message.role,
     content: message.content,
     id: message.id,
+    diagram: message.diagram,
   }));
   for (const note of notes) {
     entries.push({ kind: "note", seq: note.after_seq, text: note.text });
@@ -356,7 +357,7 @@ export function chatEntries(
 }
 
 export function lessonThread(
-  messages: { id: string; role: string; content: string; seq: number }[],
+  messages: { id: string; role: string; content: string; seq: number; diagram?: unknown }[],
   notes: { after_seq: number; text: string }[],
   lastCheck: KcItemsPayload["last_check"] | undefined,
   openCheck: KcItemsPayload["open_check"] | undefined,
