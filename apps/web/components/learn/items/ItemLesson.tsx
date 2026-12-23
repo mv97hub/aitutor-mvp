@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState, type FormEvent } from "react";
 
-import { AlwaysRow } from "@/components/learn/items/AlwaysRow";
+import { ComposerPills, type ComposerFill } from "@/components/learn/items/ComposerPills";
 import { GoalLine } from "@/components/learn/items/GoalLine";
 import { QuickCheckCard } from "@/components/learn/items/QuickCheckCard";
 import { ReplyButtons } from "@/components/learn/items/ReplyButtons";
@@ -24,8 +24,10 @@ import {
   answeredCheckCard,
   asksForQuestion,
   canGoDeeper,
+  decisionButtons,
   isPlaceholderQuestion,
   lessonThread,
+  shortOutcome,
   type KcItemGoal,
 } from "@/lib/kc-items";
 import { spokenChoiceIndex } from "@/lib/spoken-choice";
@@ -55,6 +57,7 @@ export function ItemLesson({
 }) {
   const [live, setLive] = useState(session);
   const [draft, setDraft] = useState("");
+  const [pending, setPending] = useState<{ intent: string; itemId?: string } | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [askOpen, setAskOpen] = useState(false);
@@ -122,7 +125,8 @@ export function ItemLesson({
   }, [live.id, live.needs_speech, live.revision, model, onSession]);
 
   const lastAssistant = [...live.messages].reverse().find((message) => message.role === "assistant");
-  const showReplies = Boolean(items && lastAssistant && live.status !== "completed" && !items.open_check && !busy);
+  const outsideButtons = items ? decisionButtons(items.buttons) : [];
+  const showReplies = Boolean(items && lastAssistant && live.status !== "completed" && !items.open_check && !busy && outsideButtons.length);
 
   useEffect(() => {
     if (!learnMode || voiceSuspended || !speech.ttsAvailable) return;
@@ -133,7 +137,7 @@ export function ItemLesson({
     const text = speech.handsFree
       ? handsFreeLessonSpeech({
           reply: lastAssistant.content,
-          buttons: showReplies ? items?.buttons : [],
+          buttons: showReplies ? outsideButtons : [],
           openCheck: items?.open_check ?? null,
         })
       : lastAssistant.content;
@@ -150,8 +154,8 @@ export function ItemLesson({
       explicitUserIntent: false,
     });
   }, [
-    items?.buttons,
     items?.open_check,
+    outsideButtons.map((button) => button.id).join(","),
     lastAssistant,
     learnMode,
     live.course_id,
@@ -243,11 +247,21 @@ export function ItemLesson({
       const next = (await response.json()) as KcTutorSession;
       publish(next);
       setDraft("");
+      setPending(null);
     } catch (err: unknown) {
       setError(err instanceof Error ? err.message : "The tutor could not answer.");
     } finally {
       setBusy(false);
     }
+  }
+
+  function fillComposer(next: ComposerFill) {
+    tutorAudioManager.stop();
+    setCancelAutoSendSignal((n) => n + 1);
+    setAskOpen(Boolean(next.ask));
+    setDraft(next.ask ? "" : next.text);
+    setPending({ intent: next.intent, itemId: next.itemId });
+    answerRef.current?.focus();
   }
 
   function pickReply(button: NonNullable<KcTutorSession["items"]>["buttons"][number]) {
@@ -283,10 +297,10 @@ export function ItemLesson({
         }
       }
     }
-    if (showReplies && live.items) {
-      const labels = live.items.buttons.map((button) => replyButtonLabel(button));
+    if (showReplies && outsideButtons.length) {
+      const labels = outsideButtons.map((button) => replyButtonLabel(button));
       const buttonAt = spokenChoiceIndex(spoken, labels);
-      const button = buttonAt !== null ? live.items.buttons[buttonAt] : null;
+      const button = buttonAt !== null ? outsideButtons[buttonAt] : null;
       if (button) {
         pickReply(button);
         return;
@@ -316,7 +330,7 @@ export function ItemLesson({
 
   function submit(event: FormEvent) {
     event.preventDefault();
-    void send(draft);
+    void send(draft, pending ? { intent: pending.intent, itemId: pending.itemId } : {});
   }
 
   useEffect(() => {
@@ -425,7 +439,7 @@ export function ItemLesson({
         ) : null}
         {showReplies && items ? (
           <ReplyButtons
-            buttons={items.buttons}
+            buttons={outsideButtons}
             goals={items.goals}
             disabled={busy}
             onPick={pickReply}
@@ -448,7 +462,11 @@ export function ItemLesson({
                 className="il-go-deeper il-chip-btn"
                 disabled={busy}
                 onClick={() =>
-                  void send(`I want to get deeper on: ${goal.text}`, { intent: "deeper", itemId: goal.id })
+                  fillComposer({
+                    text: `I want to get deeper on ${shortOutcome(goal.text)}`,
+                    intent: "deeper",
+                    itemId: goal.id,
+                  })
                 }
               >
                 Get deeper: {goal.text}
@@ -458,21 +476,10 @@ export function ItemLesson({
       ) : null}
       {items?.finished ? <TopicComplete items={items} courseHref={courseHref} /> : null}
       {live.status !== "completed" && !live.needs_speech ? (
-        <>
-          <AlwaysRow
-            disabled={busy}
-            onPick={(label, intent) => {
-              if (intent === "wonder") {
-                setAskOpen(true);
-                setDraft("I wonder ");
-                return;
-              }
-              void send(label, { intent });
-            }}
-          />
-          <form onSubmit={submit}>
-            <label>
-              Your answer
+        <form className="il-composer" onSubmit={submit}>
+          <label>
+            Your answer
+            <span className="il-composer-box">
               <textarea
                 ref={answerRef}
                 value={draft}
@@ -480,44 +487,63 @@ export function ItemLesson({
                   tutorAudioManager.stop();
                   setCancelAutoSendSignal((n) => n + 1);
                   setDraft(event.target.value);
+                  if (!event.target.value.trim() && !askOpen) setPending(null);
+                }}
+                onKeyDown={(event) => {
+                  tutorAudioManager.stop();
+                  setCancelAutoSendSignal((n) => n + 1);
+                  if (event.key === "Enter" && !event.shiftKey) {
+                    event.preventDefault();
+                    event.currentTarget.form?.requestSubmit();
+                  }
                 }}
                 onFocus={() => setCancelAutoSendSignal((n) => n + 1)}
                 disabled={busy}
                 placeholder={askOpen ? "What's your question?" : undefined}
               />
-            </label>
-            <div className="il-composer-row">
-              {voiceOn && speech.asrAvailable ? (
-                <VoiceComposerControls
-                  asrAvailable={speech.asrAvailable}
-                  studentId={live.student_id}
-                  courseId={live.course_id}
-                  sessionId={live.id}
-                  surface="lesson"
+              {items ? (
+                <ComposerPills
                   disabled={busy}
-                  handsFree={speech.handsFree}
-                  onToggleHandsFree={speech.setHandsFree}
-                  allowAutoSend
-                  cancelSignal={cancelAutoSendSignal}
-                  onTranscript={(spoken) => {
-                    const base = draftValueRef.current.trim();
-                    const merged = base ? `${base} ${spoken}` : spoken;
-                    draftValueRef.current = merged;
-                    setDraft(merged);
-                    return merged;
-                  }}
-                  onAutoSend={(finalText) => {
-                    handleSpoken(finalText);
-                  }}
-                  onNeedType={() => answerRef.current?.focus()}
+                  bigQuestion={items.big_question}
+                  goals={items.goals}
+                  tutorButtons={items.buttons}
+                  quizOpen={Boolean(items.open_check)}
+                  onFill={fillComposer}
                 />
               ) : null}
-              <button type="submit" disabled={busy || !draft.trim()}>
-                Send
-              </button>
-            </div>
-          </form>
-        </>
+              <div className="il-composer-row">
+                {voiceOn && speech.asrAvailable ? (
+                  <VoiceComposerControls
+                    asrAvailable={speech.asrAvailable}
+                    studentId={live.student_id}
+                    courseId={live.course_id}
+                    sessionId={live.id}
+                    surface="lesson"
+                    disabled={busy}
+                    handsFree={speech.handsFree}
+                    onToggleHandsFree={speech.setHandsFree}
+                    allowAutoSend
+                    cancelSignal={cancelAutoSendSignal}
+                    onTranscript={(spoken) => {
+                      const base = draftValueRef.current.trim();
+                      const merged = base ? `${base} ${spoken}` : spoken;
+                      draftValueRef.current = merged;
+                      setDraft(merged);
+                      return merged;
+                    }}
+                    onAutoSend={(finalText) => {
+                      handleSpoken(finalText);
+                    }}
+                    onNeedType={() => answerRef.current?.focus()}
+                  />
+                ) : null}
+                <button type="submit" disabled={busy || !draft.trim()}>
+                  Send
+                </button>
+              </div>
+            </span>
+          </label>
+        </form>
       ) : null}
     </div>
   );

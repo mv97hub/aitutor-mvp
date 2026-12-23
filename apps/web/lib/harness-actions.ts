@@ -5,7 +5,7 @@
 
 import { committedButtons } from "./committed-actions.ts";
 import { TELL_ME_MORE_LABEL, MOVE_ON_LABEL, goalStartActions } from "./kc-goal-start.ts";
-import { canGoDeeper, moveOnTarget, type KcItemsPayload } from "./kc-items.ts";
+import { canGoDeeper, canStillGoDeeper, curiousQuestions, moveOnTarget, shortOutcome, type KcItemsPayload } from "./kc-items.ts";
 import { choiceShowing, lessonComposerVisible } from "./learn-mobile.ts";
 
 export const CONTINUE_LABEL = "No final questions — let's continue!";
@@ -14,11 +14,14 @@ export const FINISH_TOPIC_LABEL = "Finish topic";
 export const HARNESS_BUTTONS = [TELL_ME_MORE_LABEL, MOVE_ON_LABEL, CONTINUE_LABEL] as const;
 
 export const GOALS_ALWAYS_BUTTONS = [
+  { label: "I'm curious", intent: "wonder" },
+  { label: "Quiz me", intent: "check" },
+  { label: "Get deeper", intent: "deeper" },
+  { label: "Help", intent: "again" },
   { label: "Say it another way", intent: "again" },
   { label: "Show an example", intent: "example" },
-  { label: "Quiz me", intent: "check" },
-  { label: "I wonder…", intent: "wonder" },
   { label: "I'm stuck", intent: "stuck" },
+  { label: "Tell me a fun fact about this", intent: "wonder" },
 ] as const;
 
 export type HarnessChoice = { id: string; text: string; correct?: boolean };
@@ -73,10 +76,15 @@ function goalsActions(session: HarnessSession): {
     };
   }
   const buttons = [
-    ...(items.buttons ?? []).map((button) => button.label),
+    ...(items.buttons ?? [])
+      .filter((button) => ["save_wonder", "explore_wonder", "continue", "dispute", "retry"].includes(button.intent))
+      .map((button) => button.label),
     ...GOALS_ALWAYS_BUTTONS.map((button) => button.label),
+    ...curiousQuestions("", items.goals ?? [], items.buttons ?? []),
   ];
   for (const goal of items.goals ?? []) {
+    buttons.push(`Quiz me on ${shortOutcome(goal.text)}`);
+    if (canStillGoDeeper(goal)) buttons.push(`I want to get deeper on ${shortOutcome(goal.text)}`);
     if (canGoDeeper(goal, items.finish_depth)) buttons.push(`Get deeper: ${goal.text}`);
     const next = moveOnTarget(items.goals ?? [], items.finish_depth, goal.id);
     const nextGoal = (items.goals ?? []).find((row) => row.id === next?.id);

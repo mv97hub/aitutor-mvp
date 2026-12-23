@@ -46,7 +46,6 @@ export function LearnMobileTutor({
   const router = useRouter();
   const [sheet, setSheet] = useState(false);
   const [goDeeper, setGoDeeper] = useState<KcItemGoal | null>(null);
-  const [moveOn, setMoveOn] = useState<KcItemGoal | null>(null);
   const [guidebookOpen, setGuidebookOpen] = useState(false);
   const [mood, setMood] = useState<TutorMood>("ready");
   const [session, setSession] = useState(initialSession);
@@ -167,8 +166,6 @@ export function LearnMobileTutor({
               onSession={(next) => setSession(next)}
               goDeeper={goDeeper}
               onGoDeeperHandled={() => setGoDeeper(null)}
-              moveOn={moveOn}
-              onMoveOnHandled={() => setMoveOn(null)}
               learnMode
             />
           ) : (
@@ -223,14 +220,6 @@ export function LearnMobileTutor({
                   ? undefined
                   : (goal) => {
                       setGoDeeper(goal);
-                      setSheet(false);
-                    }
-              }
-              onMoveOn={
-                session.status === "completed"
-                  ? undefined
-                  : (goal) => {
-                      setMoveOn(goal);
                       setSheet(false);
                     }
               }

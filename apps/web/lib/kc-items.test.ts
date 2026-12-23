@@ -9,9 +9,14 @@ import {
   asksForQuestion,
   chatEntries,
   canGoDeeper,
+  canStillGoDeeper,
+  curiousQuestions,
+  decisionButtons,
+  depthBlocksReached,
   moveOnTarget,
   componentDepthLabel,
   depthReachedLabel,
+  shortOutcome,
   courseHeaderCounts,
   finishDepthHint,
   finishDepthLabel,
@@ -169,7 +174,7 @@ test("the child screen shows key success, reply buttons, and the wonder offer", 
   const replies = readFileSync(join(webRoot, "components/learn/items/ReplyButtons.tsx"), "utf8");
   const lesson = readFileSync(join(webRoot, "components/learn/items/ItemLesson.tsx"), "utf8");
   const finish = readFileSync(join(webRoot, "components/learn/items/TopicComplete.tsx"), "utf8");
-  const always = readFileSync(join(webRoot, "components/learn/items/AlwaysRow.tsx"), "utf8");
+  const pills = readFileSync(join(webRoot, "components/learn/items/ComposerPills.tsx"), "utf8");
   const parent = readFileSync(join(webRoot, "components/KcCourseProgress.tsx"), "utf8");
   const css = readFileSync(join(webRoot, "app/globals.css"), "utf8");
   assert.match(panel, /Key success/);
@@ -180,12 +185,25 @@ test("the child screen shows key success, reply buttons, and the wonder offer", 
   assert.match(replies, /replyButtonLabel/);
   assert.match(replies, /replySubtitle/);
   assert.match(lesson, /<ReplyButtons/);
+  assert.match(lesson, /<ComposerPills/);
   assert.match(lesson, /goals=\{items\.goals\}/);
   assert.match(lesson, /What's your question\?/);
   assert.match(lesson, /The tutor is thinking/);
   assert.match(lesson, /asksForQuestion\(button\)/);
-  assert.match(always, /Quiz me/);
-  assert.match(always, /I wonder/);
+  assert.match(lesson, /event\.key === "Enter" && !event\.shiftKey/);
+  assert.match(pills, /I'm curious/);
+  assert.match(pills, /Quiz me/);
+  assert.match(pills, /Get deeper/);
+  assert.match(pills, /Help/);
+  assert.match(pills, /▾/);
+  assert.match(pills, /il-menu-caret/);
+  assert.match(pills, /Tell me a fun fact about this/);
+  assert.match(pills, /I'll type my own question/);
+  assert.match(pills, /Say it another way/);
+  assert.match(css, /\.il-composer-menu \{[\s\S]*max-height: 14rem;/);
+  assert.doesNotMatch(css, /\.il-composer-menu \{[\s\S]*position: absolute;/);
+  assert.match(panel, /il-depth-bar/);
+  assert.match(panel, /DEPTH_BLOCKS/);
   assert.match(finish, /howOutcomeWasMet/);
   assert.match(finish, /depthReachedLabel/);
   assert.match(parent, /aria-label="Key success"/);
@@ -197,15 +215,40 @@ test("the child screen shows key success, reply buttons, and the wonder offer", 
   assert.match(panel, /depthReachedLabel/);
   assert.match(panel, /Finish depth/);
   assert.match(panel, /Get deeper/);
-  assert.match(panel, /Move on/);
+  assert.doesNotMatch(panel, /Move on/);
   assert.match(panel, /Finish depth met/);
+  assert.equal(shortOutcome("Name the four parts of classical conditioning in an example."), "the four parts of classical conditioning");
+  assert.equal(depthBlocksReached("basic"), 1);
+  assert.equal(depthBlocksReached("deeper"), 2);
+  assert.equal(depthBlocksReached("expert"), 3);
+  assert.equal(canStillGoDeeper({ depth_shown: "expert" }), false);
+  assert.deepEqual(
+    curiousQuestions("How can a sound make a dog's mouth water?", [
+      { text: "Name the four parts of classical conditioning in an example." },
+      { text: "Explain how a signal that meant nothing comes to cause a response." },
+    ]),
+    [
+      "How can a sound make a dog's mouth water?",
+      "What are the four parts of classical conditioning?",
+      "Can you explain how a signal that meant nothing comes to cause a response?",
+    ],
+  );
+  assert.deepEqual(
+    decisionButtons([
+      { id: "b1", label: "Quiz me", intent: "check", item_id: "g1" },
+      { id: "save-wonder", label: "Save it to my Wonder Jar", intent: "save_wonder", item_id: "" },
+    ]).map((button) => button.intent),
+    ["save_wonder"],
+  );
   assert.doesNotMatch(panel, /Medium/);
   assert.doesNotMatch(panel, /Advanced/);
   const strip = readFileSync(join(webRoot, "components/learn/items/GoalsStrip.tsx"), "utf8");
   const mobile = readFileSync(join(webRoot, "components/learn/LearnMobileTutor.tsx"), "utf8");
   const tutor = readFileSync(join(webRoot, "components/KcTutor.tsx"), "utf8");
-  assert.match(mobile, /onMoveOn/);
-  assert.match(tutor, /onMoveOn/);
+  assert.match(mobile, /onGoDeeper/);
+  assert.match(tutor, /onGoDeeper/);
+  assert.doesNotMatch(mobile, /onMoveOn/);
+  assert.doesNotMatch(tutor, /onMoveOn/);
   assert.match(strip, /depthReachedLabel/);
   assert.match(mobile, /learn-mobile-key-success-sheet/);
   assert.match(mobile, /Key success and progress/);
