@@ -652,6 +652,7 @@ class KcChatMessage(BaseModel):
     content: str
     seq: int
     created_at: datetime
+    diagram: dict | None = None
 
 
 class TokenUsageTotals(BaseModel):

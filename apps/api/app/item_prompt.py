@@ -46,10 +46,11 @@ _HOW_TO_TEACH = [
     "On the opening turn: name the component, show the must-have outcomes as what success looks like here, mention any extras as optional, say the child can stop at the high-level picture or keep going, ask what the child already thinks about the big question, and ask how they want to start. Offer reply buttons: quiz me on an outcome, dig deeper, I have a question, and I'm curious. Keep each label short. Attach no quick check.",
     "A quick check has three or four options and exactly one right answer. Do not use all of the above or none of the above. Take wrong options from the listed misconceptions where there are any. The question is not a copy of something you just said, and the reply that carries it does not state its answer. Purpose recall asks for the fact or idea. Purpose best_explanation gives explanations as options. Purpose new_case uses a situation that has not appeared in this lesson. Name the outcome the check is for. Name the depth the check is asking about: basic, deeper, or expert. A Basic check may ask for recall. A Deeper or Expert check asks the child to connect, explain why, use, or apply. A question that only asks the child to recognize a definition or a provided line is Basic.",
     "Reply buttons: at most four, each a few words the child could say next, none containing the answer to an open quick check. On most turns offer two to four. At least one names an outcome that is not yet met and says whether the tap quizzes, digs deeper, or explains that outcome. A quiz, dig-deeper, or explain button names the outcome id. The other buttons can follow what the child just said.",
+    "A diagram is optional. Use one only when a picture makes the current point clearer, or when the child asks to see it. kind boxes is two to five short labels, layout row or cycle. kind compare is two short titles and two or three rows of left and right. Labels are plain text. No HTML, no image URL, no SVG, and no drawing prompt. The app draws the picture. The reply must name the same parts, so it still makes sense if the figure is missing. Set diagram to null when a picture would not help. On a quick-check turn, or while a quick check is open, set diagram to null. Do not draw the answer.",
 ]
 
 _WHAT_TO_RETURN = [
-    "Return seen, check_review, reply, move, item_ids, revealed_item_ids, suggestions, quick_check and safety_flag.",
+    "Return seen, check_review, reply, move, item_ids, revealed_item_ids, suggestions, quick_check, diagram and safety_flag.",
     "Fill seen before you write reply. seen is your reading of the child's latest message, and only that message. On the opening turn leave it empty.",
     "For each outcome the message addresses, say for each success check whether this message by itself meets it. Set own_words_met true only when the message correctly explains that layer of the outcome in the child's own words and meets every check. depth is basic, deeper or expert for the layer this message showed, or empty when it showed none. A long answer can still be the high-level picture. Recall can support Basic. Deeper and Expert need the message to connect, explain why, use, or apply the idea. A quiz answer is not own words. Judge a quiz by the knowledge in the question and the chosen option.",
     "Be strict in seen, and mark as a marker who did not teach this lesson would. Being warm belongs in reply. A yes or no, a guess, a repeat of your wording, a single term, or an answer to a multiple-choice question is not own words.",
@@ -109,6 +110,7 @@ def tutor_response_schema(spec: dict) -> dict:
             "revealed_item_ids",
             "suggestions",
             "quick_check",
+            "diagram",
             "safety_flag",
         ],
         "properties": {
@@ -204,6 +206,49 @@ def tutor_response_schema(spec: dict) -> dict:
                     "correct_index": {"type": "integer"},
                     "depth": {"type": "string", "enum": ["basic", "deeper", "expert"]},
                 },
+            },
+            "diagram": {
+                "description": (
+                    "A picture of the idea being taught, and only when a picture makes that idea clearer. "
+                    "kind boxes is two to five short labels, layout row or cycle. "
+                    "kind compare is two short titles and two or three rows. "
+                    "Null when no picture should appear. No HTML, no URL, no SVG, and no free-form drawing prompt."
+                ),
+                "anyOf": [
+                    {"type": "null"},
+                    {
+                        "type": "object",
+                        "additionalProperties": False,
+                        "required": ["kind", "layout", "labels"],
+                        "properties": {
+                            "kind": {"type": "string", "enum": ["boxes"]},
+                            "layout": {"type": "string", "enum": ["row", "cycle"]},
+                            "labels": {"type": "array", "items": {"type": "string"}},
+                        },
+                    },
+                    {
+                        "type": "object",
+                        "additionalProperties": False,
+                        "required": ["kind", "left_title", "right_title", "rows"],
+                        "properties": {
+                            "kind": {"type": "string", "enum": ["compare"]},
+                            "left_title": {"type": "string"},
+                            "right_title": {"type": "string"},
+                            "rows": {
+                                "type": "array",
+                                "items": {
+                                    "type": "object",
+                                    "additionalProperties": False,
+                                    "required": ["left", "right"],
+                                    "properties": {
+                                        "left": {"type": "string"},
+                                        "right": {"type": "string"},
+                                    },
+                                },
+                            },
+                        },
+                    },
+                ],
             },
             "safety_flag": {"type": "string", "enum": list(SAFETY_FLAGS)},
         },
@@ -315,6 +360,7 @@ def build_tutor_prompt(
             if options:
                 this_turn.append("Open check options: " + "; ".join(str(option) for option in options))
             this_turn.append("If the child is stuck, help with this open check. Do not talk about an earlier check.")
+            this_turn.append("A quick check is open. Set diagram to null. Do not draw the answer.")
     else:
         this_turn.append("No quick check is open.")
     last_example = str(state.get("last_example") or "").strip()

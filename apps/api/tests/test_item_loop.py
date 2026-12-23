@@ -1200,3 +1200,81 @@ def test_goals_lesson_overlay_changes_the_next_tutor_prompt() -> None:
         assert "What you remember" in after
     finally:
         _wipe_zz()
+
+
+def test_checked_diagram_is_stored_and_a_quiz_or_bad_figure_is_dropped() -> None:
+    _wipe_zz()
+    storm = _storm()
+    _clear_progress(storm.id)
+    course_id, node_id = _ready("zz-item-diagram")
+    boxes = {"kind": "boxes", "layout": "row", "labels": ["Bell", "Food", "Saliva"]}
+    try:
+        opened = _open(course_id, node_id)
+        session_id = opened["id"]
+        spoken = client.post(
+            f"/kc/tutor/sessions/{session_id}/speech",
+            json={
+                "content": "A bell can become a signal for food.",
+                "item_decision": {"suggestions": [], "diagram": boxes},
+            },
+        )
+        assert spoken.status_code == 200, spoken.text
+        opening = spoken.json()["messages"][-1]
+        assert opening["content"] == "A bell can become a signal for food."
+        assert opening["diagram"] == boxes
+
+        _turn(session_id, "Show me that.", "diagram-1")
+        kept = _decide(
+            session_id,
+            "diagram-1",
+            "The bell, then the food, then the saliva.",
+            {
+                "reply": "The bell, then the food, then the saliva.",
+                "move": "explanation",
+                "item_ids": ["g1"],
+                "diagram": boxes,
+                "seen": {},
+            },
+        )
+        assert kept["messages"][-1]["diagram"] == boxes
+        detail = client.get(f"/kc/sessions/{session_id}")
+        assert detail.status_code == 200, detail.text
+        assert detail.json()["messages"][-1]["diagram"] == boxes
+
+        _turn(session_id, "Quiz me.", "diagram-2", intent="check", item_id="g1")
+        quiz = _decide(
+            session_id,
+            "diagram-2",
+            "Here is a quick check.",
+            {
+                "reply": "Here is a quick check.",
+                "move": "mcq",
+                "item_ids": ["g1"],
+                "quick_check": _check("g1", "recall", "After training, what is the bell?", "The conditioned stimulus"),
+                "diagram": boxes,
+                "seen": {},
+            },
+        )
+        assert quiz["items"]["open_check"]["question"]
+        assert "diagram" not in quiz["messages"][-1]
+        assert quiz["messages"][-1]["content"] == "Here is a quick check."
+
+        check = quiz["items"]["open_check"]
+        picked = check["options"].index("The conditioned stimulus")
+        _turn(session_id, "The conditioned stimulus", "diagram-3", check_id=check["id"], choice_index=picked, sureness="pretty_sure")
+        marked = _decide(
+            session_id,
+            "diagram-3",
+            "That check is marked. The bell became the conditioned stimulus.",
+            {
+                "reply": "That check is marked. The bell became the conditioned stimulus.",
+                "move": "explanation",
+                "item_ids": ["g1"],
+                "diagram": {"kind": "boxes", "layout": "row", "labels": ["<b>Bell</b>", "Food"]},
+                "seen": {},
+            },
+        )
+        assert marked["messages"][-1]["content"].startswith("That check is marked.")
+        assert "diagram" not in marked["messages"][-1]
+    finally:
+        _wipe_zz()

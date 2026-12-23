@@ -2,6 +2,7 @@
 
 import { useEffect, useState, type ReactNode } from "react";
 
+import { LessonDiagram } from "@/components/learn/items/LessonDiagram";
 import type { KcChatDetail, KcTokenTurn, KcTokenUsage } from "@/lib/kc";
 import { promptsOnTranscript } from "@/lib/kc-chat-prompts";
 import {
@@ -394,6 +395,7 @@ export function SessionView({
                   <strong>{message.role === "user" ? session.student.display_name : "Tutor"}</strong>
                   <span className="quiet">{when(message.created_at)}</span>
                   <p style={{ margin: "6px 0 0", whiteSpace: "pre-wrap" }}>{message.content}</p>
+                  {message.role === "assistant" ? <LessonDiagram diagram={message.diagram} /> : null}
                   {(usageByMessage.get(message.id) ?? []).map((turn) => (
                     <p key={turn.id} className="quiet">
                       {tokenSummary(turn)}

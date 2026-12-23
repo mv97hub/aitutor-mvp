@@ -4,6 +4,7 @@ import { useEffect, useLayoutEffect, useRef, useState, type FormEvent } from "re
 
 import { ComposerPills, type ComposerFill } from "@/components/learn/items/ComposerPills";
 import { GoalLine } from "@/components/learn/items/GoalLine";
+import { LessonDiagram } from "@/components/learn/items/LessonDiagram";
 import { QuickCheckCard } from "@/components/learn/items/QuickCheckCard";
 import { TopicComplete } from "@/components/learn/items/TopicComplete";
 import { ListenButton } from "@/components/learn/speech/ListenButton";
@@ -25,7 +26,13 @@ import {
   lessonThread,
   type KcItemGoal,
 } from "@/lib/kc-items";
+import { lessonDiagramCaption, readLessonDiagram } from "@/lib/lesson-diagram";
 import { spokenChoiceIndex } from "@/lib/spoken-choice";
+
+function listenText(content: string, diagram: unknown): string {
+  const figure = readLessonDiagram(diagram);
+  return figure ? `${content} ${lessonDiagramCaption(figure)}` : content;
+}
 
 export function ItemLesson({
   session,
@@ -128,13 +135,14 @@ export function ItemLesson({
     if (!lastAssistant || !lastAssistant.content.trim()) return;
     if (lastAutoPlayedId.current === lastAssistant.id) return;
     lastAutoPlayedId.current = lastAssistant.id;
+    const spoken = listenText(lastAssistant.content, lastAssistant.diagram);
     const text = speech.handsFree
       ? handsFreeLessonSpeech({
-          reply: lastAssistant.content,
+          reply: spoken,
           buttons: [],
           openCheck: items?.open_check ?? null,
         })
-      : lastAssistant.content;
+      : spoken;
     void tutorAudioManager.play({
       id: `msg-${lastAssistant.id}`,
       text,
@@ -367,7 +375,7 @@ export function ItemLesson({
               {entry.role === "assistant" && voiceOn && speech.ttsAvailable ? (
                 <ListenButton
                   id={`msg-${entry.id}`}
-                  text={entry.content}
+                  text={listenText(entry.content, entry.diagram)}
                   ttsAvailable={speech.ttsAvailable}
                   studentId={live.student_id}
                   courseId={live.course_id}
@@ -379,6 +387,7 @@ export function ItemLesson({
                 />
               ) : null}
               <p>{entry.content}</p>
+              {entry.role === "assistant" ? <LessonDiagram diagram={entry.diagram} /> : null}
             </div>
           ) : null,
         )}
