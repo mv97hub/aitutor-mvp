@@ -5826,6 +5826,10 @@ a.ds-row { text-decoration: none; }
   grid-template-rows: minmax(0, 1fr) minmax(0, 1fr);
   min-height: 0;
 }
+.learn-session-stack.is-settings-only {
+  flex: 0 0 auto;
+  grid-template-rows: auto;
+}
 .session-sheet-note { display: none; margin: 0; color: var(--ink-soft); font-weight: 700; }
 
 .session-card {
@@ -9636,14 +9640,16 @@ textarea.lib-comment-box:disabled,
 }
 .il-composer-pills { display: grid; gap: 0.4rem; }
 .il-composer-menu {
+  position: fixed;
+  z-index: 70;
   display: grid;
   gap: 0.2rem;
-  max-height: 14rem;
   overflow: auto;
   padding: 0.4rem;
   border: 1px solid #d7cbb8;
   border-radius: 0.7rem;
   background: #fff;
+  box-shadow: 0 10px 28px rgba(20, 32, 52, 0.16);
 }
 .il-composer-menu button {
   border: 0;

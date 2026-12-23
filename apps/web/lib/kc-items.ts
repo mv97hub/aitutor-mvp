@@ -182,6 +182,28 @@ function questionFromOutcome(text: string): string {
   return asQuestion(`What should I know about ${short.split(" ").slice(0, 8).join(" ")}`);
 }
 
+export function understandLines(bigQuestion: string, goals: { text: string }[]): string[] {
+  const lines: string[] = [];
+  const add = (value: string) => {
+    const line = value.replace(/\s+/g, " ").trim();
+    if (!line) return;
+    if (lines.some((existing) => existing.toLowerCase() === line.toLowerCase())) return;
+    lines.push(line);
+  };
+  const topic = bigQuestion.replace(/\s+/g, " ").trim().replace(/[?]+$/g, "");
+  if (topic) add(`Help me understand this topic: ${topic}`);
+  for (const goal of goals) {
+    if (lines.length >= 3) break;
+    add(`Help me understand: ${goal.text.replace(/\s+/g, " ").trim()}`);
+  }
+  if (lines.length < 3) add("Walk me through this topic step by step");
+  return lines.slice(0, 4);
+}
+
+export function quizFillLine(count: 1 | 3 | 5): string {
+  return count === 1 ? "Quiz me with 1 question" : `Quiz me with ${count} questions`;
+}
+
 export function curiousQuestions(
   bigQuestion: string,
   goals: { text: string }[],

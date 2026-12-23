@@ -34,6 +34,8 @@ test("block levers appear only on the steps that have them", () => {
   assert.equal(showDepth("explanation"), true);
   assert.equal(showDepth("mcq"), false);
   assert.equal(showDepth("curiosity"), false);
+  assert.equal(showDepth(""), false);
+  assert.equal(showDepth("explanation"), true);
 
   assert.equal(showMiss("topic_goal"), true);
   assert.equal(showMiss("explanation"), false);

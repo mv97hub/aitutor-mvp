@@ -54,6 +54,7 @@ export function SessionPanels({
   learner,
   tutorConfig,
   onSaved,
+  settingsOnly = false,
 }: {
   progress: KcProgress | null;
   course: KcTutorCourse | null;
@@ -61,6 +62,7 @@ export function SessionPanels({
   learner: Student | null;
   tutorConfig?: TutorConfigSlice | null;
   onSaved: () => void;
+  settingsOnly?: boolean;
 }) {
   const sessionId = session?.id ?? "";
   const [overlay, setOverlay] = useState<Overlay>(() => asOverlay(session?.session_overlay));
@@ -84,7 +86,8 @@ export function SessionPanels({
   const done = progress?.completed_count ?? course?.completed_count ?? 0;
   const total = progress?.total_count ?? course?.component_count ?? topics.length;
   const stars = course?.stars ?? progress?.stars ?? 0;
-  const blockType = session?.active_block_type || "";
+  const blockType =
+    session?.recipe === "item_walk" ? session.active_block_type || "explanation" : session?.active_block_type || "";
   const timed = (course?.kind || progress?.kind) === "time_boxed";
   const live = session?.status === "in_progress";
   const blocks = session?.block_progress ?? [];
@@ -146,8 +149,9 @@ export function SessionPanels({
     : 1;
 
   return (
-    <div className="learn-session-stack">
-      <p className="session-sheet-note">The chat stays under this sheet.</p>
+    <div className={`learn-session-stack${settingsOnly ? " is-settings-only" : ""}`}>
+      {settingsOnly ? null : <p className="session-sheet-note">The chat stays under this sheet.</p>}
+      {settingsOnly ? null : (
       <article className="session-card" aria-label="This course">
         <p className="session-kicker">This course</p>
         <h2>{title}</h2>
@@ -176,10 +180,17 @@ export function SessionPanels({
         </div>
         {blocks.length ? <BlockDots blocks={blocks} step={step} /> : null}
       </article>
+      )}
       <article className="session-card" aria-label="Tutor for the next reply">
         <p className="session-kicker">This session</p>
         <h2>Tutor for the next reply</h2>
-        <p className="session-next">{live ? nextReplyLine(blockType) : "This session is finished."}</p>
+        <p className="session-next">
+          {live
+            ? session?.recipe === "item_walk"
+              ? "Next reply uses this. This chat stays on this lesson."
+              : nextReplyLine(blockType)
+            : "This session is finished."}
+        </p>
         <Segments
           label="How long"
           hint={lengthNote(blockType, depthOverrideOn(tutorConfig))}

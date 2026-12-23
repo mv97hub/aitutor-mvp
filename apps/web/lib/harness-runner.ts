@@ -404,7 +404,7 @@ function goalsTurnFields(
   if (reply) return { lesson_intent: reply.intent, item_id: reply.item_id || undefined };
   const always = GOALS_ALWAYS_BUTTONS.find((button) => button.label === text);
   if (always) return { lesson_intent: always.intent };
-  if (text.startsWith("Quiz me on ")) {
+  if (text.startsWith("Quiz me on ") || /^Quiz me with [135] questions?$/.test(text)) {
     const goal = (items.goals ?? []).find((row) => text === `Quiz me on ${row.text}` || text.includes(row.text.slice(0, 24)));
     return { lesson_intent: "check", item_id: goal?.id };
   }

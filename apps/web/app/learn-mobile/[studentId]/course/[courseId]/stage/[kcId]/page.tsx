@@ -84,6 +84,8 @@ export default async function MobileStageStudioPage({
       tutor={tutorForSession(tutorProfiles, session, learner?.preferred_tutor_profile_id)}
       model={explicitKcModel(query.model) || kcModel(learner?.tutor_model || learner?.child_profile?.tutor_model)}
       coursePathHref={learnMobileCoursePath(studentId, courseId)}
+      learner={learner}
+      course={course}
     />
   );
 }

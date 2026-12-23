@@ -1,11 +1,13 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 
 import {
   canStillGoDeeper,
   curiousQuestions,
-  shortOutcome,
+  quizFillLine,
+  understandLines,
   type KcItemGoal,
 } from "@/lib/kc-items";
 
@@ -16,13 +18,22 @@ export type ComposerFill = {
   ask?: boolean;
 };
 
-type MenuId = "curious" | "quiz" | "deeper" | "help";
+type MenuId = "curious" | "quiz" | "deeper" | "help" | "understand";
 
 const HELP_LINES = [
   { label: "Say it another way", intent: "again" },
   { label: "Show an example", intent: "example" },
   { label: "I'm stuck", intent: "stuck" },
 ] as const;
+
+const QUIZ_COUNTS = [1, 3, 5] as const;
+
+type MenuBox = {
+  left: number;
+  width: number;
+  bottom: number;
+  maxHeight: number;
+};
 
 export function ComposerPills({
   disabled,
@@ -40,15 +51,52 @@ export function ComposerPills({
   onFill: (fill: ComposerFill) => void;
 }) {
   const [open, setOpen] = useState<MenuId | null>(null);
+  const [box, setBox] = useState<MenuBox | null>(null);
+  const [mounted, setMounted] = useState(false);
   const rootRef = useRef<HTMLDivElement>(null);
+  const menuRef = useRef<HTMLDivElement>(null);
   const questions = curiousQuestions(bigQuestion, goals, tutorButtons);
   const deeperGoals = goals.filter((goal) => canStillGoDeeper(goal));
+  const understand = understandLines(bigQuestion, goals);
+
+  useEffect(() => {
+    setMounted(true);
+  }, []);
+
+  useLayoutEffect(() => {
+    if (!open) {
+      setBox(null);
+      return;
+    }
+    function place() {
+      const root = rootRef.current;
+      const composer = root?.closest(".il-composer-box") ?? root;
+      if (!composer) return;
+      const rect = composer.getBoundingClientRect();
+      const gap = 6;
+      const topRoom = Math.max(96, rect.top - 12);
+      setBox({
+        left: Math.max(8, rect.left),
+        width: Math.min(rect.width, window.innerWidth - 16),
+        bottom: window.innerHeight - rect.top + gap,
+        maxHeight: Math.min(224, topRoom),
+      });
+    }
+    place();
+    window.addEventListener("resize", place);
+    window.addEventListener("scroll", place, true);
+    return () => {
+      window.removeEventListener("resize", place);
+      window.removeEventListener("scroll", place, true);
+    };
+  }, [open]);
 
   useEffect(() => {
     if (!open) return;
-    rootRef.current?.closest("form")?.scrollIntoView({ block: "end", inline: "nearest" });
     function onPointer(event: MouseEvent) {
-      if (!rootRef.current?.contains(event.target as Node)) setOpen(null);
+      const target = event.target as Node;
+      if (rootRef.current?.contains(target) || menuRef.current?.contains(target)) return;
+      setOpen(null);
     }
     function onKey(event: KeyboardEvent) {
       if (event.key === "Escape") setOpen(null);
@@ -66,95 +114,124 @@ export function ComposerPills({
     onFill(next);
   }
 
+  const menu =
+    open && box && mounted
+      ? createPortal(
+          <div
+            ref={menuRef}
+            className="il-composer-menu"
+            role="menu"
+            aria-label={menuLabel(open)}
+            style={{
+              left: box.left,
+              width: box.width,
+              bottom: box.bottom,
+              maxHeight: box.maxHeight,
+            }}
+          >
+            {open === "curious" ? (
+              <>
+                {questions.map((question) => (
+                  <button
+                    key={question}
+                    type="button"
+                    role="menuitem"
+                    disabled={disabled}
+                    onClick={() => fill({ text: question, intent: "wonder" })}
+                  >
+                    {question}
+                  </button>
+                ))}
+                <button
+                  type="button"
+                  role="menuitem"
+                  disabled={disabled}
+                  onClick={() => fill({ text: "Tell me a fun fact about this", intent: "wonder" })}
+                >
+                  Tell me a fun fact about this
+                </button>
+                <button
+                  type="button"
+                  role="menuitem"
+                  className="il-composer-own"
+                  disabled={disabled}
+                  onClick={() => fill({ text: "", intent: "wonder", ask: true })}
+                >
+                  I'll type my own question
+                </button>
+              </>
+            ) : null}
+            {open === "quiz"
+              ? QUIZ_COUNTS.map((count) => (
+                  <button
+                    key={count}
+                    type="button"
+                    role="menuitem"
+                    disabled={disabled}
+                    onClick={() =>
+                      fill({
+                        text: quizFillLine(count),
+                        intent: "check",
+                      })
+                    }
+                  >
+                    {count === 1 ? "1 question" : `${count} questions`}
+                  </button>
+                ))
+              : null}
+            {open === "deeper"
+              ? deeperGoals.map((goal) => (
+                  <button
+                    key={goal.id}
+                    type="button"
+                    role="menuitem"
+                    disabled={disabled}
+                    onClick={() =>
+                      fill({
+                        text: `I want to get deeper on ${goal.text}`,
+                        intent: "deeper",
+                        itemId: goal.id,
+                      })
+                    }
+                  >
+                    {goal.text}
+                  </button>
+                ))
+              : null}
+            {open === "help"
+              ? HELP_LINES.map((line) => (
+                  <button
+                    key={line.intent}
+                    type="button"
+                    role="menuitem"
+                    disabled={disabled}
+                    onClick={() => fill({ text: line.label, intent: line.intent })}
+                  >
+                    {line.label}
+                  </button>
+                ))
+              : null}
+            {open === "understand"
+              ? understand.map((line) => (
+                  <button
+                    key={line}
+                    type="button"
+                    role="menuitem"
+                    disabled={disabled}
+                    onClick={() => fill({ text: line, intent: "again" })}
+                  >
+                    {line}
+                  </button>
+                ))
+              : null}
+          </div>,
+          document.body,
+        )
+      : null;
+
   return (
     <div className="il-composer-pills" ref={rootRef}>
-      {open ? (
-        <div className="il-composer-menu" role="menu" aria-label={menuLabel(open)}>
-          {open === "curious" ? (
-            <>
-              {questions.map((question) => (
-                <button
-                  key={question}
-                  type="button"
-                  role="menuitem"
-                  disabled={disabled}
-                  onClick={() => fill({ text: question, intent: "wonder" })}
-                >
-                  {question}
-                </button>
-              ))}
-              <button
-                type="button"
-                role="menuitem"
-                disabled={disabled}
-                onClick={() => fill({ text: "Tell me a fun fact about this", intent: "wonder" })}
-              >
-                Tell me a fun fact about this
-              </button>
-              <button
-                type="button"
-                role="menuitem"
-                className="il-composer-own"
-                disabled={disabled}
-                onClick={() => fill({ text: "", intent: "wonder", ask: true })}
-              >
-                I'll type my own question
-              </button>
-            </>
-          ) : null}
-          {open === "quiz"
-            ? goals.map((goal) => (
-                <button
-                  key={goal.id}
-                  type="button"
-                  role="menuitem"
-                  disabled={disabled}
-                  onClick={() =>
-                    fill({
-                      text: `Quiz me on ${shortOutcome(goal.text)}`,
-                      intent: "check",
-                      itemId: goal.id,
-                    })
-                  }
-                >
-                  {shortOutcome(goal.text)}
-                </button>
-              ))
-            : null}
-          {open === "deeper"
-            ? deeperGoals.map((goal) => (
-                <button
-                  key={goal.id}
-                  type="button"
-                  role="menuitem"
-                  disabled={disabled}
-                  onClick={() =>
-                    fill({
-                      text: `I want to get deeper on ${shortOutcome(goal.text)}`,
-                      intent: "deeper",
-                      itemId: goal.id,
-                    })
-                  }
-                >
-                  {shortOutcome(goal.text)}
-                </button>
-              ))
-            : null}
-          {open === "help"
-            ? HELP_LINES.map((line) => (
-                <button
-                  key={line.intent}
-                  type="button"
-                  role="menuitem"
-                  disabled={disabled}
-                  onClick={() => fill({ text: line.label, intent: line.intent })}
-                >
-                  {line.label}
-                </button>
-              ))
-            : null}
-        </div>
-      ) : null}
+      {menu}
       <div className="il-always">
         <button
           type="button"
@@ -204,6 +281,17 @@ export function ComposerPills({
           Help
           <MenuCaret />
         </button>
+        <button
+          type="button"
+          className={open === "understand" ? "is-open" : undefined}
+          disabled={disabled}
+          aria-expanded={open === "understand"}
+          aria-haspopup="menu"
+          onClick={() => setOpen((current) => (current === "understand" ? null : "understand"))}
+        >
+          Help me understand
+          <MenuCaret />
+        </button>
       </div>
     </div>
   );
@@ -221,5 +309,6 @@ function menuLabel(open: MenuId): string {
   if (open === "curious") return "I'm curious";
   if (open === "quiz") return "Quiz me";
   if (open === "deeper") return "Get deeper";
+  if (open === "understand") return "Help me understand";
   return "Help";
 }

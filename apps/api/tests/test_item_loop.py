@@ -1093,3 +1093,109 @@ def test_a_later_wonder_is_offered_even_when_the_tutor_omits_seen_wonder() -> No
         assert any(button["intent"] == "save_wonder" for button in decided["items"]["buttons"])
     finally:
         _wipe_zz()
+
+
+def test_quiz_length_keeps_unique_questions_on_the_same_subject() -> None:
+    _wipe_zz()
+    storm = _storm()
+    _clear_progress(storm.id)
+    course_id, node_id = _ready("zz-item-quiz-length")
+    try:
+        session_id = _open(course_id, node_id)["id"]
+        _speak(session_id)
+        _turn(session_id, "Quiz me with 3 questions", "ql-1", intent="check")
+        prompt = client.get(f"/kc/tutor/sessions/{session_id}/prompt")
+        assert prompt.status_code == 200, prompt.text
+        assert "3 unique question" in prompt.json()["system_prompt"]
+        first_question = "What happens when the bell is paired with food?"
+        first = _decide(
+            session_id,
+            "ql-1",
+            "Here is a quick check.",
+            {
+                "reply": "Here is a quick check.",
+                "quick_check": _check("g2", "recall", first_question, "The bell comes to cause the response"),
+            },
+        )
+        check = first["items"]["open_check"]
+        assert check["question"] == first_question
+        picked = check["options"].index("The bell comes to cause the response")
+        _turn(session_id, "The bell comes to cause the response", "ql-2", check_id=check["id"], choice_index=picked, sureness="pretty_sure")
+        after = client.get(f"/kc/tutor/sessions/{session_id}/prompt")
+        assert "2 unique question" in after.json()["system_prompt"]
+        second_question = "Why does the bell start to cause drooling?"
+        second = _decide(
+            session_id,
+            "ql-2",
+            "You got the check. Here is another.",
+            {
+                "reply": "You got the check. Here is another.",
+                "quick_check": _check("g2", "best_explanation", second_question, "The bell comes to cause the response"),
+            },
+        )
+        assert second["items"]["open_check"]["question"] == second_question
+        picked_two = second["items"]["open_check"]["options"].index("The bell comes to cause the response")
+        _turn(
+            session_id,
+            "The bell comes to cause the response",
+            "ql-3",
+            check_id=second["items"]["open_check"]["id"],
+            choice_index=picked_two,
+            sureness="pretty_sure",
+        )
+        duplicate = _decide(
+            session_id,
+            "ql-3",
+            "You got the check. Here is another.",
+            {
+                "reply": "You got the check. Here is another.",
+                "quick_check": _check("g2", "recall", first_question, "The bell comes to cause the response"),
+            },
+        )
+        assert "open_check" not in duplicate["items"]
+        _turn(session_id, "Quiz me with 3 questions", "ql-4", intent="check")
+        third_question = "What is the conditioned stimulus in this example?"
+        third = _decide(
+            session_id,
+            "ql-4",
+            "Here is a fresh check.",
+            {
+                "reply": "Here is a fresh check.",
+                "quick_check": _check("g1", "recall", third_question, "The bell comes to cause the response"),
+            },
+        )
+        assert third["items"]["open_check"]["question"] == third_question
+    finally:
+        _wipe_zz()
+
+
+def test_goals_lesson_overlay_changes_the_next_tutor_prompt() -> None:
+    _wipe_zz()
+    storm = _storm()
+    _clear_progress(storm.id)
+    course_id, node_id = _ready("zz-item-overlay")
+    try:
+        session_id = _open(course_id, node_id)["id"]
+        _speak(session_id)
+        before = client.get(f"/kc/tutor/sessions/{session_id}/prompt").json()["system_prompt"]
+        assert "Explanation depth 4 of 5" in before
+        saved = client.put(
+            f"/kc/tutor/sessions/{session_id}/overlay",
+            json={
+                "child": {"response_length": "bite_sized"},
+                "blocks": {"explanation": {"explanation_depth": 5, "check_in_prompt_style": "brief_ready_check"}},
+                "overarching": {"stay_on_course": "exploratory", "encouragement_style": "minimal"},
+            },
+        )
+        assert saved.status_code == 200, saved.text
+        assert saved.json()["recipe"] == "item_walk"
+        assert saved.json()["session_overlay"]["blocks"]["explanation"]["explanation_depth"] == 5
+        after = client.get(f"/kc/tutor/sessions/{session_id}/prompt").json()["system_prompt"]
+        assert "Keep response length bite-sized" in after
+        assert "Explanation depth 5 of 5" in after
+        assert "you may follow it for a turn" in after
+        assert "stay quiet about the praise" in after
+        assert "ask if they are ready to go on" in after
+        assert "Explanation depth 4 of 5" not in after
+    finally:
+        _wipe_zz()

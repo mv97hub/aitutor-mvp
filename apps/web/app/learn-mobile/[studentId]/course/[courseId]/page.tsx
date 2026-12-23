@@ -106,6 +106,8 @@ export default async function MobileCourseTutorPage({
       tutor={tutorForSession(tutorProfiles, session, learner?.preferred_tutor_profile_id)}
       model={explicitKcModel(query.model) || kcModel(learner?.tutor_model || learner?.child_profile?.tutor_model)}
       coursePathHref={learnMobileCoursePath(studentId, courseId)}
+      learner={learner}
+      course={course}
     />
   );
 }

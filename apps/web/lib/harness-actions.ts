@@ -18,6 +18,7 @@ export const GOALS_ALWAYS_BUTTONS = [
   { label: "Quiz me", intent: "check" },
   { label: "Get deeper", intent: "deeper" },
   { label: "Help", intent: "again" },
+  { label: "Help me understand", intent: "again" },
   { label: "Say it another way", intent: "again" },
   { label: "Show an example", intent: "example" },
   { label: "I'm stuck", intent: "stuck" },
@@ -81,10 +82,13 @@ function goalsActions(session: HarnessSession): {
       .map((button) => button.label),
     ...GOALS_ALWAYS_BUTTONS.map((button) => button.label),
     ...curiousQuestions("", items.goals ?? [], items.buttons ?? []),
+    "Quiz me with 1 question",
+    "Quiz me with 3 questions",
+    "Quiz me with 5 questions",
   ];
   for (const goal of items.goals ?? []) {
     buttons.push(`Quiz me on ${shortOutcome(goal.text)}`);
-    if (canStillGoDeeper(goal)) buttons.push(`I want to get deeper on ${shortOutcome(goal.text)}`);
+    if (canStillGoDeeper(goal)) buttons.push(`I want to get deeper on ${goal.text}`);
     if (canGoDeeper(goal, items.finish_depth)) buttons.push(`Get deeper: ${goal.text}`);
     const next = moveOnTarget(items.goals ?? [], items.finish_depth, goal.id);
     const nextGoal = (items.goals ?? []).find((row) => row.id === next?.id);

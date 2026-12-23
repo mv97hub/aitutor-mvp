@@ -46,10 +46,22 @@ _INTENTS = {
 _BUTTON_INTENTS = {"check", "example", "deeper", "again", "wonder", "continue"}
 _NAMED_BUTTON_INTENTS = {"check", "deeper", "again"}
 _MAX_BUTTONS = 4
+_QUIZ_COUNT = re.compile(r"\b([135])\s+questions?\b", re.I)
 
 
 def _norm(text: object) -> str:
     return _SPACE.sub(" ", str(text or "")).strip().casefold()
+
+
+def quiz_request_count(answer: str, intent: str) -> int:
+    if intent != "check":
+        return 0
+    match = _QUIZ_COUNT.search(str(answer or ""))
+    if match:
+        return int(match.group(1))
+    if _norm(answer).startswith("quiz me"):
+        return 1
+    return 0
 
 
 def _contains(haystack: str, needle: str) -> bool:
@@ -482,7 +494,7 @@ def item_prompt_for(db: Session, session: KcSession, pending_answer: str = "") -
         opening=opening,
         intent=str(state.get("last_intent") or ""),
         last_check=last_check,
-        notes=steering_notes(state, spec, done_rule_of(goal)),
+        notes=[*steering_notes(state, spec, done_rule_of(goal)), *overlay_lesson_notes(session, profile)],
         wonders=wonders,
         spec=spec,
         remember=remember_lines(db, student, goal, node, session, state, wonders),
@@ -495,6 +507,50 @@ def item_prompt_for(db: Session, session: KcSession, pending_answer: str = "") -
     bundle["model"] = tutor_model
     del overlay_tutor_config
     return bundle
+
+
+def overlay_lesson_notes(session: KcSession, profile) -> list[str]:
+    """This chat's depth and teaching levers, for the next goals-lesson turn."""
+    from app.kc_prompt import _explanation_depth_line
+    from app.session_overlay import overlay_tutor_config
+    from app.tutor_profile import effective_kc_tutor_config
+
+    overlay = session.session_overlay if isinstance(session.session_overlay, dict) else None
+    cfg = overlay_tutor_config(effective_kc_tutor_config(profile), overlay or {})
+    blocks = cfg.get("blocks") if isinstance(cfg.get("blocks"), dict) else {}
+    explanation = blocks.get("explanation") if isinstance(blocks.get("explanation"), dict) else {}
+    try:
+        depth = int(explanation.get("explanation_depth", 4) or 4)
+    except (TypeError, ValueError):
+        depth = 4
+    depth = min(5, max(1, depth))
+    notes = [_explanation_depth_line(depth)]
+    over = cfg.get("overarching") if isinstance(cfg.get("overarching"), dict) else {}
+    stay = str(over.get("stay_on_course") or "brief_answer_then_return")
+    praise = str(over.get("encouragement_style") or "process_praise")
+    check_in = str(explanation.get("check_in_prompt_style") or "questions_or_elaborate")
+    stay_lines = {
+        "strict": "Stay on this lesson. Do not follow a side question.",
+        "brief_answer_then_return": "If the child asks a side question, answer briefly and return to the lesson.",
+        "exploratory": "If the child asks a side question, you may follow it for a turn, then return to the lesson.",
+    }
+    praise_lines = {
+        "process_praise": "When the child does well, name the move they made.",
+        "matter_of_fact_confirm": "When the child does well, confirm it plainly.",
+        "minimal": "When the child does well, stay quiet about the praise.",
+    }
+    check_lines = {
+        "questions_or_elaborate": "Before you finish an explanation, ask if they have questions or want more.",
+        "curiosity_invitation": "Before you finish an explanation, ask what they wonder.",
+        "brief_ready_check": "Before you finish an explanation, ask if they are ready to go on.",
+    }
+    if stay in stay_lines:
+        notes.append(stay_lines[stay])
+    if praise in praise_lines:
+        notes.append(praise_lines[praise])
+    if check_in in check_lines:
+        notes.append(check_lines[check_in])
+    return notes
 
 
 def _answered_checks_for(state: dict, goal_id: str) -> list[dict]:
@@ -568,6 +624,11 @@ def steering_notes(state: dict, spec: dict, rule: dict) -> list[str]:
         last = max(answered_all, key=lambda item: int(item.get("answered_seq") or 0))
         if last.get("sureness") == "certain" and last.get("correct") is False:
             notes.append("The child was certain and wrong. Be kind, and ask how they know.")
+    left = int(state.get("quiz_left") or 0)
+    if left > 0:
+        notes.append(
+            f"The child asked for quiz questions on this subject. {left} unique question(s) still need to be asked. Each question must be new and stay on this subject. After a marked check, if questions remain, attach the next unique check."
+        )
     if int(state.get("wonder_turns_used") or 0) >= int(rule.get("wonder_turns") or 2):
         notes.append("The curiosity budget is used. Save new side questions to the Wonder Jar.")
     if int(state.get("child_turns") or 0) >= int(rule.get("turn_box") or 30):
@@ -631,6 +692,8 @@ def validate_quick_check(raw: object, reply: str, state: dict, spec: dict, earli
     if len({_norm(option) for option in options}) != len(options):
         return None
     if any("all of the above" in _norm(option) or "none of the above" in _norm(option) for option in options):
+        return None
+    if any(_norm(question) == _norm(text) for text in earlier_texts):
         return None
     try:
         correct_index = int(raw.get("correct_index"))
@@ -924,6 +987,13 @@ def item_turn(db: Session, session: KcSession, body: dict) -> dict:
     check_id = str(body.get("check_id") or "")
     choice_index = body.get("choice_index")
     answering_check = bool(check_id and check_id == state.get("open_check_id") and isinstance(choice_index, int))
+    quiz_count = quiz_request_count(answer, intent)
+    if quiz_count:
+        state["quiz_left"] = quiz_count
+    elif answering_check and int(state.get("quiz_left") or 0) > 0:
+        state["last_intent"] = "check"
+    elif not answering_check:
+        state["quiz_left"] = 0
     if answering_check:
         marked = mark_check(state, check_id, choice_index, str(body.get("sureness") or ""), stored.seq)
         _insert_evidence(db, session, marked["rows"])
@@ -1138,7 +1208,7 @@ def apply_item_decision(db: Session, session: KcSession, body: dict) -> dict:
         intent_now = str(state.get("last_intent") or "")
         if valid is not None and intent_now in {"deeper", "move_on", "again", "stuck"}:
             valid = None
-        if valid is not None:
+        if valid is not None and int(state.get("quiz_left") or 0) <= 0:
             goal_id = str((valid.get("item_ids") or [""])[0])
             answered = _answered_checks_for(state, goal_id)
             last_depth = str((answered[-1].get("depth") if answered else "") or "basic")
@@ -1174,6 +1244,9 @@ def apply_item_decision(db: Session, session: KcSession, body: dict) -> dict:
                 "void_reason": "",
             }
             state["open_check_id"] = check_id
+            left = int(state.get("quiz_left") or 0)
+            if left > 0:
+                state["quiz_left"] = left - 1
 
     reading = effective_child_profile(student).get("reading_level") or ""
     buttons = validate_buttons(decision.get("suggestions"), state, spec, reading)
