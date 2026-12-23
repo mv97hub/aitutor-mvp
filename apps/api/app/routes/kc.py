@@ -323,6 +323,7 @@ class TurnIn(BaseModel):
     revision: int | None = None
     intent: str | None = None
     item_id: str | None = None
+    depth: str | None = None
     check_id: str | None = None
     choice_index: int | None = None
     sureness: str | None = None
@@ -1135,6 +1136,7 @@ def post_tutor_turn(session_id: uuid.UUID, body: TurnIn, db: Session = Depends(g
         body.check_id,
         body.choice_index,
         body.sureness,
+        body.depth,
     )
 
 

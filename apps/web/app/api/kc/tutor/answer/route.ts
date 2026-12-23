@@ -202,6 +202,7 @@ export async function POST(req: Request) {
     revision?: number;
     intent?: string;
     itemId?: string;
+    depth?: string;
     checkId?: string;
     choiceIndex?: number;
     sureness?: string;
@@ -245,6 +246,7 @@ export async function POST(req: Request) {
         ...(turnId ? { turn_id: turnId, revision } : {}),
         ...(typeof body.intent === "string" ? { intent: body.intent } : {}),
         ...(typeof body.itemId === "string" ? { item_id: body.itemId } : {}),
+        ...(typeof body.depth === "string" ? { depth: body.depth } : {}),
         ...(typeof body.checkId === "string" ? { check_id: body.checkId } : {}),
         ...(typeof body.choiceIndex === "number" ? { choice_index: body.choiceIndex } : {}),
         ...(typeof body.sureness === "string" ? { sureness: body.sureness } : {}),

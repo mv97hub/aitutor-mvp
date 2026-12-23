@@ -1278,3 +1278,36 @@ def test_checked_diagram_is_stored_and_a_quiz_or_bad_figure_is_dropped() -> None
         assert "diagram" not in marked["messages"][-1]
     finally:
         _wipe_zz()
+
+
+def test_help_me_reach_a_level_asks_the_tutor_to_teach_and_check_it() -> None:
+    _wipe_zz()
+    try:
+        course_id, node_id = _ready("zz-reach-level")
+        session_id = _open(course_id, node_id)["id"]
+        _speak(session_id)
+        reached = _turn(
+            session_id,
+            "Help me reach Deeper on Pairing a signal with the unconditioned stimulus",
+            "reach-1",
+            intent="deeper",
+            item_id="g2",
+            depth="deeper",
+        )
+        prompt = reached["system_prompt"]
+        assert "The child asked to reach Deeper" in prompt
+        assert "Teach the Deeper layer" in prompt
+        assert "then check that understanding" in prompt
+        _decide(session_id, "reach-1", "Here is the broader pairing picture.", {"reply": "Here is the broader pairing picture.", "item_ids": ["g2"]})
+        typed = _turn(
+            session_id,
+            "Help me reach Expert on Pairing a signal with the unconditioned stimulus",
+            "reach-2",
+            item_id="g2",
+        )
+        assert "The child asked to reach Expert" in typed["system_prompt"]
+        _decide(session_id, "reach-2", "Here is a wider use of pairing.", {"reply": "Here is a wider use of pairing.", "item_ids": ["g2"]})
+        ordinary = _turn(session_id, "I want to get deeper on pairing.", "reach-3", intent="deeper", item_id="g2")
+        assert "Teach more of the next layer" in ordinary["system_prompt"]
+    finally:
+        _wipe_zz()

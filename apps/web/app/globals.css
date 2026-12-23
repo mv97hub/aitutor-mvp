@@ -9732,21 +9732,37 @@ textarea.lib-comment-box:disabled,
   grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 0.22rem;
 }
-.il-depth-bar span {
+.il-depth-bar button {
   display: block;
+  width: 100%;
   padding: 0.14rem 0.15rem;
   border: 1px solid var(--line);
   border-radius: 0.35rem;
   background: #f4eee4;
   color: var(--ink-soft);
+  font: inherit;
   font-size: 0.7rem;
   font-weight: 700;
   text-align: center;
+  cursor: pointer;
 }
-.il-depth-bar span.is-filled {
+.il-depth-bar button.is-filled {
   background: #d7efe4;
   border-color: #0f6e6b;
   color: #0b3d3b;
+}
+.il-depth-bar button.is-current {
+  box-shadow: 0 0 0 2px #0f6e6b;
+}
+.il-depth-bar button.is-ready {
+  background: #fff;
+  border-color: #0f6e6b;
+  color: #0b3d3b;
+}
+.il-level-note {
+  list-style: none;
+  color: var(--ink-soft);
+  font-size: 0.8rem;
 }
 .il-finish-depth { margin: 0; color: var(--ink-soft); font-size: 0.9rem; }
 .il-go-deeper { justify-self: start; }
