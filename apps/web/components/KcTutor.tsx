@@ -495,15 +495,24 @@ export function KcTutor({
       }
       const nextModel = kcModel(draft.model);
       setSettingsOpen(false);
-      router.push(
-        tutorPath({
-          student: studentId,
-          course: courseId,
-          kc: session ? undefined : kcId,
-          session: session?.id,
-          model: nextModel,
-        }),
-      );
+      if (learnMode && studentId && courseId) {
+        const stageKc = session?.kc_id || kcId;
+        let next = stageKc
+          ? learnStagePath("/learn", studentId, courseId, stageKc, session?.id)
+          : learnCoursePath(studentId, courseId);
+        if (nextModel) next += `${next.includes("?") ? "&" : "?"}model=${encodeURIComponent(nextModel)}`;
+        router.push(next);
+      } else {
+        router.push(
+          tutorPath({
+            student: studentId,
+            course: courseId,
+            kc: session ? undefined : kcId,
+            session: session?.id,
+            model: nextModel,
+          }),
+        );
+      }
       router.refresh();
     } catch (err) {
       setSettingsNotice(err instanceof Error ? err.message : "Could not save those settings.");
@@ -901,6 +910,15 @@ export function KcTutor({
               />
               <WonderJar items={session.items} />
               <ProgressCard items={session.items} />
+              <SessionPanels
+                progress={liveProgress ?? progress}
+                course={course}
+                session={session}
+                learner={learner}
+                tutorConfig={"kc_tutor_config" in activeTutor ? activeTutor.kc_tutor_config : undefined}
+                onSaved={() => router.refresh()}
+                settingsOnly
+              />
               <button type="button" onClick={openSettings}>
                 Tutor settings
               </button>

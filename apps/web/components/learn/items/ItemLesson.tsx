@@ -1,11 +1,10 @@
 "use client";
 
-import { useEffect, useRef, useState, type FormEvent } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type FormEvent } from "react";
 
 import { ComposerPills, type ComposerFill } from "@/components/learn/items/ComposerPills";
 import { GoalLine } from "@/components/learn/items/GoalLine";
 import { QuickCheckCard } from "@/components/learn/items/QuickCheckCard";
-import { ReplyButtons } from "@/components/learn/items/ReplyButtons";
 import { TopicComplete } from "@/components/learn/items/TopicComplete";
 import { ListenButton } from "@/components/learn/speech/ListenButton";
 import { VoiceComposerControls } from "@/components/learn/speech/VoiceComposerControls";
@@ -17,17 +16,13 @@ import {
   SURENESS_SPEECH,
   handsFreeLessonSpeech,
   quickCheckSpeech,
-  replyButtonLabel,
 } from "@/lib/item-voice";
 import type { KcTutorSession } from "@/lib/kc";
 import {
   answeredCheckCard,
-  asksForQuestion,
   canGoDeeper,
-  decisionButtons,
   isPlaceholderQuestion,
   lessonThread,
-  shortOutcome,
   type KcItemGoal,
 } from "@/lib/kc-items";
 import { spokenChoiceIndex } from "@/lib/spoken-choice";
@@ -67,6 +62,7 @@ export function ItemLesson({
   const deeperSent = useRef("");
   const moveOnSent = useRef("");
   const answerRef = useRef<HTMLTextAreaElement>(null);
+  const lessonRef = useRef<HTMLDivElement>(null);
   const draftValueRef = useRef("");
   const lastAutoPlayedId = useRef("");
   const lastSurenessCheckId = useRef("");
@@ -125,8 +121,6 @@ export function ItemLesson({
   }, [live.id, live.needs_speech, live.revision, model, onSession]);
 
   const lastAssistant = [...live.messages].reverse().find((message) => message.role === "assistant");
-  const outsideButtons = items ? decisionButtons(items.buttons) : [];
-  const showReplies = Boolean(items && lastAssistant && live.status !== "completed" && !items.open_check && !busy && outsideButtons.length);
 
   useEffect(() => {
     if (!learnMode || voiceSuspended || !speech.ttsAvailable) return;
@@ -137,7 +131,7 @@ export function ItemLesson({
     const text = speech.handsFree
       ? handsFreeLessonSpeech({
           reply: lastAssistant.content,
-          buttons: showReplies ? outsideButtons : [],
+          buttons: [],
           openCheck: items?.open_check ?? null,
         })
       : lastAssistant.content;
@@ -155,13 +149,11 @@ export function ItemLesson({
     });
   }, [
     items?.open_check,
-    outsideButtons.map((button) => button.id).join(","),
     lastAssistant,
     learnMode,
     live.course_id,
     live.id,
     live.student_id,
-    showReplies,
     speech.autoPlayReplies,
     speech.handsFree,
     speech.speed,
@@ -264,15 +256,6 @@ export function ItemLesson({
     answerRef.current?.focus();
   }
 
-  function pickReply(button: NonNullable<KcTutorSession["items"]>["buttons"][number]) {
-    if (asksForQuestion(button)) {
-      setAskOpen(true);
-      setDraft("");
-      return;
-    }
-    void send(button.label, { intent: button.intent, itemId: button.item_id || undefined });
-  }
-
   function handleSpoken(text: string) {
     const spoken = text.trim();
     if (!spoken) return;
@@ -295,15 +278,6 @@ export function ItemLesson({
           void send(choice, { checkId: openCheck.id, choiceIndex: checkPick, sureness: sureness.id });
           return;
         }
-      }
-    }
-    if (showReplies && outsideButtons.length) {
-      const labels = outsideButtons.map((button) => replyButtonLabel(button));
-      const buttonAt = spokenChoiceIndex(spoken, labels);
-      const button = buttonAt !== null ? outsideButtons[buttonAt] : null;
-      if (button) {
-        pickReply(button);
-        return;
       }
     }
     void send(spoken);
@@ -355,9 +329,16 @@ export function ItemLesson({
   const answeredCheck = items?.open_check ? null : answeredCheckCard(items?.last_check);
   const waiting = busy && !live.needs_speech;
   const voiceOn = learnMode && !voiceSuspended;
+  const lastMessageId = live.messages.at(-1)?.id ?? "";
+
+  useLayoutEffect(() => {
+    const node = lessonRef.current;
+    if (!node) return;
+    node.scrollTop = node.scrollHeight;
+  }, [lastMessageId, live.messages.length, waiting, items?.open_check?.id, items?.notes?.length]);
 
   return (
-    <div className="il-lesson">
+    <div className="il-lesson" ref={lessonRef}>
       {error ? (
         <p className="banner" role="alert">
           {error}
@@ -437,14 +418,6 @@ export function ItemLesson({
             The tutor is thinking…
           </p>
         ) : null}
-        {showReplies && items ? (
-          <ReplyButtons
-            buttons={outsideButtons}
-            goals={items.goals}
-            disabled={busy}
-            onPick={pickReply}
-          />
-        ) : null}
       </div>
       {items?.ready_to_close && live.status !== "completed" ? (
         <div className="il-finish-bar">
@@ -463,7 +436,7 @@ export function ItemLesson({
                 disabled={busy}
                 onClick={() =>
                   fillComposer({
-                    text: `I want to get deeper on ${shortOutcome(goal.text)}`,
+                    text: `I want to get deeper on ${goal.text}`,
                     intent: "deeper",
                     itemId: goal.id,
                   })

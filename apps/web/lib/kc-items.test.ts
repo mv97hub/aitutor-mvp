@@ -16,7 +16,9 @@ import {
   moveOnTarget,
   componentDepthLabel,
   depthReachedLabel,
+  quizFillLine,
   shortOutcome,
+  understandLines,
   courseHeaderCounts,
   finishDepthHint,
   finishDepthLabel,
@@ -148,6 +150,13 @@ test("learner lesson settings, phone goals, and the course creator stay usable",
   const learnRail = tutor.indexOf('id="learn-session-sheet"');
   assert.ok(settingsAt > learnRail);
   assert.match(tutor, /Tutor settings/);
+  assert.match(tutor, /learnStagePath\("\/learn"/);
+  assert.match(tutor, /settingsOnly/);
+  const saveAt = tutor.indexOf("async function saveSettings");
+  const saveFn = tutor.slice(saveAt, tutor.indexOf("const components", saveAt));
+  assert.match(saveFn, /if \(learnMode && studentId && courseId\)/);
+  assert.match(saveFn, /learnStagePath/);
+  assert.equal(saveFn.includes("tutorPath") && saveFn.indexOf("learnMode") < saveFn.indexOf("tutorPath"), true);
   assert.match(tutor, /<GoalsStrip items=\{session\.items\} \/>/);
   assert.match(tutor, /Key success and progress/);
   assert.match(css, /\.il-learn-phone-goals \{ display: none; \}/);
@@ -169,9 +178,8 @@ test("learner lesson settings, phone goals, and the course creator stay usable",
 });
 
 
-test("the child screen shows key success, reply buttons, and the wonder offer", () => {
+test("the child screen shows key success and composer suggestions", () => {
   const panel = readFileSync(join(webRoot, "components/learn/items/GoalsPanel.tsx"), "utf8");
-  const replies = readFileSync(join(webRoot, "components/learn/items/ReplyButtons.tsx"), "utf8");
   const lesson = readFileSync(join(webRoot, "components/learn/items/ItemLesson.tsx"), "utf8");
   const finish = readFileSync(join(webRoot, "components/learn/items/TopicComplete.tsx"), "utf8");
   const pills = readFileSync(join(webRoot, "components/learn/items/ComposerPills.tsx"), "utf8");
@@ -180,28 +188,34 @@ test("the child screen shows key success, reply buttons, and the wonder offer", 
   assert.match(panel, /Key success/);
   assert.doesNotMatch(panel, /Learning goals/);
   assert.doesNotMatch(panel, /key_items/);
-  assert.match(replies, /What next\? Pick one, or just type\./);
-  assert.match(replies, /il-reply-outcome/);
-  assert.match(replies, /replyButtonLabel/);
-  assert.match(replies, /replySubtitle/);
-  assert.match(lesson, /<ReplyButtons/);
+  assert.doesNotMatch(lesson, /ReplyButtons/);
+  assert.doesNotMatch(lesson, /What next\? Pick one, or just type\./);
   assert.match(lesson, /<ComposerPills/);
+  assert.match(lesson, /<QuickCheckCard/);
+  assert.match(lesson, /node\.scrollTop = node\.scrollHeight/);
+  assert.match(lesson, /ref=\{lessonRef\}/);
   assert.match(lesson, /goals=\{items\.goals\}/);
   assert.match(lesson, /What's your question\?/);
   assert.match(lesson, /The tutor is thinking/);
-  assert.match(lesson, /asksForQuestion\(button\)/);
   assert.match(lesson, /event\.key === "Enter" && !event\.shiftKey/);
   assert.match(pills, /I'm curious/);
   assert.match(pills, /Quiz me/);
   assert.match(pills, /Get deeper/);
   assert.match(pills, /Help/);
+  assert.match(pills, /Help me understand/);
   assert.match(pills, /▾/);
   assert.match(pills, /il-menu-caret/);
   assert.match(pills, /Tell me a fun fact about this/);
   assert.match(pills, /I'll type my own question/);
   assert.match(pills, /Say it another way/);
-  assert.match(css, /\.il-composer-menu \{[\s\S]*max-height: 14rem;/);
-  assert.doesNotMatch(css, /\.il-composer-menu \{[\s\S]*position: absolute;/);
+  assert.match(pills, /1 question/);
+  assert.match(pills, /\$\{count\} questions/);
+  assert.match(pills, /QUIZ_COUNTS = \[1, 3, 5\]/);
+  assert.match(pills, /goal\.text/);
+  assert.match(pills, /createPortal/);
+  assert.doesNotMatch(pills, /scrollIntoView/);
+  assert.match(css, /\.il-composer-menu \{[\s\S]*position: fixed;/);
+  assert.match(css, /\.il-composer-menu \{[\s\S]*z-index: 70;/);
   assert.match(panel, /il-depth-bar/);
   assert.match(panel, /DEPTH_BLOCKS/);
   assert.match(finish, /howOutcomeWasMet/);
@@ -218,6 +232,20 @@ test("the child screen shows key success, reply buttons, and the wonder offer", 
   assert.doesNotMatch(panel, /Move on/);
   assert.match(panel, /Finish depth met/);
   assert.equal(shortOutcome("Name the four parts of classical conditioning in an example."), "the four parts of classical conditioning");
+  assert.equal(quizFillLine(1), "Quiz me with 1 question");
+  assert.equal(quizFillLine(3), "Quiz me with 3 questions");
+  assert.equal(quizFillLine(5), "Quiz me with 5 questions");
+  assert.deepEqual(
+    understandLines("How can a sound make a dog's mouth water?", [
+      { text: "Name the four parts of classical conditioning in an example." },
+      { text: "Explain how a signal that meant nothing comes to cause a response." },
+    ]),
+    [
+      "Help me understand this topic: How can a sound make a dog's mouth water",
+      "Help me understand: Name the four parts of classical conditioning in an example.",
+      "Help me understand: Explain how a signal that meant nothing comes to cause a response.",
+    ],
+  );
   assert.equal(depthBlocksReached("basic"), 1);
   assert.equal(depthBlocksReached("deeper"), 2);
   assert.equal(depthBlocksReached("expert"), 3);
@@ -252,6 +280,12 @@ test("the child screen shows key success, reply buttons, and the wonder offer", 
   assert.match(strip, /depthReachedLabel/);
   assert.match(mobile, /learn-mobile-key-success-sheet/);
   assert.match(mobile, /Key success and progress/);
+  assert.match(mobile, /<SessionPanels/);
+  assert.match(mobile, /settingsOnly/);
+  const panels = readFileSync(join(webRoot, "components/learn/SessionPanels.tsx"), "utf8");
+  assert.match(panels, /How deep/);
+  assert.match(panels, /item_walk/);
+  assert.match(panels, /settingsOnly/);
   assert.match(tutor, /learn-session-close/);
   assert.match(css, /\.learn-session-rail \.il-panel \{ position: static;/);
   assert.match(css, /learn-course\.is-session \.learn-session-rail \{[\s\S]*position: fixed;/);
@@ -307,6 +341,8 @@ test("goals lesson scrolls inside the clipped lesson shell", () => {
   assert.match(rule, /-webkit-overflow-scrolling:\s*touch/);
   const tutor = readFileSync(join(webRoot, "components/KcTutor.tsx"), "utf8");
   const mobile = readFileSync(join(webRoot, "components/learn/LearnMobileTutor.tsx"), "utf8");
+  const lesson = readFileSync(join(webRoot, "components/learn/items/ItemLesson.tsx"), "utf8");
   assert.match(tutor, /<ItemLesson/);
   assert.match(mobile, /<ItemLesson/);
+  assert.match(lesson, /node\.scrollTop = node\.scrollHeight/);
 });

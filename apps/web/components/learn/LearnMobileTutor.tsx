@@ -14,11 +14,12 @@ import { ProgressCard } from "@/components/learn/items/ProgressCard";
 import { WonderJar } from "@/components/learn/items/WonderJar";
 import { LearnQuestPanel, type TutorMood } from "@/components/learn/LearnQuestPanel";
 import { UnitGuidebookDrawer } from "@/components/learn/path/UnitGuidebookDrawer";
-import type { KcProgress, KcTutorSession } from "@/lib/kc";
+import { SessionPanels } from "@/components/learn/SessionPanels";
+import type { KcProgress, KcTutorCourse, KcTutorSession } from "@/lib/kc";
 import type { KcItemGoal } from "@/lib/kc-items";
 import { friendlyStrength, STAR_TOOLTIP, stageBarPercent, topicStars } from "@/lib/learn";
 import { learnMobileCoursePath, learnMobileHome, nextOpenTopic } from "@/lib/learn-mobile";
-import type { TutorProfile } from "@/lib/types";
+import type { Student, TutorProfile } from "@/lib/types";
 
 export function LearnMobileTutor({
   studentId,
@@ -31,6 +32,8 @@ export function LearnMobileTutor({
   tutor,
   model,
   coursePathHref,
+  learner = null,
+  course = null,
 }: {
   studentId: string;
   courseId: string;
@@ -42,6 +45,8 @@ export function LearnMobileTutor({
   tutor: TutorProfile;
   model: string;
   coursePathHref?: string;
+  learner?: Student | null;
+  course?: KcTutorCourse | null;
 }) {
   const router = useRouter();
   const [sheet, setSheet] = useState(false);
@@ -226,6 +231,15 @@ export function LearnMobileTutor({
             />
             <WonderJar items={session.items} />
             <ProgressCard items={session.items} />
+            <SessionPanels
+              progress={progress}
+              course={course}
+              session={session}
+              learner={learner}
+              tutorConfig={tutor.kc_tutor_config}
+              onSaved={() => router.refresh()}
+              settingsOnly
+            />
           </div>
         </div>
       ) : null}
