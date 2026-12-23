@@ -244,7 +244,7 @@ test("the child screen shows key success and composer suggestions", () => {
     [
       "Explain this topic: How can a sound make a dog's mouth water",
       "Explain: Name the four parts of classical conditioning in an example.",
-      "Explain: Explain how a signal that meant nothing comes to cause a response.",
+      "Explain how a signal that meant nothing comes to cause a response.",
     ],
   );
   assert.equal(depthBlocksReached("basic"), 1);

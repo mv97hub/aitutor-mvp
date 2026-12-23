@@ -417,6 +417,8 @@ function goalsTurnFields(
   if (text.startsWith("Explain this topic: ") || text.startsWith("Explain: ")) {
     return { lesson_intent: "again" };
   }
+  const explainGoal = (items.goals ?? []).find((row) => text === row.text && /^explain\b/i.test(row.text));
+  if (explainGoal) return { lesson_intent: "again", item_id: explainGoal.id };
   if (text.startsWith("Get deeper: ") || text.startsWith("Go deeper: ")) {
     const goal = (items.goals ?? []).find((row) => text === `Get deeper: ${row.text}` || text === `Go deeper: ${row.text}`);
     return { lesson_intent: "deeper", item_id: goal?.id };

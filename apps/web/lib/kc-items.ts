@@ -194,7 +194,8 @@ export function understandLines(bigQuestion: string, goals: { text: string }[]):
   if (topic) add(`Explain this topic: ${topic}`);
   for (const goal of goals) {
     if (lines.length >= 3) break;
-    add(`Explain: ${goal.text.replace(/\s+/g, " ").trim()}`);
+    const text = goal.text.replace(/\s+/g, " ").trim();
+    add(/^explain\b/i.test(text) ? text : `Explain: ${text}`);
   }
   if (lines.length < 3) add("Walk me through this topic step by step");
   return lines.slice(0, 4);
