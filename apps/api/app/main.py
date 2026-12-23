@@ -1,5 +1,6 @@
 import logging
 import re
+from contextlib import asynccontextmanager
 
 from alembic.runtime.migration import MigrationContext
 from fastapi import Depends, FastAPI, Request
@@ -10,6 +11,7 @@ from sqlalchemy.orm import Session
 
 from app.database import get_db
 from app.harness import deployed_commit
+from app.migrate import upgrade_database
 
 from app.routes.ai_safety import router as ai_safety_router
 from app.routes.blind_exam import router as blind_exam_router
@@ -27,7 +29,14 @@ from app.routes.tutor_profile import router as tutor_profile_router
 
 logger = logging.getLogger("uvicorn.error")
 
-app = FastAPI(title="AI Tutor", version="0.1.0")
+
+@asynccontextmanager
+async def lifespan(_app: FastAPI):
+    upgrade_database()
+    yield
+
+
+app = FastAPI(title="AI Tutor", version="0.1.0", lifespan=lifespan)
 app.add_middleware(
     CORSMiddleware,
     allow_origins=["*"],
