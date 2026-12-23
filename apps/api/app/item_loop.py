@@ -466,6 +466,9 @@ def item_prompt_for(db: Session, session: KcSession, pending_answer: str = "") -
     answered = [(key, check) for key, check in checks.items() if isinstance(check, dict) and check.get("answered_seq")]
     if answered:
         last_check = max(answered, key=lambda item: int(item[1].get("answered_seq") or 0))[1]
+    wonders = [row["text"] for row in __import__("app.item_wonder", fromlist=["wonders_for_open"]).wonders_for_open(db, student, goal, node)]
+    from app.item_memory import remember_lines
+
     bundle = build_tutor_prompt(
         student=student,
         profile=profile,
@@ -475,13 +478,14 @@ def item_prompt_for(db: Session, session: KcSession, pending_answer: str = "") -
         messages=messages,
         pending_answer=pending_answer,
         safety=read_ai_safety(db),
-        frozen_tutor_note=str(session.frozen_tutor_note or ""),
+        frozen_tutor_note="",
         opening=opening,
         intent=str(state.get("last_intent") or ""),
         last_check=last_check,
         notes=steering_notes(state, spec, done_rule_of(goal)),
-        wonders=[row["text"] for row in __import__("app.item_wonder", fromlist=["wonders_for_open"]).wonders_for_open(db, student, goal, node)],
+        wonders=wonders,
         spec=spec,
+        remember=remember_lines(db, student, goal, node, session, state, wonders),
     )
     bundle["recipe"] = session.recipe
     bundle["step"] = 0
@@ -974,6 +978,9 @@ def item_turn(db: Session, session: KcSession, body: dict) -> dict:
     if intent == "dispute":
         state["disputes"] = int(state.get("disputes") or 0) + 1
         state["disputed_check_id"] = _disputable(state)
+    from app.item_memory import notice_lesson
+
+    notice_lesson(db, session, spec=spec, state=state, phase="turn")
     _save(session, state)
     payload = item_session_out(db, session)
     payload.update(item_prompt_for(db, session, answer))
@@ -1101,6 +1108,9 @@ def apply_item_decision(db: Session, session: KcSession, body: dict) -> dict:
     )
     _insert_evidence(db, session, applied["rows"])
     state.setdefault("last_recorded", []).extend(applied["recorded"])
+    seen = decision.get("seen") if isinstance(decision.get("seen"), dict) else {}
+    state["help_requested_now"] = bool(seen.get("help_requested"))
+    state["revealed_now"] = [str(item) for item in (decision.get("revealed_item_ids") or []) if str(item)]
     move = str(decision.get("move") or "")
     goal_ids = {str(item.get("id") or "") for item in _outcomes(spec) if item.get("id")}
     item_ids = [str(item) for item in (decision.get("item_ids") or []) if str(item) in goal_ids]
@@ -1231,12 +1241,9 @@ def apply_item_decision(db: Session, session: KcSession, body: dict) -> dict:
     _goal_lines(state, spec, changed, stored.seq)
     if child is not None:
         state["scored_through_seq"] = child.seq
-    model = dict(session.learner_model or {})
-    notes = list(model.get("notes") or [])
-    notes.extend(state.get("learner_notes") or [])
-    model["notes"] = notes[-20:]
-    session.learner_model = model
-    flag_modified(session, "learner_model")
+    from app.item_memory import notice_lesson
+
+    notice_lesson(db, session, spec=spec, state=state, phase="decision")
     _save(session, state)
     result = item_session_out(db, session)
     result.update({"reply": reply, "passed": False, "unit_complete": False, "course_complete": False, "safety_flag": safety_flag})
@@ -1391,9 +1398,10 @@ def finish_item_session(db: Session, session: KcSession, revision: int | None) -
     flag_modified(session, "block_results")
     record_parent_session_digest(db, session=session, student=student, goal=goal, node=node)
     close_lesson_memory(db, session)
+    if goal is not None:
+        promote_notes(db, student, goal)
     course_complete = bool(goal is not None and _others_known(db, student, goal, node))
     if course_complete and goal is not None:
-        promote_notes(db, student, goal)
         _stamp_run_finished(db, session)
     session.revision = int(session.revision or 0) + 1
     _save(session, state)
@@ -1406,10 +1414,12 @@ def finish_item_session(db: Session, session: KcSession, revision: int | None) -
 
 
 def item_variables(db: Session, session: KcSession) -> list[dict[str, str]]:
-    from app.kc import _course_or_404, _node_or_404, _row
+    from app.kc import _course_or_404, _node_or_404, _row, _student_or_404
+    from app.item_memory import debug_memory_rows
 
     goal = _course_or_404(db, session.goal_id)
     node = _node_or_404(db, session.kc_id)
+    student = _student_or_404(db, session.student_id)
     state = _state(session)
     rows = [
         _row("steering_mode", session.steering_mode or goal.steering_mode, "This turn"),
@@ -1435,7 +1445,7 @@ def item_variables(db: Session, session: KcSession) -> list[dict[str, str]]:
                     "What just happened",
                 )
             )
-    del node
+    rows.extend(debug_memory_rows(db, student, goal, node, session, state))
     return rows
 
 

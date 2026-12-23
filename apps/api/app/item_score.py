@@ -504,6 +504,29 @@ def apply_claims(
             goal = _spec_goal(spec, goal_id)
             if row is not None and isinstance(seen.get("level"), int):
                 row["tutor_view"] = int(seen.get("level") or 0)
+            misconception = str(seen.get("misconception_id") or "")
+            if goal is not None and misconception:
+                listed = next(
+                    (
+                        item
+                        for item in (goal.get("misconceptions") or [])
+                        if isinstance(item, dict) and str(item.get("id") or "") == misconception
+                    ),
+                    None,
+                )
+                if listed is not None:
+                    notes = state.setdefault("learner_notes", [])
+                    notes.append(
+                        {
+                            "kind": "struggle",
+                            "text": str(listed.get("text") or misconception),
+                            "seq": seq,
+                            "source": "lesson",
+                            "reason": "misconception",
+                            "outcome_id": goal_id,
+                            "outcome": str(goal.get("child_text") or goal.get("text") or ""),
+                        }
+                    )
             if not seen.get("own_words_met"):
                 if (
                     row is not None
@@ -531,12 +554,6 @@ def apply_claims(
             signals["own_words_turns"] = int(signals.get("own_words_turns") or 0) + 1
             rows.append(_evidence_row(goal_id, "own_words", depth_rank(claimed) or 2, "counted", True, with_help, seq, None, "", decided_by=source, quote=str(seen.get("quote") or "")))
             recorded.append({"item_id": goal_id, "what": "own_words", "result": "counted", "reason": "", "depth": claimed})
-            misconception = str(seen.get("misconception_id") or "")
-            if row is not None and goal is not None and misconception:
-                ids = {str(item.get("id") or "") for item in goal.get("misconceptions") or [] if isinstance(item, dict)}
-                if misconception in ids:
-                    notes = state.setdefault("learner_notes", [])
-                    notes.append({"kind": "struggle", "text": misconception, "seq": seq})
         for signal in (claims.get("skill_signals") or [])[:2]:
             if not isinstance(signal, dict):
                 continue
@@ -554,9 +571,20 @@ def apply_claims(
             if kind_name not in {"interest", "wants_to_learn", "struggle"}:
                 continue
             if not quote or _norm(quote) not in _norm(child_text):
+                dropped = state.setdefault("dropped_notes", [])
+                dropped.append({"kind": kind_name, "text": str(signal.get("text") or ""), "quote": quote, "seq": seq})
                 continue
             notes = state.setdefault("learner_notes", [])
-            notes.append({"kind": kind_name, "text": str(signal.get("text") or ""), "seq": seq})
+            notes.append(
+                {
+                    "kind": kind_name,
+                    "text": str(signal.get("text") or ""),
+                    "quote": quote,
+                    "seq": seq,
+                    "source": "child",
+                    "reason": "child",
+                }
+            )
     changed = recompute(state)
     return {"rows": rows, "changes": changed, "recorded": recorded}
 
