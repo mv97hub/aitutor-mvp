@@ -1197,5 +1197,6 @@ def test_goals_lesson_overlay_changes_the_next_tutor_prompt() -> None:
         assert "stay quiet about the praise" in after
         assert "ask if they are ready to go on" in after
         assert "Explanation depth 4 of 5" not in after
+        assert "What you remember" in after
     finally:
         _wipe_zz()

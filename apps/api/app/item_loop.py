@@ -462,13 +462,14 @@ def item_prompt_for(db: Session, session: KcSession, pending_answer: str = "") -
     from app.kc import _course_or_404, _node_or_404, _student_or_404, resolve_active_profile
     from app.session_overlay import overlay_tutor_config, student_for_overlay
 
-    student = _student_or_404(db, session.student_id)
+    learner = _student_or_404(db, session.student_id)
+    student = learner
     goal = _course_or_404(db, session.goal_id)
     node = _node_or_404(db, session.kc_id)
-    profile = resolve_active_profile(db, session=session, student=student)
+    profile = resolve_active_profile(db, session=session, student=learner)
     overlay = session.session_overlay if isinstance(session.session_overlay, dict) else None
     if overlay:
-        student = student_for_overlay(student, overlay)
+        student = student_for_overlay(learner, overlay)
     messages = _messages(db, session)
     state = _state(session)
     spec = session_spec(session, node, persist=True, state=state)
@@ -478,7 +479,7 @@ def item_prompt_for(db: Session, session: KcSession, pending_answer: str = "") -
     answered = [(key, check) for key, check in checks.items() if isinstance(check, dict) and check.get("answered_seq")]
     if answered:
         last_check = max(answered, key=lambda item: int(item[1].get("answered_seq") or 0))[1]
-    wonders = [row["text"] for row in __import__("app.item_wonder", fromlist=["wonders_for_open"]).wonders_for_open(db, student, goal, node)]
+    wonders = [row["text"] for row in __import__("app.item_wonder", fromlist=["wonders_for_open"]).wonders_for_open(db, learner, goal, node)]
     from app.item_memory import remember_lines
 
     bundle = build_tutor_prompt(
@@ -497,7 +498,7 @@ def item_prompt_for(db: Session, session: KcSession, pending_answer: str = "") -
         notes=[*steering_notes(state, spec, done_rule_of(goal)), *overlay_lesson_notes(session, profile)],
         wonders=wonders,
         spec=spec,
-        remember=remember_lines(db, student, goal, node, session, state, wonders),
+        remember=remember_lines(db, learner, goal, node, session, state, wonders),
     )
     bundle["recipe"] = session.recipe
     bundle["step"] = 0
