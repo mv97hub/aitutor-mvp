@@ -9617,6 +9617,45 @@ textarea.lib-comment-box:disabled,
 .il-check-voice { display: grid; gap: 0.4rem; }
 .il-composer-row { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem; }
 .il-lesson form { display: grid; gap: 0.45rem; }
+.il-composer label { display: grid; gap: 0.35rem; }
+.il-composer-box {
+  display: grid;
+  gap: 0.45rem;
+  padding: 0.55rem 0.65rem 0.6rem;
+  border: 1px solid #d7cbb8;
+  border-radius: 0.8rem;
+  background: #fff;
+}
+.il-composer-box textarea {
+  width: 100%;
+  min-height: 3.2rem;
+  border: 0;
+  resize: vertical;
+  background: transparent;
+  padding: 0.15rem 0.1rem;
+}
+.il-composer-pills { display: grid; gap: 0.4rem; }
+.il-composer-menu {
+  display: grid;
+  gap: 0.2rem;
+  max-height: 14rem;
+  overflow: auto;
+  padding: 0.4rem;
+  border: 1px solid #d7cbb8;
+  border-radius: 0.7rem;
+  background: #fff;
+}
+.il-composer-menu button {
+  border: 0;
+  border-radius: 0.5rem;
+  background: transparent;
+  padding: 0.45rem 0.55rem;
+  text-align: left;
+}
+.il-composer-menu button:hover,
+.il-composer-menu button:focus-visible { background: var(--paper); }
+.il-composer-own { border-top: 1px solid var(--line) !important; border-radius: 0 !important; margin-top: 0.15rem; }
+.il-always button.is-open { background: var(--paper); border-color: #0f6e6b; }
 .il-goal-line { color: var(--ink-soft); }
 .il-replies, .il-always, .il-sure, .il-strip, .il-chips { display: flex; flex-wrap: wrap; gap: 0.4rem; }
 .il-options { display: grid; gap: 0.4rem; }
@@ -9657,6 +9696,43 @@ textarea.lib-comment-box:disabled,
 }
 .il-panel { padding: 0.8rem; background: var(--paper-2); }
 .il-panel li { display: grid; gap: 0.2rem; margin: 0.4rem 0; }
+.il-goals-panel { gap: 0.75rem; padding: 1rem; }
+.il-goals-panel h2 { margin: 0; font-size: 1.15rem; }
+.il-goals-panel h3 { margin: 0.2rem 0 0; font-size: 0.95rem; }
+.il-goals-question { margin: 0; line-height: 1.45; }
+.il-goals-panel ul { margin: 0; padding: 0; list-style: none; display: grid; gap: 0.75rem; }
+.il-goals-panel li {
+  gap: 0.4rem;
+  margin: 0;
+  padding: 0.7rem 0.75rem;
+  border: 1px solid var(--line);
+  border-radius: 0.7rem;
+  background: #fff;
+}
+.il-goals-panel li strong { line-height: 1.35; }
+.il-goal-depth, .il-goal-met { color: var(--ink-soft); font-size: 0.86rem; }
+.il-goal-actions { display: flex; flex-wrap: wrap; gap: 0.4rem; }
+.il-depth-bar {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 0.3rem;
+}
+.il-depth-bar span {
+  display: block;
+  padding: 0.22rem 0.2rem;
+  border: 1px solid var(--line);
+  border-radius: 0.4rem;
+  background: #f4eee4;
+  color: var(--ink-soft);
+  font-size: 0.72rem;
+  font-weight: 700;
+  text-align: center;
+}
+.il-depth-bar span.is-filled {
+  background: #d7efe4;
+  border-color: #0f6e6b;
+  color: #0b3d3b;
+}
 .il-finish-depth { margin: 0; color: var(--ink-soft); font-size: 0.9rem; }
 .il-go-deeper { justify-self: start; }
 .il-move-on { justify-self: start; }

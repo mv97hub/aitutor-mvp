@@ -137,6 +137,84 @@ export function canGoDeeper(goal: { depth_shown?: string }, finishDepth?: string
   return shown >= 1 && shown < 3;
 }
 
+export function canStillGoDeeper(goal: { depth_shown?: string }): boolean {
+  return depthRank(goal.depth_shown) < 3;
+}
+
+export const DEPTH_BLOCKS = ["Basic", "Deeper", "Expert"] as const;
+
+export function depthBlocksReached(depth: string | undefined): number {
+  return depthRank(depth);
+}
+
+export function shortOutcome(text: string): string {
+  let cleaned = text.replace(/\s+/g, " ").trim().replace(/[.?!]+$/g, "");
+  cleaned = cleaned.replace(/^(name|explain|predict|describe|identify|list|state)\s+/i, "");
+  cleaned = cleaned.replace(/\s+in an example$/i, "");
+  if (cleaned.length <= 42) return cleaned;
+  const cut = cleaned.slice(0, 42);
+  const broken = cut.replace(/\s+\S*$/, "").trim();
+  return `${broken || cut}…`;
+}
+
+function asQuestion(text: string): string {
+  const cleaned = text.replace(/\s+/g, " ").trim();
+  if (!cleaned) return "";
+  return /[?]$/.test(cleaned) ? cleaned : `${cleaned}?`;
+}
+
+function questionFromOutcome(text: string): string {
+  const cleaned = text.replace(/\s+/g, " ").trim().replace(/[.?!]+$/g, "");
+  if (!cleaned) return "";
+  if (/^name\s+/i.test(cleaned)) {
+    const rest = cleaned.replace(/^name\s+/i, "").replace(/\s+in an example$/i, "");
+    return asQuestion(`What are ${rest}`);
+  }
+  if (/^explain\s+/i.test(cleaned)) {
+    return asQuestion(`Can you explain ${cleaned.replace(/^explain\s+/i, "")}`);
+  }
+  if (/^predict\s+/i.test(cleaned)) {
+    const rest = cleaned.replace(/^predict\s+/i, "");
+    return asQuestion(/^what happens\b/i.test(rest) ? rest : `What happens with ${rest}`);
+  }
+  const short = shortOutcome(text).replace(/…$/, "").trim();
+  if (!short) return "";
+  return asQuestion(`What should I know about ${short.split(" ").slice(0, 8).join(" ")}`);
+}
+
+export function curiousQuestions(
+  bigQuestion: string,
+  goals: { text: string }[],
+  tutorButtons: { intent: string; label: string }[] = [],
+): string[] {
+  const questions: string[] = [];
+  const add = (value: string) => {
+    const question = asQuestion(value);
+    if (!question || question.length > 88) return;
+    if (questions.some((existing) => existing.toLowerCase() === question.toLowerCase())) return;
+    questions.push(question);
+  };
+  if (bigQuestion.trim()) add(bigQuestion);
+  for (const button of tutorButtons) {
+    if (button.intent === "wonder" && button.label.includes("?") && !isPlaceholderQuestion(button.label)) {
+      add(button.label);
+    }
+  }
+  for (const goal of goals) {
+    if (questions.length >= 3) break;
+    add(questionFromOutcome(goal.text));
+  }
+  return questions.slice(0, 3);
+}
+
+export function decisionButtons(
+  buttons: { id: string; label: string; intent: string; item_id: string }[],
+): { id: string; label: string; intent: string; item_id: string }[] {
+  return buttons.filter((button) =>
+    ["save_wonder", "explore_wonder", "continue", "dispute", "retry"].includes(button.intent),
+  );
+}
+
 export function moveOnTarget(
   goals: { id: string; priority?: string; depth_shown?: string }[],
   finishDepth: string | undefined,

@@ -404,6 +404,16 @@ function goalsTurnFields(
   if (reply) return { lesson_intent: reply.intent, item_id: reply.item_id || undefined };
   const always = GOALS_ALWAYS_BUTTONS.find((button) => button.label === text);
   if (always) return { lesson_intent: always.intent };
+  if (text.startsWith("Quiz me on ")) {
+    const goal = (items.goals ?? []).find((row) => text === `Quiz me on ${row.text}` || text.includes(row.text.slice(0, 24)));
+    return { lesson_intent: "check", item_id: goal?.id };
+  }
+  if (text.startsWith("I want to get deeper on ") || text.startsWith("I want to get deeper on: ")) {
+    const goal = (items.goals ?? []).find(
+      (row) => text.includes(row.text) || text.toLowerCase().includes(row.text.slice(0, 18).toLowerCase()),
+    );
+    return { lesson_intent: "deeper", item_id: goal?.id };
+  }
   if (text.startsWith("Get deeper: ") || text.startsWith("Go deeper: ")) {
     const goal = (items.goals ?? []).find((row) => text === `Get deeper: ${row.text}` || text === `Go deeper: ${row.text}`);
     return { lesson_intent: "deeper", item_id: goal?.id };
