@@ -9,6 +9,7 @@ export type GoalsDraftLesson = {
   id: string;
   title: string;
   hand_edited: boolean;
+  written?: boolean;
 };
 
 export type GoalsDraftResult = {

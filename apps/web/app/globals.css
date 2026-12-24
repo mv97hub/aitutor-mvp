@@ -9919,6 +9919,32 @@ textarea.lib-comment-box:disabled,
   width: 100%;
 }
 .kc-mobile-chrome { grid-column: 1 / -1; }
+.kc-mobile-progress {
+  display: grid;
+  gap: 6px;
+  padding: 8px 12px 10px;
+  background: #f4f7fb;
+  border-bottom: 0.5px solid rgba(0, 0, 0, 0.1);
+}
+.kc-mobile-progress-label {
+  margin: 0;
+  font-size: 13px;
+  font-weight: 600;
+  color: rgb(15, 17, 21);
+}
+.kc-mobile-progress-bar {
+  display: block;
+  height: 8px;
+  overflow: hidden;
+  border-radius: 999px;
+  background: #d7e0ea;
+}
+.kc-mobile-progress-bar > i {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: #2f6fed;
+}
 .kc-mobile-bar {
   display: flex;
   align-items: center;
@@ -10019,9 +10045,27 @@ textarea.lib-comment-box:disabled,
 .kc-mobile-acc > summary {
   display: flex;
   align-items: center;
+  justify-content: space-between;
+  gap: 8px;
   padding: 10px 12px;
   font-weight: 600;
   cursor: pointer;
+  list-style: none;
+}
+.kc-mobile-acc > summary::-webkit-details-marker { display: none; }
+.kc-mobile-acc-title { min-width: 0; }
+.kc-mobile-acc-arrow {
+  flex: none;
+  width: 0.55em;
+  height: 0.55em;
+  margin-top: -0.15em;
+  border-right: 2px solid currentColor;
+  border-bottom: 2px solid currentColor;
+  transform: rotate(45deg);
+}
+.kc-mobile-acc[open] > summary .kc-mobile-acc-arrow {
+  margin-top: 0.2em;
+  transform: rotate(225deg);
 }
 .kc-mobile-acc-body { padding: 0 12px 12px; }
 .kc-mobile-acc-body .kc-structure > .kc-blueprint-row h2,

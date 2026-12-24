@@ -48,5 +48,7 @@ test("phone creator keeps the same actions and uses a menu, overlays, and accord
   assert.match(actions, /surfaceFromForm/);
   assert.match(css, /\.kc-mobile-creator/);
   assert.match(css, /\.kc-mobile-acc/);
+  assert.match(css, /\.kc-mobile-acc-arrow/);
+  assert.match(css, /\.kc-mobile-progress/);
   assert.match(css, /\.kc-mobile-overlay/);
 });

@@ -15,7 +15,10 @@ export function KcMobileFold({
   if (!mobile) return children;
   return (
     <details className="kc-mobile-acc" open={defaultOpen}>
-      <summary>{title}</summary>
+      <summary>
+        <span className="kc-mobile-acc-title">{title}</span>
+        <span className="kc-mobile-acc-arrow" aria-hidden="true" />
+      </summary>
       <div className="kc-mobile-acc-body">{children}</div>
     </details>
   );

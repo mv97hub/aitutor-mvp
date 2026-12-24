@@ -21,6 +21,8 @@ import type { GroupedReadyProblems } from "@/lib/kc-ready-problems";
 import { KcStructureList } from "@/components/KcStructureList";
 import { PASTE_OVERRIDE_NOTE, intakeCutNotes, pasteOverridesDepth, pastedCurriculumCount } from "@/lib/kc-curriculum";
 import { studioHref, type CreatorSurface } from "@/lib/kc-creator-surface";
+import type { GoalsDraftLesson } from "@/lib/kc-goals-draft";
+import { studioMobileProgress } from "@/lib/kc-mobile-progress";
 import type { KcCourse, KcNetwork, KcPipeline, KcStructure } from "@/lib/kc";
 import type { PromptTurn } from "@/lib/kc-prompt-log";
 
@@ -38,6 +40,7 @@ export function KcStudio({
   selectedLessonId = null,
   autoDraft = false,
   readyGroups = null,
+  goalsLessons = null,
   surface = "desktop",
 }: {
   initialCourses: KcCourse[];
@@ -53,6 +56,7 @@ export function KcStudio({
   selectedLessonId?: string | null;
   autoDraft?: boolean;
   readyGroups?: GroupedReadyProblems | null;
+  goalsLessons?: GoalsDraftLesson[] | null;
   surface?: CreatorSurface;
 }) {
   const mobile = surface === "mobile";
@@ -73,6 +77,15 @@ export function KcStudio({
       : "";
   const cutNotes = course ? intakeCutNotes(course.intake) : [];
   const courseHref = course ? studioHref(surface, { course: course.id }) : studioHref(surface);
+  const progress =
+    mobile && course
+      ? studioMobileProgress({
+          lessonFormat: course.lesson_format,
+          goalsLessons,
+          pipeline: initialPipeline,
+          components: course.components,
+        })
+      : null;
 
   return (
     <CreatorDebugShell
@@ -103,6 +116,7 @@ export function KcStudio({
           courseTitle={course?.title ?? null}
           mode={mode}
           courses={initialCourses}
+          progress={progress}
         />
       ) : null}
       {mobile && course ? (

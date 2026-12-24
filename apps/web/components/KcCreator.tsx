@@ -34,6 +34,7 @@ import {
 import { creatorBubbleText } from "@/lib/kc-draft-text";
 import { creatorPushPayload } from "@/lib/kc-creator-push";
 import { creatorPageHref, creatorRoot, studioHref, type CreatorSurface } from "@/lib/kc-creator-surface";
+import { componentProgress } from "@/lib/kc-mobile-progress";
 import { kcModel } from "@/lib/kc-models";
 import type { PromptTurn } from "@/lib/kc-prompt-log";
 
@@ -185,6 +186,7 @@ export function KcCreator({
       router.push(creatorPageHref(surface, { course: id, kc: first?.id, model: model || undefined }));
   }
 
+  const progress = mobile && course ? componentProgress([...course.components, ...course.patches]) : null;
   const componentList = (
     <>
       {courses.length === 0 ? (
@@ -251,6 +253,7 @@ export function KcCreator({
             courseTitle={course.title}
             courses={courses}
             coursesPanel={componentList}
+            progress={progress}
           />
         ) : null}
         {mobile ? (
@@ -318,6 +321,7 @@ export function KcCreator({
           courses={courses}
           coursesPanel={componentList}
           showChat={Boolean(course && component)}
+          progress={progress}
         />
       ) : null}
       {mobile && course ? (
