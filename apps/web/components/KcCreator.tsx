@@ -8,6 +8,7 @@ import { KcBanner } from "@/components/KcBanner";
 import { KcBlockCanvas, KcBlockScope } from "@/components/KcBlockCanvas";
 import { KcCreatorComposer } from "@/components/KcComposer";
 import { KcMobileCreatorChrome } from "@/components/KcMobileCreatorChrome";
+import { KcMobileCreatorRemember } from "@/components/KcMobileCreatorRemember";
 import { KcMobileFold } from "@/components/KcMobileFold";
 import { KcSurfaceField } from "@/components/KcSurfaceField";
 import { markKcComplete, markKcCourseReady, pushKcComponent, saveKcComponent } from "@/lib/kc-actions";
@@ -252,6 +253,9 @@ export function KcCreator({
             coursesPanel={componentList}
           />
         ) : null}
+        {mobile ? (
+          <KcMobileCreatorRemember kind="creator" course={course.id} kc={component?.id} model={model} />
+        ) : null}
         <p>This lesson uses learning goals. Edit it in the KC Course Creator.</p>
         <a href={studioHref(surface, { course: course.id })}>
           {mobile ? "Mobile course creator" : "KC Course Creator"}
@@ -315,6 +319,9 @@ export function KcCreator({
           coursesPanel={componentList}
           showChat={Boolean(course && component)}
         />
+      ) : null}
+      {mobile && course ? (
+        <KcMobileCreatorRemember kind="creator" course={course.id} kc={component?.id} model={model} />
       ) : null}
       <aside className="ds-side">{componentList}</aside>
       <section className="studio-stage kc-creator-stage">
