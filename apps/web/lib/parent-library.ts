@@ -3,7 +3,7 @@ import { activityName, lessonTypeName } from "./parent-review.ts";
 /** Fifty rows is the catalog page. The pictures use a shorter page so the table fits. */
 export const LIBRARY_PAGE_SIZE = 50;
 
-export const LIBRARY_AGES = ["6-8", "9-11", "12-14", "15-17"] as const;
+export const LIBRARY_AGES = ["6-8", "9-11", "12-14", "15-17", "18+"] as const;
 
 export const NO_STARTS = "No one has started this yet.";
 export const NOT_YET_RATED = "Not yet rated";

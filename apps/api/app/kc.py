@@ -122,7 +122,7 @@ from app.present import student_out
 
 logger = logging.getLogger(__name__)
 
-AUDIENCES = ("6-8", "9-11", "12-14", "15-17")
+AUDIENCES = ("6-8", "9-11", "12-14", "15-17", "18+")
 KINDS = ("mastery", "time_boxed", "curiosity")
 KC_TYPES = ("factual", "procedural", "conceptual", "causal", "synthesis")
 TYPE_KEYS = {
@@ -857,7 +857,7 @@ def _validate_course_fields(
     if not title.strip():
         raise HTTPException(status_code=422, detail="Name the course.")
     if audience not in AUDIENCES:
-        raise HTTPException(status_code=422, detail="Audience is 6-8, 9-11, 12-14, or 15-17.")
+        raise HTTPException(status_code=422, detail="Audience is 6-8, 9-11, 12-14, 15-17, or 18+.")
     if kind not in KINDS:
         raise HTTPException(status_code=422, detail="Kind is mastery, time_boxed, or curiosity.")
     if minutes is not None and minutes <= 0:

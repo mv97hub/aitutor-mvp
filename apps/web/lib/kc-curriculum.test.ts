@@ -15,7 +15,7 @@ test("a longer paste overrides Standard depth and a cut is noted", () => {
   assert.equal(pasteOverridesDepth("standard", 12), false);
   assert.equal(pasteOverridesDepth("intro", 7), true);
   assert.equal(pasteOverridesDepth("curriculum", 42), false);
-  assert.match(PASTE_OVERRIDE_NOTE, /overrides Standard depth/);
+  assert.match(PASTE_OVERRIDE_NOTE, /overrides Standard course length/);
   assert.deepEqual(intakeCutNotes({ source_text_cut: true, standard_text_cut: true }).length, 2);
   assert.match(intakeCutNotes({ source_text_cut: true })[0] ?? "", /100,000/);
   assert.equal(PASTE_LIMIT, 100_000);

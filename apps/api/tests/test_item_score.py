@@ -502,3 +502,23 @@ def test_ppc_classification_can_raise_deeper_after_basic() -> None:
     assert raised["recorded"][0]["result"] == "counted"
     assert raised["recorded"][0]["depth"] == "deeper"
     assert state["goals"]["g1"]["depth_shown"] == 2
+
+
+def test_cross_subject_and_kid_friendly_expert_reasoning_markers() -> None:
+    # Kid-friendly limits/exceptions ("stops working when", "unless") and misconception rebuttal count for Expert.
+    kid_limit = (
+        "Classical conditioning stops working when the bell keeps ringing without food for a long time, "
+        "because the dog unlearns the signal unless the food comes back later."
+    )
+    assert typed_shown_depth(kid_limit, "expert") == "expert"
+
+    rebuttal = (
+        "A common mistake is thinking the dog chooses to drool for a reward, "
+        "when actually it is an automatic reflex triggered by pairing the signal with food."
+    )
+    assert typed_shown_depth(rebuttal, "expert") == "expert"
+
+    # A recognition-only recall sentence stays Basic even when Expert is claimed.
+    recall_only = "The bell is called the conditioned stimulus."
+    assert typed_shown_depth(recall_only, "expert") == "basic"
+

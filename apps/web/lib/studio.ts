@@ -125,7 +125,7 @@ export const DEPTHS = [
   { value: "go_deep", label: "Go deep" },
 ] as const;
 
-export const AGE_BANDS = ["6-8", "9-11", "12-14", "15-17"] as const;
+export const AGE_BANDS = ["6-8", "9-11", "12-14", "15-17", "18+"] as const;
 
 export const QUIZ_MINUTES = [2, 5, 10] as const;
 

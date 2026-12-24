@@ -254,7 +254,7 @@ export function BasicsFields({
           type="number"
           inputMode="numeric"
           min={4}
-          max={18}
+          max={120}
           required
           aria-label="Age"
           value={draft.age}

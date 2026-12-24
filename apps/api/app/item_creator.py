@@ -14,18 +14,18 @@ DRAFTED_KEY = "goals_drafted"
 
 GOALS_RULES = "\n".join(
     [
-        "You write the outcomes and key items for one lesson of a children's course. You do not write activities, scripts or a list of steps.",
+        "You write the outcomes and key items for one lesson of a learning-goals course. You do not write activities, scripts or a list of steps.",
         "Write three to five must-have outcomes and at most two extras. One idea per outcome.",
-        "Each outcome is one sentence in the child's words, starting with a verb that can be observed: name, explain, compare, predict, solve, choose, justify. Never \"understand\", \"know\", \"learn\" or \"appreciate\".",
-        "Set depth from the verb: recall when naming or listing is enough, explain when the child should say why, use when the child should apply it on a new case. At least one outcome is explain or use.",
-        "The grading line states what a correct answer contains. Each outcome needs one to three success checks. Each success check is one statement of 8 to 200 characters that can be tested alone against a child's answer. Do not leave the checks empty.",
-        "On each outcome and each key item, write three short lines: Basic, Deeper, and Expert. They describe how far into the same topic the child went, not how the answer was given. Basic is the high-level picture. Deeper names the causes, parts, or choices. Expert weighs readings, limits, or why the idea holds.",
-        "Match the wording of those lines to the age band. A younger course still writes all three lines, so a child can stop at the high-level picture or keep digging.",
-        "Set finish_depth from the age band: ages 9 to 11 Basic, ages 12 to 17 Deeper, adult or university Expert. The author can change it later.",
+        "Each outcome is one sentence in the child's words (or the learner's own words for 18+ adult courses), starting with a verb that can be observed: name, explain, compare, predict, solve, choose, justify. Never \"understand\", \"know\", \"learn\" or \"appreciate\".",
+        "Set depth from the verb: recall when naming or listing is enough, explain when the learner should say why, use when the learner should apply it on a new case.",
+        "The grading line states what a correct answer contains. Each outcome needs one to three success checks. Each success check is one statement of 8 to 200 characters that can be tested alone against the learner's answer. Do not leave the checks empty.",
+        "On each outcome and each key item, write three distinct short lines: Basic (Big Picture), Deeper (Why & Use), and Expert (Limits & Teach). They describe how far into the same topic the learner went, not how the answer was given. Basic is the plain-language core mental model and main parts. Deeper explains the mechanism, cause-and-effect, connections, or applies the idea to predict a new case. Expert tests boundary conditions or exceptions (when the simple rule bends or breaks), spots and refutes a common misconception, weighs trade-offs or assumptions, or teaches the idea clearly.",
+        "Match the wording and Expert bar to the age band. For ages 6-8 and 9-11, keep Expert concrete and kid-friendly (such as spotting when a rule stops working, catching a silly or common mistake, or teaching a younger friend without jargon — never university-style literary critique). For ages 12-17, use realistic limits, hidden assumptions, trade-offs, and debugging misconceptions. For 18+ adult courses, use mature, peer-level real-world examples, boundary conditions, counterexamples, and principled synthesis with zero kid framing.",
+        "Set finish_depth from the age band: ages 6-8 and 9-11 -> basic, ages 12-14, 15-17, and 18+ -> deeper (university/college -> expert). The author can always override finish_depth per lesson later.",
         "Write three to seven key items: short points the lesson must cover, such as ideas, names, or steps. They are teaching content, not a second scored list. Each key item has text plus Basic, Deeper, and Expert. Each key item text is 3 to 120 characters.",
         "Each outcome lists at most three thinking skills from: evidence, perspectives, causes, inquiry, errors, transfer, explaining, calibration.",
         "Misconceptions are real, common errors for this topic. Leave the list empty rather than invent one.",
-        "The big question is one the lesson answers. A hook is optional, a short question or fact that makes a child curious. At most two hooks.",
+        "The big question is one the lesson answers. A hook is optional, a short question or fact that sparks curiosity. At most two hooks.",
         "Do not write course outcomes. Do not write a fixed check.",
         "Use only facts you are sure of. Do not invent sources or quotations.",
     ]
@@ -102,17 +102,26 @@ def goals_bundle(
     leads_to: list[dict] | None = None,
 ) -> dict:
     del outcomes
+    audience = str(course.get("audience") or "").strip()
     lines = [
         GOALS_RULES,
         f"Course: {course.get('title') or ''}",
-        f"Age band: {course.get('audience') or ''}",
-        "Course brief:",
-        str(course.get("brief") or ""),
-        f"Lesson: {node.get('title') or ''}",
-        f"Lesson description: {node.get('description') or ''}",
-        "Prerequisites: " + (", ".join(node.get("prerequisites") or []) or "none"),
-        f"Position: {position or 'not placed yet'}",
+        f"Age band: {audience}",
     ]
+    if audience == "18+":
+        lines.append(
+            "Adult course (18+): write outcomes, hooks, examples, misconceptions, and depth lines for adult learners in respectful, practical, peer-level language with no child framing."
+        )
+    lines.extend(
+        [
+            "Course brief:",
+            str(course.get("brief") or ""),
+            f"Lesson: {node.get('title') or ''}",
+            f"Lesson description: {node.get('description') or ''}",
+            "Prerequisites: " + (", ".join(node.get("prerequisites") or []) or "none"),
+            f"Position: {position or 'not placed yet'}",
+        ]
+    )
     if builds_on:
         lines.append(
             "Builds on: "
@@ -190,12 +199,11 @@ def _rewrite_opener(sentence: str) -> str:
 
 def _key_item_row(text: str, row: dict | None = None) -> dict:
     body = row if isinstance(row, dict) else {}
-    fallback = f"The high-level picture of {text}."
     return {
         "text": text,
-        "basic": _filled_line(body.get("basic"), fallback),
-        "deeper": _filled_line(body.get("deeper"), f"How {text} connects to the rest of the lesson."),
-        "expert": _filled_line(body.get("expert"), f"The limits of {text} and a second reading."),
+        "basic": _filled_line(body.get("basic"), f"The big picture of {text} and what it means."),
+        "deeper": _filled_line(body.get("deeper"), f"Why {text} works and how to use it in a new case."),
+        "expert": _filled_line(body.get("expert"), f"When {text} hits a limit or edge case, and how to correct a common mistake."),
     }
 
 
@@ -253,7 +261,10 @@ def repair_goals_draft(spec: dict, rule: dict | None = None) -> dict:
         priority = str(row.get("priority") or "").strip()
         if priority not in ("core", "stretch"):
             priority = "core"
-        fallback = line or sentence
+        basic_fallback = line or sentence
+        topic_phrase = sentence.rstrip(".!?")
+        deeper_fallback = f"Explain why {topic_phrase} works and apply it to a new example."
+        expert_fallback = f"Identify a limit or edge case for {topic_phrase} and explain why a common mistake fails."
         outcomes.append(
             {
                 **row,
@@ -264,9 +275,9 @@ def repair_goals_draft(spec: dict, rule: dict | None = None) -> dict:
                 "success": {"line": line, "checks": checks[:3]},
                 "skills": skills[:3],
                 "misconceptions": misconceptions[:4],
-                "basic": _filled_line(row.get("basic"), fallback),
-                "deeper": _filled_line(row.get("deeper"), fallback),
-                "expert": _filled_line(row.get("expert"), fallback),
+                "basic": _filled_line(row.get("basic"), basic_fallback),
+                "deeper": _filled_line(row.get("deeper"), deeper_fallback),
+                "expert": _filled_line(row.get("expert"), expert_fallback),
             }
         )
 

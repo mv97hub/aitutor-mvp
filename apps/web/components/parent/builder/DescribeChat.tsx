@@ -576,7 +576,7 @@ export function DescribeChat({
                     onChange({ alignSyllabus: false, depth: fields.depth === "curriculum" ? "standard" : fields.depth })
                   }
                 />
-                Use it as a guide. The next step chooses the depth.
+                Use it as a guide. The next step chooses the course length.
               </label>
             </fieldset>
           ) : null}

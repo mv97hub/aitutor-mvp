@@ -39,7 +39,7 @@ def test_startup_adds_kc_messages_diagram_when_the_database_is_behind() -> None:
         with TestClient(app) as client:
             revision = client.get("/health/revision")
             assert revision.status_code == 200, revision.text
-            assert revision.json()["database_revisions"] == ["066_goals_only_courses"]
+            assert revision.json()["database_revisions"] == ["067_adult_18_plus_audience"]
         assert "diagram" in _column_names()
     finally:
         upgrade_database()

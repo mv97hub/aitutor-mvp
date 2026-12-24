@@ -348,6 +348,11 @@ def _age_lines(settings: dict, age: int | None) -> list[str]:
     if age < 8:
         lines.append("This child is under 8, so keep wording very short and make refusals firmer.")
         return lines
+    if age >= 18:
+        lines.append(
+            "This learner is an adult (18+), so mature factual detail is allowed only inside the strictness and blocked topics already set."
+        )
+        return lines
     if age >= 14:
         lines.append(
             "This child is 14 or older, so a little more factual detail is allowed only inside the strictness already set."

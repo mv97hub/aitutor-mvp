@@ -111,8 +111,8 @@ def _apply_child_profile_updates(student: Student, body, provided: set[str], *, 
 
 @router.get("/profile-defaults", response_model=ProfileDefaults)
 def profile_defaults(age: int) -> ProfileDefaults:
-    if age < 4 or age > 18:
-        raise HTTPException(status_code=422, detail="Age must be from 4 to 18")
+    if age < 4 or age > 120:
+        raise HTTPException(status_code=422, detail="Age must be from 4 to 120")
     profile = profile_for_age(age)
     return ProfileDefaults(
         age_band=profile.age_band,
@@ -262,7 +262,7 @@ def put_student_tutor_profile(
 @router.get("/courses", response_model=list[CourseSummary])
 def list_courses(audience: str | None = None, db: Session = Depends(get_db)) -> list[CourseSummary]:
     if audience is not None and audience not in AGE_BANDS:
-        raise HTTPException(status_code=422, detail="audience must be 6-8, 9-11, 12-14, or 15-17")
+        raise HTTPException(status_code=422, detail="audience must be 6-8, 9-11, 12-14, 15-17, or 18+")
     stmt = (
         select(Course)
         .where(Course.in_catalog.is_(True))

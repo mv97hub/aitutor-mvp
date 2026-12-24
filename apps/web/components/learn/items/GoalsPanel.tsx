@@ -24,36 +24,41 @@ export type ReachLevelRequest = {
 
 function DepthBar({
   goal,
+  finishDepth,
   onPick,
 }: {
   goal: KcItemGoal;
+  finishDepth?: string;
   onPick: (level: DepthLevel, label: string) => void;
 }) {
   const current = currentDepthLevel(goal);
   const nextOpen = nextOpenDepthLevel(goal);
   return (
     <div className="il-depth-bar" role="group" aria-label={`Progress to mastery: ${depthReachedLabel(goal)}`}>
-      {DEPTH_LEVELS.map(({ word, label }) => {
+      {DEPTH_LEVELS.map(({ word, label, subtitle }) => {
         const shown = levelIsShown(goal, word);
+        const isTarget = finishDepth === word;
         const classes = [
           shown ? "is-filled" : "",
           current === word ? "is-current" : "",
           nextOpen === word ? "is-ready" : "",
+          isTarget ? "is-target" : "",
         ]
           .filter(Boolean)
           .join(" ");
+        const statusText = shown ? "complete" : nextOpen === word ? "ready to tap" : "not yet shown";
+        const targetText = isTarget ? ", finish target" : "";
         return (
           <button
             key={word}
             type="button"
             className={classes || undefined}
             aria-pressed={current === word}
-            aria-label={
-              shown ? `${label}, complete` : nextOpen === word ? `${label}, ready to tap` : `${label}, not yet shown`
-            }
+            aria-label={`${label} (${subtitle}), ${statusText}${targetText}`}
             onClick={() => onPick(word, label)}
           >
-            {label}
+            <span className="il-depth-title">{label}</span>
+            <span className="il-depth-sub">{subtitle}</span>
           </button>
         );
       })}
@@ -86,6 +91,7 @@ function GoalRows({
               <strong>{goal.text}</strong>
               <DepthBar
                 goal={goal}
+                finishDepth={finishDepth}
                 onPick={(level, label) => {
                   if (levelIsShown(goal, level)) {
                     setNotice(`${label} is complete`);

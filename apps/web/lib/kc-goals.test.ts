@@ -35,8 +35,12 @@ test("move up and down swap neighbours and leave the ends alone", () => {
 });
 
 test("finish depth starts from the course audience", () => {
+  assert.equal(finishDepthFromAudience("6-8"), "basic");
   assert.equal(finishDepthFromAudience("9-11"), "basic");
   assert.equal(finishDepthFromAudience("12-14"), "deeper");
+  assert.equal(finishDepthFromAudience("15-17"), "deeper");
+  assert.equal(finishDepthFromAudience("18+"), "deeper");
+  assert.equal(finishDepthFromAudience("adult"), "deeper");
   assert.equal(finishDepthFromAudience("university"), "expert");
 });
 

@@ -40,6 +40,11 @@ _FINISH_DEPTH_WORDS = {
     "expert": "expert",
 }
 _DEPTH_LABELS = {"basic": "Basic", "deeper": "Deeper", "expert": "Expert"}
+_DEPTH_SUBTITLES = {
+    "basic": "Big Picture",
+    "deeper": "Why & Use",
+    "expert": "Limits & Teach",
+}
 _AGE_START = re.compile(r"(\d+)")
 _RECALL_VERBS = frozenset(
     {"name", "identify", "list", "recall", "state", "label", "match", "tell", "choose", "select", "find"}
@@ -178,23 +183,27 @@ def depth_label(value: object) -> str:
     return _DEPTH_LABELS.get(depth_word(value), "Not yet")
 
 
+def depth_subtitle(value: object) -> str:
+    return _DEPTH_SUBTITLES.get(depth_word(value), "")
+
+
 def finish_depth_of(spec: object, audience: object = None) -> str:
     body = spec if isinstance(spec, dict) else {}
     return _finish_depth(body.get("finish_depth"), audience)
 
 
 def finish_depth_from_audience(audience: object) -> str:
-    """Finish depth drafted from the course audience. Ages 9-11 Basic, 12-17 Deeper, adult Expert."""
+    """Finish depth drafted from the course audience. Ages 6-11 Basic, 12-17 and 18+ Deeper, university Expert."""
     text = _trim(audience).lower()
     if not text:
         return "basic"
-    if any(word in text for word in ("adult", "university", "college", "undergrad")):
+    if any(word in text for word in ("university", "college", "undergrad")):
         return "expert"
+    if "adult" in text:
+        return "deeper"
     match = _AGE_START.search(text)
     if match:
         age = int(match.group(1))
-        if age >= 18:
-            return "expert"
         if age >= 12:
             return "deeper"
         return "basic"

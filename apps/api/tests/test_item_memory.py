@@ -246,7 +246,8 @@ def _wipe_memory(student_id) -> None:
 
 
 def _remember(prompt: str) -> str:
-    return prompt.split("What you remember\n", 1)[1].split("\n\nHow to sound\n", 1)[0]
+    after_turn = prompt.split("\n\nThis turn\n", 1)[1]
+    return after_turn.split("What you remember:\n", 1)[1].split("\n\n", 1)[0]
 
 
 def test_strengthen_fade_clear_and_prompt_memory() -> None:

@@ -7,7 +7,7 @@ from pydantic import BaseModel, Field, model_validator
 from app.engine.choices import METAPHORS, PERSONAS, SIDEKICKS, STRUGGLE_WINDOWS, VOICES, ids
 
 
-AgeBand = Literal["6-8", "9-11", "12-14", "15-17"]
+AgeBand = Literal["6-8", "9-11", "12-14", "15-17", "18+"]
 QuestType = Literal["core", "branch", "capstone"]
 BeatRole = Literal["engage", "try", "name", "show", "teach_back"]
 Bloom = Literal["remember", "understand", "apply", "analyze", "evaluate", "create"]
@@ -48,7 +48,7 @@ class StudentOut(BaseModel):
 
 class StudentCreate(BaseModel):
     display_name: str = Field(min_length=1, max_length=120)
-    age: int = Field(ge=4, le=18)
+    age: int = Field(ge=4, le=120)
     reading_level: str | None = None
     modality: str | None = None
     interests: list[str] | str | None = None
@@ -74,7 +74,7 @@ class StudentCreate(BaseModel):
 
 
 class StudentPatch(BaseModel):
-    age: int | None = Field(default=None, ge=4, le=18)
+    age: int | None = Field(default=None, ge=4, le=120)
     reading_level: str | None = None
     modality: str | None = None
     interests: list[str] | str | None = None

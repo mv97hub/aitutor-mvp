@@ -47,7 +47,7 @@ ANSWER_STYLES = ("multiple_choice", "essay", "mixed")
 CHOICE_MODES = ("predefined", "dynamic")
 DEPTHS = ("survey", "standard", "go_deep")
 QUIZ_MINUTES = (2, 5, 10)
-AGE_BANDS = ("6-8", "9-11", "12-14", "15-17")
+AGE_BANDS = ("6-8", "9-11", "12-14", "15-17", "18+")
 STUDIO_MODELS = ("gpt-4o-mini", "gpt-4o", "gpt-4.1-mini", "gpt-6-luna", DEEPSEEK_FLASH_MODEL)
 DEFAULT_STUDIO_MODEL = "gpt-6-luna"
 SCHEMA_VERSION = 2
@@ -408,7 +408,7 @@ def normalize_audience(value) -> str:
         raise StudioError(
             "audience",
             "must be an age band",
-            plain="Audience must be 6-8, 9-11, 12-14, or 15-17.",
+            plain="Audience must be 6-8, 9-11, 12-14, 15-17, or 18+.",
         )
     return value
 

@@ -1012,9 +1012,14 @@ def _how_to_sound(
             "Humor & wit (light_warm): occasional warm wit on hooks and passes. No jokes on a nudge, scaffold, or reveal."
         )
 
-    if sidekick_key in _SIDEKICK_RULES:
+    adult = bool(cp.get("grade_band") == "adult" or (student is not None and student.age is not None and student.age >= 18))
+    if adult:
+        lines.append(
+            "Adult learner register (18+): keep the tone collegial and respectful, use adult real-world analogies, and skip kid sidekick framing."
+        )
+    if sidekick_key in _SIDEKICK_RULES and not adult:
         lines.append(f"Sidekick ({sidekick_key}): {_SIDEKICK_RULES[sidekick_key]}")
-    elif sidekick_key not in {"", "none", "off"}:
+    elif sidekick_key not in {"", "none", "off"} and not adult:
         sidekick_label = _lower_first(_label(SIDEKICKS, sidekick_key)) or sidekick_key
         lines.append(
             f"Sidekick ({sidekick_label}): at most one short line on a hook or hint, and never a second question."
@@ -1030,6 +1035,7 @@ _GRADE_BAND_LABELS = {
     "upper_elementary": "Upper elementary (Grades 3-5)",
     "middle_school": "Middle school (Grades 6-8)",
     "high_school": "High school (Grades 9-12)",
+    "adult": "Adult (18+)",
 }
 
 _READING_LEVEL_LINES = {
@@ -1100,8 +1106,14 @@ def _who_you_are_talking_to(
     read_lvl = cp["reading_level"]
     early = _early_reading(raw_level) or read_lvl == "emerging"
     young = age is not None and age <= 8
+    adult = cp["grade_band"] == "adult" or (age is not None and age >= 18)
     grade_label = _GRADE_BAND_LABELS.get(cp["grade_band"], cp["grade_band"])
-    if young and early:
+    if adult:
+        age_note = f"Age {age} ({grade_label})" if age is not None else grade_label
+        parts.append(
+            f"{age_note}: peer-level adult mentoring. Use mature, real-world examples and respectful direct framing; never talk down or use kid-only framing."
+        )
+    elif young and early:
         parts.append(
             f"Age {age} ({grade_label}) and an early reading level both mean shorter sentences and simpler examples."
         )

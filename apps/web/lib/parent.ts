@@ -118,7 +118,7 @@ export type ParentCourse = {
   delete_blocked: string;
 };
 
-export const PARENT_COURSE_AGES = ["6-8", "9-11", "12-14", "15-17"] as const;
+export const PARENT_COURSE_AGES = ["6-8", "9-11", "12-14", "15-17", "18+"] as const;
 export const DEFAULT_PARENT_COURSE_AGES = "9-11";
 export const PARENT_COURSE_TITLE_MAX = 240;
 

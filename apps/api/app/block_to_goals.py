@@ -104,8 +104,10 @@ def spec_from_block_lesson(node: KcNode, audience: object = None) -> dict:
     def outcome(index: int, verb: str, kind: str, level: int, body: str) -> dict:
         sentence = _fit(f"{verb} {body}", 8, 160, title)
         line = _fit(f"The answer {verb.lower()}s {idea}.", 8, 300, title)
-        check = _fit(f"The child can {verb.lower()} {title}.", 8, 200, title)
-        depth = _fit(f"{verb} {idea} at this depth.", 8, 300, title)
+        check = _fit(f"The learner can {verb.lower()} {title}.", 8, 200, title)
+        basic_line = _fit(f"Give the big picture of {idea} in plain words.", 8, 300, title)
+        deeper_line = _fit(f"Explain why {idea} works and use it on a new case.", 8, 300, title)
+        expert_line = _fit(f"Name a limit or edge case of {idea} and explain why a common mistake fails.", 8, 300, title)
         return {
             "id": f"g{index}",
             "text": sentence,
@@ -115,9 +117,9 @@ def spec_from_block_lesson(node: KcNode, audience: object = None) -> dict:
             "success": {"line": line, "checks": [check]},
             "skills": [],
             "misconceptions": [],
-            "basic": depth,
-            "deeper": _fit(f"Explain why {idea} holds.", 8, 300, title),
-            "expert": _fit(f"Use {idea} on a new case and say why.", 8, 300, title),
+            "basic": basic_line,
+            "deeper": deeper_line,
+            "expert": expert_line,
         }
 
     outcomes = [
@@ -142,9 +144,9 @@ def spec_from_block_lesson(node: KcNode, audience: object = None) -> dict:
         key_items.append(
             {
                 "text": text,
-                "basic": _fit(f"The high-level picture of {text}.", 8, 300, title),
-                "deeper": _fit(f"The parts and causes in {text}.", 8, 300, title),
-                "expert": _fit(f"The limits and uses of {text}.", 8, 300, title),
+                "basic": _fit(f"The big picture of {text} and what it means.", 8, 300, title),
+                "deeper": _fit(f"Why {text} works and how to apply it in a new case.", 8, 300, title),
+                "expert": _fit(f"Limits or edge cases of {text} and how to teach it clearly.", 8, 300, title),
             }
         )
     question = _fit(f"What is the main idea of {title}?", 8, 200, title)

@@ -134,7 +134,7 @@ def create_parent_course(db: Session, parent_id: uuid.UUID, body: ParentCourseCr
     if not title:
         raise HTTPException(status_code=422, detail="Name the course.")
     if body.audience not in AUDIENCES:
-        raise HTTPException(status_code=422, detail="Ages are 6-8, 9-11, 12-14, or 15-17.")
+        raise HTTPException(status_code=422, detail="Ages are 6-8, 9-11, 12-14, 15-17, or 18+.")
     goal = create_course(
         db,
         title=title,
@@ -623,7 +623,7 @@ def store_read_request(
     if goal.ready:
         raise HTTPException(status_code=409, detail=LIVE_COURSE)
     if body.audience not in AUDIENCES:
-        raise HTTPException(status_code=422, detail="Ages are 6-8, 9-11, 12-14, or 15-17.")
+        raise HTTPException(status_code=422, detail="Ages are 6-8, 9-11, 12-14, 15-17, or 18+.")
     cleaned = clean_read_request(body.result)
     previous = _full_shell(goal)
     intake = dict(goal.intake) if isinstance(goal.intake, dict) else {}

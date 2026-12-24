@@ -9782,21 +9782,40 @@ textarea.lib-comment-box:disabled,
 .il-depth-bar {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 0.22rem;
+  gap: 0.24rem;
 }
 .il-depth-bar button {
-  display: block;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 0.06rem;
   width: 100%;
-  padding: 0.14rem 0.15rem;
+  min-height: 2.75rem;
+  padding: 0.22rem 0.16rem;
   border: 1px solid var(--line);
-  border-radius: 0.35rem;
+  border-radius: 0.4rem;
   background: #f4eee4;
   color: var(--ink-soft);
   font: inherit;
-  font-size: 0.7rem;
-  font-weight: 700;
   text-align: center;
   cursor: pointer;
+}
+.il-depth-title {
+  display: block;
+  font-size: 0.72rem;
+  font-weight: 700;
+  line-height: 1.1;
+}
+.il-depth-sub {
+  display: block;
+  font-size: 0.6rem;
+  font-weight: 500;
+  line-height: 1.15;
+  opacity: 0.85;
+}
+.il-depth-bar button.is-target:not(.is-filled) {
+  border-bottom: 2px solid #0f6e6b;
 }
 .il-depth-bar button.is-filled {
   background: #d7efe4;

@@ -3,7 +3,9 @@ import test from "node:test";
 
 import {
   CHILD_STATUSES,
+  GRADE_SHORT,
   blockStepDivider,
+  childDraftError,
   isChoiceSelectionMessage,
   lessonStepDivider,
   lessonThreadEntries,
@@ -284,4 +286,12 @@ test("initials fall back when a child has not picked an icon", () => {
   assert.equal(initials("Storm"), "ST");
   assert.equal(initials("Iron Man"), "IM");
   assert.equal(initials("  "), "?");
+});
+
+test("adult learners (18+) are accepted up to age 120 with Adult grade label", () => {
+  assert.equal(GRADE_SHORT.adult, "Adult (18+)");
+  const adult = { ...blankChildDraft(), name: "Alex", age: "32" };
+  assert.equal(childDraftError(adult), null);
+  assert.equal(childDraftError({ ...adult, age: "120" }), null);
+  assert.match(childDraftError({ ...adult, age: "121" }) ?? "", /4 to 120/);
 });

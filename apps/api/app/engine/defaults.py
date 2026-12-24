@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
-AGE_BANDS = ("6-8", "9-11", "12-14", "15-17")
+AGE_BANDS = ("6-8", "9-11", "12-14", "15-17", "18+")
 
 
 def age_band_for(age: int | None) -> str:
@@ -14,7 +14,9 @@ def age_band_for(age: int | None) -> str:
         return "9-11"
     if age <= 14:
         return "12-14"
-    return "15-17"
+    if age < 18:
+        return "15-17"
+    return "18+"
 
 
 @dataclass(frozen=True)
@@ -68,6 +70,15 @@ PROFILES: dict[str, AgeProfile] = {
         lexicon="analytical high-school; the student is a decision maker who must give multi-step causal chains",
         metaphors="policy levers and multi-step causal chains",
         sidekick="a pundit who skips the causal chain",
+    ),
+    "18+": AgeProfile(
+        age_band="18+",
+        reading_level="advanced",
+        modality="verbal",
+        persona="Collegial Domain Mentor",
+        lexicon="clear, rigorous adult peer register; no patronizing or kid-only framing",
+        metaphors="real-world systems, trade-offs, and practical decision models",
+        sidekick="none",
     ),
 }
 

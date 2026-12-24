@@ -25,13 +25,14 @@ from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.database import Base
 
-AGE_BANDS = ("6-8", "9-11", "12-14", "15-17")
+AGE_BANDS = ("6-8", "9-11", "12-14", "15-17", "18+")
 
 GRADE_BANDS = (
     "early_elementary",
     "upper_elementary",
     "middle_school",
     "high_school",
+    "adult",
 )
 READING_LEVELS = (
     "emerging",
@@ -117,7 +118,9 @@ def grade_band_for_age(age: int | None) -> str:
         return "upper_elementary"
     if age <= 13:
         return "middle_school"
-    return "high_school"
+    if age < 18:
+        return "high_school"
+    return "adult"
 
 
 def normalize_reading_level(raw: str | None) -> str:
@@ -199,12 +202,13 @@ def normalize_speech_mode(raw: object) -> str:
 
 
 def default_child_profile(age: int | None = 10) -> dict:
+    adult = age is not None and age >= 18
     return {
         "tutor_model": DEFAULT_TUTOR_MODEL,
         "grade_band": grade_band_for_age(age),
-        "reading_level": "on_grade",
+        "reading_level": "advanced" if adult else "on_grade",
         "response_length": "balanced",
-        "expression_style": "short_phrases",
+        "expression_style": "conversational" if adult else "short_phrases",
         "explanation_style": "concrete_examples",
         "challenge_appetite": "steady",
         "communication_tone": "warm_and_encouraging",
@@ -536,7 +540,7 @@ class Course(Base):
     __tablename__ = "courses"
     __table_args__ = (
         CheckConstraint(
-            "audience IN ('6-8', '9-11', '12-14', '15-17')",
+            "audience IN ('6-8', '9-11', '12-14', '15-17', '18+')",
             name="ck_courses_audience",
         ),
         CheckConstraint(
@@ -1063,7 +1067,7 @@ class KcGoal(Base):
     __tablename__ = "kc_goals"
     __table_args__ = (
         CheckConstraint(
-            "audience IN ('6-8', '9-11', '12-14', '15-17')",
+            "audience IN ('6-8', '9-11', '12-14', '15-17', '18+')",
             name="ck_kc_goals_audience",
         ),
         CheckConstraint(

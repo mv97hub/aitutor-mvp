@@ -479,7 +479,7 @@ export function ParentBuilder({
                 <dd>{draft.description.trim() || "Not written yet"}</dd>
               </div>
               <div>
-                <dt>Depth</dt>
+                <dt>Course length</dt>
                 <dd>{depthLabel(draft.depth)}</dd>
               </div>
               <div>
@@ -528,7 +528,7 @@ function Shape({
       }}
     >
       <fieldset className="parent-builder-depths" disabled={!editable}>
-        <legend>How deep should it go?</legend>
+        <legend>How long should the course be?</legend>
         {BUILDER_DEPTHS.map((item) => (
           <label key={item.id} className={draft.depth === item.id ? "is-on" : undefined}>
             <input
@@ -608,7 +608,7 @@ function Shape({
               type="number"
               min={2}
               max={25}
-              placeholder="Leave blank to use the depth above"
+              placeholder="Leave blank to use the course length above"
               value={draft.componentCount}
               disabled={!editable}
               onChange={(event) => onChange({ componentCount: event.target.value })}

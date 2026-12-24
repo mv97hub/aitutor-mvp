@@ -1298,9 +1298,8 @@ def test_help_me_reach_a_level_asks_the_tutor_to_teach_and_check_it() -> None:
             depth="deeper",
         )
         prompt = reached["system_prompt"]
-        assert "The child asked to reach Deeper" in prompt
-        assert "Teach the Deeper layer" in prompt
-        assert "then check that understanding" in prompt
+        assert "The learner tapped Deeper early" in prompt
+        assert "Verify Basic first in one quick turn before stepping up" in prompt
         _decide(session_id, "reach-1", "Here is the broader pairing picture.", {"reply": "Here is the broader pairing picture.", "item_ids": ["g2"]})
         typed = _turn(
             session_id,
@@ -1308,11 +1307,20 @@ def test_help_me_reach_a_level_asks_the_tutor_to_teach_and_check_it() -> None:
             "reach-2",
             item_id="g2",
         )
-        assert "The child asked to reach Expert" in typed["system_prompt"]
+        assert "The learner tapped Expert early" in typed["system_prompt"]
+        assert "Verify Basic first in one quick turn before stepping up" in typed["system_prompt"]
         _decide(session_id, "reach-2", "Here is a wider use of pairing.", {"reply": "Here is a wider use of pairing.", "item_ids": ["g2"]})
+        natural = _turn(
+            session_id,
+            "Help me understand why and how to use Pairing a signal with the unconditioned stimulus",
+            "reach-natural",
+            item_id="g2",
+        )
+        assert "The learner tapped Deeper early" in natural["system_prompt"]
+        _decide(session_id, "reach-natural", "Let's check the big picture first.", {"reply": "Let's check the big picture first.", "item_ids": ["g2"]})
         ordinary = _turn(session_id, "I want to get deeper on pairing.", "reach-3", intent="deeper", item_id="g2")
         assert "Teach more of the next layer" in ordinary["system_prompt"]
-        assert "The child asked to reach" not in ordinary["system_prompt"]
+        assert "The learner tapped" not in ordinary["system_prompt"]
     finally:
         _wipe_zz()
 
@@ -1518,3 +1526,68 @@ def test_releasing_a_failed_claim_lets_the_same_answer_send_again() -> None:
         assert replies[-1] == "Right. That point cannot be produced."
     finally:
         _wipe_zz()
+
+
+def test_proactive_depth_pathway_steering_and_depth_aligned_evidence() -> None:
+    from app.item_loop import new_item_state, steering_notes
+    from app.item_score import raise_depth, recompute
+
+    # 1. Basic lesson: meeting finish_depth offers Deeper next (never jumping straight to Expert).
+    basic_spec = with_depth_lines(json.loads(FIXTURE.read_text()))
+    basic_spec["finish_depth"] = "basic"
+    basic_state = new_item_state(basic_spec)
+    for goal in basic_state["goals"].values():
+        raise_depth(goal, "basic", False)
+    recompute(basic_state)
+    basic_notes = " ".join(steering_notes(basic_state, basic_spec, {}))
+    assert "optionally try for Deeper (Why & Use)" in basic_notes
+    assert "try for Expert" not in basic_notes
+
+    # 2. Deeper lesson: below finish_depth steps up proactively, adjacent tap teaches directly, and ready_to_close offers Expert.
+    deeper_spec = with_depth_lines(json.loads(FIXTURE.read_text()))
+    deeper_spec["finish_depth"] = "deeper"
+    deeper_state = new_item_state(deeper_spec)
+    raise_depth(deeper_state["goals"]["g1"], "basic", False)
+    deeper_state["last_depth_changes"] = [{"id": "g1", "depth_shown": "basic", "before_depth": 0}]
+    recompute(deeper_state)
+    mid_notes = " ".join(steering_notes(deeper_state, deeper_spec, {}))
+    assert "proactively launch the Deeper (Why & Use) bridge now" in mid_notes
+    # Adjacent pill tap (Basic -> Deeper) teaches directly without foundation check.
+    deeper_state["last_intent"] = "deeper"
+    deeper_state["last_item_id"] = "g1"
+    deeper_state["last_requested_depth"] = "deeper"
+    adj_notes = " ".join(steering_notes(deeper_state, deeper_spec, {}))
+    assert "Teach the Deeper layer on the named outcome" in adj_notes
+    assert "foundation check" not in adj_notes
+
+    deeper_state["last_intent"] = ""
+    deeper_state["last_requested_depth"] = ""
+    for goal in deeper_state["goals"].values():
+        raise_depth(goal, "deeper", False)
+    recompute(deeper_state)
+    ready_notes = " ".join(steering_notes(deeper_state, deeper_spec, {}))
+    assert "optionally try for Expert (Limits & Teach)" in ready_notes
+
+    # 3. Expert lesson: once Expert is reached, no higher stretch rung is offered.
+    expert_spec = with_depth_lines(json.loads(FIXTURE.read_text()))
+    expert_spec["finish_depth"] = "expert"
+    expert_state = new_item_state(expert_spec)
+    for goal in expert_state["goals"].values():
+        raise_depth(goal, "expert", False)
+    recompute(expert_state)
+    ceiling_notes = " ".join(steering_notes(expert_state, expert_spec, {}))
+    assert "no higher depth exists" in ceiling_notes
+    assert "optionally try for" not in ceiling_notes
+
+    # 4. Depth-aligned evidence rows in live session payload (item_session_out).
+    _wipe_zz()
+    try:
+        course_id, node_id = _ready("zz-depth-evidence")
+        session = _open(course_id, node_id)
+        ev = session["items"]["goals"][0]["evidence"]
+        assert [row["kind"] for row in ev] == ["basic", "deeper"]
+        assert [row["label"] for row in ev] == ["Big Picture", "Why & Use"]
+        assert all(row["state"] == "open" for row in ev)
+    finally:
+        _wipe_zz()
+

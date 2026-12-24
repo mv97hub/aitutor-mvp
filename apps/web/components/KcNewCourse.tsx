@@ -60,7 +60,7 @@ export function KcNewCourse({ surface = "desktop" }: { surface?: CreatorSurface 
                 <input aria-label="New course name" name="title" required autoFocus />
               </label>
               <label>
-                What the kid should come away able to do
+                What the learner should come away able to do
                 <textarea aria-label="New course description" name="description" rows={3} />
               </label>
               <label>

@@ -34,15 +34,15 @@ function DepthLines({
   return (
     <div className="kc-depth-lines">
       <label>
-        Basic
+        Basic (Big Picture)
         <textarea rows={3} value={basic} onChange={(event) => onChange({ basic: event.target.value })} />
       </label>
       <label>
-        Deeper
+        Deeper (Why &amp; Use)
         <textarea rows={3} value={deeper} onChange={(event) => onChange({ deeper: event.target.value })} />
       </label>
       <label>
-        Expert
+        Expert (Limits &amp; Teach)
         <textarea rows={3} value={expert} onChange={(event) => onChange({ expert: event.target.value })} />
       </label>
     </div>
@@ -142,9 +142,9 @@ export function KcGoalsEditor({ course, component }: { course: KcCourse; compone
           ))}
         </select>
       </label>
-      <p className="ds-quiet">The child can finish at this depth, or keep digging. The audience drafts it. You can change it.</p>
+      <p className="ds-quiet">The learner can finish at this depth, or keep digging. The audience drafts it. You can change it.</p>
       <h3>Outcomes</h3>
-      <p className="ds-quiet">One sentence in the child&apos;s words. This is the key success for the component.</p>
+      <p className="ds-quiet">One sentence in the learner&apos;s words. This is the key success for the component.</p>
       {spec.outcomes.map((goal, index) => (
         <article key={goal.id} className="kc-outcome-card">
           <label>

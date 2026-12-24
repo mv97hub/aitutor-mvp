@@ -393,7 +393,7 @@ def missing_intake(*, title: str, description: str, audience: str, intake: dict)
     if not (description or "").strip():
         missing.append('what the child can do by the end ("by the end the child can...")')
     if not (intake.get("depth") or "").strip():
-        missing.append("the depth")
+        missing.append("the course length")
     if intake.get("standard"):
         if not (intake.get("standard_grade") or "").strip():
             missing.append("the grade or year")
@@ -588,7 +588,7 @@ def _course_lines(course: dict) -> list[str]:
         f"Age band: {course['audience']}",
         f"Reading level: {READING_LEVELS[intake['reading_level']]}",
         f"Kind: {_kind_text(course['kind'], course['minutes'])}",
-        f"Depth: {DEPTHS[intake['depth']][0]}",
+        f"Course length: {DEPTHS[intake['depth']][0]}",
     ]
     for key, label in (
         ("starting_point", "Starting point"),
@@ -746,7 +746,7 @@ def blueprint_bundle(*, course: dict, brief: str, model: str) -> dict:
         INSTRUCTION_RULES,
         _count_text(low, high),
         (
-            "A longer paste overrides the depth. Plan one component per pasted unit or statement."
+            "A longer paste overrides the course length. Plan one component per pasted unit or statement."
             if paste_overrides_depth(course["intake"], statements)
             else ""
         ),

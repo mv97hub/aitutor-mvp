@@ -661,8 +661,8 @@ export function KidSession({
     event.preventDefault();
     const name = child.name.trim();
     const age = Number(child.age);
-    if (!name || !Number.isInteger(age) || age < 4 || age > 18) {
-      setError("Enter a name and an age from 4 to 18.");
+    if (!name || !Number.isInteger(age) || age < 4 || age > 120) {
+      setError("Enter a name and an age from 4 to 120.");
       return;
     }
     setSavingChild(true);
@@ -782,7 +782,7 @@ export function KidSession({
                   type="number"
                   inputMode="numeric"
                   min={4}
-                  max={18}
+                  max={120}
                   required
                   value={child.age}
                   onChange={(event) => setChild({ ...child, age: event.target.value })}

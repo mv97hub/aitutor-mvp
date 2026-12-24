@@ -717,7 +717,7 @@ export type KcTutorSession = {
   messages: { id: string; role: "user" | "assistant"; content: string; seq: number; step?: number; diagram?: unknown }[];
 };
 
-export const AUDIENCES = ["6-8", "9-11", "12-14", "15-17"] as const;
+export const AUDIENCES = ["6-8", "9-11", "12-14", "15-17", "18+"] as const;
 export const KINDS = [
   { id: "mastery", label: "Mastery" },
   { id: "time_boxed", label: "Time boxed" },
