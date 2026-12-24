@@ -14,6 +14,7 @@ import {
   reachLevelLine,
   understandLines,
   type KcItemGoal,
+  type KcNextStep,
 } from "@/lib/kc-items";
 
 export type ComposerFill = {
@@ -24,7 +25,7 @@ export type ComposerFill = {
   ask?: boolean;
 };
 
-type MenuId = "curious" | "quiz" | "deeper" | "help" | "understand";
+type MenuId = "next" | "curious" | "quiz" | "deeper" | "help" | "understand";
 
 const HELP_LINES = [
   { label: "Say it another way", intent: "again" },
@@ -46,17 +47,21 @@ export function ComposerPills({
   bigQuestion,
   goals,
   activeGoalId,
+  nextSteps = [],
   tutorButtons,
   quizOpen,
   onFill,
+  onNextStep,
 }: {
   disabled: boolean;
   bigQuestion: string;
   goals: KcItemGoal[];
   activeGoalId?: string;
+  nextSteps?: KcNextStep[];
   tutorButtons: { intent: string; label: string }[];
   quizOpen: boolean;
   onFill: (fill: ComposerFill) => void;
+  onNextStep?: (step: KcNextStep) => void;
 }) {
   const [open, setOpen] = useState<MenuId | null>(null);
   const [box, setBox] = useState<MenuBox | null>(null);
@@ -66,6 +71,7 @@ export function ComposerPills({
   const questions = curiousQuestions(bigQuestion, goals, tutorButtons);
   const deeperGoals = goals.filter((goal) => canStillGoDeeper(goal));
   const understand = understandLines(bigQuestion, goals);
+  const visibleNextSteps = quizOpen ? [] : nextSteps;
   const focusGoal =
     deeperGoals.find((goal) => goal.id === activeGoalId) ?? deeperGoals[0] ?? goals[0] ?? null;
   const focusNextLevel = focusGoal ? nextOpenDepthLevel(focusGoal) : "";
@@ -75,6 +81,12 @@ export function ComposerPills({
   useEffect(() => {
     setMounted(true);
   }, []);
+
+  useEffect(() => {
+    if (open === "next" && visibleNextSteps.length === 0) {
+      setOpen(null);
+    }
+  }, [open, visibleNextSteps.length]);
 
   useLayoutEffect(() => {
     if (!open) {
@@ -127,6 +139,20 @@ export function ComposerPills({
     onFill(next);
   }
 
+  function pickNextStep(step: KcNextStep) {
+    setOpen(null);
+    if (onNextStep) {
+      onNextStep(step);
+      return;
+    }
+    onFill({
+      text: step.prompt,
+      intent: step.intent,
+      itemId: step.item_id,
+      depth: step.depth,
+    });
+  }
+
   const menu =
     open && box && mounted
       ? createPortal(
@@ -142,6 +168,20 @@ export function ComposerPills({
               maxHeight: box.maxHeight,
             }}
           >
+            {open === "next"
+              ? visibleNextSteps.map((step) => (
+                  <button
+                    key={`${step.kind}-${step.item_id}-${step.depth}`}
+                    type="button"
+                    role="menuitem"
+                    className={step.kind === "coach" ? "il-composer-next-primary" : undefined}
+                    disabled={disabled}
+                    onClick={() => pickNextStep(step)}
+                  >
+                    {step.label}
+                  </button>
+                ))
+              : null}
             {open === "curious" ? (
               <>
                 {questions.map((question) => (
@@ -271,6 +311,19 @@ export function ComposerPills({
     <div className="il-composer-pills" ref={rootRef}>
       {menu}
       <div className="il-always">
+        {visibleNextSteps.length > 0 ? (
+          <button
+            type="button"
+            className={open === "next" ? "il-pill-next is-open" : "il-pill-next"}
+            disabled={disabled}
+            aria-expanded={open === "next"}
+            aria-haspopup="menu"
+            onClick={() => setOpen((current) => (current === "next" ? null : "next"))}
+          >
+            Next steps
+            <MenuCaret />
+          </button>
+        ) : null}
         <button
           type="button"
           className={open === "curious" ? "is-open" : undefined}
@@ -344,6 +397,7 @@ function MenuCaret() {
 }
 
 function menuLabel(open: MenuId): string {
+  if (open === "next") return "Next steps";
   if (open === "curious") return "I'm curious";
   if (open === "quiz") return "Quiz me";
   if (open === "deeper") return "Get deeper";

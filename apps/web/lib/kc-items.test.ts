@@ -587,14 +587,22 @@ test("student depth-path UX helpers, 1-tap popover, next-step bar, and micro-leg
   assert.match(panel, /How levels work/);
   assert.match(panel, /quick check/i);
 
-  assert.match(lesson, /il-next-steps/);
-  assert.match(lesson, /il-next-step-chip/);
+  assert.doesNotMatch(lesson, /il-next-steps/);
+  assert.doesNotMatch(lesson, /il-next-step-chip/);
+  assert.match(lesson, /nextSteps=\{items\.open_check \? \[\] : nextSteps\}/);
+  assert.match(lesson, /onNextStep=\{\(step\) =>/);
   assert.match(lesson, /mode === "check"/);
   assert.match(lesson, /activeGoalId=/);
 
   assert.match(progress, /progressRingFraction/);
   assert.match(progress, /depth steps shown/);
 
+  assert.match(pills, /Next steps/);
+  assert.match(pills, /il-pill-next/);
+  assert.match(pills, /visibleNextSteps\.length > 0/);
+  assert.match(pills, /open === "next"/);
+  assert.match(pills, /pickNextStep\(step\)/);
+  assert.match(pills, /if \(open === "next"\) return "Next steps"/);
   assert.match(pills, /Next level check/);
   assert.match(pills, /nextOpenDepthLevel/);
 
