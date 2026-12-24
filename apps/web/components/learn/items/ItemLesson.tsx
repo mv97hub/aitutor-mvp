@@ -530,30 +530,6 @@ export function ItemLesson({
       ) : null}
       {live.status !== "completed" && !live.needs_speech ? (
         <form className="il-composer" onSubmit={submit}>
-          {!items?.ready_to_close && !items?.open_check && nextSteps.length > 0 ? (
-            <div className="il-next-steps" role="group" aria-label="Next step">
-              <span className="il-next-steps-label">Next step</span>
-              <div className="il-next-steps-chips">
-                {nextSteps.map((step) => (
-                  <button
-                    key={`${step.kind}-${step.item_id}-${step.depth}`}
-                    type="button"
-                    className={step.kind === "coach" ? "il-next-step-chip is-primary" : "il-next-step-chip"}
-                    disabled={busy}
-                    onClick={() =>
-                      void send(step.prompt, {
-                        intent: step.intent,
-                        itemId: step.item_id,
-                        depth: step.depth,
-                      })
-                    }
-                  >
-                    {step.label}
-                  </button>
-                ))}
-              </div>
-            </div>
-          ) : null}
           <label>
             Your answer
             <span className="il-composer-box">
@@ -584,9 +560,17 @@ export function ItemLesson({
                   bigQuestion={items.big_question}
                   goals={items.goals}
                   activeGoalId={items.active_goal_id || items.pathway?.active_goal_id}
+                  nextSteps={items.open_check ? [] : nextSteps}
                   tutorButtons={items.buttons}
                   quizOpen={Boolean(items.open_check)}
                   onFill={fillComposer}
+                  onNextStep={(step) =>
+                    void send(step.prompt, {
+                      intent: step.intent,
+                      itemId: step.item_id,
+                      depth: step.depth,
+                    })
+                  }
                 />
               ) : null}
               <div className="il-composer-row">
