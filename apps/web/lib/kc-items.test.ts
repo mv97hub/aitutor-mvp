@@ -313,6 +313,11 @@ test("the child screen shows topic goals and composer suggestions", () => {
   assert.match(strip, /Topic Goals/);
   assert.match(mobile, /learn-mobile-key-success-sheet/);
   assert.match(mobile, /Topic Goals and progress/);
+  assert.match(mobile, /Topic Goals/);
+  assert.match(mobile, /Settings/);
+  assert.match(mobile, /learn-mobile-settings-sheet/);
+  assert.doesNotMatch(mobile, /GoalsStrip/);
+  assert.doesNotMatch(mobile, /learn-mobile-key-success"/);
   assert.doesNotMatch(mobile, /Key success/);
   assert.match(mobile, /<GoalsSessionRail/);
   assert.match(mobile, /onReachLevel/);

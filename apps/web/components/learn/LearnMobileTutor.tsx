@@ -9,14 +9,16 @@ import { SoundToggleButton } from "@/components/learn/art/SoundToggleButton";
 import { KcLesson } from "@/components/learn/KcLesson";
 import { type ReachLevelRequest } from "@/components/learn/items/GoalsPanel";
 import { GoalsSessionRail } from "@/components/learn/items/GoalsSessionRail";
-import { GoalsStrip } from "@/components/learn/items/GoalsStrip";
 import { ItemLesson } from "@/components/learn/items/ItemLesson";
 import { LearnQuestPanel, type TutorMood } from "@/components/learn/LearnQuestPanel";
 import { UnitGuidebookDrawer } from "@/components/learn/path/UnitGuidebookDrawer";
+import { SessionPanels } from "@/components/learn/SessionPanels";
 import type { KcProgress, KcTutorCourse, KcTutorSession } from "@/lib/kc";
 import { friendlyStrength, STAR_TOOLTIP, stageBarPercent, topicStars } from "@/lib/learn";
 import { learnMobileCoursePath, learnMobileHome, nextOpenTopic } from "@/lib/learn-mobile";
 import type { Student, TutorProfile } from "@/lib/types";
+
+type MobileSheet = "goals" | "settings" | "quest" | null;
 
 export function LearnMobileTutor({
   studentId,
@@ -46,7 +48,7 @@ export function LearnMobileTutor({
   course?: KcTutorCourse | null;
 }) {
   const router = useRouter();
-  const [sheet, setSheet] = useState(false);
+  const [sheet, setSheet] = useState<MobileSheet>(null);
   const [reachLevel, setReachLevel] = useState<ReachLevelRequest | null>(null);
   const [guidebookOpen, setGuidebookOpen] = useState(false);
   const [mood, setMood] = useState<TutorMood>("ready");
@@ -60,9 +62,10 @@ export function LearnMobileTutor({
     progress?.path_units?.[0] ??
     null;
   const homeHref = learnMobileHome(studentId);
+  const goalsLesson = session?.recipe === "item_walk" && Boolean(session.items);
 
   function openTopic(kcId: string) {
-    setSheet(false);
+    setSheet(null);
     router.push(learnMobileCoursePath(studentId, courseId, { kc: kcId }));
     router.refresh();
   }
@@ -77,7 +80,7 @@ export function LearnMobileTutor({
   useEffect(() => {
     if (!sheet) return;
     function onKey(event: KeyboardEvent) {
-      if (event.key === "Escape") setSheet(false);
+      if (event.key === "Escape") setSheet(null);
     }
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
@@ -124,12 +127,34 @@ export function LearnMobileTutor({
             <GuidebookIcon size={16} />
           </button>
         ) : null}
+        {goalsLesson ? (
+          <>
+            <button
+              type="button"
+              className="learn-mobile-quests"
+              aria-expanded={sheet === "goals"}
+              aria-controls="learn-mobile-key-success-sheet"
+              onClick={() => setSheet("goals")}
+            >
+              Topic Goals
+            </button>
+            <button
+              type="button"
+              className="learn-mobile-quests"
+              aria-expanded={sheet === "settings"}
+              aria-controls="learn-mobile-settings-sheet"
+              onClick={() => setSheet("settings")}
+            >
+              Settings
+            </button>
+          </>
+        ) : null}
         <button
           type="button"
           className="learn-mobile-quests"
-          aria-expanded={sheet}
+          aria-expanded={sheet === "quest"}
           aria-controls="learn-mobile-quest-sheet"
-          onClick={() => setSheet(true)}
+          onClick={() => setSheet("quest")}
         >
           Quest map
         </button>
@@ -158,7 +183,6 @@ export function LearnMobileTutor({
               <p>{error}</p>
             </div>
           ) : null}
-          {session.recipe === "item_walk" && session.items ? <GoalsStrip items={session.items} /> : null}
           {session.recipe === "item_walk" ? (
             <ItemLesson
               key={session.id}
@@ -188,20 +212,15 @@ export function LearnMobileTutor({
             coursePathHref={coursePathHref}
           />
           )}
-          {session.recipe === "item_walk" && session.items ? (
-            <button type="button" className="learn-mobile-key-success" onClick={() => setSheet(true)}>
-              Topic Goals and progress
-            </button>
-          ) : null}
         </>
       ) : (
         <div className="ds-empty">
           <p>{error || "This course is opening."}</p>
         </div>
       )}
-      {sheet && session?.recipe === "item_walk" && session.items ? (
+      {sheet === "goals" && session?.recipe === "item_walk" && session.items ? (
         <div className="learn-mobile-sheet-root">
-          <button type="button" className="learn-mobile-sheet-backdrop" aria-label="Close topic goals" onClick={() => setSheet(false)} />
+          <button type="button" className="learn-mobile-sheet-backdrop" aria-label="Close topic goals" onClick={() => setSheet(null)} />
           <div
             id="learn-mobile-key-success-sheet"
             className="learn-mobile-sheet"
@@ -211,7 +230,7 @@ export function LearnMobileTutor({
           >
             <header>
               <h2 id="learn-mobile-key-success-title">Topic Goals and progress</h2>
-              <button type="button" className="learn-btn" onClick={() => setSheet(false)}>
+              <button type="button" className="learn-btn" onClick={() => setSheet(null)}>
                 Close
               </button>
             </header>
@@ -228,16 +247,44 @@ export function LearnMobileTutor({
                   ? undefined
                   : (request) => {
                       setReachLevel(request);
-                      setSheet(false);
+                      setSheet(null);
                     }
               }
             />
           </div>
         </div>
       ) : null}
-      {sheet && session?.recipe !== "item_walk" ? (
+      {sheet === "settings" && session?.recipe === "item_walk" ? (
         <div className="learn-mobile-sheet-root">
-          <button type="button" className="learn-mobile-sheet-backdrop" aria-label="Close quest map" onClick={() => setSheet(false)} />
+          <button type="button" className="learn-mobile-sheet-backdrop" aria-label="Close settings" onClick={() => setSheet(null)} />
+          <div
+            id="learn-mobile-settings-sheet"
+            className="learn-mobile-sheet"
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="learn-mobile-settings-title"
+          >
+            <header>
+              <h2 id="learn-mobile-settings-title">Tutor settings</h2>
+              <button type="button" className="learn-btn" onClick={() => setSheet(null)}>
+                Close
+              </button>
+            </header>
+            <SessionPanels
+              progress={progress}
+              course={course}
+              session={session}
+              learner={learner}
+              tutorConfig={tutor.kc_tutor_config}
+              onSaved={() => router.refresh()}
+              settingsOnly
+            />
+          </div>
+        </div>
+      ) : null}
+      {sheet === "quest" && session ? (
+        <div className="learn-mobile-sheet-root">
+          <button type="button" className="learn-mobile-sheet-backdrop" aria-label="Close quest map" onClick={() => setSheet(null)} />
           <div
             id="learn-mobile-quest-sheet"
             className="learn-mobile-sheet"
@@ -247,7 +294,7 @@ export function LearnMobileTutor({
           >
             <header>
               <h2 id="learn-mobile-quest-title">Quest map</h2>
-              <button type="button" className="learn-btn" onClick={() => setSheet(false)}>
+              <button type="button" className="learn-btn" onClick={() => setSheet(null)}>
                 Close
               </button>
             </header>
