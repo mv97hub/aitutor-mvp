@@ -3,8 +3,10 @@
 import { useEffect, useState, type ReactNode } from "react";
 
 import { KcCourseList } from "@/components/KcCourseList";
+import { KcMobileProgress } from "@/components/KcMobileProgress";
 import { KcNewCourse } from "@/components/KcNewCourse";
 import { creatorPageHref, studioHref, type CreatorSurface } from "@/lib/kc-creator-surface";
+import type { MobileCreatorProgress } from "@/lib/kc-mobile-progress";
 
 type Overlay = "menu" | "courses" | "chat" | null;
 
@@ -18,6 +20,7 @@ export function KcMobileCreatorChrome({
   coursesPanel,
   chatOpenLabel = "Draft chat",
   showChat = false,
+  progress = null,
 }: {
   kind: "studio" | "creator";
   surface?: CreatorSurface;
@@ -28,6 +31,7 @@ export function KcMobileCreatorChrome({
   coursesPanel?: ReactNode;
   chatOpenLabel?: string;
   showChat?: boolean;
+  progress?: MobileCreatorProgress | null;
 }) {
   const [overlay, setOverlay] = useState<Overlay>(null);
 
@@ -87,6 +91,7 @@ export function KcMobileCreatorChrome({
           </button>
         ) : null}
       </div>
+      {progress ? <KcMobileProgress progress={progress} /> : null}
       {overlay === "menu" || overlay === "courses" ? (
         <div className="kc-mobile-overlay" role="presentation">
           <button

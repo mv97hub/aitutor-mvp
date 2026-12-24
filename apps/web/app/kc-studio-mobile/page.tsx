@@ -4,6 +4,7 @@ import { redirect } from "next/navigation";
 import { KcStudio } from "@/components/KcStudio";
 import { api } from "@/lib/api";
 import type { KcCourse, KcNetwork, KcPipeline, KcStructure } from "@/lib/kc";
+import type { GoalsDraftLesson } from "@/lib/kc-goals-draft";
 import { MOBILE_STUDIO_RESUME_KEY, parseStudioResume, resumeStudioHref } from "@/lib/kc-creator-resume";
 import { kcModel } from "@/lib/kc-models";
 import type { PromptTurn } from "@/lib/kc-prompt-log";
@@ -37,6 +38,7 @@ export default async function KcStudioMobilePage({
   const promptTurn: PromptTurn | null = null;
   let error: string | null = params.error ? decodeURIComponent(params.error) : null;
   let readyGroups: GroupedReadyProblems | null = null;
+  let goalsLessons: GoalsDraftLesson[] | null = null;
   let resumeHref: string | null = null;
   try {
     courses = await api<KcCourse[]>("/kc/courses");
@@ -61,6 +63,10 @@ export default async function KcStudioMobilePage({
         }>(`/kc/courses/${params.course}/readiness`);
         readyGroups = groupsFromReadiness(params.course, readiness, "mobile");
       }
+      if (selected?.lesson_format === "items") {
+        const draft = await api<{ lessons?: GoalsDraftLesson[] }>(`/kc/courses/${params.course}/goals-draft`);
+        goalsLessons = draft.lessons ?? [];
+      }
     }
   } catch (err) {
     error = err instanceof Error ? err.message : "The studio service is not reachable.";
@@ -81,6 +87,7 @@ export default async function KcStudioMobilePage({
       selectedLessonId={params.kc ?? null}
       autoDraft={params.draft === "1"}
       readyGroups={readyGroups}
+      goalsLessons={goalsLessons}
       surface="mobile"
     />
   );
