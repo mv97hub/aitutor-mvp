@@ -26,6 +26,7 @@ import {
   isPlaceholderQuestion,
   lessonThread,
   reachLevelLine,
+  requestedDepthFromLine,
   type KcItemGoal,
 } from "@/lib/kc-items";
 import { lessonDiagramCaption, readLessonDiagram } from "@/lib/lesson-diagram";
@@ -314,7 +315,15 @@ export function ItemLesson({
 
   function submit(event: FormEvent) {
     event.preventDefault();
-    void send(draft, pending ? { intent: pending.intent, itemId: pending.itemId, depth: pending.depth } : {});
+    const asked = pending?.depth || requestedDepthFromLine(draft);
+    void send(
+      draft,
+      pending
+        ? { intent: pending.intent, itemId: pending.itemId, depth: pending.depth || asked || undefined }
+        : asked
+          ? { intent: "deeper", depth: asked }
+          : {},
+    );
   }
 
   useEffect(() => {

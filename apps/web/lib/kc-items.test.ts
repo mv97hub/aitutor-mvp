@@ -241,6 +241,7 @@ test("the child screen shows key success and composer suggestions", () => {
   assert.match(panel, /is complete/);
   assert.match(panel, /Help me reach|reachLevelLine|onReachLevel/);
   assert.match(lesson, /reachLevelLine/);
+  assert.match(lesson, /requestedDepthFromLine/);
   assert.match(lesson, /Help me reach|reachLevelLine/);
   assert.doesNotMatch(lesson, /I want to get deeper on:/);
   assert.doesNotMatch(panel, /Move on/);

@@ -1309,5 +1309,108 @@ def test_help_me_reach_a_level_asks_the_tutor_to_teach_and_check_it() -> None:
         _decide(session_id, "reach-2", "Here is a wider use of pairing.", {"reply": "Here is a wider use of pairing.", "item_ids": ["g2"]})
         ordinary = _turn(session_id, "I want to get deeper on pairing.", "reach-3", intent="deeper", item_id="g2")
         assert "Teach more of the next layer" in ordinary["system_prompt"]
+        assert "The child asked to reach" not in ordinary["system_prompt"]
+    finally:
+        _wipe_zz()
+
+
+def test_a_correct_answer_can_move_an_outcome_from_basic_to_deeper() -> None:
+    _wipe_zz()
+    storm = _storm()
+    _clear_progress(storm.id)
+    course_id, node_id = _ready("zz-basic-to-deeper")
+    try:
+        session_id = _open(course_id, node_id)["id"]
+        opened = client.get(f"/kc/tutor/sessions/{session_id}").json()
+        assert opened["items"]["finish_depth"] == "deeper"
+        _speak(session_id)
+        _turn(session_id, "Quiz me on pairing please.", "deep-1")
+        asked = _decide(
+            session_id,
+            "deep-1",
+            "Here is a quick check.",
+            {
+                "reply": "Here is a quick check.",
+                "move": "mcq",
+                "item_ids": ["g2"],
+                "quick_check": _check("g2", "recall", "What happens when the bell is paired with food?", "The bell comes to cause the response"),
+                "seen": {},
+            },
+        )
+        check = asked["items"]["open_check"]
+        picked = check["options"].index("The bell comes to cause the response")
+        _turn(
+            session_id,
+            "The bell comes to cause the response",
+            "deep-2",
+            check_id=check["id"],
+            choice_index=picked,
+            sureness="pretty_sure",
+        )
+        marked = _decide(session_id, "deep-2", "That check is marked.", {"reply": "That check is marked.", "move": "chat", "seen": {}})
+        g2 = next(goal for goal in marked["items"]["goals"] if goal["id"] == "g2")
+        assert g2["depth_shown"] == "basic"
+        assert marked["items"]["core_shown"] == 0
+        follow = _turn(session_id, "Why does the pairing matter?", "deep-3")
+        assert "The child picked" not in follow["system_prompt"]
+        _decide(session_id, "deep-3", "The pairing is what makes the bell a signal.", {"reply": "The pairing is what makes the bell a signal.", "seen": {}})
+        child = "The pairing is repeated until the bell predicts food, so the signal itself starts to cause the response."
+        _turn(session_id, child, "deep-4")
+        raised = _decide(
+            session_id,
+            "deep-4",
+            "That uses the pairing.",
+            {
+                "reply": "That uses the pairing.",
+                "move": "chat",
+                "seen": {
+                    "goals": [
+                        {
+                            "item_id": "g2",
+                            "checks_met": [True, False],
+                            "own_words_met": True,
+                            "quote": "pairing is repeated",
+                            "misconception_id": "",
+                            "level": 2,
+                            "depth": "deeper",
+                        }
+                    ]
+                },
+            },
+        )
+        g2 = next(goal for goal in raised["items"]["goals"] if goal["id"] == "g2")
+        assert g2["depth_shown"] == "deeper"
+        assert g2["depth_label"] == "Deeper"
+    finally:
+        _wipe_zz()
+
+
+def test_a_second_answer_waits_while_the_first_turn_is_still_open() -> None:
+    _wipe_zz()
+    try:
+        course_id, node_id = _ready("zz-one-open-turn")
+        session_id = _open(course_id, node_id)["id"]
+        _speak(session_id)
+        revision = client.get(f"/kc/tutor/sessions/{session_id}").json()["revision"]
+        first = client.post(
+            f"/kc/tutor/sessions/{session_id}/turn",
+            json={"answer": "A point inside the curve is inefficient.", "turn_id": "open-1", "revision": revision},
+        )
+        assert first.status_code == 200, first.text
+        second = client.post(
+            f"/kc/tutor/sessions/{session_id}/turn",
+            json={
+                "answer": "Help me reach Deeper on Pairing a signal with the unconditioned stimulus",
+                "turn_id": "open-2",
+                "revision": revision,
+                "intent": "deeper",
+                "depth": "deeper",
+            },
+        )
+        assert second.status_code == 409, second.text
+        held = client.get(f"/kc/tutor/sessions/{session_id}").json()
+        user_lines = [message["content"] for message in held["messages"] if message["role"] == "user"]
+        assert user_lines[-1] == "A point inside the curve is inefficient."
+        assert "Help me reach Deeper" not in user_lines[-1]
     finally:
         _wipe_zz()

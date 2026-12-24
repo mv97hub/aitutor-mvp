@@ -75,15 +75,20 @@ def _words(text: object) -> list[str]:
     return [part for part in _SPACE.split(str(text or "").strip()) if part]
 
 
-def _padded(text: object) -> str:
-    return f" {_norm(text)} "
+def _marker_hit(text: object, marker: str) -> bool:
+    """Match a marker as a word or phrase, so 'show' does not count as 'how'."""
+    raw = _norm(text)
+    needle = _norm(marker)
+    if not raw or not needle:
+        return False
+    if " " in needle:
+        return f" {needle} " in f" {raw} "
+    return re.search(rf"(?<![a-z0-9]){re.escape(needle)}(?![a-z0-9])", raw) is not None
 
 
 def asks_understanding(question: object) -> bool:
     """True when the question asks the student to connect, explain why, use, or apply."""
-    text = _norm(question)
-    padded = f" {text} "
-    return any(marker in padded or marker in text for marker in _UNDERSTANDING_MARKERS)
+    return any(_marker_hit(question, marker) for marker in _UNDERSTANDING_MARKERS)
 
 
 def recognition_question(question: object) -> bool:
@@ -95,15 +100,11 @@ def recognition_question(question: object) -> bool:
 
 
 def shows_understanding(text: object) -> bool:
-    padded = _padded(text)
-    raw = _norm(text)
-    return any(marker in padded or marker in raw for marker in _UNDERSTANDING_MARKERS)
+    return any(_marker_hit(text, marker) for marker in _UNDERSTANDING_MARKERS)
 
 
 def shows_expert(text: object) -> bool:
-    padded = _padded(text)
-    raw = _norm(text)
-    return any(marker in padded or marker in raw for marker in _EXPERT_MARKERS)
+    return any(_marker_hit(text, marker) for marker in _EXPERT_MARKERS)
 
 
 def _line_overlap(text: object, line: object) -> float:
@@ -155,16 +156,29 @@ def check_shown_depth(
     return asked
 
 
-def typed_shown_depth(child_text: object, claimed: object) -> str:
+def _matches_layer_line(text: object, goal: dict | None, layer: str) -> bool:
+    """True when the message is closer to that layer's line than to the Basic picture."""
+    if layer == "basic" or not isinstance(goal, dict):
+        return False
+    layer_hit = _line_overlap(text, goal.get(layer))
+    basic_hit = _line_overlap(text, goal.get("basic"))
+    return layer_hit > max(basic_hit, 0.34)
+
+
+def typed_shown_depth(child_text: object, claimed: object, goal: dict | None = None) -> str:
     """Typed recall stays Basic. Deeper and Expert need understanding in the message."""
     asked = depth_word(claimed) or "basic"
     if asked == "basic":
         return "basic"
-    if not shows_understanding(child_text):
-        return "basic"
-    if asked == "expert" and not shows_expert(child_text):
+    understood = shows_understanding(child_text) or _matches_layer_line(child_text, goal, asked)
+    if asked == "deeper":
+        return "deeper" if understood or _matches_layer_line(child_text, goal, "deeper") else "basic"
+    expert = shows_expert(child_text) or _matches_layer_line(child_text, goal, "expert")
+    if expert and (understood or _matches_layer_line(child_text, goal, "deeper") or shows_understanding(child_text)):
+        return "expert"
+    if understood or _matches_layer_line(child_text, goal, "deeper"):
         return "deeper"
-    return asked
+    return "basic"
 
 
 def _goal(state: dict, goal_id: str) -> dict | None:
@@ -537,7 +551,7 @@ def apply_claims(
                 continue
             state["claims_made"] = int(state.get("claims_made") or 0) + 1
             reason = _claim_reason(state, spec, seen, seq, child, child_text, minimum, tutor_texts, messages)
-            claimed = typed_shown_depth(child_text, _claimed_depth(seen))
+            claimed = typed_shown_depth(child_text, _claimed_depth(seen), goal)
             if reason:
                 state["claims_rejected"] = int(state.get("claims_rejected") or 0) + 1
                 if row is not None and reason != "was_a_check":
@@ -609,8 +623,15 @@ def _claim_reason(
         return "unknown_goal"
     checks = ((goal.get("success") or {}).get("checks") or []) if isinstance(goal.get("success"), dict) else []
     met = seen.get("checks_met")
-    if not isinstance(met, list) or len(met) != len(checks) or not all(item is True for item in met):
+    row = _goal(state, goal_id)
+    already_basic = depth_rank((row or {}).get("depth_shown") or (row or {}).get("level_shown")) >= 1
+    claimed = typed_shown_depth(child_text, _claimed_depth(seen), goal)
+    if not isinstance(met, list) or len(met) != len(checks):
         return "checks_not_met"
+    if not all(item is True for item in met):
+        # After Basic is shown, a later probe can raise Deeper without restating every Basic check.
+        if not (already_basic and claimed in {"deeper", "expert"} and any(item is True for item in met)):
+            return "checks_not_met"
     quote = str(seen.get("quote") or "")
     if not quote or _norm(quote) not in _norm(child_text):
         return "quote_not_found"
@@ -620,7 +641,6 @@ def _claim_reason(
         return "copied_tutor"
     if _answered_check(state, seq):
         return "was_a_check"
-    claimed = typed_shown_depth(child_text, _claimed_depth(seen))
     if claimed in {"deeper", "expert"} and len(_words(child_text)) < minimum:
         return "too_short"
     return ""

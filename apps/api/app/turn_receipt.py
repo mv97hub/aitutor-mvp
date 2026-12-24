@@ -53,6 +53,15 @@ def claim_answer(
         return {"replayed": False, "created": False, "receipt": existing}
     if session.status == "completed":
         raise HTTPException(status_code=422, detail="This component session is already finished.")
+    held = db.scalar(
+        select(KcTurnReceipt).where(
+            KcTurnReceipt.session_id == session.id,
+            KcTurnReceipt.route == "answer",
+            KcTurnReceipt.status == "claimed",
+        )
+    )
+    if held is not None:
+        raise HTTPException(status_code=409, detail="That answer is still being marked. Wait for the tutor reply.")
     _check_revision(session, revision)
     receipt = KcTurnReceipt(
         session_id=session.id,

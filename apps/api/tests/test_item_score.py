@@ -111,6 +111,30 @@ def test_a_quiz_raises_deeper_only_when_it_shows_understanding() -> None:
     assert recall == "basic"
     assert understanding == "deeper"
     assert typed_shown_depth("An epic is a long story and a retelling is a new version.", "deeper") == "basic"
+    ppc = {
+        "basic": "Points on the curve use available resources well; points inside or outside show different limits.",
+        "deeper": "A point on the curve is productively efficient, an interior point leaves resources underused, and an exterior point exceeds current capacity.",
+        "expert": "These classifications depend on the curve's assumed resources and technology; efficiency does not by itself mean the outcome is desirable or equitable.",
+    }
+    assert typed_shown_depth("A point inside the curve is inefficient.", "deeper", ppc) == "basic"
+    assert typed_shown_depth(ppc["basic"], "deeper", ppc) == "basic"
+    assert typed_shown_depth(ppc["basic"], "expert", ppc) == "basic"
+    assert (
+        typed_shown_depth(
+            "A point on the curve is productively efficient, an interior point leaves resources underused, and an exterior point exceeds current capacity.",
+            "deeper",
+            ppc,
+        )
+        == "deeper"
+    )
+    assert (
+        typed_shown_depth(
+            "On the curve is efficient, inside is inefficient because resources are unused, and outside is currently unattainable.",
+            "deeper",
+            ppc,
+        )
+        == "deeper"
+    )
     state = new_item_state(spec)
     for number in range(7):
         check_id = f"chk_{number}"
@@ -351,3 +375,130 @@ def test_own_words_can_raise_depth_after_the_finish_bar() -> None:
     )
     assert state["goals"]["g2"]["depth_shown"] == 2
     assert state["goals"]["g2"]["status"] == "shown"
+
+
+def test_a_correct_deeper_answer_can_raise_depth_after_basic() -> None:
+    spec = _spec("deeper")
+    state = new_item_state(spec)
+    raise_depth(state["goals"]["g2"], "basic", False)
+    recompute(state)
+    child = "The pairing is repeated until the bell predicts food, so the signal itself starts to cause the response."
+    result = apply_claims(
+        state,
+        spec,
+        {
+            "scored": [
+                {
+                    "seq": 2,
+                    "goals": [
+                        {
+                            "item_id": "g2",
+                            "checks_met": [True, False],
+                            "own_words_met": True,
+                            "quote": "pairing is repeated",
+                            "misconception_id": "",
+                            "level": 2,
+                            "depth": "deeper",
+                        }
+                    ],
+                    "help_requested": False,
+                    "question_asked": False,
+                }
+            ],
+            "revealed": [],
+        },
+        messages=[{"seq": 2, "role": "user", "content": child}],
+        expression_style="short_phrases",
+        source="tutor",
+    )
+    assert result["recorded"][0]["result"] == "counted"
+    assert state["goals"]["g2"]["depth_shown"] == 2
+
+
+def test_ppc_classification_can_raise_deeper_after_basic() -> None:
+    spec = {
+        "finish_depth": "deeper",
+        "outcomes": [
+            {
+                "id": "g1",
+                "text": "Classify points on a production possibilities curve as efficient, inefficient, or currently unattainable.",
+                "basic": "Points on the curve use available resources well; points inside or outside show different limits.",
+                "deeper": "A point on the curve is productively efficient, an interior point leaves resources underused, and an exterior point exceeds current capacity.",
+                "expert": "These classifications depend on the curve's assumed resources and technology; efficiency does not by itself mean the outcome is desirable or equitable.",
+                "success": {
+                    "line": "A correct answer classifies each point by its position relative to the curve.",
+                    "checks": [
+                        "Identifies points on the curve as efficient.",
+                        "Identifies points inside the curve as inefficient.",
+                        "Identifies points outside the curve as currently unattainable.",
+                    ],
+                },
+            }
+        ],
+    }
+    state = new_item_state(spec)
+    raise_depth(state["goals"]["g1"], "basic", False)
+    recompute(state)
+    short = "A point inside the curve is inefficient."
+    short_result = apply_claims(
+        state,
+        spec,
+        {
+            "scored": [
+                {
+                    "seq": 2,
+                    "goals": [
+                        {
+                            "item_id": "g1",
+                            "checks_met": [False, True, False],
+                            "own_words_met": True,
+                            "quote": "inside the curve",
+                            "misconception_id": "",
+                            "level": 2,
+                            "depth": "deeper",
+                        }
+                    ],
+                    "help_requested": False,
+                    "question_asked": False,
+                }
+            ],
+            "revealed": [],
+        },
+        messages=[{"seq": 2, "role": "user", "content": short}],
+        expression_style="conversational",
+        source="tutor",
+    )
+    assert short_result["recorded"][0]["result"] == "rejected"
+    assert state["goals"]["g1"]["depth_shown"] == 1
+    child = "A point on the curve is productively efficient, an interior point leaves resources underused, and an exterior point exceeds current capacity."
+    raised = apply_claims(
+        state,
+        spec,
+        {
+            "scored": [
+                {
+                    "seq": 3,
+                    "goals": [
+                        {
+                            "item_id": "g1",
+                            "checks_met": [True, True, True],
+                            "own_words_met": True,
+                            "quote": "productively efficient",
+                            "misconception_id": "",
+                            "level": 2,
+                            "depth": "deeper",
+                        }
+                    ],
+                    "help_requested": False,
+                    "question_asked": False,
+                }
+            ],
+            "revealed": [],
+        },
+        messages=[{"seq": 3, "role": "user", "content": child}],
+        expression_style="conversational",
+        source="tutor",
+    )
+    assert raised["recorded"][0]["result"] == "counted"
+    assert raised["recorded"][0]["depth"] == "deeper"
+    assert state["goals"]["g1"]["depth_shown"] == 2

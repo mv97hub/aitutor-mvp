@@ -52,7 +52,7 @@ _HOW_TO_TEACH = [
 _WHAT_TO_RETURN = [
     "Return seen, check_review, reply, move, item_ids, revealed_item_ids, suggestions, quick_check, diagram and safety_flag.",
     "Fill seen before you write reply. seen is your reading of the child's latest message, and only that message. On the opening turn leave it empty.",
-    "For each outcome the message addresses, say for each success check whether this message by itself meets it. Set own_words_met true only when the message correctly explains that layer of the outcome in the child's own words and meets every check. depth is basic, deeper or expert for the layer this message showed, or empty when it showed none. A long answer can still be the high-level picture. Recall can support Basic. Deeper and Expert need the message to connect, explain why, use, or apply the idea. A quiz answer is not own words. Judge a quiz by the knowledge in the question and the chosen option.",
+    "For each outcome the message addresses, say for each success check whether this message by itself meets it. Set own_words_met true only when the message correctly explains that layer of the outcome in the child's own words. For Basic, the message must meet every check. After Basic is already shown, a later answer can meet own words for Deeper or Expert when it shows that broader layer, even if it does not restate every Basic check. depth is basic, deeper or expert for the layer this message showed, or empty when it showed none. A long answer can still be the high-level picture. Recall can support Basic. Deeper and Expert need the message to connect, explain why, use, or apply the idea. A quiz answer is not own words. Judge a quiz by the knowledge in the question and the chosen option.",
     "Be strict in seen, and mark as a marker who did not teach this lesson would. Being warm belongs in reply. A yes or no, a guess, a repeat of your wording, a single term, or an answer to a multiple-choice question is not own words.",
     "quote is copied exactly from the child's message, at most 25 words.",
     "Name a listed misconception only when the message shows it.",
@@ -373,7 +373,18 @@ def build_tutor_prompt(
     elif intent:
         happened.append(f"The child tapped {intent}.")
         happened.append("Speak now. The child is waiting for your reply.")
-    if isinstance(last_check, dict) and last_check.get("answered_seq") and not state.get("open_check_id"):
+    latest_child_seq = 0
+    for message in messages:
+        role = message.get("role") if isinstance(message, dict) else getattr(message, "role", "")
+        seq = message.get("seq") if isinstance(message, dict) else getattr(message, "seq", 0)
+        if role == "user":
+            latest_child_seq = max(latest_child_seq, int(seq or 0))
+    if (
+        isinstance(last_check, dict)
+        and last_check.get("answered_seq")
+        and not state.get("open_check_id")
+        and int(last_check.get("answered_seq") or 0) == latest_child_seq
+    ):
         picked = int(last_check.get("picked_index") or 0)
         options = last_check.get("options") if isinstance(last_check.get("options"), list) else []
         picked_text = options[picked] if 0 <= picked < len(options) else ""
@@ -390,7 +401,12 @@ def build_tutor_prompt(
         happened.append("Show a new example. Do not reuse the last picture, comparison, or example.")
     if intent == "move_on":
         happened.append("The child asked to move on to the next key success outcome. Teach that next outcome.")
-    if intent == "deeper":
+    requested = depth_word(state.get("last_requested_depth"))
+    if intent == "deeper" and requested:
+        happened.append(
+            f"The child asked to reach {depth_label(requested)}. Teach the {depth_label(requested)} layer, then check that understanding. Do not stop at a lower layer already shown."
+        )
+    elif intent == "deeper":
         happened.append("The child asked to get deeper. Teach more of the next layer. Do not only re-quiz.")
     if intent == "again":
         happened.append("The child asked you to say it another way. Explain the current layer another way. Do not open a quiz.")
