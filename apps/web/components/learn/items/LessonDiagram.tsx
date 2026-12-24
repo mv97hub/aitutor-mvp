@@ -125,13 +125,251 @@ function CompareFigure({ diagram }: { diagram: Extract<Diagram, { kind: "compare
   );
 }
 
+function TimelineFigure({ diagram }: { diagram: Extract<Diagram, { kind: "timeline" }> }) {
+  const width = 280;
+  const rowH = 36;
+  const height = 16 + diagram.events.length * rowH;
+  const x = 78;
+  return (
+    <svg className="il-diagram-svg" viewBox={`0 0 ${width} ${height}`} aria-hidden="true">
+      <line x1={x} y1="10" x2={x} y2={height - 10} />
+      {diagram.events.map((event, index) => {
+        const y = 22 + index * rowH;
+        return (
+          <g key={`${event.when}-${index}`}>
+            <circle cx={x} cy={y} r="4.5" />
+            <text x={x - 10} y={y + 4} textAnchor="end">
+              {event.when}
+            </text>
+            <text x={x + 12} y={y + 4}>
+              {event.label}
+            </text>
+          </g>
+        );
+      })}
+    </svg>
+  );
+}
+
+function BarsFigure({ diagram }: { diagram: Extract<Diagram, { kind: "bars" }> }) {
+  const width = 280;
+  const height = 168;
+  const left = 28;
+  const bottom = 132;
+  const top = 18;
+  const max = Math.max(...diagram.bars.map((bar) => bar.value), 1);
+  const slot = (width - left - 12) / diagram.bars.length;
+  const barW = Math.min(36, slot - 10);
+  return (
+    <svg className="il-diagram-svg" viewBox={`0 0 ${width} ${height}`} aria-hidden="true">
+      <line x1={left} y1={top} x2={left} y2={bottom} />
+      <line x1={left} y1={bottom} x2={width - 8} y2={bottom} />
+      {diagram.bars.map((bar, index) => {
+        const h = ((bottom - top - 8) * bar.value) / max;
+        const x = left + 10 + index * slot + (slot - barW) / 2;
+        const y = bottom - h;
+        return (
+          <g key={`${bar.label}-${index}`}>
+            <rect className="il-diagram-bar" x={x} y={y} width={barW} height={Math.max(h, 0)} rx="3" />
+            <text x={x + barW / 2} y={y - 4} textAnchor="middle">
+              {bar.value}
+            </text>
+            <BoxLabel text={bar.label} x={x + barW / 2} y={bottom + 16} />
+          </g>
+        );
+      })}
+    </svg>
+  );
+}
+
+function Axes({
+  xLabel,
+  yLabel,
+  markerId,
+}: {
+  xLabel: string;
+  yLabel: string;
+  markerId: string;
+}) {
+  return (
+    <>
+      <defs>
+        <marker id={markerId} markerWidth="7" markerHeight="7" refX="6" refY="3.5" orient="auto">
+          <path d="M0 0 L7 3.5 L0 7 Z" />
+        </marker>
+      </defs>
+      <path d="M36 168 H252" markerEnd={`url(#${markerId})`} />
+      <path d="M36 168 V22" markerEnd={`url(#${markerId})`} />
+      <text x="236" y="188" textAnchor="end">
+        {xLabel}
+      </text>
+      <text x="44" y="16">
+        {yLabel}
+      </text>
+    </>
+  );
+}
+
+type PpcEnds = { top: number; right: number };
+
+function ppcEnds(shift: "out" | "in" | "none"): PpcEnds {
+  if (shift === "out") return { top: 28, right: 244 };
+  if (shift === "in") return { top: 56, right: 204 };
+  return { top: 40, right: 228 };
+}
+
+function ppcCurve(shape: "bowed" | "straight", ends: PpcEnds): string {
+  if (shape === "straight") return `M 36 ${ends.top} L ${ends.right} 168`;
+  return `M 36 ${ends.top} Q ${ends.right - 8} ${ends.top + 8} ${ends.right} 168`;
+}
+
+function quadPoint(
+  t: number,
+  p0: { x: number; y: number },
+  p1: { x: number; y: number },
+  p2: { x: number; y: number },
+): { x: number; y: number } {
+  const u = 1 - t;
+  return {
+    x: u * u * p0.x + 2 * u * t * p1.x + t * t * p2.x,
+    y: u * u * p0.y + 2 * u * t * p1.y + t * t * p2.y,
+  };
+}
+
+function ppcOnCurve(shape: "bowed" | "straight", ends: PpcEnds, t: number): { x: number; y: number } {
+  if (shape === "straight") {
+    return { x: 36 + (ends.right - 36) * t, y: ends.top + (168 - ends.top) * t };
+  }
+  return quadPoint(t, { x: 36, y: ends.top }, { x: ends.right - 8, y: ends.top + 8 }, { x: ends.right, y: 168 });
+}
+
+function ppcPoint(
+  role: "on" | "inside" | "outside",
+  shape: "bowed" | "straight",
+  index: number,
+): { x: number; y: number } {
+  const t = 0.42 + index * 0.12;
+  const on = ppcOnCurve(shape, ppcEnds("none"), Math.min(t, 0.72));
+  if (role === "on") return on;
+  if (role === "inside") return { x: on.x - 38 - index * 8, y: on.y + 28 + index * 6 };
+  return { x: on.x + 28 + index * 8, y: on.y - 26 - index * 4 };
+}
+
+function PpcFigure({ diagram }: { diagram: Extract<Diagram, { kind: "ppc" }> }) {
+  const markerId = useId().replace(/:/g, "");
+  return (
+    <svg className="il-diagram-svg" viewBox="0 0 280 196" aria-hidden="true">
+      <Axes xLabel={diagram.x_label} yLabel={diagram.y_label} markerId={markerId} />
+      <path d={ppcCurve(diagram.shape, ppcEnds("none"))} />
+      {diagram.shift !== "none" ? (
+        <path className="il-diagram-shift" d={ppcCurve(diagram.shape, ppcEnds(diagram.shift))} />
+      ) : null}
+      {diagram.points.map((point, index) => {
+        const same = diagram.points.slice(0, index).filter((item) => item.role === point.role).length;
+        const at = ppcPoint(point.role, diagram.shape, same);
+        return (
+          <g key={`${point.label}-${index}`}>
+            <circle cx={at.x} cy={at.y} r="4" />
+            <text
+              x={point.role === "on" ? at.x - 8 : at.x + 8}
+              y={point.role === "on" ? at.y + 14 : at.y - 6}
+              textAnchor={point.role === "on" ? "end" : "start"}
+            >
+              {point.label}
+            </text>
+          </g>
+        );
+      })}
+    </svg>
+  );
+}
+
+function MarketFigure({ diagram }: { diagram: Extract<Diagram, { kind: "market" }> }) {
+  const markerId = useId().replace(/:/g, "");
+  const supply = { x1: 58, y1: 150, x2: 214, y2: 46 };
+  const demand = { x1: 58, y1: 46, x2: 214, y2: 150 };
+  const dx =
+    diagram.shift === "supply_right" || diagram.shift === "demand_right"
+      ? 22
+      : diagram.shift === "supply_left" || diagram.shift === "demand_left"
+        ? -22
+        : 0;
+  const shiftedSupply = diagram.shift.startsWith("supply");
+  const shiftedDemand = diagram.shift.startsWith("demand");
+  return (
+    <svg className="il-diagram-svg" viewBox="0 0 280 196" aria-hidden="true">
+      <Axes xLabel={diagram.x_label} yLabel={diagram.y_label} markerId={markerId} />
+      <line x1={supply.x1} y1={supply.y1} x2={supply.x2} y2={supply.y2} />
+      <line x1={demand.x1} y1={demand.y1} x2={demand.x2} y2={demand.y2} />
+      {shiftedSupply ? (
+        <line className="il-diagram-shift" x1={supply.x1 + dx} y1={supply.y1} x2={supply.x2 + dx} y2={supply.y2} />
+      ) : null}
+      {shiftedDemand ? (
+        <line className="il-diagram-shift" x1={demand.x1 + dx} y1={demand.y1} x2={demand.x2 + dx} y2={demand.y2} />
+      ) : null}
+      <circle cx="136" cy="98" r="3.5" />
+      <text x="188" y="58">
+        S
+      </text>
+      <text x="188" y="148">
+        D
+      </text>
+    </svg>
+  );
+}
+
+function AdasFigure({ diagram }: { diagram: Extract<Diagram, { kind: "adas" }> }) {
+  const markerId = useId().replace(/:/g, "");
+  const ad = { x1: 58, y1: 48, x2: 214, y2: 148 };
+  const sras = { x1: 58, y1: 148, x2: 214, y2: 52 };
+  const lrasX = 136;
+  const dx =
+    diagram.shift.endsWith("_right") ? 20 : diagram.shift.endsWith("_left") ? -20 : 0;
+  return (
+    <svg className="il-diagram-svg" viewBox="0 0 280 196" aria-hidden="true">
+      <Axes xLabel={diagram.x_label} yLabel={diagram.y_label} markerId={markerId} />
+      <line x1={ad.x1} y1={ad.y1} x2={ad.x2} y2={ad.y2} />
+      <line x1={sras.x1} y1={sras.y1} x2={sras.x2} y2={sras.y2} />
+      <line x1={lrasX} y1="40" x2={lrasX} y2="168" />
+      {diagram.shift.startsWith("ad") ? (
+        <line className="il-diagram-shift" x1={ad.x1 + dx} y1={ad.y1} x2={ad.x2 + dx} y2={ad.y2} />
+      ) : null}
+      {diagram.shift.startsWith("sras") ? (
+        <line className="il-diagram-shift" x1={sras.x1 + dx} y1={sras.y1} x2={sras.x2 + dx} y2={sras.y2} />
+      ) : null}
+      {diagram.shift.startsWith("lras") ? (
+        <line className="il-diagram-shift" x1={lrasX + dx} y1="40" x2={lrasX + dx} y2="168" />
+      ) : null}
+      <text x="200" y="46">
+        SRAS
+      </text>
+      <text x="200" y="158">
+        AD
+      </text>
+      <text x={lrasX + 6} y="36">
+        LRAS
+      </text>
+    </svg>
+  );
+}
+
+function Figure({ diagram }: { diagram: Diagram }) {
+  if (diagram.kind === "boxes") return <BoxesFigure diagram={diagram} />;
+  if (diagram.kind === "compare") return <CompareFigure diagram={diagram} />;
+  if (diagram.kind === "timeline") return <TimelineFigure diagram={diagram} />;
+  if (diagram.kind === "bars") return <BarsFigure diagram={diagram} />;
+  if (diagram.kind === "ppc") return <PpcFigure diagram={diagram} />;
+  if (diagram.kind === "market") return <MarketFigure diagram={diagram} />;
+  return <AdasFigure diagram={diagram} />;
+}
+
 export function LessonDiagram({ diagram }: { diagram: unknown }) {
   const checked = readLessonDiagram(diagram);
   if (!checked) return null;
   const caption = lessonDiagramCaption(checked);
   return (
     <figure className="il-diagram" role="img" aria-label={caption}>
-      {checked.kind === "boxes" ? <BoxesFigure diagram={checked} /> : <CompareFigure diagram={checked} />}
+      <Figure diagram={checked} />
       <figcaption>{caption}</figcaption>
     </figure>
   );

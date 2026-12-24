@@ -93,7 +93,18 @@ def test_prompt_cache_prefix_schema_and_forbidden_words() -> None:
         assert "Never say item, block, substep, rubric or scorer." in prompt
         assert "Never say an outcome is met" in prompt
         assert "The app draws the picture." in prompt
+        assert "kind timeline" in prompt
+        assert "kind bars" in prompt
+        assert "kind ppc" in prompt
+        assert "kind market" in prompt
+        assert "kind adas" in prompt
         assert "diagram" in schema["properties"]
+        kinds = {
+            branch["properties"]["kind"]["enum"][0]
+            for branch in schema["properties"]["diagram"]["anyOf"]
+            if isinstance(branch, dict) and branch.get("type") == "object"
+        }
+        assert kinds == {"boxes", "compare", "timeline", "bars", "ppc", "market", "adas"}
         assert "seen" in tutor_response_schema(json.loads(Path(FIXTURE).read_text()))["properties"]
     finally:
         _wipe_zz()
