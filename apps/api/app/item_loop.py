@@ -982,9 +982,17 @@ def item_turn(db: Session, session: KcSession, body: dict) -> dict:
         raise HTTPException(status_code=422, detail="This component session is already finished.")
     if session.status == "completed":
         raise HTTPException(status_code=422, detail="This component session is already finished.")
-    stored = _add_message(db, session, "user", answer)
+    prior = _messages(db, session)
+    last = prior[-1] if prior else None
+    # A failed model call can release the claim after this line was stored.
+    # Sending the same unanswered line again must not write it twice.
+    if last is not None and last.role == "user" and str(last.content or "").strip() == answer:
+        stored = last
+    else:
+        stored = _add_message(db, session, "user", answer)
     state = _state(session)
-    state["child_turns"] = int(state.get("child_turns") or 0) + 1
+    if stored is not last:
+        state["child_turns"] = int(state.get("child_turns") or 0) + 1
     state["last_recorded"] = []
     intent = str(body.get("intent") or "")
     if intent == "explain":

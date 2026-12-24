@@ -1140,6 +1140,17 @@ def post_tutor_turn(session_id: uuid.UUID, body: TurnIn, db: Session = Depends(g
     )
 
 
+class TurnReleaseIn(BaseModel):
+    turn_id: str
+
+
+@router.post("/kc/tutor/sessions/{session_id}/turn/release")
+def post_tutor_turn_release(session_id: uuid.UUID, body: TurnReleaseIn, db: Session = Depends(get_db)) -> dict:
+    from app.turn_receipt import release_answer_claim
+
+    return release_answer_claim(db, _session_or_404(db, session_id), body.turn_id)
+
+
 @router.post("/kc/tutor/sessions/{session_id}/decision")
 def post_tutor_decision(session_id: uuid.UUID, body: DecisionIn, db: Session = Depends(get_db)) -> dict:
     return apply_decision(db, _session_or_404(db, session_id), body.model_dump())
