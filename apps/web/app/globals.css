@@ -9672,10 +9672,7 @@ textarea.lib-comment-box:disabled,
 .il-composer-menu button:hover,
 .il-composer-menu button:focus-visible { background: var(--paper); }
 .il-composer-own { border-top: 1px solid var(--line) !important; border-radius: 0 !important; margin-top: 0.15rem; }
-.il-composer-menu button.il-composer-next-primary { font-weight: 700; color: #0b3d3b; }
 .il-always button.is-open { background: var(--paper); border-color: #0f6e6b; }
-.il-always button.il-pill-next { border-color: #0f6e6b; background: #edf8f7; color: #0b3d3b; font-weight: 700; }
-.il-always button.il-pill-next.is-open { border-color: #0f6e6b; background: #0f6e6b; color: #fff; }
 .il-always button { display: inline-flex; align-items: center; gap: 0.28rem; }
 .il-menu-caret { font-size: 0.78em; line-height: 1; }
 .il-goal-line { color: var(--ink-soft); }

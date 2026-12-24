@@ -232,7 +232,7 @@ test("the child screen shows topic goals and composer suggestions", () => {
   assert.doesNotMatch(pills, /Help me understand/);
   assert.match(pills, /▾/);
   assert.match(pills, /il-menu-caret/);
-  assert.match(pills, /Tell me a fun fact about this/);
+  assert.doesNotMatch(pills, /Tell me a fun fact about this/);
   assert.match(pills, /I'll type my own question/);
   assert.match(pills, /Say it another way/);
   assert.match(pills, /1 question/);
@@ -598,7 +598,8 @@ test("student depth-path UX helpers, 1-tap popover, next-step bar, and micro-leg
   assert.match(progress, /depth steps shown/);
 
   assert.match(pills, /Next steps/);
-  assert.match(pills, /il-pill-next/);
+  assert.doesNotMatch(pills, /il-pill-next/);
+  assert.doesNotMatch(readFileSync(join(webRoot, "app/globals.css"), "utf8"), /il-pill-next/);
   assert.match(pills, /visibleNextSteps\.length > 0/);
   assert.match(pills, /open === "next"/);
   assert.match(pills, /pickNextStep\(step\)/);
@@ -615,4 +616,66 @@ test("student depth-path UX helpers, 1-tap popover, next-step bar, and micro-leg
   ]) {
     assert.doesNotMatch(src, /checks_met|word floor|target_level|scorer|capped/i, name);
   }
+});
+
+test("curiousQuestions produces concrete varied subject-matter questions without broken outcome slicing", () => {
+  const greece = curiousQuestions(
+    "How did myths and religion shape daily life in ancient Greece?",
+    [
+      { text: "Compare the events told in the Athena and Poseidon myth with how Athenians worshipped Athena." },
+      { text: "Use a different detail from the myth, festival, or temple to explain Greek religious practice." },
+      { text: "Use a different detail from the myth, such as the olive tree or Parthenon." },
+    ],
+    [],
+    [],
+    "Myths, Gods, and Religious Practice",
+  );
+  assert.ok(greece.length >= 3, `expected at least 3 questions, got ${greece.length}`);
+  const stems = new Set<string>();
+  for (const q of greece) {
+    assert.match(q, /\?$/, q);
+    assert.doesNotMatch(q, /what should i know about/i, q);
+    assert.doesNotMatch(q, /[,;:\-—]\?$/, q);
+    assert.doesNotMatch(q, /\b(?:and|or|the|of|in|to|for|with|from)\?$/i, q);
+    assert.doesNotMatch(q, /\b(?:about|behind|of)\s+(?:compare|use)\b/i, q);
+    stems.add(q.toLowerCase().split(/\s+/).slice(0, 3).join(" "));
+  }
+  assert.equal(stems.size, greece.length, `expected varied openings, got ${JSON.stringify(greece)}`);
+  assert.ok(greece.some((q) => /Athena and Poseidon/i.test(q)), JSON.stringify(greece));
+  assert.ok(greece.some((q) => /Greek religious practice|olive tree|Parthenon/i.test(q)), JSON.stringify(greece));
+
+  // Even short / comma-heavy imperative outcomes without "to explain" stay clean.
+  const shortImperative = curiousQuestions(
+    "",
+    [
+      { text: "Compare the events told in the Athena and Poseidon myth." },
+      { text: "Use a different detail from the myth, festival, or temple." },
+    ],
+    [],
+    [],
+    "Myths, Gods, and Religious Practice",
+  );
+  assert.ok(shortImperative.length >= 2);
+  for (const q of shortImperative) {
+    assert.doesNotMatch(q, /what should i know about/i, q);
+    assert.doesNotMatch(q, /[,;:\-—]\?$/, q);
+    assert.doesNotMatch(q, /\b(?:and|or)\?$/i, q);
+    assert.doesNotMatch(q, /\b(?:about|behind)\s+(?:compare|use)\b/i, q);
+  }
+
+  // Backend curatedPrompts (hooks, key_items, misconceptions) take priority cleanly.
+  const curated = curiousQuestions(
+    "How can a sound make a dog's mouth water?",
+    [{ text: "Name the four parts of classical conditioning in an example." }],
+    [],
+    [
+      "Why might the sound of a dentist's drill make someone tense before anything touches them?",
+      "Wait — is it actually true that extinction erases the learning for good?",
+    ],
+  );
+  assert.equal(
+    curated[0],
+    "Why might the sound of a dentist's drill make someone tense before anything touches them?",
+  );
+  assert.equal(curated[1], "Wait — is it actually true that extinction erases the learning for good?");
 });

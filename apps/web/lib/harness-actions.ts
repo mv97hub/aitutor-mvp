@@ -29,7 +29,7 @@ export type HarnessChoice = { id: string; text: string; correct?: boolean };
 
 export type HarnessItems = Pick<
   KcItemsPayload,
-  "finish_depth" | "goals" | "open_check" | "buttons" | "ready_to_close" | "core_shown" | "core_total"
+  "curiosity_prompts" | "finish_depth" | "goals" | "open_check" | "buttons" | "ready_to_close" | "core_shown" | "core_total"
 >;
 
 export type HarnessSession = {
@@ -81,7 +81,7 @@ function goalsActions(session: HarnessSession): {
       .filter((button) => ["save_wonder", "explore_wonder", "continue", "dispute", "retry"].includes(button.intent))
       .map((button) => button.label),
     ...GOALS_ALWAYS_BUTTONS.map((button) => button.label),
-    ...curiousQuestions("", items.goals ?? [], items.buttons ?? []),
+    ...curiousQuestions("", items.goals ?? [], items.buttons ?? [], items.curiosity_prompts ?? []),
     "Quiz me with 1 question",
     "Quiz me with 3 questions",
     "Quiz me with 5 questions",

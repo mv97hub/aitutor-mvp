@@ -45,6 +45,8 @@ type MenuBox = {
 export function ComposerPills({
   disabled,
   bigQuestion,
+  topicTitle = "",
+  curiosityPrompts = [],
   goals,
   activeGoalId,
   nextSteps = [],
@@ -55,6 +57,8 @@ export function ComposerPills({
 }: {
   disabled: boolean;
   bigQuestion: string;
+  topicTitle?: string;
+  curiosityPrompts?: string[];
   goals: KcItemGoal[];
   activeGoalId?: string;
   nextSteps?: KcNextStep[];
@@ -68,7 +72,7 @@ export function ComposerPills({
   const [mounted, setMounted] = useState(false);
   const rootRef = useRef<HTMLDivElement>(null);
   const menuRef = useRef<HTMLDivElement>(null);
-  const questions = curiousQuestions(bigQuestion, goals, tutorButtons);
+  const questions = curiousQuestions(bigQuestion, goals, tutorButtons, curiosityPrompts, topicTitle);
   const deeperGoals = goals.filter((goal) => canStillGoDeeper(goal));
   const understand = understandLines(bigQuestion, goals);
   const visibleNextSteps = quizOpen ? [] : nextSteps;
@@ -104,7 +108,7 @@ export function ComposerPills({
         left: Math.max(8, rect.left),
         width: Math.min(rect.width, window.innerWidth - 16),
         bottom: window.innerHeight - rect.top + gap,
-        maxHeight: Math.min(224, topRoom),
+        maxHeight: Math.min(280, topRoom),
       });
     }
     place();
@@ -174,7 +178,6 @@ export function ComposerPills({
                     key={`${step.kind}-${step.item_id}-${step.depth}`}
                     type="button"
                     role="menuitem"
-                    className={step.kind === "coach" ? "il-composer-next-primary" : undefined}
                     disabled={disabled}
                     onClick={() => pickNextStep(step)}
                   >
@@ -195,14 +198,6 @@ export function ComposerPills({
                     {question}
                   </button>
                 ))}
-                <button
-                  type="button"
-                  role="menuitem"
-                  disabled={disabled}
-                  onClick={() => fill({ text: "Tell me a fun fact about this", intent: "wonder" })}
-                >
-                  Tell me a fun fact about this
-                </button>
                 <button
                   type="button"
                   role="menuitem"
@@ -314,7 +309,7 @@ export function ComposerPills({
         {visibleNextSteps.length > 0 ? (
           <button
             type="button"
-            className={open === "next" ? "il-pill-next is-open" : "il-pill-next"}
+            className={open === "next" ? "is-open" : undefined}
             disabled={disabled}
             aria-expanded={open === "next"}
             aria-haspopup="menu"

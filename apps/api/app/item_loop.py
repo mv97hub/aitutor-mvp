@@ -23,6 +23,7 @@ from app.item_spec import (
     depth_word,
     done_rule_of,
     finish_depth_of,
+    key_item_text,
     spec_problems,
     store_spec,
     tutor_spec,
@@ -393,6 +394,270 @@ def _active_goal_id(state: dict, spec: dict, goals_out: list[dict], open_check: 
     return str(goals_out[0]["id"]) if goals_out else ""
 
 
+_CURIOSITY_IMPERATIVE = re.compile(
+    r"^(?:compare|contrast|use|apply|classify|analyze|analyse|evaluate|identify|describe|explain|predict|name|list|state|"
+    r"cite|support|demonstrate|show|trace|connect|distinguish|determine|interpret|examine|investigate|summarize|summarise|"
+    r"synthesize|argue|defend|critique|justify|relate|check|test|solve|calculate|measure|draw|sketch|map|label|define|"
+    r"recall|recognize|recognise|find|spot|notice|tell|give|write|create|build|choose|pick|match|sort)\s+",
+    re.I,
+)
+_CURIOSITY_TASK_META = re.compile(
+    r"^(?:a\s+different\s+detail\s+from|different\s+details\s+from|a\s+detail\s+from|details\s+from|"
+    r"evidence\s+from|an\s+example\s+from|examples\s+from|information\s+from|a\s+quote\s+from|"
+    r"the\s+events\s+told\s+in|the\s+details\s+of|the\s+roles\s+of|the\s+ideas\s+in)\s+",
+    re.I,
+)
+_CURIOSITY_TRAILING_STOP = re.compile(
+    r"(?:[\s,;:\-—]+|\b(?:and|or|but|the|a|an|of|in|on|to|for|with|from|by|at|as|that|which|who|such|like|about|into|between))+$",
+    re.I,
+)
+_CURIOSITY_COMMON_LEAD = re.compile(
+    r"^(The|A|An|This|That|These|Those|Each|Every|Both|Some|Many|Most|All|How|Why|What|When|Where|Whether|"
+    r"Ancient|Modern|Early|Later|Classical|Operant|Unconditioned|Conditioned|Extinction|Opportunity|Productive|"
+    r"Allocative|Repeated|Different|Common|Everyday|Daily|Major|Main|Key|Core|Basic|Simple|Real|Natural|"
+    r"Pairing|Learning|Thinking|Believing|Assuming|Confusing|Mixing)\b"
+)
+_CURIOSITY_BAD_END = re.compile(
+    r"(?:[,;:\-—…]|\b(?:and|or|but|the|a|an|of|in|on|to|for|with|from|by|at|as|that|which|such|like|about|into|between))\?$",
+    re.I,
+)
+_CURIOSITY_LEAK = re.compile(
+    r"\b(?:what should i know about|(?:about|behind|of)\s+(?:compare|use|apply|classify|identify|describe|explain|predict|name|list|cite|support|demonstrate)\b)",
+    re.I,
+)
+_CURIOSITY_ANGLES = (
+    "What's a surprising story or detail behind {phrase}?",
+    "What do people often misunderstand about {phrase}?",
+    "What's a real-life example that brings {phrase} to life?",
+    "What's one hidden detail about {phrase} that most people miss?",
+)
+_MISCONCEPTION_LEAD = re.compile(
+    r"^(?:students|learners|children|kids|people)\s+(?:often\s+|sometimes\s+)?(?:think|believe|assume|say)(?:\s+that)?\s+|"
+    r"^(?:thinking|believing|assuming)\s+(?:that\s+)?",
+    re.I,
+)
+
+
+def _lowercase_common_lead(phrase: str) -> str:
+    return _CURIOSITY_COMMON_LEAD.sub(lambda m: m.group(1).lower(), phrase, count=1)
+
+
+def _clean_curiosity_phrase(raw: object, max_len: int = 58) -> str:
+    text = _SPACE.sub(" ", str(raw or "")).strip().rstrip(".?!")
+    if not text:
+        return ""
+    for _ in range(3):
+        prev = text
+        text = _CURIOSITY_IMPERATIVE.sub("", text).strip()
+        text = _CURIOSITY_TASK_META.sub("", text).strip()
+        if text == prev:
+            break
+    text = re.sub(r"\s+(?:in an example|in your own words|with an example|to support your answer)$", "", text, flags=re.I).strip()
+    if len(text) > max_len:
+        # Prefer cutting cleanly before a comma, semicolon, or clause starter rather than mid-phrase.
+        cut = text[:max_len]
+        boundary = max(cut.rfind(","), cut.rfind(";"), cut.rfind(" — "), cut.rfind(" - "))
+        if boundary >= 14:
+            text = cut[:boundary].strip()
+        else:
+            text = re.sub(r"\s+\S*$", "", cut).strip()
+    for _ in range(4):
+        cleaned = _CURIOSITY_TRAILING_STOP.sub("", text).strip()
+        if cleaned == text:
+            break
+        text = cleaned
+    if len(text) < 4 or _CURIOSITY_IMPERATIVE.match(f"{text} "):
+        return ""
+    return _lowercase_common_lead(text)
+
+
+def _as_clean_question(text: str, max_len: int = 112) -> str:
+    cleaned = _SPACE.sub(" ", str(text or "")).strip()
+    if not cleaned:
+        return ""
+    cleaned = re.sub(r"[,;:\-—]+\s*\??$", "", cleaned).strip()
+    if not cleaned:
+        return ""
+    if not cleaned.endswith("?"):
+        cleaned = cleaned.rstrip(".!") + "?"
+    if len(cleaned) < 12 or len(cleaned) > max_len:
+        return ""
+    if _CURIOSITY_BAD_END.search(cleaned) or _CURIOSITY_LEAK.search(cleaned):
+        return ""
+    return cleaned
+
+
+def _curiosity_from_outcome(text: str, angle_slot: int) -> str:
+    cleaned = _SPACE.sub(" ", str(text or "")).strip().rstrip(".?!")
+    if not cleaned:
+        return ""
+    if re.match(r"^name\s+", cleaned, re.I):
+        rest = _clean_curiosity_phrase(re.sub(r"^name\s+", "", cleaned, flags=re.I))
+        if rest:
+            verb = "are" if re.search(r"\b(?:parts|ways|types|kinds|steps|causes|factors|gods|myths|events|rules|reasons|examples|features|elements|stages|four|three|two|five)\b", rest, re.I) or rest.endswith("s") else "is"
+            return _as_clean_question(f"What {verb} {rest}")
+    if re.match(r"^explain\s+(?:how|why|what|when|where)\b", cleaned, re.I):
+        rest = re.sub(r"^explain\s+", "", cleaned, flags=re.I).strip()
+        return _as_clean_question(f"Can you explain {rest}")
+    if re.match(r"^predict\s+what\s+happens\b", cleaned, re.I):
+        rest = re.sub(r"^predict\s+", "", cleaned, flags=re.I).strip()
+        return _as_clean_question(rest[0].upper() + rest[1:])
+    compare_match = re.match(r"^compare\s+(.+?)\s+(?:with|to)\s+(.+)$", cleaned, re.I)
+    if compare_match:
+        left = _clean_curiosity_phrase(compare_match.group(1), max_len=46)
+        right_raw = compare_match.group(2).strip()
+        if left and re.match(r"^(?:how|why|what)\b", right_raw, re.I):
+            q = _as_clean_question(f"How does {left} connect to {right_raw}")
+            if q:
+                return q
+        right = _clean_curiosity_phrase(right_raw, max_len=42)
+        if left and right:
+            q = _as_clean_question(f"How do {left} and {right} compare")
+            if q:
+                return q
+        if left:
+            return _as_clean_question(_CURIOSITY_ANGLES[angle_slot % len(_CURIOSITY_ANGLES)].format(phrase=left))
+    use_purpose = re.match(
+        r"^use\s+.+?\s+to\s+(?:explain|show|describe|illustrate|support|demonstrate)\s+(.+)$",
+        cleaned,
+        re.I,
+    )
+    if use_purpose:
+        target = use_purpose.group(1).strip()
+        if re.match(r"^(?:how|why|what)\b", target, re.I):
+            q = _as_clean_question(f"Can you explain {target}")
+            if q:
+                return q
+        phrase = _clean_curiosity_phrase(target)
+        if phrase:
+            return _as_clean_question(_CURIOSITY_ANGLES[angle_slot % len(_CURIOSITY_ANGLES)].format(phrase=phrase))
+    such_as = re.search(r"\bsuch\s+as\s+(.+)$", cleaned, re.I)
+    if such_as and re.match(r"^use\s+", cleaned, re.I):
+        phrase = _clean_curiosity_phrase(such_as.group(1))
+        if phrase:
+            return _as_clean_question(_CURIOSITY_ANGLES[angle_slot % len(_CURIOSITY_ANGLES)].format(phrase=phrase))
+    diff_match = re.search(r"\bdifference\s+between\s+(.+?)\s+and\s+(.+)$", cleaned, re.I)
+    if diff_match:
+        left = _clean_curiosity_phrase(diff_match.group(1), max_len=36)
+        right = _clean_curiosity_phrase(diff_match.group(2), max_len=36)
+        if left and right:
+            q = _as_clean_question(f"What's the real difference between {left} and {right}")
+            if q:
+                return q
+    phrase = _clean_curiosity_phrase(cleaned)
+    if not phrase:
+        return ""
+    if re.match(r"^(?:how|why|what)\b", phrase, re.I):
+        return _as_clean_question(f"Can you explain {phrase}")
+    return _as_clean_question(_CURIOSITY_ANGLES[angle_slot % len(_CURIOSITY_ANGLES)].format(phrase=phrase))
+
+
+def _curiosity_prompts(spec: dict, state: dict, node: KcNode | None) -> list[str]:
+    from app.item_wonder import is_placeholder_question
+
+    prompts: list[str] = []
+    seen_norm: set[str] = set()
+    used_stems: set[str] = set()
+    angle_slot = 0
+
+    def add(raw: str, *, stem_key: str = "") -> bool:
+        q = _as_clean_question(raw)
+        if not q:
+            return False
+        folded = q.casefold()
+        if folded in seen_norm:
+            return False
+        stem = stem_key or " ".join(folded.split()[:3])
+        if stem in used_stems:
+            return False
+        seen_norm.add(folded)
+        used_stems.add(stem)
+        prompts.append(q)
+        return True
+
+    # 1. Live tutor-authored curiosity questions on this turn.
+    for button in state.get("buttons") or []:
+        if not isinstance(button, dict) or button.get("intent") != "wonder":
+            continue
+        label = str(button.get("label") or "").strip()
+        if "?" in label and not is_placeholder_question(label):
+            add(label)
+        if len(prompts) >= 3:
+            return prompts
+
+    # 2. Authored topic curiosity hooks (already stored in existing specs).
+    for hook in spec.get("hooks") or []:
+        text = _SPACE.sub(" ", str(hook or "")).strip()
+        if not text:
+            continue
+        if text.endswith("?"):
+            add(text)
+        elif len(text) <= 78:
+            add(f"What's the story behind this: {text.rstrip('.!')}", stem_key="hook-story")
+        if len(prompts) >= 3:
+            return prompts
+
+    # 3. Topic big question.
+    big_q = str(spec.get("big_question") or "").strip()
+    if big_q:
+        add(big_q)
+    if len(prompts) >= 3:
+        return prompts
+
+    # 4. Concrete subject-matter key items (leave one slot for a misconception if available).
+    used_key_phrases: set[str] = set()
+    for raw_item in spec.get("key_items") or []:
+        if len(prompts) >= 2:
+            break
+        phrase = _clean_curiosity_phrase(key_item_text(raw_item))
+        if not phrase or phrase.casefold() in used_key_phrases:
+            continue
+        template = _CURIOSITY_ANGLES[angle_slot % len(_CURIOSITY_ANGLES)]
+        if add(template.format(phrase=phrase), stem_key=f"angle-{angle_slot % len(_CURIOSITY_ANGLES)}"):
+            used_key_phrases.add(phrase.casefold())
+            angle_slot += 1
+
+    # 5. Myth-busting curiosity from authored subject-matter misconceptions.
+    for outcome in _outcomes(spec):
+        for misconception in outcome.get("misconceptions") or []:
+            raw_m = misconception.get("text") if isinstance(misconception, dict) else misconception
+            text = _SPACE.sub(" ", str(raw_m or "")).strip().rstrip(".?!")
+            text = _MISCONCEPTION_LEAD.sub("", text).strip()
+            if 10 <= len(text) <= 74:
+                text = _lowercase_common_lead(text)
+                if add(f"Wait — is it actually true that {text}", stem_key="misconception"):
+                    break
+        if len(prompts) >= 3:
+            return prompts
+
+    # 5b. Fill any remaining slot from unused key items.
+    for raw_item in spec.get("key_items") or []:
+        if len(prompts) >= 3:
+            return prompts
+        phrase = _clean_curiosity_phrase(key_item_text(raw_item))
+        if not phrase or phrase.casefold() in used_key_phrases:
+            continue
+        template = _CURIOSITY_ANGLES[angle_slot % len(_CURIOSITY_ANGLES)]
+        if add(template.format(phrase=phrase), stem_key=f"angle-{angle_slot % len(_CURIOSITY_ANGLES)}"):
+            used_key_phrases.add(phrase.casefold())
+            angle_slot += 1
+
+    # 6. Clean subject extraction from outcomes if still below 3 prompts.
+    for outcome in _outcomes(spec):
+        if len(prompts) >= 3:
+            break
+        q = _curiosity_from_outcome(_sentence(outcome), angle_slot)
+        if q and add(q):
+            angle_slot += 1
+
+    # 7. Topic-grounded fallback if fewer than 2 prompts exist.
+    topic_title = _SPACE.sub(" ", str(getattr(node, "title", "") or "")).strip()
+    if len(prompts) < 2 and topic_title:
+        add(f"What's a surprising story or real-world detail about {topic_title}", stem_key="topic-fallback")
+
+    return prompts[:3]
+
+
 def _pathway_out(
     state: dict,
     spec: dict,
@@ -589,6 +854,7 @@ def item_session_out(db: Session, session: KcSession) -> dict:
     signals = state.get("signals") if isinstance(state.get("signals"), dict) else {}
     items = {
         "big_question": spec.get("big_question") or "",
+        "curiosity_prompts": _curiosity_prompts(spec, state, node),
         "finish_depth": finish_depth_of(spec),
         "active_goal_id": active_goal_id,
         "pathway": pathway_out,
