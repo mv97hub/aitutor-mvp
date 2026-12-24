@@ -149,12 +149,11 @@ test.describe("Duolingo for Anything — End-to-End Browser Verification", () =>
     await snap(page, "e2e_04_unit_guidebook.png");
     await guidebook.getByRole("button", { name: /Close/i }).click();
 
-    // Locked stone has aria-disabled=true and reveals prerequisite popover on click without navigating away
-    const lockedBtn = page.getByRole("button", { name: /Yellowstone Trophic Cascades \(Locked\)/i });
-    await expect(lockedBtn).toHaveAttribute("aria-disabled", "true");
-    await lockedBtn.click({ force: true });
-    await expect(page.getByText(/Finish first:/i)).toBeVisible();
-    expect(page.url()).toContain(`/learn/${ids.studentId}/course/${ids.courseId}`);
+    // Later stones look selectable. The final challenge can stay gated.
+    const laterBtn = page.getByRole("button", { name: /Yellowstone Trophic Cascades/i });
+    await expect(laterBtn).toHaveAttribute("aria-disabled", "false");
+    await expect(page.getByText(/Yellowstone Trophic Cascades/i)).toBeVisible();
+    await expect(page.getByText(/START STAGE|CONTINUE STAGE/i)).toBeVisible();
 
     // Open Unit Jump-Here modal cleanly
     await page.getByRole("button", { name: /JUMP HERE\?/i }).click();

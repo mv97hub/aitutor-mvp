@@ -42,4 +42,15 @@ test("DFA-06: Winding Path stone coordinates, stage studio route split & active 
     },
   ]);
   assert.equal(frontier, "s2");
+
+  const jumped = findFrontierStoneId([
+    {
+      stones: [
+        { id: "s1", stone_type: "concept", child_status: "Up Next", status: "not_started" },
+        { id: "s2", stone_type: "concept", child_status: "Locked", status: "not_started" },
+        { id: "s3", stone_type: "concept", child_status: "In Progress", status: "in_progress" },
+      ],
+    },
+  ]);
+  assert.equal(jumped, "s1");
 });

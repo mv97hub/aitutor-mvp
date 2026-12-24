@@ -57,7 +57,7 @@ test("a tutor choice becomes a single-select card with no typed explanation", ()
   assert.deepEqual(quiz.choices, [{ id: "a", text: "A" }]);
 });
 
-test("the next topic skips patches and locked rows", () => {
+test("the next topic skips patches and keeps course order, including later locked rows", () => {
   const units = [
     { id: "a", title: "A", patch: false, status: "completed" },
     { id: "b", title: "B", patch: false, status: "in_progress" },
@@ -65,7 +65,8 @@ test("the next topic skips patches and locked rows", () => {
     { id: "d", title: "D", patch: false, status: "locked", child_status: "Locked" },
     { id: "e", title: "E", patch: false, status: "not_started" },
   ];
-  assert.equal(nextOpenTopic(units, "b")?.id, "e");
+  assert.equal(nextOpenTopic(units, "b")?.id, "d");
+  assert.equal(nextOpenTopic(units, "d")?.id, "b");
   assert.equal(nextOpenTopic(units, "missing"), null);
 });
 

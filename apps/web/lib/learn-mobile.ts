@@ -1,4 +1,4 @@
-import { displayChildStatus } from "./learn.ts";
+import { firstUnfinishedTopic } from "./learn.ts";
 import type { KidQuiz, TutorProfile } from "./types.ts";
 
 export const LEARN_MOBILE = "/learn-mobile";
@@ -72,13 +72,8 @@ type TopicRow = {
 
 export function nextOpenTopic<T extends TopicRow>(units: T[], activeId: string): T | null {
   const topics = units.filter((unit) => !unit.patch);
-  const topicIndex = topics.findIndex((unit) => unit.id === activeId);
-  if (topicIndex < 0) return null;
-  return (
-    topics
-      .slice(topicIndex + 1)
-      .find((unit) => displayChildStatus(unit.child_status, unit.status, unit.mastery) !== "Locked") ?? null
-  );
+  if (!topics.some((unit) => unit.id === activeId)) return null;
+  return firstUnfinishedTopic(topics, activeId);
 }
 
 export function tutorForSession(

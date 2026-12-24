@@ -355,6 +355,47 @@ export function isTopicLocked(unit: {
   return displayChildStatus(unit.child_status, unit.status, unit.mastery) === "Locked";
 }
 
+/** Every course topic can be opened. Locked still means "not reached yet". */
+export function canSelectTopic(_unit?: {
+  child_status?: string;
+  status?: string;
+  mastery?: string;
+}): boolean {
+  return true;
+}
+
+/** Learner path copy: only the next unfinished topic says Up Next. Later topics stay unlabeled. */
+export function learnerTopicStatus(
+  label: string | undefined,
+  status?: string,
+  mastery?: string,
+  recommended = false,
+): string {
+  const shown = displayChildStatus(label, status, mastery);
+  if (shown === "Mastered" || shown === "Completed" || shown === "In Progress") return shown;
+  return recommended ? "Up Next" : "";
+}
+
+export function topicIsFinished(unit: {
+  status?: string;
+  child_status?: string;
+  mastery?: string;
+}): boolean {
+  if (unit.status === "completed") return true;
+  const label = displayChildStatus(unit.child_status, unit.status, unit.mastery);
+  return label === "Mastered" || label === "Completed";
+}
+
+/** First unfinished topic in course order. A later in-progress jump does not win. */
+export function firstUnfinishedTopic<T extends { id: string; patch?: boolean; status?: string; child_status?: string; mastery?: string }>(
+  units: T[],
+  exceptId?: string,
+): T | null {
+  return (
+    units.find((unit) => !unit.patch && unit.id !== exceptId && !topicIsFinished(unit)) ?? null
+  );
+}
+
 export function crownTierForUnit(unit: {
   status?: string;
   mastery?: string;
@@ -496,17 +537,15 @@ export function resolveCourseTutor(
 }
 
 export function findFrontierStoneId(
-  units: { stones: { id: string; stone_type: string; child_status: string }[] }[],
+  units: { stones: { id: string; stone_type: string; child_status: string; status?: string }[] }[],
 ): string | null {
   const all = units.flatMap((u) => u.stones);
-  const inProg = all.find(
-    (s) => s.stone_type !== "pre_exam" && s.stone_type !== "post_exam" && s.child_status === "In Progress",
-  );
-  if (inProg) return inProg.id;
-  const upNext = all.find(
-    (s) => s.stone_type !== "pre_exam" && s.stone_type !== "post_exam" && s.child_status === "Up Next",
-  );
-  return upNext?.id ?? null;
+  const next = all.find((s) => {
+    if (s.stone_type === "pre_exam" || s.stone_type === "post_exam") return false;
+    if (s.status === "completed") return false;
+    return s.child_status !== "Mastered" && s.child_status !== "Completed";
+  });
+  return next?.id ?? null;
 }
 
 export function splitPassageIntoParagraphSentences(

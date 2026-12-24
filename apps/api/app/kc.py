@@ -2311,18 +2311,14 @@ def _topic_snapshot(unit: dict | None) -> dict | None:
     }
 
 
+def _first_unfinished_unit(units: list[dict]) -> dict | None:
+    """Next unfinished topic in course order. A later jump does not skip earlier work."""
+    return next((unit for unit in units if unit.get("status") != "completed"), None)
+
+
 def _current_topic(prog: dict) -> dict | None:
     units = [unit for unit in prog.get("units") or [] if not unit.get("patch")]
-    active = next((unit for unit in units if unit.get("status") == "in_progress"), None)
-    if active is not None:
-        return _topic_snapshot(active)
-    for card in prog.get("cards") or []:
-        if card.get("role") == "fastest":
-            match = next((unit for unit in units if unit.get("id") == card.get("id")), None)
-            if match is not None:
-                return _topic_snapshot(match)
-    upcoming = next((unit for unit in units if unit.get("status") == "not_started"), None)
-    return _topic_snapshot(upcoming)
+    return _topic_snapshot(_first_unfinished_unit(units))
 
 
 def bind_course_tutor(
@@ -2363,16 +2359,8 @@ def _start_component(db: Session, student: Student, goal: KcGoal, kc_id: uuid.UU
         return node
     prog = progress(db, goal, student)
     units = [unit for unit in prog.get("units") or [] if not unit.get("patch")]
-    chosen_id = None
-    for unit in units:
-        if unit.get("status") == "in_progress":
-            chosen_id = unit["id"]
-            break
-    if chosen_id is None:
-        for card in prog.get("cards") or []:
-            if card.get("role") == "fastest":
-                chosen_id = card["id"]
-                break
+    unfinished = _first_unfinished_unit(units)
+    chosen_id = unfinished["id"] if unfinished is not None else None
     if chosen_id is None and units:
         chosen_id = units[0]["id"]
     if chosen_id is None:
