@@ -18,8 +18,6 @@ const CHECK_LABELS: Record<string, string> = {
   gaps: "Gaps",
   overlap: "Overlap",
   jumps: "Steps that jump too far",
-  capstone: "Capstone",
-  outcomes: "Outcomes",
   reading_level: "Reading level",
 };
 

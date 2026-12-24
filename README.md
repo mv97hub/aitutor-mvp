@@ -6,7 +6,7 @@ There is no login. The kid page is a name picker. Admin is a separate URL.
 
 ## Layout
 
-- `apps/web` — Next.js App Router. `/` is the kid session. `/admin` is the course tree. `/viewchats` reads transcripts. `/viewkcchats` reads KC Tutor transcripts. `/create-course` builds a quest course. `/kc-studio` is KC Course Creator, `/kc-creator` is the per-component editor, and `/kc-tutor` is the knowledge-component tutor. Those three screens share a blue banner. `POST /api/chat` streams the tutor with the Vercel AI SDK. Each turn asks FastAPI for the seven-layer prompt bundle and uses that system prompt, schema, and temperature. KC Tutor uses the same missing-key error and asks the model only for the wording of the current step.
+- `apps/web` — Next.js App Router. `/` is the kid session. `/admin` is the course tree. `/viewchats` reads transcripts. `/viewkcchats` reads KC Tutor transcripts. `/create-course` builds a quest course. `/kc-studio` is KC Course Creator, `/kc-creator` redirects there, and `/kc-tutor` is the knowledge-component tutor. Those three screens share a blue banner. `POST /api/chat` streams the tutor with the Vercel AI SDK. Each turn asks FastAPI for the seven-layer prompt bundle and uses that system prompt, schema, and temperature. KC Tutor uses the same missing-key error and asks the model only for the wording of the current step.
 - `apps/api` — FastAPI, SQLAlchemy, Alembic. The only writer to Postgres.
 - `docker-compose.yml` — local Postgres.
 

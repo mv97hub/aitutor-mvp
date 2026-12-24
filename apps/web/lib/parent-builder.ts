@@ -28,7 +28,7 @@ export type BuilderStep = (typeof BUILDER_STEPS)[number]["id"];
 
 export const BUILDER_DEPTHS = [
   { id: "intro", label: "Quick intro", range: "4 to 6 lessons", detail: "A first look. Good for a weekend." },
-  { id: "standard", label: "Standard", range: "8 to 12 lessons", detail: "Builds the skill step by step and ends with a capstone." },
+  { id: "standard", label: "Standard", range: "8 to 12 lessons", detail: "Builds the skill step by step." },
   { id: "deep", label: "Deep dive", range: "15 to 25 lessons", detail: "Slower steps, more practice, and review of earlier ideas." },
 ] as const;
 

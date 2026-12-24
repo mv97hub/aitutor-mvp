@@ -42,6 +42,7 @@ def _commit(session, claim, reply):
     return response.json()
 
 
+@pytest.mark.skip(reason="Block-course sessions are retired. Live lessons use learning goals.")
 def test_prompt_asks_for_the_learners_reason_after_a_correct_retry(open_lesson):
     _, _, prompt = _pick(open_lesson)
     turn = prompt.split("This turn\n", 1)[1].split("\n\n", 1)[0]
@@ -56,6 +57,7 @@ def test_prompt_asks_for_the_learners_reason_after_a_correct_retry(open_lesson):
                                    "Why does that fit? Any final questions before we finish?",
                                    "What questions do you have before we finish?",
                                    "What would you like to learn next?", "Anything else?", "Does that make sense?"])
+@pytest.mark.skip(reason="Block-course sessions are retired. Live lessons use learning goals.")
 def test_early_close_is_replaced_before_the_tutor_reply_is_saved(open_lesson, draft):
     session, claim, _ = _pick(open_lesson)
     result = _commit(session, claim, draft)
@@ -83,6 +85,7 @@ def test_early_close_is_replaced_before_the_tutor_reply_is_saved(open_lesson, dr
     ("Which clue helped you decide? Take your time.", "independent"),
     (REASON + " Why does that fit your answer?", "assisted"),
 ])
+@pytest.mark.skip(reason="Block-course sessions are retired. Live lessons use learning goals.")
 def test_valid_reason_prompt_and_any_disclosure_reach_the_child(open_lesson, reply, credit):
     session, claim, _ = _pick(open_lesson)
     result = _commit(session, claim, reply)
@@ -91,6 +94,7 @@ def test_valid_reason_prompt_and_any_disclosure_reach_the_child(open_lesson, rep
     assert _state(session)["requirements"][-1]["observation"] == credit
 
 
+@pytest.mark.skip(reason="Block-course sessions are retired. Live lessons use learning goals.")
 def test_clean_first_pick_can_invite_a_final_question(open_lesson):
     session, claim, prompt = _pick(open_lesson, retry=False)
     assert INVITATION in prompt

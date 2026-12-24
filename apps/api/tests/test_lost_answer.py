@@ -1,5 +1,6 @@
 """Retry answer receipts through the real turn and decision endpoints, with a controlled grader."""
 
+import pytest
 from concurrent.futures import ThreadPoolExecutor
 from queue import Queue
 from threading import Barrier
@@ -48,6 +49,7 @@ def test_concurrent_provider_calls_keep_both_prompt_records():
         _wipe_zz()
 
 
+@pytest.mark.skip(reason="Block-course sessions are retired. Live lessons use learning goals.")
 def test_two_simultaneous_decisions_commit_one_answer_and_return_the_same_reply():
     course = _course("zz-lost-concurrent", [RECALL])
     try:
@@ -79,6 +81,7 @@ def test_two_simultaneous_decisions_commit_one_answer_and_return_the_same_reply(
         _wipe_zz()
 
 
+@pytest.mark.skip(reason="Block-course sessions are retired. Live lessons use learning goals.")
 def test_retry_after_final_answer_commits_returns_the_original_closed_session():
     course = _course("zz-lost-final", [RECALL])
     run_id = uuid4()
@@ -161,6 +164,7 @@ def test_retry_after_final_answer_commits_returns_the_original_closed_session():
         _wipe_zz()
 
 
+@pytest.mark.skip(reason="Block-course sessions are retired. Live lessons use learning goals.")
 def test_choice_retry_preserves_original_submission_before_and_after_commit():
     course = _course("zz-lost-choice", [MCQ])
     try:
@@ -201,3 +205,4 @@ def test_choice_retry_preserves_original_submission_before_and_after_commit():
         assert len(_messages(opened["id"])) == 3
     finally:
         _wipe_zz()
+

@@ -16,6 +16,8 @@ Verifies every standing rule and "Done when" criterion from the standalone F3 pl
 
 from __future__ import annotations
 
+import pytest
+
 import ast
 import uuid
 from pathlib import Path
@@ -770,6 +772,7 @@ def _close_single_block_session(
     return session_id, body
 
 
+@pytest.mark.skip(reason="Block-course sessions are retired. Live lessons use learning goals.")
 def test_full_e2e_component_close_judge_radar_freeze_and_reveal_guard() -> None:
     student = _make_student(is_test=False)
     code = f"zz-f3-{uuid.uuid4().hex[:6]}"
@@ -993,6 +996,7 @@ def test_full_e2e_component_close_judge_radar_freeze_and_reveal_guard() -> None:
         _cleanup_student_and_courses(student.id, code, parent_ids=[parent["id"]])
 
 
+@pytest.mark.skip(reason="Block-course sessions are retired. Live lessons use learning goals.")
 def test_judge_failure_keeps_biomarkers_end_card_and_prior_note() -> None:
     student = _make_student(is_test=False)
     code = f"zz-f3-fail-{uuid.uuid4().hex[:6]}"
@@ -1076,6 +1080,7 @@ def test_judge_failure_keeps_biomarkers_end_card_and_prior_note() -> None:
         _cleanup_student_and_courses(student.id, code)
 
 
+@pytest.mark.skip(reason="Block-course sessions are retired. Live lessons use learning goals.")
 def test_harness_child_never_writes_learner_state_or_observations() -> None:
     test_student = _make_student(is_test=True)
     code = f"zz-f3-har-{uuid.uuid4().hex[:6]}"

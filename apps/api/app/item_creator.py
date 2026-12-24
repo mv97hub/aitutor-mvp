@@ -97,6 +97,9 @@ def goals_bundle(
     rule: dict,
     position: str,
     model: str,
+    siblings: list[dict] | None = None,
+    builds_on: list[dict] | None = None,
+    leads_to: list[dict] | None = None,
 ) -> dict:
     del outcomes
     lines = [
@@ -110,6 +113,21 @@ def goals_bundle(
         "Prerequisites: " + (", ".join(node.get("prerequisites") or []) or "none"),
         f"Position: {position or 'not placed yet'}",
     ]
+    if builds_on:
+        lines.append(
+            "Builds on: "
+            + ", ".join(f"{item.get('code')} ({item.get('title')})" for item in builds_on if isinstance(item, dict))
+        )
+    if leads_to:
+        lines.append(
+            "Leads to: "
+            + ", ".join(f"{item.get('code')} ({item.get('title')})" for item in leads_to if isinstance(item, dict))
+        )
+    if siblings:
+        lines.append("Other lessons:")
+        for item in siblings:
+            if isinstance(item, dict):
+                lines.append(f"- {item.get('code')}: {item.get('title')} - {item.get('summary') or ''}".rstrip(" -"))
     claims = node.get("claims") if isinstance(node.get("claims"), list) else []
     if claims:
         lines.append("Assigned claims, as a starting point:")

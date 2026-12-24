@@ -19,10 +19,7 @@ export type AdminSection =
   | "lessons"
   | "chats";
 
-const CREATOR_LINKS = [
-  { href: "/kc-studio", label: "KC Course Creator" },
-  { href: "/kc-creator", label: "KC Topic Creator" },
-] as const;
+const CREATOR_LINKS = [{ href: "/kc-studio", label: "KC Course Creator" }] as const;
 
 export function AdminMenu({ current }: { current: AdminSection }) {
   return (

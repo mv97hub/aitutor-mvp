@@ -2,7 +2,6 @@ import Link from "next/link";
 
 import { CreatorDebugButton, CreatorDebugShell } from "@/components/CreatorDebug";
 import { KcBanner } from "@/components/KcBanner";
-import { KcBlockScope } from "@/components/KcBlockCanvas";
 import { KcCourseHistory } from "@/components/KcCourseHistory";
 import { KcCourseList } from "@/components/KcCourseList";
 import { KcCourseSettings } from "@/components/KcIntakeForm";
@@ -95,16 +94,6 @@ export function KcStudio({
     >
       <KcBanner name={mobile ? "Mobile course creator" : "KC Course Creator"} learnerNav={false}>
         <div className="kc-fast">
-          {course ? (
-            <KcBlockScope
-              courseId={course.id}
-              nodeId=""
-              model={initialModel}
-              allowed={course.allowed_block_types}
-              surface="studio"
-              mobile={mobile}
-            />
-          ) : null}
           <CreatorDebugButton />
         </div>
       </KcBanner>
@@ -172,7 +161,7 @@ export function KcStudio({
               </a>
               <KcCourseTransfer courseId={course.id} title={course.title} audience={course.audience} curriculum={syllabus} />
             </div>
-            {course.lesson_format === "items" ? (
+            {course ? (
               <KcMobileFold mobile={mobile} title="Lesson goals draft" defaultOpen>
                 <KcGoalsDraft
                   course={course}
@@ -183,7 +172,7 @@ export function KcStudio({
                 />
               </KcMobileFold>
             ) : null}
-            {course.lesson_format === "items" && selectedLessonId ? (
+            {selectedLessonId ? (
               <KcMobileFold mobile={mobile} title="Lesson goals" defaultOpen>
                 <KcGoalsEditor
                   key={selectedLessonId}
@@ -225,7 +214,7 @@ export function KcStudio({
                           componentCount={componentCount}
                           pasteNote={pasteNote}
                           cutNotes={cutNotes}
-                          lessonFormat={course.lesson_format === "blocks" ? "blocks" : "items"}
+                          lessonFormat="items"
                           surface={surface}
                         />
                       )}

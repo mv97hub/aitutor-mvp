@@ -421,7 +421,7 @@ export function ParentBuilder({
                 warnings={warnings}
                 editable={editable}
                 canPlan={Boolean(choice.model)}
-                goalsCourse={record.lesson_format !== "blocks"}
+                goalsCourse
                 onChange={patch}
                 onBack={() => go("describe")}
                 onPlan={() => go("outline")}
@@ -432,7 +432,7 @@ export function ParentBuilder({
                 courseId={course.id}
                 model={choice.model}
                 editable={editable}
-                goalsCourse={record.lesson_format !== "blocks"}
+                goalsCourse
                 lessons={record.lessons ?? []}
                 onBack={() => go("shape")}
                 onDescribe={() => go("describe")}

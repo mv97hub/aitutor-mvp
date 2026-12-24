@@ -3,6 +3,8 @@
 from copy import deepcopy
 from uuid import UUID, uuid4
 
+import pytest
+
 from app.block_score import score_supported_turn
 from app.database import SessionLocal
 from app.kc_loop import forecast_this_turn, resolve_block_turn
@@ -112,6 +114,7 @@ BUSINESS_GOAL = {
 
 def test_bug1a_passage_paraphrase_passes_and_if_correct_never_reveals() -> None:
     """Chat 2 Turn 3: misspelled/paraphrased central idea must not trigger 'If correct: Give the answer'."""
+
     cfg = default_kc_tutor_config()
     state = {"substep": "central_idea", "dialogue_turns": 2, "block_attempts": 1}
     answer = "Their famly names keep them apart."
@@ -491,6 +494,7 @@ def test_bug3_off_topic_remark_never_closes_block_fragile_on_echoed_misconceptio
     assert int(one_word_off.next_block_state.get("block_attempts") or 0) == 0
 
 
+@pytest.mark.skip(reason="Block-course sessions are retired. Live lessons use learning goals.")
 def test_http_one_word_profile_and_off_course_stay_unscored_end_to_end() -> None:
     """Exercise /kc/tutor/sessions turn + decision end-to-end against PostgreSQL."""
     slug = f"zz-child-{uuid4().hex[:8]}"

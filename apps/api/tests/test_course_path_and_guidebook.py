@@ -303,7 +303,7 @@ def test_course_path_groups_units_assigns_crowns_and_never_leaks_spoilers() -> N
     assert u0["title"] == "Unit 1: Solar Producers & Energy Pyramids"
     assert len(u0["can_do_statements"]) >= 1
     assert u0["guidebook"]["core_ideas"]
-    assert u0["guidebook"]["worked_examples"]
+    assert u0["guidebook"]["explanation_cards"]
     assert u0["guidebook"]["watch_out_for"] == ["Plants eat soil for energy"]
 
     # Check crowns in Unit 0 (`pre_exam` + 2 concept stones)

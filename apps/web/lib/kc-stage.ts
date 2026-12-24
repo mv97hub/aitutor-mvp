@@ -198,7 +198,7 @@ function noted(prompt: string, note: string): string {
   return note ? `${prompt}\n${note}` : prompt;
 }
 
-const REVIEW_CHECKS = ["gaps", "overlap", "jumps", "capstone", "outcomes", "reading_level"];
+const REVIEW_CHECKS = ["gaps", "overlap", "jumps", "reading_level"];
 const REVIEW_RANK: Record<string, number> = { ok: 0, fixed: 1, issue: 2 };
 
 function callsOf(bundle: StageBundle): StageCall[] {

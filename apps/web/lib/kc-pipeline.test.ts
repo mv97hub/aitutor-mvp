@@ -302,8 +302,6 @@ test("unit reviews combine into one check", () => {
         { name: "gaps", result: "ok", note: "" },
         { name: "overlap", result: "fixed", note: "Merged a repeat." },
         { name: "jumps", result: "ok", note: "" },
-        { name: "capstone", result: "ok", note: "" },
-        { name: "outcomes", result: "ok", note: "" },
         { name: "reading_level", result: "ok", note: "" },
       ],
       outcomes: ["Name it.", "Use it."],
@@ -315,8 +313,6 @@ test("unit reviews combine into one check", () => {
         { name: "gaps", result: "issue", note: "A step is missing." },
         { name: "overlap", result: "ok", note: "" },
         { name: "jumps", result: "ok", note: "" },
-        { name: "capstone", result: "fixed", note: "Added a close." },
-        { name: "outcomes", result: "ok", note: "" },
         { name: "reading_level", result: "issue", note: "Too hard." },
       ],
       outcomes: null,
@@ -328,7 +324,7 @@ test("unit reviews combine into one check", () => {
   assert.equal(byName.gaps?.result, "issue");
   assert.equal(byName.overlap?.result, "fixed");
   assert.match(byName.overlap?.note ?? "", /Merged a repeat/);
-  assert.equal(byName.capstone?.result, "fixed");
+  assert.equal(byName.reading_level?.result, "issue");
   assert.equal(combined.revisions.length, 1);
   assert.equal(combined.additions.length, 1);
   assert.deepEqual(combined.outcomes, ["Name it.", "Use it."]);

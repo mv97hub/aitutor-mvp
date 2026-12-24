@@ -27,9 +27,12 @@ def test_steering_route_and_the_default_on_a_new_course() -> None:
         assert saved.json()["steering_mode"] == "tutor_proposes"
         assert client.put(f"/kc/courses/{course_id}/steering", json={"steering_mode": "free_chat_scored"}).status_code == 422
         assert client.put(f"/kc/courses/{course_id}/steering", json={"steering_mode": "other"}).status_code == 422
-        assert client.put(
+        converted = client.put(
             f"/kc/courses/{blocks.json()['id']}/steering", json={"steering_mode": "tutor_proposes"}
-        ).status_code == 422
+        )
+        assert converted.status_code == 200, converted.text
+        assert converted.json()["lesson_format"] == "items"
+        assert converted.json()["steering_mode"] == "tutor_proposes"
     finally:
         _wipe_zz()
 

@@ -130,7 +130,7 @@ export function ParentReview({
     ]);
     const rows = course.components ?? [];
     setLessons(rows);
-    setLessonFormat(course.lesson_format === "blocks" ? "blocks" : "items");
+    setLessonFormat("items");
     setAllowed(course.allowed_block_types ?? []);
     setChecks(reviewChecks(pipeline.review?.checks));
     setUnitsTotal(pipeline.units_total ?? 0);

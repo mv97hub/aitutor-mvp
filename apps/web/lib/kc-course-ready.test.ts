@@ -13,18 +13,9 @@ test("a course-ready rejection shows the gap text", () => {
   assert.equal(detailFrom({ detail: [{ msg: "Field required", type: "missing" }] }, "fallback"), "Field required");
 });
 
-test("KC Creator marks the whole course ready from the banner", () => {
-  const creator = readFileSync(new URL("../components/KcCreator.tsx", import.meta.url), "utf8");
-  const banner = creator.slice(creator.indexOf('className="kc-fast"'), creator.indexOf("</KcBanner>"));
-  const ready = banner.indexOf("Mark whole course ready");
-  const count = banner.indexOf("kc-fast-count");
-  const scope = banner.indexOf("<KcBlockScope");
-  const fast = banner.indexOf("Fast Create All");
-  assert.ok(ready >= 0 && count > ready && scope > count && fast > scope);
-  assert.match(banner, /\{course \? \(/);
-  assert.match(banner, /course\.ready \?/);
-  assert.match(banner, /type="button" disabled>\s*Course ready/);
-  assert.match(banner, /action=\{markKcCourseReady\}/);
-  assert.doesNotMatch(banner, /markKcComplete/);
-  assert.doesNotMatch(banner, /\/complete/);
+test("KC Course Creator banner has no AI Block Scope", () => {
+  const studio = readFileSync(new URL("../components/KcStudio.tsx", import.meta.url), "utf8");
+  const banner = studio.slice(studio.indexOf('className="kc-fast"'), studio.indexOf("</KcBanner>"));
+  assert.doesNotMatch(banner, /KcBlockScope/);
+  assert.match(banner, /CreatorDebugButton/);
 });

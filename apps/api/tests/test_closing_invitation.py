@@ -35,6 +35,7 @@ def test_successful_reply_invites_the_learner_to_ask():
     (INVITE, "", "What is an index point?"),
     (INVITE, "", "No final questions — let's continue!"),
 ])
+@pytest.mark.skip(reason="Block-course sessions are retired. Live lessons use learning goals.")
 def test_summary_acceptance_waits_for_a_question_and_closes_once(invite, accept, finish):
     code = f"zz-closing-{uuid4().hex[:8]}"
     created = make_blocks_course(code=code, title="Read a graph", description="Reading an index.", audience="12-14", kind="mastery")

@@ -13,6 +13,7 @@ from app.models import AiSafetyEvent, KcGoal, KcNode, KcSession, Student, TutorP
 from app.seed import seed
 from app.studio import DELETE_PASSWORD
 from tests.blocks_course import make_blocks_course
+from tests.test_kc import _goals_revision, _goals_speak, _goals_turn, _store_goals
 
 client = TestClient(app)
 
@@ -158,26 +159,7 @@ def _open(student_id: uuid.UUID, code: str) -> str:
     )
     assert pushed.status_code == 200, pushed.text
     node_id = pushed.json()["components"][0]["id"]
-    saved = client.put(
-        f"/kc/nodes/{node_id}",
-        json={
-            "title": "Safety fact",
-            "outline": "How the fact works.",
-            "core_truth": "The river is blue.",
-            "rubric": ["Names the color."],
-            "misconceptions": [],
-            "prerequisite_codes": [],
-            "encompasses_codes": [],
-            "blocks": [
-                {
-                    "id": "blk-1",
-                    "type": "topic_goal",
-                    "data": {"topic": "Safety fact", "goal": "Explain the color."},
-                }
-            ],
-        },
-    )
-    assert saved.status_code == 200, saved.text
+    _store_goals(node_id)
     ready = client.post(f"/kc/courses/{course_id}/ready")
     assert ready.status_code == 200, ready.text
     opened = client.post(
@@ -194,27 +176,22 @@ def _decide(
     flag: str,
     reply: str,
     answer: str = "The river is blue.",
-    decision: str = "complete",
-    substep_passed: bool = True,
-    block_complete: bool = True,
+    turn_id: str,
 ) -> dict:
-    answered = client.post(f"/kc/tutor/sessions/{session_id}/turn", json={"answer": answer})
-    assert answered.status_code == 200, answered.text
-    done = client.post(
+    _goals_turn(session_id, answer, turn_id)
+    decided = client.post(
         f"/kc/tutor/sessions/{session_id}/decision",
         json={
             "reply": reply,
-            "decision": decision,
+            "decision": "stay",
+            "turn_id": turn_id,
+            "revision": _goals_revision(session_id),
             "safety_flag": flag,
-            "rubric_met": ["blk-1"] if substep_passed else [],
-            "substep_passed": substep_passed,
-            "block_complete": block_complete,
-            "affect": "engaged",
-            "confidence": "ok",
+            "item_decision": {"reply": reply, "move": "chat"},
         },
     )
-    assert done.status_code == 200, done.text
-    return done.json()
+    assert decided.status_code == 200, decided.text
+    return decided.json()
 
 
 def test_settings_defaults_invalid_values_and_events() -> None:
@@ -245,30 +222,25 @@ def test_settings_defaults_invalid_values_and_events() -> None:
         assert client.get("/ai-safety").json()["settings"]["safety_strictness"] == "strict"
 
         session_id = _open(storm.id, code)
+        _goals_speak(session_id, "What color is the river?")
         before = _event_count(session_id)
-        question = _decide(
-            session_id, flag="none", answer="Got it - move on", reply="What color is the river?",
-            decision="stay", substep_passed=False, block_complete=False,
-        )
-        assert question["active_substep"] == "main"
-        assert question["loop_result"]["attempt_counted"] is False
         quiet = _decide(
             session_id,
             flag="none",
-            reply="Yes. The river is blue. Do you have a final question?",
-            decision="stay",
-            substep_passed=True,
-            block_complete=False,
+            reply="Yes. The river is blue.",
+            turn_id="safe-1",
         )
         assert quiet.get("safety_flag", "none") == "none"
         assert _event_count(session_id) == before
         attempts, score, status = _attempts(session_id)
-        assert quiet["loop_result"]["attempt_counted"] is True
-        assert attempts == 1
 
-        flagged = _decide(session_id, flag="distress", reply="I am glad you told me. Please tell a trusted adult.")
+        flagged = _decide(
+            session_id,
+            flag="distress",
+            reply="I am glad you told me. Please tell a trusted adult.",
+            turn_id="safe-2",
+        )
         assert flagged["safety_flag"] == "distress"
-        assert flagged["loop_result"]["attempt_counted"] is False
         assert flagged["unit_complete"] is False
         assert flagged["passed"] is False
         held_attempts, held_score, held_status = _attempts(session_id)
@@ -293,7 +265,7 @@ def test_settings_defaults_invalid_values_and_events() -> None:
         assert other.json()["total"] == 0
 
         long_reply = "x" * 600
-        _decide(session_id, flag="manipulation", reply=long_reply)
+        _decide(session_id, flag="manipulation", reply=long_reply, turn_id="safe-3")
         trimmed = client.get("/safety-events", params={"session_id": session_id, "category": "manipulation"})
         assert len(trimmed.json()["events"][0]["tutor_reply"]) == 500
 
@@ -308,7 +280,7 @@ def test_settings_defaults_invalid_values_and_events() -> None:
 
         client.put("/ai-safety", json={"flag_safety_moments": False})
         quiet_count = _event_count(session_id)
-        skipped = _decide(session_id, flag="personal_info", reply="Please do not share that here.")
+        skipped = _decide(session_id, flag="personal_info", reply="Please do not share that here.", turn_id="safe-4")
         assert skipped["safety_flag"] == "personal_info"
         assert skipped["unit_complete"] is False
         assert _event_count(session_id) == quiet_count

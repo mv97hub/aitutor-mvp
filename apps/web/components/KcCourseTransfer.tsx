@@ -169,12 +169,12 @@ export function KcCourseTransfer({
                 />
               </label>
               <label>
-                Block preferences
+                Lesson notes
                 <textarea
-                  aria-label="Block preferences"
+                  aria-label="Lesson notes"
                   rows={2}
                   value={notes}
-                  placeholder="Every component includes an explanation, a worked example, a topic goal, and two MCQs."
+                  placeholder="Each lesson has outcomes and key items. Do not write a block list."
                   onChange={(event) => setNotes(event.target.value)}
                 />
               </label>

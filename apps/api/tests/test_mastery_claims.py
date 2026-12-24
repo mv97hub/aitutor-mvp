@@ -11,8 +11,6 @@ from app.kc import clean_model_component
 from app.kc_course_io import _clean_component, _export_component, normalize_blocks
 from app.kc_model import creator_bundle
 from app.kc_pipeline import (
-    PLAN_RULES,
-    UNIT_MASTERY_RULES,
     apply_unit_mastery,
     assemble_blueprint,
     blueprint_bundle,
@@ -153,7 +151,7 @@ def test_blueprint_assigns_claims_before_any_block_list() -> None:
         "causal_systems",
         "causal_systems",
         "causal_systems",
-        "normative_synthesis",
+        "causal_systems",
     ]
 
     supplied = _model_blueprint(5)
@@ -168,20 +166,19 @@ def test_blueprint_assigns_claims_before_any_block_list() -> None:
 
     bundle = blueprint_bundle(course=_course(), brief="A brief about triangles.", model="gpt-4.1")
     prompt = bundle["system_prompt"].lower()
-    assert PLAN_RULES in bundle["system_prompt"]
-    assert "before any block" in prompt
-    assert "that is the only level" in prompt
+    assert "before any block" not in prompt
+    assert "recipe" not in prompt
     assert "icap" not in prompt
     required = bundle["schema"]["properties"]["units"]["items"]["properties"]["components"]["items"]
-    assert required["required"] == ["ref", "title", "summary", "mastery_spec", "prerequisites"]
+    assert required["required"] == ["ref", "title", "summary", "prerequisites"]
     assert "blocks" not in required["properties"]
+    assert "mastery_spec" not in required["properties"]
     assert "icap" not in str(required).lower()
-    assert required["properties"]["mastery_spec"]["properties"]["target_level"]["maximum"] == 3
 
     unit = unit_schema(["idea-4", "idea-5"])
     item = unit["properties"]["components"]["items"]
-    assert list(item["properties"]) == ["code", "mastery_spec", "description"]
-    assert item["required"] == ["code", "mastery_spec", "description"]
+    assert list(item["properties"]) == ["code", "description"]
+    assert item["required"] == ["code", "description"]
     written = unit_bundle(
         course=_course(),
         brief="A brief about triangles.",
@@ -190,8 +187,8 @@ def test_blueprint_assigns_claims_before_any_block_list() -> None:
         unit_index=1,
         model="gpt-4.1",
     )
-    assert UNIT_MASTERY_RULES in written["system_prompt"]
-    assert "before any block" in written["system_prompt"].lower()
+    assert "before any block" not in written["system_prompt"].lower()
+    assert "mastery_spec" not in written["system_prompt"]
 
 
 def test_a_model_spec_round_trips_and_a_second_scale_is_dropped() -> None:

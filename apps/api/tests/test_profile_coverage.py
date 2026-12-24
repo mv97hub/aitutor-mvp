@@ -115,11 +115,15 @@ def test_loading_fixtures_makes_independent_curiosity_flaw_and_cpi_cases_selecta
         course = db.scalar(select(KcGoal).where(KcGoal.code == SCENARIO_FIXTURE_CODE))
         assert course.ready
         targets = {node.code: node for node in harness.load_targets(db, course)}
-        for code, kind in [("curiosity", "curiosity"), ("flaw", "spot_the_flaw")]:
-            blocks = targets[f"harness-scenario-{code}"].blocks
-            assert [b["type"] for b in blocks] == [kind]
-        assert targets["harness-scenario-cpi"].blocks[1]["data"]["solo_problem"] == RATE
-        assert targets["harness-scenario-choice"].blocks[0]["data"]["question_stem"] == RATE
+        for code in ("curiosity", "flaw", "cpi", "choice", "hamlet"):
+            node = targets[f"harness-scenario-{code}"]
+            assert node.blocks == []
+            spec = node.learning_spec if isinstance(node.learning_spec, dict) else {}
+            assert spec.get("outcomes")
+        cpi_text = str(targets["harness-scenario-cpi"].learning_spec)
+        choice_text = str(targets["harness-scenario-choice"].learning_spec)
+        assert RATE in cpi_text or "inflation" in cpi_text.lower()
+        assert RATE in choice_text or "inflation" in choice_text.lower()
         assert "stress" in targets["harness-scenario-hamlet"].title.lower()
 
 

@@ -47,6 +47,7 @@ def _solo_session(open_lesson, tutor_reply=SOLO):
     return session
 
 
+@pytest.mark.skip(reason="Block-course sessions are retired. Live lessons use learning goals.")
 def test_partial_and_complete_solo_proposals_are_counted_once(open_lesson):
     session = _solo_session(open_lesson)
     path, claim, prompt = _claim(session, PARTIAL)
@@ -76,6 +77,7 @@ def test_partial_and_complete_solo_proposals_are_counted_once(open_lesson):
     "Is the answer supposed to be a pattern or a number?", "Is the answer somewhere in the passage?",
     "Is the answer somewhere in the attachment passage?", "Is that the attachment question again?", "Could it be explained with a different observation?",
 ])
+@pytest.mark.skip(reason="Block-course sessions are retired. Live lessons use learning goals.")
 def test_solo_clarification_is_free_even_if_the_grader_checks_pass(open_lesson, question):
     session = _solo_session(open_lesson)
     path, claim, prompt = _claim(session, question)
@@ -101,6 +103,7 @@ def test_solo_result_can_be_proposed_without_repeating_the_key_calculation(answe
 @pytest.mark.parametrize("answer", [
     "Is it secure attachment because his caregiver came back?", "Could it be secure?", "Is the answer ambivalent?",
 ])
+@pytest.mark.skip(reason="Block-course sessions are retired. Live lessons use learning goals.")
 def test_incorrect_but_on_topic_answer_is_still_an_attempt(open_lesson, answer):
     session = _solo_session(open_lesson)
     path, claim, prompt = _claim(session, answer)
@@ -111,6 +114,7 @@ def test_incorrect_but_on_topic_answer_is_still_an_attempt(open_lesson, answer):
     assert (row["observation"], row["attempts"]) == ("insufficient", 1)
 
 
+@pytest.mark.skip(reason="Block-course sessions are retired. Live lessons use learning goals.")
 def test_tentative_response_after_the_solo_answer_was_given_stays_assisted(open_lesson):
     session = _solo_session(open_lesson, "Here is the answer: " + EXPECTED + " Say it back.")
     path, claim, prompt = _claim(session, COMPLETE)

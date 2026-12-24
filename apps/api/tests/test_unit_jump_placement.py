@@ -112,6 +112,7 @@ def test_unit_jump_placement_unlocks_unit_in_at_most_3_probes() -> None:
         course_id = str(goal.id)
         ancestor_ids = {str(nodes[1].id), str(nodes[2].id), str(nodes[3].id)}
         entry_id = str(nodes[4].id)
+        truths = {str(node.id): str(node.core_truth or node.title) for node in nodes}
     finally:
         db.close()
 
@@ -135,7 +136,7 @@ def test_unit_jump_placement_unlocks_unit_in_at_most_3_probes() -> None:
             json={
                 "student_id": student_id,
                 "kc_id": probe["kc_id"],
-                "choice_id": "right",
+                "answer": truths[probe["kc_id"]],
             },
         )
         assert ans_res.status_code == 200

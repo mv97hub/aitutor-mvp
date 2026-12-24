@@ -389,7 +389,9 @@ def _owned_course(db: Session, parent_id: uuid.UUID, course_id: uuid.UUID) -> Kc
         raise HTTPException(status_code=404, detail="That course was not found.")
     if goal.created_by_parent_id != parent_id:
         raise HTTPException(status_code=403, detail=NOT_OWNER_OPEN)
-    return goal
+    from app.block_to_goals import ensure_goals_course
+
+    return ensure_goals_course(db, goal)
 
 
 def _builder_out(db: Session, goal: KcGoal) -> ParentBuilderOut:
@@ -438,7 +440,7 @@ def _builder_out(db: Session, goal: KcGoal) -> ParentBuilderOut:
         show_maker=bool(shell["show_maker"]),
         maker_name=_maker_name(db, goal),
         publish_gaps=publish_gaps(db, goal),
-        lesson_format=goal.lesson_format or "blocks",
+        lesson_format=goal.lesson_format or "items",
         lessons=_parent_lessons(db, goal),
     )
 

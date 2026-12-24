@@ -63,8 +63,8 @@ test("mobile creator pages restore the last course when opened with no query", (
   const creatorUi = readFileSync(new URL("../components/KcCreator.tsx", import.meta.url), "utf8");
   assert.match(studio, /resumeStudioHref/);
   assert.match(studio, /MOBILE_STUDIO_RESUME_KEY/);
-  assert.match(creator, /resumeCreatorHref/);
-  assert.match(creator, /MOBILE_CREATOR_RESUME_KEY/);
+  assert.match(creator, /\/kc-studio-mobile/);
+  assert.match(creator, /redirect/);
   assert.match(studioUi, /KcMobileCreatorRemember/);
   assert.match(creatorUi, /KcMobileCreatorRemember/);
   assert.match(resumeCookie(MOBILE_STUDIO_RESUME_KEY, '{"course":"abc"}'), /kc-mobile-studio-resume=/);

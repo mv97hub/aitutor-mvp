@@ -161,25 +161,9 @@ def test_record_token_usage_accepts_score_and_rejects_unknown_kind() -> None:
         )
         assert pushed.status_code == 200, pushed.text
         node_id = pushed.json()["components"][0]["id"]
-        saved = client.put(
-            f"/kc/nodes/{node_id}",
-            json={
-                "title": "Score fact",
-                "outline": "How the fact works.",
-                "core_truth": "The river is blue.",
-                "rubric": ["Names the color."],
-                "misconceptions": [],
-                "prerequisite_codes": [],
-                "encompasses_codes": [],
-                "blocks": [
-                    {
-                        "id": "blk-1",
-                        "type": "topic_goal",
-                        "data": {"topic": "Score fact", "goal": "Explain the color."},
-                    }
-                ],
-            },
-        )
+        from tests.test_parent_courses import _goals_spec
+
+        saved = client.post(f"/kc/nodes/{node_id}/lesson", json={"result": _goals_spec()})
         assert saved.status_code == 200, saved.text
         assert client.post(f"/kc/courses/{course_id}/ready").status_code == 200
         opened = client.post(
@@ -314,8 +298,9 @@ def test_goals_course_export_import_round_trip_and_an_old_file_still_imports() -
 
         old = client.post("/kc/courses/import", json={"document": _file("zz-macro-old")})
         assert old.status_code == 200, old.text
-        assert old.json()["lesson_format"] == "blocks"
-        assert old.json()["components"][0]["blocks"][0]["type"] == "topic_goal"
+        assert old.json()["lesson_format"] == "items"
+        assert old.json()["components"][0]["blocks"] == []
+        assert old.json()["components"][0]["learning_spec"]["outcomes"]
         _drop(old.json()["id"])
     finally:
         _wipe_zz()

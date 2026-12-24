@@ -254,6 +254,14 @@ def open_item_session(
     if existing is not None:
         if tutor_profile_id is not None and str(tutor_profile_id).strip():
             existing.tutor_profile_id = active_profile.id
+        if str(existing.recipe or "") != "item_walk":
+            spec = node.learning_spec if isinstance(node.learning_spec, dict) else {}
+            from app.item_memory import priority_overrides
+
+            existing.recipe = "item_walk"
+            existing.item_state = new_item_state(spec, priority_overrides(db, student, goal, node))
+            existing.steering_mode = mode
+            flag_modified(existing, "item_state")
         session_spec(existing, node, persist=True)
         db.flush()
         return existing

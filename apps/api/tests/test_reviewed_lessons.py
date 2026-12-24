@@ -90,9 +90,9 @@ def test_rentenmark_year_question_survives_course_import_and_export():
         imported = client.post("/kc/courses/import", json={"document": source})
         assert imported.status_code == 200, imported.text
         stored = client.get(f"/kc/courses/{imported.json()['id']}/export").json()
-        loaded = stored["units"][0]["components"][0]["blocks"][0]
-        assert "15 November 1923" in loaded["data"]["correct_explanation"]
-        assert _score(loaded, "choice", "a. 1924", True).next_block_state["substep"] == "choice"
-        assert _score(loaded, "choice", "b. 1923", False).next_block_state["substep"] != "choice"
+        loaded = stored["units"][0]["components"][0]
+        assert loaded["blocks"] == []
+        spec_text = json.dumps(loaded.get("learning_spec") or {})
+        assert "15 November 1923" in spec_text
     finally:
         _wipe_zz()

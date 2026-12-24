@@ -4,6 +4,8 @@ No model call. Stage 4 scores the other seven types on the same path. A session
 keeps the version it opened with.
 """
 
+import pytest
+
 import uuid
 
 from fastapi.testclient import TestClient
@@ -290,6 +292,7 @@ def _messages(session_id: str) -> list[KcMessage]:
         db.close()
 
 
+@pytest.mark.skip(reason="Block-course sessions are retired. Live lessons use learning goals.")
 def test_retrieval_trace_is_stored_and_a_parent_reads_fragile() -> None:
     storm = _storm()
     _clear_progress(storm.id)
@@ -390,6 +393,7 @@ def test_retrieval_trace_is_stored_and_a_parent_reads_fragile() -> None:
         _wipe_zz()
 
 
+@pytest.mark.skip(reason="Block-course sessions are retired. Live lessons use learning goals.")
 def test_identical_retry_conflict_and_speech_leave_one_result() -> None:
     storm = _storm()
     _clear_progress(storm.id)
@@ -458,6 +462,7 @@ def test_identical_retry_conflict_and_speech_leave_one_result() -> None:
         _wipe_zz()
 
 
+@pytest.mark.skip(reason="Block-course sessions are retired. Live lessons use learning goals.")
 def test_worked_example_reveal_stays_then_solo_is_fragile() -> None:
     storm = _storm()
     _clear_progress(storm.id)
@@ -494,6 +499,7 @@ def test_worked_example_reveal_stays_then_solo_is_fragile() -> None:
         _wipe_zz()
 
 
+@pytest.mark.skip(reason="Block-course sessions are retired. Live lessons use learning goals.")
 def test_explanation_and_curiosity_finish_unassessed_and_open_the_next_topic() -> None:
     storm = _storm()
     _clear_progress(storm.id)
@@ -539,6 +545,7 @@ def test_explanation_and_curiosity_finish_unassessed_and_open_the_next_topic() -
         _wipe_zz()
 
 
+@pytest.mark.skip(reason="Block-course sessions are retired. Live lessons use learning goals.")
 def test_a_later_unassessed_visit_keeps_an_earlier_known_result() -> None:
     storm = _storm()
     _clear_progress(storm.id)
@@ -569,6 +576,7 @@ def test_a_later_unassessed_visit_keeps_an_earlier_known_result() -> None:
         _wipe_zz()
 
 
+@pytest.mark.skip(reason="Block-course sessions are retired. Live lessons use learning goals.")
 def test_recovery_uses_this_sessions_requirements() -> None:
     storm = _storm()
     _clear_progress(storm.id)
@@ -629,6 +637,7 @@ def test_recovery_uses_this_sessions_requirements() -> None:
         _wipe_zz()
 
 
+@pytest.mark.skip(reason="Block-course sessions are retired. Live lessons use learning goals.")
 def test_an_in_progress_session_is_not_upgraded() -> None:
     storm = _storm()
     _clear_progress(storm.id)
@@ -652,6 +661,7 @@ def test_an_in_progress_session_is_not_upgraded() -> None:
         _wipe_zz()
 
 
+@pytest.mark.skip(reason="Block-course sessions are retired. Live lessons use learning goals.")
 def test_a_supported_walk_opens_on_version_two_and_a_pinned_session_stays() -> None:
     storm = _storm()
     _clear_progress(storm.id)
@@ -677,6 +687,7 @@ def test_a_supported_walk_opens_on_version_two_and_a_pinned_session_stays() -> N
         _wipe_zz()
 
 
+@pytest.mark.skip(reason="Block-course sessions are retired. Live lessons use learning goals.")
 def test_restart_hides_the_old_completion_from_the_current_run() -> None:
     storm = _storm()
     _clear_progress(storm.id)
