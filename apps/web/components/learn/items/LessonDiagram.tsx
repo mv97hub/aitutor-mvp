@@ -1,6 +1,7 @@
 import { useId } from "react";
 
 import { lessonDiagramCaption, readLessonDiagram, type LessonDiagram as Diagram } from "@/lib/lesson-diagram";
+import { adasLayout, marketLayout, ppcCurvePath, ppcEnds, ppcPoint } from "@/lib/lesson-diagram-geometry";
 
 function edgeGap(dx: number, dy: number, halfW: number, halfH: number): number {
   const length = Math.hypot(dx, dy) || 1;
@@ -210,59 +211,14 @@ function Axes({
   );
 }
 
-type PpcEnds = { top: number; right: number };
-
-function ppcEnds(shift: "out" | "in" | "none"): PpcEnds {
-  if (shift === "out") return { top: 28, right: 244 };
-  if (shift === "in") return { top: 56, right: 204 };
-  return { top: 40, right: 228 };
-}
-
-function ppcCurve(shape: "bowed" | "straight", ends: PpcEnds): string {
-  if (shape === "straight") return `M 36 ${ends.top} L ${ends.right} 168`;
-  return `M 36 ${ends.top} Q ${ends.right - 8} ${ends.top + 8} ${ends.right} 168`;
-}
-
-function quadPoint(
-  t: number,
-  p0: { x: number; y: number },
-  p1: { x: number; y: number },
-  p2: { x: number; y: number },
-): { x: number; y: number } {
-  const u = 1 - t;
-  return {
-    x: u * u * p0.x + 2 * u * t * p1.x + t * t * p2.x,
-    y: u * u * p0.y + 2 * u * t * p1.y + t * t * p2.y,
-  };
-}
-
-function ppcOnCurve(shape: "bowed" | "straight", ends: PpcEnds, t: number): { x: number; y: number } {
-  if (shape === "straight") {
-    return { x: 36 + (ends.right - 36) * t, y: ends.top + (168 - ends.top) * t };
-  }
-  return quadPoint(t, { x: 36, y: ends.top }, { x: ends.right - 8, y: ends.top + 8 }, { x: ends.right, y: 168 });
-}
-
-function ppcPoint(
-  role: "on" | "inside" | "outside",
-  shape: "bowed" | "straight",
-  index: number,
-): { x: number; y: number } {
-  const t = 0.42 + index * 0.12;
-  const on = ppcOnCurve(shape, ppcEnds("none"), Math.min(t, 0.72));
-  if (role === "on") return on;
-  if (role === "inside") return { x: on.x - 38 - index * 8, y: on.y + 28 + index * 6 };
-  return { x: on.x + 28 + index * 8, y: on.y - 26 - index * 4 };
-}
-
 function PpcFigure({ diagram }: { diagram: Extract<Diagram, { kind: "ppc" }> }) {
   const markerId = useId().replace(/:/g, "");
   return (
     <svg className="il-diagram-svg" viewBox="0 0 280 196" aria-hidden="true">
       <Axes xLabel={diagram.x_label} yLabel={diagram.y_label} markerId={markerId} />
-      <path d={ppcCurve(diagram.shape, ppcEnds("none"))} />
+      <path d={ppcCurvePath(diagram.shape, ppcEnds("none"))} />
       {diagram.shift !== "none" ? (
-        <path className="il-diagram-shift" d={ppcCurve(diagram.shape, ppcEnds(diagram.shift))} />
+        <path className="il-diagram-shift" d={ppcCurvePath(diagram.shape, ppcEnds(diagram.shift))} />
       ) : null}
       {diagram.points.map((point, index) => {
         const same = diagram.points.slice(0, index).filter((item) => item.role === point.role).length;
@@ -286,32 +242,26 @@ function PpcFigure({ diagram }: { diagram: Extract<Diagram, { kind: "ppc" }> }) 
 
 function MarketFigure({ diagram }: { diagram: Extract<Diagram, { kind: "market" }> }) {
   const markerId = useId().replace(/:/g, "");
-  const supply = { x1: 58, y1: 150, x2: 214, y2: 46 };
-  const demand = { x1: 58, y1: 46, x2: 214, y2: 150 };
-  const dx =
-    diagram.shift === "supply_right" || diagram.shift === "demand_right"
-      ? 22
-      : diagram.shift === "supply_left" || diagram.shift === "demand_left"
-        ? -22
-        : 0;
-  const shiftedSupply = diagram.shift.startsWith("supply");
-  const shiftedDemand = diagram.shift.startsWith("demand");
+  const layout = marketLayout(diagram.shift);
   return (
     <svg className="il-diagram-svg" viewBox="0 0 280 196" aria-hidden="true">
       <Axes xLabel={diagram.x_label} yLabel={diagram.y_label} markerId={markerId} />
-      <line x1={supply.x1} y1={supply.y1} x2={supply.x2} y2={supply.y2} />
-      <line x1={demand.x1} y1={demand.y1} x2={demand.x2} y2={demand.y2} />
-      {shiftedSupply ? (
-        <line className="il-diagram-shift" x1={supply.x1 + dx} y1={supply.y1} x2={supply.x2 + dx} y2={supply.y2} />
+      <line x1={layout.supplyBase.x1} y1={layout.supplyBase.y1} x2={layout.supplyBase.x2} y2={layout.supplyBase.y2} />
+      <line x1={layout.demandBase.x1} y1={layout.demandBase.y1} x2={layout.demandBase.x2} y2={layout.demandBase.y2} />
+      {layout.shifted ? (
+        <line
+          className="il-diagram-shift"
+          x1={layout.shifted.x1}
+          y1={layout.shifted.y1}
+          x2={layout.shifted.x2}
+          y2={layout.shifted.y2}
+        />
       ) : null}
-      {shiftedDemand ? (
-        <line className="il-diagram-shift" x1={demand.x1 + dx} y1={demand.y1} x2={demand.x2 + dx} y2={demand.y2} />
-      ) : null}
-      <circle cx="136" cy="98" r="3.5" />
+      <circle cx={layout.equilibrium.x} cy={layout.equilibrium.y} r="3.5" />
       <text x="188" y="58">
         S
       </text>
-      <text x="188" y="148">
+      <text x="188" y="156">
         D
       </text>
     </svg>
@@ -320,33 +270,30 @@ function MarketFigure({ diagram }: { diagram: Extract<Diagram, { kind: "market" 
 
 function AdasFigure({ diagram }: { diagram: Extract<Diagram, { kind: "adas" }> }) {
   const markerId = useId().replace(/:/g, "");
-  const ad = { x1: 58, y1: 48, x2: 214, y2: 148 };
-  const sras = { x1: 58, y1: 148, x2: 214, y2: 52 };
-  const lrasX = 136;
-  const dx =
-    diagram.shift.endsWith("_right") ? 20 : diagram.shift.endsWith("_left") ? -20 : 0;
+  const layout = adasLayout(diagram.shift);
   return (
     <svg className="il-diagram-svg" viewBox="0 0 280 196" aria-hidden="true">
       <Axes xLabel={diagram.x_label} yLabel={diagram.y_label} markerId={markerId} />
-      <line x1={ad.x1} y1={ad.y1} x2={ad.x2} y2={ad.y2} />
-      <line x1={sras.x1} y1={sras.y1} x2={sras.x2} y2={sras.y2} />
-      <line x1={lrasX} y1="40" x2={lrasX} y2="168" />
+      <line x1={layout.adBase.x1} y1={layout.adBase.y1} x2={layout.adBase.x2} y2={layout.adBase.y2} />
+      <line x1={layout.srasBase.x1} y1={layout.srasBase.y1} x2={layout.srasBase.x2} y2={layout.srasBase.y2} />
+      <line x1={layout.lrasBaseX} y1="40" x2={layout.lrasBaseX} y2="168" />
       {diagram.shift.startsWith("ad") ? (
-        <line className="il-diagram-shift" x1={ad.x1 + dx} y1={ad.y1} x2={ad.x2 + dx} y2={ad.y2} />
+        <line className="il-diagram-shift" x1={layout.ad.x1} y1={layout.ad.y1} x2={layout.ad.x2} y2={layout.ad.y2} />
       ) : null}
       {diagram.shift.startsWith("sras") ? (
-        <line className="il-diagram-shift" x1={sras.x1 + dx} y1={sras.y1} x2={sras.x2 + dx} y2={sras.y2} />
+        <line className="il-diagram-shift" x1={layout.sras.x1} y1={layout.sras.y1} x2={layout.sras.x2} y2={layout.sras.y2} />
       ) : null}
       {diagram.shift.startsWith("lras") ? (
-        <line className="il-diagram-shift" x1={lrasX + dx} y1="40" x2={lrasX + dx} y2="168" />
+        <line className="il-diagram-shift" x1={layout.lrasX} y1="40" x2={layout.lrasX} y2="168" />
       ) : null}
+      <circle cx={layout.shortRun.x} cy={layout.shortRun.y} r="3.5" />
       <text x="200" y="46">
         SRAS
       </text>
       <text x="200" y="158">
         AD
       </text>
-      <text x={lrasX + 6} y="36">
+      <text x={layout.lrasBaseX + 6} y="36">
         LRAS
       </text>
     </svg>

@@ -2,6 +2,17 @@ import assert from "node:assert/strict";
 import test from "node:test";
 
 import { lessonDiagramCaption, readLessonDiagram } from "./lesson-diagram.ts";
+import {
+  adasLayout,
+  distanceToPpc,
+  marketLayout,
+  pointOnSegment,
+  ppcEnds,
+  ppcOnCurve,
+  ppcPoint,
+  ppcRadius,
+  xOnSegment,
+} from "./lesson-diagram-geometry.ts";
 
 const boxes = { kind: "boxes", layout: "cycle", labels: ["Evaporation", "Condensation", "Rain"] };
 const compare = {
@@ -102,4 +113,62 @@ test("a bad spec of each new kind is dropped", () => {
   assert.equal(readLessonDiagram({ ...market, supply: "down" }), null);
   assert.equal(readLessonDiagram({ ...adas, shift: "phillips" }), null);
   assert.equal(readLessonDiagram({ ...adas, y_label: "https://example.com" }), null);
+});
+
+test("each market shift moves the named curve in that direction", () => {
+  const sampleY = 98;
+  for (const shift of ["supply_left", "supply_right", "demand_left", "demand_right"] as const) {
+    const layout = marketLayout(shift);
+    const base = shift.startsWith("supply") ? layout.supplyBase : layout.demandBase;
+    const moved = shift.startsWith("supply") ? layout.supply : layout.demand;
+    const before = xOnSegment(base, sampleY);
+    const after = xOnSegment(moved, sampleY);
+    if (shift.endsWith("_right")) assert.ok(after > before + 8, `${shift} must move right`);
+    else assert.ok(after < before - 8, `${shift} must move left`);
+    assert.equal(pointOnSegment(layout.equilibrium, layout.supply), true);
+    assert.equal(pointOnSegment(layout.equilibrium, layout.demand), true);
+  }
+  const plain = marketLayout("none");
+  assert.equal(pointOnSegment(plain.equilibrium, plain.supply), true);
+  assert.equal(pointOnSegment(plain.equilibrium, plain.demand), true);
+});
+
+test("unshifted AD AS curves meet, and each named shift moves that curve", () => {
+  const plain = adasLayout("none");
+  assert.equal(pointOnSegment(plain.meet, plain.ad), true);
+  assert.equal(pointOnSegment(plain.meet, plain.sras), true);
+  assert.equal(Math.abs(plain.lrasX - plain.meet.x) < 0.01, true);
+  assert.equal(Math.abs(plain.shortRun.x - plain.meet.x) < 0.01, true);
+  assert.equal(Math.abs(plain.shortRun.y - plain.meet.y) < 0.01, true);
+
+  const sampleY = 98;
+  for (const shift of ["ad_left", "ad_right", "sras_left", "sras_right"] as const) {
+    const layout = adasLayout(shift);
+    const base = shift.startsWith("ad") ? layout.adBase : layout.srasBase;
+    const moved = shift.startsWith("ad") ? layout.ad : layout.sras;
+    const before = xOnSegment(base, sampleY);
+    const after = xOnSegment(moved, sampleY);
+    if (shift.endsWith("_right")) assert.ok(after > before + 8, `${shift} must move right`);
+    else assert.ok(after < before - 8, `${shift} must move left`);
+    assert.equal(pointOnSegment(layout.shortRun, layout.ad), true);
+    assert.equal(pointOnSegment(layout.shortRun, layout.sras), true);
+  }
+  assert.ok(adasLayout("lras_right").lrasX > adasLayout("none").lrasX);
+  assert.ok(adasLayout("lras_left").lrasX < adasLayout("none").lrasX);
+});
+
+test("PPC places A on the curve, B inside, C outside, and an outward shift moves out", () => {
+  const ends = ppcEnds("none");
+  const a = ppcPoint("on", "bowed", 0);
+  const b = ppcPoint("inside", "bowed", 0);
+  const c = ppcPoint("outside", "bowed", 0);
+  assert.ok(distanceToPpc(a, "bowed", ends) < 0.4);
+  assert.ok(distanceToPpc(b, "bowed", ends) > 12);
+  assert.ok(distanceToPpc(c, "bowed", ends) > 12);
+  assert.ok(ppcRadius(b) < ppcRadius(ppcOnCurve("bowed", ends, 0.42)) - 8);
+  assert.ok(ppcRadius(c) > ppcRadius(ppcOnCurve("bowed", ends, 0.42)) + 8);
+  const outward = ppcEnds("out");
+  assert.ok(outward.right > ends.right);
+  assert.ok(outward.top < ends.top);
+  assert.ok(ppcOnCurve("bowed", outward, 0.5).x > ppcOnCurve("bowed", ends, 0.5).x);
 });
