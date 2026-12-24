@@ -31,6 +31,7 @@ import {
   goalStateLabel,
   isPlaceholderQuestion,
   lessonThread,
+  pendingChildEcho,
   replySubtitle,
   ringFraction,
 } from "./kc-items.ts";
@@ -373,6 +374,31 @@ test("a marked check sits in thread order before the tutor follow-up", () => {
     entries.map((entry) => (entry.kind === "message" ? entry.content : entry.kind)),
     ["Here is a quick check.", "The conditioned stimulus", "check", "Right. Now explain it in your own words."],
   );
+});
+
+test("a sent line stays in the thread until the stored child message arrives", () => {
+  const opening = [{ id: "a", role: "assistant", content: "What is evaporation?", seq: 1 }];
+  const waiting = lessonThread(opening, [], undefined, undefined, "Water turns into vapor.");
+  assert.deepEqual(
+    waiting.map((entry) => (entry.kind === "message" ? `${entry.role}:${entry.content}` : entry.kind)),
+    ["assistant:What is evaporation?", "user:Water turns into vapor."],
+  );
+  assert.equal(waiting.at(-1)?.kind === "message" && waiting.at(-1).id, "pending-line");
+  assert.equal(pendingChildEcho(opening, { text: "Water turns into vapor.", priorMatches: 0 }), "Water turns into vapor.");
+  const stored = [
+    ...opening,
+    { id: "b", role: "user", content: "Water turns into vapor.", seq: 2 },
+  ];
+  assert.equal(pendingChildEcho(stored, { text: "Water turns into vapor.", priorMatches: 0 }), null);
+  const echoed = lessonThread(stored, [], undefined, undefined, pendingChildEcho(stored, { text: "Water turns into vapor.", priorMatches: 0 }));
+  assert.equal(echoed.filter((entry) => entry.kind === "message" && entry.role === "user").length, 1);
+  const lesson = readFileSync(join(webRoot, "components/learn/items/ItemLesson.tsx"), "utf8");
+  assert.match(lesson, /setPendingLine\(\{ text: cleaned, priorMatches \}\)/);
+  assert.match(lesson, /setDraft\(""\)/);
+  assert.match(lesson, /pendingChildEcho\(live\.messages, pendingLine\)/);
+  const send = lesson.slice(lesson.indexOf("async function send"), lesson.indexOf("function fillComposer"));
+  assert.ok(send.indexOf('setDraft("")') < send.indexOf("fetch("));
+  assert.ok(send.lastIndexOf('setDraft("")') < send.indexOf("fetch("));
 });
 
 test("a stored lesson diagram stays on the tutor message", () => {

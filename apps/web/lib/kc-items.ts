@@ -397,11 +397,21 @@ export function chatEntries(
   });
 }
 
+export function pendingChildEcho(
+  messages: { role: string; content: string }[],
+  pending: { text: string; priorMatches: number } | null,
+): string | null {
+  if (!pending) return null;
+  const matches = messages.filter((message) => message.role === "user" && message.content === pending.text).length;
+  return matches <= pending.priorMatches ? pending.text : null;
+}
+
 export function lessonThread(
   messages: { id: string; role: string; content: string; seq: number; diagram?: unknown }[],
   notes: { after_seq: number; text: string }[],
   lastCheck: KcItemsPayload["last_check"] | undefined,
   openCheck: KcItemsPayload["open_check"] | undefined,
+  pending: string | null = null,
 ): ChatEntry[] {
   const entries = chatEntries(messages, notes);
   if (!openCheck && lastCheck?.question && lastCheck.options?.length) {
@@ -412,6 +422,10 @@ export function lessonThread(
       const order = { message: 0, note: 1, check: 2 };
       return order[left.kind] - order[right.kind];
     });
+  }
+  if (pending) {
+    const seq = (messages.at(-1)?.seq ?? 0) + 1;
+    entries.push({ kind: "message", seq, role: "user", content: pending, id: "pending-line" });
   }
   return entries;
 }
