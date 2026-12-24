@@ -90,7 +90,8 @@ test("the goals lesson rail and phone sheet use the accordion stack", () => {
   const mobile = readFileSync(join(webRoot, "components/learn/LearnMobileTutor.tsx"), "utf8");
   const panel = readFileSync(join(webRoot, "components/learn/items/GoalsPanel.tsx"), "utf8");
   const css = readFileSync(join(webRoot, "app/globals.css"), "utf8");
-  assert.match(rail, /Key success/);
+  assert.match(rail, /Topic Goals/);
+  assert.doesNotMatch(rail, /Key success/);
   assert.match(rail, /title="Tutor"/);
   assert.match(rail, /My Wonder Jar/);
   assert.match(rail, /How this chat is going/);

@@ -794,7 +794,7 @@ export function KcTutor({
           <div className="il-learn-phone-goals">
             <GoalsStrip items={session.items} />
             <button type="button" onClick={() => setSessionOpen(true)}>
-              Key success and progress
+              Topic Goals and progress
             </button>
           </div>
         ) : null}
@@ -810,7 +810,7 @@ export function KcTutor({
             <strong>{session.title}</strong>
             {session.recipe === "item_walk" ? (
               <span>
-                {session.items ? `${session.items.core_shown} of ${session.items.core_total} outcomes` : "Key success"}
+                {session.items ? `${session.items.core_shown} of ${session.items.core_total} outcomes` : "Topic Goals"}
                 {session.items
                   ? (() => {
                       const hint = finishDepthHint(

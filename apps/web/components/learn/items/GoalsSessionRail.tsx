@@ -50,7 +50,7 @@ export function GoalsSessionRail({
 
   return (
     <div className="il-fold-stack">
-      <PanelFold title="Key success" summary={keySuccessSummary(items)} defaultOpen>
+      <PanelFold title="Topic Goals" summary={keySuccessSummary(items)} defaultOpen>
         <GoalsPanel items={items} onReachLevel={onReachLevel} embedded />
       </PanelFold>
       <PanelFold title="Tutor" summary={tutorLine}>

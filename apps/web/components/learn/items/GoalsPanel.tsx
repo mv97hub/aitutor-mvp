@@ -64,32 +64,39 @@ function DepthBar({
 function GoalRows({
   goals,
   finishDepth,
+  startAt = 1,
   onReachLevel,
 }: {
   goals: KcItemGoal[];
   finishDepth?: string;
+  startAt?: number;
   onReachLevel?: (request: ReachLevelRequest) => void;
 }) {
   const [notice, setNotice] = useState("");
   return (
-    <ul>
-      {goals.map((goal) => {
+    <ul className="il-goal-cards">
+      {goals.map((goal, index) => {
         const met = finishDepthMet(goal, finishDepth);
         return (
-          <li key={goal.id}>
-            <strong>{goal.text}</strong>
-            <DepthBar
-              goal={goal}
-              onPick={(level, label) => {
-                if (levelIsShown(goal, level)) {
-                  setNotice(`${label} is complete`);
-                  return;
-                }
-                setNotice("");
-                onReachLevel?.({ goal, level, label });
-              }}
-            />
-            {met ? <span className="il-goal-met">Finish depth met</span> : null}
+          <li key={goal.id} className={met ? "il-goal-card is-done" : "il-goal-card"}>
+            <span className="il-goal-num" aria-hidden="true">
+              {startAt + index}
+            </span>
+            <div>
+              <strong>{goal.text}</strong>
+              <DepthBar
+                goal={goal}
+                onPick={(level, label) => {
+                  if (levelIsShown(goal, level)) {
+                    setNotice(`${label} is complete`);
+                    return;
+                  }
+                  setNotice("");
+                  onReachLevel?.({ goal, level, label });
+                }}
+              />
+              {met ? <span className="il-goal-met">Finish depth met</span> : null}
+            </div>
           </li>
         );
       })}
@@ -115,19 +122,34 @@ export function GoalsPanel({
   const extras = items.goals.filter((goal) => goal.priority === "stretch");
   const finish = finishDepthLabel(items.finish_depth);
   const hint = finishDepthHint(items.goals, items.finish_depth, items.core_shown, items.core_total);
+  const done = items.core_shown || 0;
+  const total = items.core_total || core.length;
   return (
-    <section className="il-panel il-goals-panel" aria-label="Key success">
-      {embedded ? null : <h2>Key success</h2>}
-      <p className="il-goals-question">{items.big_question}</p>
-      {finish ? <p className="il-finish-depth">Finish depth: {finish}</p> : null}
-      {hint ? <p className="il-finish-depth">{hint}</p> : null}
+    <section className="il-panel il-goals-panel" aria-label="Topic Goals">
+      {embedded ? null : <h2>Topic Goals</h2>}
+      <div className="il-goals-banner">
+        <p className="il-goals-question">{items.big_question}</p>
+        <div className="il-goals-meta">
+          {finish ? <span className="il-goals-chip">Finish depth · {finish}</span> : null}
+          <span className="il-goals-chip">
+            {done} of {total} done
+          </span>
+        </div>
+        {hint ? <p className="il-finish-depth">{hint}</p> : null}
+      </div>
       <GoalRows goals={core} finishDepth={items.finish_depth} onReachLevel={onReachLevel} />
       {extras.length ? (
         <>
           <h3>Optional extras</h3>
-          <GoalRows goals={extras} finishDepth={items.finish_depth} onReachLevel={onReachLevel} />
+          <GoalRows
+            goals={extras}
+            finishDepth={items.finish_depth}
+            startAt={core.length + 1}
+            onReachLevel={onReachLevel}
+          />
         </>
       ) : null}
+      <p className="il-goals-tap">Tap a level that is not done yet. It fills your answer.</p>
     </section>
   );
 }

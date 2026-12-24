@@ -164,7 +164,7 @@ test("learner lesson settings, phone goals, and the course creator stay usable",
   assert.match(saveFn, /learnStagePath/);
   assert.equal(saveFn.includes("tutorPath") && saveFn.indexOf("learnMode") < saveFn.indexOf("tutorPath"), true);
   assert.match(tutor, /<GoalsStrip items=\{session\.items\} \/>/);
-  assert.match(tutor, /Key success and progress/);
+  assert.match(tutor, /Topic Goals and progress/);
   assert.match(css, /\.il-learn-phone-goals \{ display: none; \}/);
   assert.match(css, /\.ds-shell\.kc-screen\.studio-shell \{[\s\S]*grid-template-rows: auto auto minmax\(0, 1fr\);/);
   assert.match(editor, /This course is ready\./);
@@ -184,14 +184,19 @@ test("learner lesson settings, phone goals, and the course creator stay usable",
 });
 
 
-test("the child screen shows key success and composer suggestions", () => {
+test("the child screen shows topic goals and composer suggestions", () => {
   const panel = readFileSync(join(webRoot, "components/learn/items/GoalsPanel.tsx"), "utf8");
   const lesson = readFileSync(join(webRoot, "components/learn/items/ItemLesson.tsx"), "utf8");
   const finish = readFileSync(join(webRoot, "components/learn/items/TopicComplete.tsx"), "utf8");
   const pills = readFileSync(join(webRoot, "components/learn/items/ComposerPills.tsx"), "utf8");
   const parent = readFileSync(join(webRoot, "components/KcCourseProgress.tsx"), "utf8");
   const css = readFileSync(join(webRoot, "app/globals.css"), "utf8");
-  assert.match(panel, /Key success/);
+  assert.match(panel, /Topic Goals/);
+  assert.doesNotMatch(panel, /Key success/);
+  assert.match(panel, /il-goals-banner/);
+  assert.match(panel, /il-goal-card/);
+  assert.match(panel, /il-goal-num/);
+  assert.match(panel, /Tap a level that is not done yet/);
   assert.doesNotMatch(panel, /Learning goals/);
   assert.doesNotMatch(panel, /key_items/);
   assert.doesNotMatch(lesson, /ReplyButtons/);
@@ -305,8 +310,10 @@ test("the child screen shows key success and composer suggestions", () => {
   assert.doesNotMatch(mobile, /onMoveOn/);
   assert.doesNotMatch(tutor, /onMoveOn/);
   assert.match(strip, /depthReachedLabel/);
+  assert.match(strip, /Topic Goals/);
   assert.match(mobile, /learn-mobile-key-success-sheet/);
-  assert.match(mobile, /Key success and progress/);
+  assert.match(mobile, /Topic Goals and progress/);
+  assert.doesNotMatch(mobile, /Key success/);
   assert.match(mobile, /<GoalsSessionRail/);
   assert.match(mobile, /onReachLevel/);
   const goalsRail = readFileSync(join(webRoot, "components/learn/items/GoalsSessionRail.tsx"), "utf8");
