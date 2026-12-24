@@ -6,12 +6,12 @@ const tutor = readFileSync(new URL("../app/documentation/kc-tutor/page.tsx", imp
 const layers = readFileSync(new URL("../app/documentation/kc-prompt-layers/page.tsx", import.meta.url), "utf8");
 const flow = readFileSync(new URL("../components/docs/BlockCloseFlow.tsx", import.meta.url), "utf8");
 
-test("both documentation pages render the block close flows", () => {
-  for (const page of [tutor, layers]) {
-    assert.match(page, /Block close flows/);
-    assert.match(page, /BLOCK_CLOSE_FLOWS/);
-    assert.match(page, /BlockCloseFlow/);
-  }
+test("prompt-layer documentation still renders the stored block close flows", () => {
+  assert.match(tutor, /learning goals/);
+  assert.doesNotMatch(tutor, /Block close flows/);
+  assert.match(layers, /Block close flows/);
+  assert.match(layers, /BLOCK_CLOSE_FLOWS/);
+  assert.match(layers, /BlockCloseFlow/);
   for (const title of ["Explanatory", "Topic / Goal", "Guided Discussion", "Assessment & Practice"]) {
     assert.match(flow, new RegExp(title.replace("/", "\\/")));
   }

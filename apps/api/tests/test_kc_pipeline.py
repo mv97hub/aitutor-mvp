@@ -186,18 +186,19 @@ def test_brief_check_is_one_paragraph_and_drops_questions_once_answered() -> Non
 def test_blueprint_prompt_carries_the_count_the_rules_and_the_schema() -> None:
     bundle = blueprint_bundle(course=_course(), brief="A brief about triangles.", model="gpt-4.1")
     prompt = bundle["system_prompt"]
-    assert "Return between 4 and 6 components total across all units (including the final capstone component)." in prompt
+    assert "Return between 4 and 6 components total across all units." in prompt
     assert INSTRUCTION_RULES in prompt
     assert "One teachable idea per component, about 10 to 15 minutes." in prompt
     assert "Order from concrete to abstract." in prompt
-    assert "worked example, then guided practice, then independent practice" in prompt
-    assert "capstone" in prompt
+    assert "worked example, then guided practice, then independent practice" not in prompt
+    assert "capstone" not in prompt
+    assert "Group components into units of 3 to 8" not in prompt
     assert "observable verbs" in prompt
     assert "A brief about triangles." in prompt
     unit = bundle["schema"]["properties"]["units"]["items"]["properties"]["components"]["items"]
-    assert unit["required"] == ["ref", "title", "summary", "mastery_spec", "prerequisites"]
+    assert unit["required"] == ["ref", "title", "summary", "prerequisites"]
     exact = blueprint_bundle(course=_course(intake=clean_intake({"component_count": 7})), brief="B" * 50, model="gpt-4.1")
-    assert "Return exactly 7 components total across all units (including the final capstone component)." in exact["system_prompt"]
+    assert "Return exactly 7 components total across all units." in exact["system_prompt"]
 
 
 def test_blueprint_refs_become_codes_and_bad_plans_are_rejected() -> None:
@@ -206,7 +207,7 @@ def test_blueprint_refs_become_codes_and_bad_plans_are_rejected() -> None:
     assert [item["code"] for item in rows] == ["idea-1-2", "idea-2", "idea-3", "idea-4", "idea-5"]
     assert rows[1]["prerequisites"] == ["idea-1-2"]
     assert rows[0]["prerequisites"] == []
-    assert blueprint["outcomes"] == ["Name the angle sum.", "Explain why SSA fails."]
+    assert blueprint["outcomes"] == []
 
     with pytest.raises(ValueError, match="Return between 4 and 6"):
         assemble_blueprint(_model_blueprint(8), bounds=(4, 6), taken=set(), make_code=_slug)
@@ -220,8 +221,8 @@ def test_blueprint_refs_become_codes_and_bad_plans_are_rejected() -> None:
         assemble_blueprint(twice, bounds=(4, 6), taken=set(), make_code=_slug)
     thin = _model_blueprint(5)
     thin["outcomes"] = ["Only one."]
-    with pytest.raises(ValueError, match="at least two course outcomes"):
-        assemble_blueprint(thin, bounds=(4, 6), taken=set(), make_code=_slug)
+    assembled = assemble_blueprint(thin, bounds=(4, 6), taken=set(), make_code=_slug)
+    assert assembled["outcomes"] == []
 
 
 def test_an_edited_blueprint_keeps_codes_names_new_rows_and_checks_order() -> None:
@@ -287,8 +288,7 @@ def test_unit_prompt_has_outcomes_titles_and_only_this_unit() -> None:
     )
     prompt = bundle["system_prompt"]
     assert "A brief about triangles." in prompt
-    assert "Course outcomes:" in prompt
-    assert "- Name the angle sum." in prompt
+    assert "Course outcomes:" not in prompt
     assert "Unit titles:" in prompt
     assert "1. Angles" in prompt
     assert "2. Congruence" in prompt
@@ -334,7 +334,7 @@ def test_review_prompt_names_every_check_and_the_drafted_course() -> None:
     prompt = bundle["system_prompt"]
     for name in CHECKS:
         assert name in prompt
-    for phrase in ("steps that jump too far", "overlap", "capstone", "observable verb", "reading level"):
+    for phrase in ("steps that jump too far", "overlap", "reading level"):
         assert phrase in prompt or phrase.replace("steps that jump too far", "leaps too far") in prompt
     assert INSTRUCTION_RULES in prompt
     assert "- idea-2: Idea 2 (unit 1, needs: idea-1)" in prompt
@@ -349,8 +349,6 @@ def test_review_applies_fixes_before_the_draft_is_shown() -> None:
             {"name": "gaps", "result": "ok", "note": ""},
             {"name": "overlap", "result": "ok", "note": ""},
             {"name": "jumps", "result": "fixed", "note": "Idea 4 now needs idea 3 and idea 2."},
-            {"name": "capstone", "result": "fixed", "note": "Added a capstone."},
-            {"name": "outcomes", "result": "fixed", "note": "Sharper verbs."},
             {"name": "reading_level", "result": "ok", "note": ""},
         ],
         "outcomes": ["Name the angle sum.", "Prove two triangles congruent with SAS."],
@@ -382,7 +380,7 @@ def test_review_applies_fixes_before_the_draft_is_shown() -> None:
     assert fixed["units"][1]["components"][0]["prerequisites"] == ["idea-3", "idea-2"]
     assert review["revised"] == ["idea-4"]
     assert review["added"] == ["capstone-proof"]
-    assert review["outcomes_changed"] is True
+    assert review["outcomes_changed"] is False
     assert [item["name"] for item in review["checks"]] == list(CHECKS)
     assert "Recommended blocks" not in " ".join(notes.values())
 
@@ -521,7 +519,7 @@ def test_the_staged_pipeline_runs_end_to_end_and_the_creator_gets_sibling_contex
 
         planned = _stage(course_id, "blueprint")
         assert planned.status_code == 200
-        assert "Return between 4 and 6 components total across all units (including the final capstone component)." in planned.json()["system_prompt"]
+        assert "Return between 4 and 6 components total across all units." in planned.json()["system_prompt"]
         short = _stage(course_id, "blueprint", _model_blueprint(11))
         assert short.status_code == 422
         stored = _stage(course_id, "blueprint", _model_blueprint(5))
@@ -559,7 +557,7 @@ def test_the_staged_pipeline_runs_end_to_end_and_the_creator_gets_sibling_contex
         assert second.status_code == 200
         unit_prompt = second.json()["system_prompt"]
         assert f"- {first_codes[0]}: {_sentences(first_codes[0])}" not in unit_prompt
-        assert "Course outcomes:" in unit_prompt
+        assert "Course outcomes:" not in unit_prompt
         assert "Unit titles:" in unit_prompt
         assert "Angles" in unit_prompt
         assert "Congruence" in unit_prompt
@@ -594,14 +592,21 @@ def test_the_staged_pipeline_runs_end_to_end_and_the_creator_gets_sibling_contex
         assert creator.status_code == 200, creator.text
         system = creator.json()["system_prompt"]
         assert "Course brief:" in system and "grade seven learners" in system
-        assert "Course outcomes:" in system and "- Explain why SSA fails." in system
+        assert "Course outcomes:" not in system
+        assert "You write the outcomes and key items" in system
         assert "Position: component 2 of 5, unit 1 of 2 (Angles)" in system
         assert f"Builds on: {codes[0]} (Why angles add up)" in system
         assert f"Leads to: {codes[2]} (Idea 3)" in system
         assert f"- {codes[0]}: Why angles add up - Teaches idea 1." in system
         assert f"- {codes[4]}: Idea 5 - Teaches idea 5." in system
-        enum = creator.json()["schema"]["properties"]["misconceptions"]["items"]["properties"]["broken_kc"]["enum"]
-        assert enum == [code for code in codes if code != codes[1]]
+        assert creator.json()["schema"]["required"] == [
+            "version",
+            "big_question",
+            "hooks",
+            "finish_depth",
+            "outcomes",
+            "key_items",
+        ]
 
         reset = client.delete(f"/kc/courses/{course_id}/pipeline")
         assert reset.status_code == 200
@@ -689,7 +694,7 @@ def test_a_pasted_standard_is_the_authority_and_a_gap_is_marked() -> None:
     planned = blueprint_bundle(course=course, brief="B" * 50, model="gpt-4.1")
     assert "3.NF.A.5" in planned["system_prompt"]
     required = planned["schema"]["properties"]["units"]["items"]["properties"]["components"]["items"]["required"]
-    assert required == ["ref", "title", "summary", "mastery_spec", "prerequisites", "standards"]
+    assert required == ["ref", "title", "summary", "prerequisites", "standards"]
     built = assemble_blueprint(_five_plan(), bounds=(4, 6), taken=set(), make_code=_slug, statements=statements)
     matrix = coverage_matrix(statements, built)
     assert matrix["gaps"] == ["3.NF.A.5"]
@@ -874,7 +879,7 @@ def test_a_pasted_syllabus_is_one_component_per_topic_and_not_clamped() -> None:
     prompt = blueprint_bundle(
         course=_course(intake=intake, statements=statements), brief="B" * 50, model="gpt-4.1"
     )["system_prompt"]
-    assert "Return exactly 42 components total across all units (including the final capstone component)." in prompt
+    assert "Return exactly 42 components total across all units." in prompt
     assert "One component per statement" in prompt
     assert "Unit 1: Basic concepts" in prompt
     assert "Unit 2: Markets" in prompt
@@ -1180,7 +1185,7 @@ def test_standard_depth_with_a_42_unit_paste_accepts_42_components() -> None:
         prompt = _stage(course_id, "blueprint")
         assert prompt.status_code == 200, prompt.text
         system = prompt.json()["system_prompt"]
-        assert "Return exactly 42 components total across all units (including the final capstone component)." in system
+        assert "Return exactly 42 components total across all units." in system
         assert "A longer paste overrides the depth." in system
         assert "Return between 8 and 12" not in system
         assert prompt.json()["combine"] == "blueprint"
@@ -1198,7 +1203,7 @@ def test_standard_depth_with_a_42_unit_paste_accepts_42_components() -> None:
         units = saved.json()["blueprint"]["units"]
         assert len(units) == 42
         assert sum(len(unit["components"]) for unit in units) == 42
-        assert len(saved.json()["blueprint"]["outcomes"]) == 9
+        assert saved.json()["blueprint"]["outcomes"] == []
         assert len(units[6]["components"][0]["prerequisites"]) == 5
     finally:
         _wipe_zz()
@@ -1240,7 +1245,7 @@ def test_a_matched_curriculum_over_12_is_one_call_per_unit_and_review() -> None:
     blueprint = assemble_blueprint(
         plan, bounds=(15, 15), taken=set(), make_code=_slug, statements=statements, matched=True
     )
-    assert len(blueprint["outcomes"]) == 8
+    assert blueprint["outcomes"] == []
     descriptions = {
         item["code"]: _sentences(item["title"]) + f" Unit note {item['title']}."
         for unit in blueprint["units"]
@@ -1407,7 +1412,7 @@ def test_a_saved_ap_macro_paste_survives_a_partial_intake_update() -> None:
         assert prompt.status_code == 200, prompt.text
         system = prompt.json()["system_prompt"]
         assert "Return exactly 42 components" in system
-        assert "not an extra component" in system
+        assert "capstone" not in system
         assert "Return between 8 and 12" not in system
         assert len(prompt.json()["calls"]) == 6
         last = prompt.json()["calls"][-1]["system_prompt"]
@@ -1536,10 +1541,10 @@ def test_ap_macro_is_six_units_and_a_title_or_forward_prerequisite_does_not_fail
     course = _course(intake=intake)
     bundle = blueprint_bundle(course=course, brief="B" * 50, model="gpt-4.1")
     assert "Return exactly 42 components" in bundle["system_prompt"]
-    assert "does not add a capstone beyond the pasted topics" in bundle["system_prompt"]
+    assert "capstone" not in bundle["system_prompt"]
     assert len(bundle["calls"]) == 6
     last = bundle["calls"][-1]["system_prompt"]
-    assert "does not add a capstone beyond the pasted topics" in last
+    assert "capstone" not in last
     assert "Do not add a component beyond the count above." in last
     assert "Return exactly 6 components" in last
 

@@ -63,7 +63,7 @@ export default async function KcStudioMobilePage({
         }>(`/kc/courses/${params.course}/readiness`);
         readyGroups = groupsFromReadiness(params.course, readiness, "mobile");
       }
-      if (selected?.lesson_format === "items") {
+      if (selected) {
         const draft = await api<{ lessons?: GoalsDraftLesson[] }>(`/kc/courses/${params.course}/goals-draft`);
         goalsLessons = draft.lessons ?? [];
       }

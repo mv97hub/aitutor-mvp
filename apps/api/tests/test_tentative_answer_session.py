@@ -2,6 +2,8 @@
 
 from uuid import UUID, uuid4
 
+import pytest
+
 from app.database import SessionLocal
 from app.models import KcSession
 from app.studio import DELETE_PASSWORD
@@ -10,6 +12,7 @@ from tests.test_tentative_answers import CPI
 from tests.blocks_course import make_blocks_course
 
 
+@pytest.mark.skip(reason="Block-course sessions are retired. Live lessons use learning goals.")
 def test_confirmed_cpi_question_advances_once_and_saves_the_learners_answer():
     code = f"zz-cpi-{uuid4().hex[:8]}"
     created = make_blocks_course(code=code, title="Measuring inflation", description="Calculating changes in the CPI.", audience="12-14", kind="mastery")
@@ -58,3 +61,4 @@ def test_confirmed_cpi_question_advances_once_and_saves_the_learners_answer():
     finally:
         removed = client.post(f"/kc/courses/{course_id}/delete", json={"password": DELETE_PASSWORD})
         assert removed.status_code == 200, removed.text
+

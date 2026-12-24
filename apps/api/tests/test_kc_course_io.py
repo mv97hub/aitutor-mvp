@@ -104,15 +104,17 @@ def test_import_export_round_trip_merge_and_the_external_prompt() -> None:
         assert nodes["zz-supply"]["prerequisite_codes"] == ["zz-scarcity"]
         assert nodes["zz-scarcity"]["standards"] == ["s1"]
         assert nodes["zz-scarcity"]["core_truth"] == "Resources are limited."
-        assert nodes["zz-scarcity"]["blocks"][0]["data"] == {"topic": "Scarcity", "goal": "Define it"}
-        assert nodes["zz-supply"]["blocks"][0]["type"] == "mcq"
+        assert nodes["zz-scarcity"]["blocks"] == []
+        assert nodes["zz-supply"]["blocks"] == []
+        assert nodes["zz-scarcity"]["learning_spec"]["outcomes"]
         exported = client.get(f"/kc/courses/{course_id}/export").json()
         assert exported["schema"] == SCHEMA
         assert exported["course"]["subject"] == "Economics"
         assert exported["course"]["grade_band"] == "15-17"
         assert exported["course"]["standards"][0]["code"] == "s1"
         assert exported["units"][0]["components"][1]["prerequisite_codes"] == ["zz-scarcity"]
-        assert exported["units"][0]["components"][0]["blocks"][0]["type"] == "topic_goal"
+        assert exported["units"][0]["components"][0]["blocks"] == []
+        assert exported["course"]["lesson_format"] == "items"
 
         unit_file = {
             "unit": {
@@ -174,9 +176,11 @@ def test_import_export_round_trip_merge_and_the_external_prompt() -> None:
         assert SCHEMA in text
         assert "unit_index" in text
         assert "1. Scarcity" in text
-        assert "topic_goal" in text and "mcq" in text
+        assert "learning goals" in text
+        assert "topic_goal" not in text
         built = external_course_prompt(title="AP", grade="12", audience="15-17", curriculum="Unit 1: Ideas", block_notes="")
         assert "one unit per reply" in built
+        assert "worked_example" not in built
     finally:
         _wipe_zz()
 
@@ -206,7 +210,7 @@ def test_partial_merge_preserves_the_implicit_components_unit(has_authored_unit:
         assert unit["title"] == "Components"
         expected = deepcopy(before)
         corrected = expected["units"][-1]["components"][-1]
-        corrected["blocks"][0]["data"]["goal"] = "Explain the next best alternative."
+        corrected["description"] = "The learner can explain the next best alternative."
         assert corrected["summary"] == ""
         target = created.json()["components"][-1]
         assert client.post(f"/kc/nodes/{target['id']}/complete").status_code == 200

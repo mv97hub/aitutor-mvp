@@ -73,7 +73,7 @@ def _course(goal: KcGoal) -> dict:
         "minutes": goal.minutes,
         "intake": clean_intake(goal.intake),
         "statements": read_statements(goal.standards),
-        "lesson_format": goal.lesson_format or "blocks",
+        "lesson_format": "items",
     }
 
 
@@ -302,7 +302,7 @@ def store_stage(db: Session, goal: KcGoal, stage: str, result: object, unit: int
                 matched=is_matched_curriculum(intake, statements),
                 intake=intake,
                 course_text=f"{goal.title}\n{goal.description or ''}",
-                require_outcomes=goal.lesson_format != "items",
+                require_outcomes=False,
             )
             if goal.lesson_format == "items":
                 goal.outcomes = []
@@ -340,7 +340,7 @@ def store_stage(db: Session, goal: KcGoal, stage: str, result: object, unit: int
                 make_code=slug_code,
                 statements=statements,
                 matched=is_matched_curriculum(clean_intake(goal.intake), statements),
-                require_outcomes=goal.lesson_format != "items",
+                require_outcomes=False,
             )
             goal.blueprint = fixed
             if goal.lesson_format == "items":
@@ -373,7 +373,7 @@ def save_blueprint(db: Session, goal: KcGoal, raw: object, approve: bool) -> dic
             make_code=slug_code,
             statements=statements,
             matched=is_matched_curriculum(intake, statements),
-            require_outcomes=goal.lesson_format != "items",
+            require_outcomes=False,
         )
     except ValueError as exc:
         raise _fail(422, str(exc)) from exc
@@ -639,7 +639,7 @@ def preview_chat(db: Session, goal: KcGoal, result: object) -> dict:
             make_code=slug_code,
             matched=is_matched_curriculum(clean_intake(goal.intake), statements),
             locked_count=_chat_lock(goal, statements),
-            require_outcomes=goal.lesson_format != "items",
+            require_outcomes=False,
         )
     except ValueError as exc:
         raise _fail(422, str(exc)) from exc
@@ -669,7 +669,7 @@ def apply_chat(db: Session, goal: KcGoal, result: object, *, outline_only: bool 
             make_code=slug_code,
             matched=is_matched_curriculum(clean_intake(goal.intake), statements),
             locked_count=_chat_lock(goal, statements),
-            require_outcomes=goal.lesson_format != "items",
+            require_outcomes=False,
         )
     except ValueError as exc:
         raise _fail(422, str(exc)) from exc
@@ -1006,6 +1006,8 @@ def _remember_refine(goal: KcGoal, node: KcNode) -> None:
 
 def preview_refine(db: Session, goal: KcGoal, scope: str, node_id: str, message: str, proposal: object) -> dict:
     """Show a refine proposal. This does not change any lesson."""
+    if goal.lesson_format == "items":
+        raise _fail(422, "This lesson uses learning goals.")
     if scope not in ("lesson", "course"):
         raise _fail(422, "Choose this lesson or every lesson.")
     if not isinstance(proposal, dict):
@@ -1059,6 +1061,8 @@ def preview_refine(db: Session, goal: KcGoal, scope: str, node_id: str, message:
 def apply_refine(db: Session, node: KcNode, blocks: object) -> dict:
     """Store a refined lesson and keep every activity, including a second of the same type."""
     goal, _ordered = course_of_node(db, node)
+    if goal.lesson_format == "items":
+        raise _fail(422, "This lesson uses learning goals.")
     _remember_refine(goal, node)
     db.flush()
     saved = save_lesson_activities(db, node, blocks)
@@ -1069,6 +1073,8 @@ def apply_refine(db: Session, node: KcNode, blocks: object) -> dict:
 def undo_refine(db: Session, node: KcNode) -> dict:
     """Put back the activities from before the last refine of this lesson."""
     goal, _ordered = course_of_node(db, node)
+    if goal.lesson_format == "items":
+        raise _fail(422, "This lesson uses learning goals.")
     drafting = _drafting(goal)
     undo = dict(drafting.get("refine_undo") or {})
     previous = undo.get(str(node.id))
@@ -1101,6 +1107,8 @@ def allow_activity_type(db: Session, goal: KcGoal, kind: str) -> dict:
 
 def refine_prompt(db: Session, goal: KcGoal, scope: str, node_id: str, message: str, model: str) -> dict:
     """The prompt for a refine proposal. No lesson is written."""
+    if goal.lesson_format == "items":
+        raise _fail(422, "This lesson uses learning goals.")
     text = " ".join(str(message or "").split())
     if not text:
         raise _fail(422, "Say what should change.")

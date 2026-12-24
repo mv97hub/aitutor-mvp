@@ -1121,7 +1121,7 @@ class KcGoal(Base):
     # When the course was first marked ready. An edit that takes it off the child
     # list keeps this date.
     published_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
-    lesson_format: Mapped[str] = mapped_column(String(16), nullable=False, default="blocks", server_default="blocks")
+    lesson_format: Mapped[str] = mapped_column(String(16), nullable=False, default="items", server_default="items")
     steering_mode: Mapped[str] = mapped_column(
         String(24), nullable=False, default="tutor_proposes", server_default="tutor_proposes"
     )

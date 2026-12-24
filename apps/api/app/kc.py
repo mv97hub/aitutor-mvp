@@ -360,13 +360,19 @@ def _course_or_404(db: Session, course_id: uuid.UUID) -> KcGoal:
     goal = db.get(KcGoal, course_id)
     if goal is None:
         raise HTTPException(status_code=404, detail="That course is not in the studio.")
-    return goal
+    from app.block_to_goals import ensure_goals_course
+
+    return ensure_goals_course(db, goal)
 
 
 def _node_or_404(db: Session, node_id: uuid.UUID) -> KcNode:
     node = db.get(KcNode, node_id)
     if node is None:
         raise HTTPException(status_code=404, detail="That component is not on file.")
+    try:
+        course_of_node(db, node)
+    except HTTPException:
+        pass
     return node
 
 
@@ -579,6 +585,9 @@ def node_out(db: Session, node: KcNode, *, target: bool = True) -> dict:
 
 
 def course_out(db: Session, goal: KcGoal) -> dict:
+    from app.block_to_goals import ensure_goals_course
+
+    goal = ensure_goals_course(db, goal)
     targets = load_targets(db, goal)
     patches = load_patches(db, targets)
     codes = set(_nodes_by_code(db))
@@ -597,7 +606,7 @@ def course_out(db: Session, goal: KcGoal) -> dict:
         "ready": goal.ready,
         "history": goal.history or "",
         "updated_at": goal.updated_at.isoformat(),
-        "lesson_format": goal.lesson_format or "blocks",
+        "lesson_format": goal.lesson_format or "items",
         "steering_mode": goal.steering_mode or "tutor_proposes",
         "outcomes": list(goal.outcomes or []),
         "done_rule": dict(goal.done_rule or {}),
@@ -728,11 +737,18 @@ def _missing_block_fields(kind: str, data: dict) -> str:
 
 def gaps_for(node: KcNode, codes: set[str]) -> list[str]:
     missing: list[str] = []
-    if not (node.outline or "").strip():
-        missing.append("no outline")
-    if not (node.core_truth or "").strip():
-        missing.append("no truth")
-    missing.extend(_block_field_gaps(_authored_blocks(node.blocks)))
+    spec = node.learning_spec if isinstance(getattr(node, "learning_spec", None), dict) else {}
+    blocks = _authored_blocks(node.blocks)
+    if spec or not blocks:
+        from app.item_spec import spec_problems
+
+        missing.extend(spec_problems(spec, None, {}))
+    else:
+        if not (node.outline or "").strip():
+            missing.append("no outline")
+        if not (node.core_truth or "").strip():
+            missing.append("no truth")
+        missing.extend(_block_field_gaps(blocks))
     if any(code not in codes for code in _clean_codes(node.prerequisite_codes)):
         missing.append("a prerequisite that does not exist")
     if any(code not in codes for code in _clean_codes(node.encompasses_codes)):
@@ -744,7 +760,14 @@ def readiness_problems(db: Session, goal: KcGoal) -> list[str]:
     if goal.lesson_format == "items":
         from app.item_spec import course_problems
 
-        return course_problems(goal, load_targets(db, goal))
+        problems = course_problems(goal, load_targets(db, goal))
+        codes = set(_nodes_by_code(db))
+        for node in load_targets(db, goal):
+            for gap in gaps_for(node, codes):
+                line = f"{node.title}: {gap}"
+                if gap in {"a prerequisite that does not exist", "an encompasses edge that does not exist"} and line not in problems:
+                    problems.append(line)
+        return problems
     targets = load_targets(db, goal)
     if not targets:
         return ["The course has no components."]
@@ -762,6 +785,15 @@ def readiness_groups(db: Session, goal: KcGoal) -> dict:
         from app.item_spec import course_problem_groups
 
         groups = course_problem_groups(goal, load_targets(db, goal))
+        codes = set(_nodes_by_code(db))
+        by_id = {str(node.id): node for node in load_targets(db, goal)}
+        for lesson in groups["lessons"]:
+            node = by_id.get(str(lesson.get("id") or ""))
+            if node is None:
+                continue
+            for gap in gaps_for(node, codes):
+                if gap in {"a prerequisite that does not exist", "an encompasses edge that does not exist"} and gap not in lesson["problems"]:
+                    lesson["problems"].append(gap)
         return {"ready": bool(goal.ready), "lessons": groups["lessons"], "course": groups["course"]}
     targets = load_targets(db, goal)
     if not targets:
@@ -1247,11 +1279,21 @@ def apply_component(db: Session, node: KcNode, body: dict) -> KcNode:
             node.mastery_spec = parse_mastery_spec(body.get("mastery_spec"))
         except ValueError as exc:
             raise HTTPException(status_code=422, detail=str(exc)) from exc
-    if not real_blocks:
+    goal = None
+    try:
+        goal, _ordered = course_of_node(db, node)
+    except HTTPException:
+        goal = None
+    goals_course = goal is not None and goal.lesson_format == "items"
+    posted_blocks = list(real_blocks)
+    if goals_course:
+        real_blocks = []
+    elif not real_blocks:
         from app.mastery import actionable_spec
 
         if actionable_spec(getattr(node, "mastery_spec", None)) and not _authored_blocks(node.blocks):
-            goal, _ordered = course_of_node(db, node)
+            if goal is None:
+                goal, _ordered = course_of_node(db, node)
             real_blocks = _blocks_for_new_component(
                 goal,
                 str(body.get("title") or node.title),
@@ -1264,12 +1306,21 @@ def apply_component(db: Session, node: KcNode, body: dict) -> KcNode:
     if "title" in body and str(body.get("title") or "").strip():
         node.title = str(body["title"]).strip()
     _assign_topic_fields(node, body)
-    if real_blocks:
+    node.core_truth = str(body.get("core_truth") or "").strip()
+    if goals_course:
+        if posted_blocks:
+            node.blocks = posted_blocks
+            from app.block_to_goals import spec_from_block_lesson
+
+            node.learning_spec = spec_from_block_lesson(node, audience=goal.audience if goal is not None else None)
+        node.blocks = []
+        if body.get("rubric") is not None:
+            node.rubric = _clean_rubric(body.get("rubric") or [])
+    elif real_blocks:
         node.blocks = real_blocks
         node.rubric = _clean_rubric(derive_rubric_from_blocks(real_blocks))
     elif body.get("rubric") is not None:
         node.rubric = _clean_rubric(body.get("rubric") or [])
-    node.core_truth = str(body.get("core_truth") or "").strip()
     node.misconceptions = _clean_misconceptions(body.get("misconceptions") or [])
     node.prerequisite_codes = _clean_codes(body.get("prerequisite_codes") or [])
     node.encompasses_codes = _clean_codes(body.get("encompasses_codes") or [])
@@ -2013,15 +2064,15 @@ def _filled_justification(
         return stored
     if mastery == "known":
         if passed_b > 0:
-            return f"Known — all {passed_b} counting block(s) passed without requiring a reveal."
-        return "Known — every counting block in this component passed."
+            return f"Known — all {passed_b} outcome(s) shown without help."
+        return "Known — every outcome in this lesson was shown."
     if mastery == "fragile":
         if revealed_b > 0:
-            return f"Fragile — {revealed_b} block(s) required a reveal after max retries."
-        return "Fragile — a counting block was revealed during practice."
+            return f"Fragile — {revealed_b} outcome(s) were shown with help."
+        return "Fragile — an outcome was shown with help."
     if status == "in_progress":
-        return f"In progress — {done} of {total} block(s) completed so far."
-    return f"Not started — {total} block(s) queued in this component."
+        return f"In progress — {done} of {total} outcome(s) shown so far."
+    return f"Not started — {total} outcome(s) in this lesson."
 
 
 def _summary_unit(
@@ -3020,20 +3071,20 @@ def progress(db: Session, goal: KcGoal, student: Student) -> dict:
         if not just_val:
             if mastery == "known":
                 just_val = (
-                    f"Known — all {passed_b} counting block(s) passed without requiring a reveal."
+                    f"Known — all {passed_b} outcome(s) shown without help."
                     if passed_b > 0
-                    else "Known — every counting block in this component passed."
+                    else "Known — every outcome in this lesson was shown."
                 )
             elif mastery == "fragile":
                 just_val = (
-                    f"Fragile — {revealed_b} block(s) required a reveal after max retries."
+                    f"Fragile — {revealed_b} outcome(s) were shown with help."
                     if revealed_b > 0
-                    else "Fragile — a counting block was revealed during practice."
+                    else "Fragile — an outcome was shown with help."
                 )
             elif status == "in_progress":
-                just_val = f"In progress — {done} of {total} block(s) completed so far."
+                just_val = f"In progress — {done} of {total} outcome(s) shown so far."
             else:
-                just_val = f"Not started — {total} block(s) queued in this component."
+                just_val = f"Not started — {total} outcome(s) in this lesson."
 
         p_known_val = (
             round(max(float(state.stability or 0.0), 0.95), 2)
@@ -3705,7 +3756,35 @@ def loop_result_label(facts: dict) -> str:
     return ", ".join(parts)
 
 
+def _goals_session(db: Session, session: KcSession) -> KcSession:
+    """A stored block session keeps its chat and continues as a goals lesson."""
+    from sqlalchemy.orm.attributes import flag_modified
+
+    from app.block_to_goals import ensure_goals_course
+    from app.item_loop import new_item_state, session_spec
+    from app.item_memory import priority_overrides
+    from app.models import KcGoal, KcNode, Student
+
+    goal = db.get(KcGoal, session.goal_id)
+    if goal is not None:
+        goal = ensure_goals_course(db, goal)
+    if str(session.recipe or "") == "item_walk":
+        return session
+    node = db.get(KcNode, session.kc_id)
+    student = db.get(Student, session.student_id)
+    spec = node.learning_spec if node is not None and isinstance(node.learning_spec, dict) else {}
+    overrides = priority_overrides(db, student, goal, node) if student is not None and goal is not None and node is not None else {}
+    session.recipe = "item_walk"
+    session.item_state = new_item_state(spec, overrides)
+    flag_modified(session, "item_state")
+    if node is not None:
+        session_spec(session, node, persist=True)
+    db.flush()
+    return session
+
+
 def session_out(db: Session, session: KcSession) -> dict:
+    session = _goals_session(db, session)
     if session.recipe == "item_walk":
         from app.item_loop import item_session_out
 
@@ -3787,6 +3866,9 @@ def open_session(
     tutor_profile_id: str | int | None = None,
     fast_open: bool = False,
 ) -> KcSession:
+    from app.block_to_goals import ensure_goals_course
+
+    goal = ensure_goals_course(db, goal)
     if goal.lesson_format == "items":
         from app.item_loop import open_item_session
 
@@ -5775,12 +5857,15 @@ def mark_node_complete(db: Session, node: KcNode) -> KcNode:
 
 
 def course_of_node(db: Session, node: KcNode) -> tuple[KcGoal, list[KcNode]]:
+    from app.block_to_goals import ensure_goals_course
+
     for candidate in db.scalars(select(KcGoal)):
         targets = load_targets(db, candidate)
         if any(item.id == node.id for item in targets) or any(
             item.id == node.id for item in load_patches(db, targets)
         ):
-            return candidate, targets
+            goal = ensure_goals_course(db, candidate)
+            return goal, load_targets(db, goal)
     raise HTTPException(status_code=422, detail="Draft a component that is on a course.")
 
 
@@ -6228,8 +6313,11 @@ def creator_prompt_for(
 
         spec = spec_for_draft(None, getattr(node, "mastery_spec", None)) or _blueprint_spec(goal, node.code)
         blueprint = goal.blueprint if isinstance(goal.blueprint, dict) else {}
-        outcomes = list(goal.outcomes or [])
-        return goals_bundle(
+        siblings = _sibling_rows(db, goal, node, ordered)
+        by_code = {item["code"]: item for item in siblings}
+        builds_on = [by_code[code] for code in _clean_codes(node.prerequisite_codes) if code in by_code]
+        leads_to = [item for item in siblings if node.code in item["prerequisite_codes"]]
+        bundle = goals_bundle(
             course={
                 "title": goal.title,
                 "audience": goal.audience,
@@ -6241,11 +6329,23 @@ def creator_prompt_for(
                 "prerequisites": list(node.prerequisite_codes or []),
                 "claims": list((spec or {}).get("claims") or []),
             },
-            outcomes=outcomes,
+            outcomes=list(goal.outcomes or []),
             rule=done_rule_of(goal),
             position=position_text(blueprint, node.code) if blueprint else "",
             model=model,
+            siblings=siblings,
+            builds_on=builds_on,
+            leads_to=leads_to,
         )
+        standards = _creator_standard_codes(goal, node)
+        extra = []
+        if standards is not None and not standards:
+            extra.append("This component is an extension.")
+        elif standards:
+            extra.append("Standard codes this component covers: " + ", ".join(standards) + ".")
+        if extra:
+            bundle["system_prompt"] = bundle["system_prompt"] + "\n" + "\n".join(extra)
+        return bundle
     from app.mastery import spec_for_draft
 
     spec = spec_for_draft(None, getattr(node, "mastery_spec", None)) or _blueprint_spec(goal, node.code)
@@ -6688,6 +6788,9 @@ def accept_model_turn(
     """Store a model draft. This does not write the component until push."""
     from app.kc_model import checked_discussion
 
+    goal, ordered = course_of_node(db, node)
+    if goal.lesson_format == "items":
+        raise HTTPException(status_code=422, detail="This lesson uses learning goals.")
     cleaned = message.strip()
     if not cleaned:
         raise HTTPException(status_code=422, detail="Write a message first.")
@@ -6697,7 +6800,6 @@ def accept_model_turn(
         raise HTTPException(status_code=422, detail=str(exc)) from exc
     from app.kc_model import clean_allowed_block_types
 
-    goal, ordered = course_of_node(db, node)
     scope = allowed_block_types if allowed_block_types is not None else goal.allowed_block_types
     from app.mastery import actionable_spec, spec_for_draft
 

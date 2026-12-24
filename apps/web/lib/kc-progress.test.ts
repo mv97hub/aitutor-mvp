@@ -66,7 +66,7 @@ test("the three lists keep course order and the map joins on component code", ()
   assert.equal(unitLine({ ...unit("gap", "completed", true), mastery: "fragile" }), "fragile patch");
   assert.equal(
     unitLine({ ...unit("open", "in_progress"), finished_blocks: 1, total_blocks: 3, summary: "Topic" }),
-    "1 of 3 blocks",
+    "1 of 3 outcomes",
   );
   assert.equal(unitLine({ ...unit("later", "not_started"), summary: "Topic, MCQ" }), "Topic, MCQ");
   assert.deepEqual(
@@ -291,9 +291,9 @@ test("course totals, block rows, and recommendations come from stored progress",
     blocksRevealed: 1,
     blocksNotYet: 2,
   });
-  assert.equal(componentLine(known), "Mastered · 2 passed · 0 revealed · 2 of 2");
-  assert.equal(componentLine(fragile), "Completed · 0 passed · 1 revealed · 1 of 2");
-  assert.equal(componentLine(open), "In Progress · 0 passed · 0 revealed · 0 of 1");
+  assert.equal(componentLine(known), "Mastered · 2 shown · 0 with help · 2 of 2");
+  assert.equal(componentLine(fragile), "Completed · 0 shown · 1 with help · 1 of 2");
+  assert.equal(componentLine(open), "In Progress · 0 shown · 0 with help · 0 of 1");
   const rows = blockRows(fragile);
   assert.equal(rows.length, 2);
   assert.deepEqual(
@@ -341,8 +341,9 @@ test("detailed progress is the child page and a visit with no child goes home", 
   assert.match(view, /blockRows/);
   assert.match(view, /courseRecommendations/);
   assert.match(view, /componentRecommendations/);
-  assert.match(view, /Blocks revealed/);
-  assert.match(view, /Blocks not yet/);
+  assert.match(view, /Outcomes with help/);
+  assert.match(view, /Outcomes not yet/);
+  assert.doesNotMatch(view, /Blocks passed|Blocks revealed|Blocks not yet/);
   const helpers = readFileSync(new URL("./kc-progress.ts", import.meta.url), "utf8");
   assert.match(helpers, /"Passed" \| "Revealed" \| "Not yet"/);
   assert.doesNotMatch(view, /KcBanner|Fragile|Failed|Key Learning/);

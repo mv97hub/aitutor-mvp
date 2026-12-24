@@ -30,6 +30,7 @@ from app.models import (
 from app.run_completion import backfill_completed_runs
 from app.seed import seed
 from tests.blocks_course import make_blocks_course
+from tests.test_kc import _finish_goals_known, _store_goals
 
 client = TestClient(app)
 
@@ -38,39 +39,6 @@ def _parent() -> str:
     created = client.post("/parents", json={"name": f"ZZ Finish Parent {uuid.uuid4().hex[:6]}"})
     assert created.status_code == 200, created.text
     return created.json()["id"]
-
-
-def _post_answer(session_id: str, answer: str) -> None:
-    posted = client.post(f"/kc/tutor/sessions/{session_id}/turn", json={"answer": answer})
-    assert posted.status_code == 200, posted.text
-
-
-def _decide(session_id: str, answer: str, decision: str = "stay", reply: str = "Noted.", **extra: object) -> dict:
-    if extra.get("substep_passed"):
-        current = client.get(f"/kc/tutor/sessions/{session_id}")
-        if current.status_code == 200 and current.json().get("active_substep") == "explain":
-            _decide(session_id, "Got it - move on", reply="What is the idea?")
-    _post_answer(session_id, answer)
-    body = {"reply": reply, "decision": decision, "rubric_met": [], **extra}
-    decided = client.post(f"/kc/tutor/sessions/{session_id}/decision", json=body)
-    assert decided.status_code == 200, decided.text
-    return decided.json()
-
-
-def _finish(session_id: str) -> dict:
-    current = client.get(f"/kc/tutor/sessions/{session_id}")
-    assert current.status_code == 200, current.text
-    before = current.json()["step"]
-    landed = _decide(session_id, "The idea is clear.", reply="Summary check.", substep_passed=True)
-    if landed.get("unit_complete") or landed["step"] == before + 1:
-        return landed
-    return _decide(
-        session_id,
-        "move on",
-        decision="complete",
-        reply="This unit is complete.",
-        block_complete=True,
-    )
 
 
 def _ready_course(code: str, title: str) -> tuple[str, str]:
@@ -83,26 +51,7 @@ def _ready_course(code: str, title: str) -> tuple[str, str]:
     )
     assert pushed.status_code == 200, pushed.text
     node_id = pushed.json()["components"][0]["id"]
-    saved = client.put(
-        f"/kc/nodes/{node_id}",
-        json={
-            "title": "The lesson",
-            "outline": "How the lesson works.",
-            "core_truth": "Truth for the lesson.",
-            "rubric": ["Check for the lesson."],
-            "misconceptions": [],
-            "prerequisite_codes": [],
-            "encompasses_codes": [],
-            "blocks": [
-                {
-                    "id": "blk-1",
-                    "type": "topic_goal",
-                    "data": {"topic": "The lesson", "goal": "Explain the lesson."},
-                }
-            ],
-        },
-    )
-    assert saved.status_code == 200, saved.text
+    _store_goals(node_id)
     ready = client.post(f"/kc/courses/{course_id}/ready")
     assert ready.status_code == 200, ready.text
     return course_id, node_id
@@ -158,7 +107,7 @@ def test_finishing_the_last_lesson_stamps_once_and_a_restart_keeps_it() -> None:
             json={"student_id": child_id, "course_id": course_id, "kc_id": node_id},
         )
         assert opened.status_code == 200, opened.text
-        finished = _finish(opened.json()["id"])
+        finished = _finish_goals_known(opened.json()["id"])
         assert finished["unit_complete"] is True
         assert finished["course_complete"] is True
 

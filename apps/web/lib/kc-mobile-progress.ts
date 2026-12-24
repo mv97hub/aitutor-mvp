@@ -36,13 +36,13 @@ export function studioMobileProgress(input: {
   pipeline?: { units_done: number; units_total: number } | null;
   components?: { marked_complete: boolean }[];
 }): MobileCreatorProgress {
-  if (input.lessonFormat === "items" && input.goalsLessons && input.goalsLessons.length > 0) {
+  if (input.goalsLessons && input.goalsLessons.length > 0) {
     return goalsLessonProgress(input.goalsLessons);
   }
   const units = unitProgress(input.pipeline ?? null);
   if (units) return units;
   if (input.components && input.components.length > 0) return componentProgress(input.components);
-  return counts(0, 0, input.lessonFormat === "items" ? "lesson" : "unit");
+  return counts(0, 0, "lesson");
 }
 
 export function progressLabel(progress: MobileCreatorProgress): string {

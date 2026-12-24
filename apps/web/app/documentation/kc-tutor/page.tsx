@@ -1,52 +1,6 @@
 import Link from "next/link";
 
-import { BLOCK_CLOSE_FLOWS, BlockCloseFlow } from "@/components/docs/BlockCloseFlow";
-import { BLOCK_CONFIG_TITLES } from "@/lib/kc-tutor-config";
-
 export const metadata = { title: "KC Tutor · Documentation · AI Tutor" };
-
-const LEARNER: { type: keyof typeof BLOCK_CONFIG_TITLES; text: string }[] = [
-  {
-    type: "topic_goal",
-    text: "The tutor explains the topic first, with no question. Tell me more explains the same topic again from a fresh angle, and a question or a side remark is answered before the tutor returns to the lesson. The goal question is asked when the learner presses Got it - move on, types a reply that means they are ready such as What's next?, or has had two of those extra turns. An on-topic answer typed during the explanation is scored as the first try at the goal. A thin fragment can be asked again as a full sentence.",
-  },
-  {
-    type: "mcq",
-    text: "A static item uses the four stored options. A dynamic item is written for this learner when the block opens. The app grades the picked index. A wrong option can be explained and retried. The right option can ask for a one-sentence why.",
-  },
-  {
-    type: "case_study",
-    text: "The learner meets a scenario, chooses at the decision point, and then states what the cases have in common. A transfer question can follow.",
-  },
-  {
-    type: "socratic",
-    text: "The tutor probes with a short dialogue, then asks for the target insight.",
-  },
-  {
-    type: "curiosity",
-    text: "The learner ventures a hunch about a hook. A bold guess does not, by itself, mark the component fragile unless that block is set to count toward mastery.",
-  },
-  {
-    type: "worked_example",
-    text: "The tutor walks a worked solution, hides one or more steps, and then gives a solo problem.",
-  },
-  {
-    type: "spot_the_flaw",
-    text: "The learner finds what is wrong in an artifact and, when the setting asks for it, corrects it.",
-  },
-  {
-    type: "teach_back",
-    text: "The learner explains the idea to a confused peer and answers the follow-up questions.",
-  },
-  {
-    type: "retrieval_check",
-    text: "The learner recalls the point with little or no cue, and can be asked why it is so.",
-  },
-  {
-    type: "explanation",
-    text: "The tutor explains one topic, then offers chips to move on or ask for an example. Questions stay on that topic, and after two extra turns on a topic the tutor moves to the next one. After the last topic the tutor summarizes every topic. The walkthrough does not quiz, and it does not mark the component fragile unless counts toward mastery is on.",
-  },
-];
 
 export default function KcTutorDocsPage() {
   return (
@@ -57,13 +11,13 @@ export default function KcTutorDocsPage() {
         </p>
         <h1>KC Tutor</h1>
         <p>
-          KC Tutor, at <Link href="/kc-tutor">/kc-tutor</Link>, practices one component at a time by walking that
-          component&apos;s blocks in order. The lesson is a chat. Questions and on-screen choices live in the thread.
+          KC Tutor, at <Link href="/kc-tutor">/kc-tutor</Link>, practices one lesson at a time. The lesson is a chat
+          about that lesson&apos;s learning goals. Questions and on-screen choices live in the thread.
           Settings is a button in the side column, separate from the lesson chat. It chooses the model from the same
           list as KC Course Creator. GPT-6 Luna is the default. The same settings dialog edits the child&apos;s Layer 2
           persona settings: age, grade band, reading level, response length, expression style, explanation style,
           challenge appetite, communication tone, learning support, up to four interest tags, and specific favorites.
-          How a block is taught stays on{" "}
+          How the tutor speaks stays on{" "}
           <Link href="/admin/agent-customizations">Agent customizations</Link>. The field catalog is{" "}
           <Link href="/documentation/kc-prompt-layers">KC prompt layers</Link>.
         </p>
@@ -91,58 +45,35 @@ export default function KcTutorDocsPage() {
           <li>Stretch is a later component whose prerequisites are known or fragile.</li>
         </ul>
         <p>
-          A card opens that one component. The stage header shows the block progress banner when the session includes
-          it: completed blocks out of the total, the percentage, a fill bar, and one pill per block. A finished block
-          shows its outcome and attempt count when you hover the pill. The active block shows its type and, when the
-          block has more than one part, the active substep, such as Contrast &amp; Rule · Substep 2 of 2. The header
-          still names the component. A redirect still reads &quot;Next card: &quot; and the title.
+          A card opens that one lesson. The header names the lesson and how many outcomes are shown. Topic Goals lists
+          the big question and each outcome, with Basic, Deeper, and Expert. A redirect still reads &quot;Next card: &quot;
+          and the title.
         </p>
         <p>
-          The tutor asks about the active block only. A multiple-choice block and a case-study choice use the choice
-          widget. Every other block is typed in the same thread. While a choice is unanswered, the composer says
-          &quot;Choose an answer above&quot; and does not send. The model writes the reply and a structured decision.
-          The app checks that decision. A block can finish known, fragile, or engaged. Known means every counting block
-          passed. A required reveal finishes the component as fragile. A curiosity block and an explanatory walkthrough
-          count only when that setting is on. An explanation still never marks the component fragile. Course progress
-          marks that finished component completed. In progress is only an open session whose
-          last block has not finished. A fragile result can still point at the broken component. Known still raises
-          stability, and each encompassed component gains 0.25.
+          The tutor talks about the open outcomes. The learner types in the same thread. A quick check can ask for a
+          choice. The model writes the reply. The app records which outcomes the learner showed, and whether help was
+          used. A lesson can finish known or fragile. Known means the core outcomes were shown without help. Help on an
+          outcome finishes the lesson as fragile. Course progress marks that finished lesson completed. In progress is
+          an open session whose outcomes are still open. Known still raises stability, and each encompassed lesson gains
+          0.25.
         </p>
-        <p>What the learner does on each block:</p>
-        <ul>
-          {LEARNER.map((item) => (
-            <li key={item.type}>
-              {BLOCK_CONFIG_TITLES[item.type]}: {item.text}
-            </li>
-          ))}
-        </ul>
         <p>
-          A clean pass in the middle of a component finishes the block without a summary check. The next block opens
-          in its own speech. The last block, a reveal, and a giveaway still stop for the close. A block that hits its
-          attempt limit says so, does not say congratulations, and still lets the learner finish it by talking further.
-          That closing reply does not open the next block. Passage ends on the interpretation: a required quote counts,
-          pointing at the span assists the citation only, and a reread spends no attempt. Teach-back scores the
-          explanation and each follow-up separately. The unit close is reserved for the last block. The course outro
-          follows when every target component is known or fragile. Fragile is not rewritten to known.
+          The learner can ask for a hint, a quiz, a deeper explanation, or a curiosity question. The lesson finishes
+          when the core outcomes are shown and the learner closes it. The course outro follows when every target lesson
+          is known or fragile. Fragile is not rewritten to known.
         </p>
-        <h2>Block close flows</h2>
-        {BLOCK_CLOSE_FLOWS.map((flow) => (
-          <BlockCloseFlow key={flow.title} {...flow} />
-        ))}
         <p>
           Debug, on the right, opens a panel beside the lesson. Variables keeps the seven headings. A row is shown only
-          when this turn reads it, and an empty value stays. The first heading shows the active block only: its index,
-          its type, its substep, whether a choice is on screen, and that block&apos;s fields. Prompts lists each request
-          and response for this session, oldest first.
+          when this turn reads it, and an empty value stays. Prompts lists each request and response for this session,
+          oldest first.
         </p>
 
         <h2>Settings you can change</h2>
         <p>
           This page does not edit the course. The choices on the page are which child, which ready course, Start Course
           Over, which card to open, TEST KC Selection, and Settings. The model list is gpt-4o-mini, gpt-4o,
-          gpt-4.1-mini, gpt-4.1, gpt-6.1-sol, GPT-6 Luna, and ~deepseek/deepseek-flash-latest. Component blocks are set in KC
-          Creator. How the tutor speaks, and how each block type is taught, is the shared profile on Agent
-          customizations.
+          gpt-4.1-mini, gpt-4.1, gpt-6.1-sol, GPT-6 Luna, and ~deepseek/deepseek-flash-latest. Lesson goals are set in KC
+          Course Creator. How the tutor speaks is the shared profile on Agent customizations.
         </p>
         <p>
           Each child stores a Layer 2 persona profile (edited in Settings and visible under <code>Layer 2, Child</code>{" "}
@@ -209,8 +140,7 @@ export default function KcTutorDocsPage() {
           <code>interest_weaving</code>, <code>metaphors</code>, <code>humor_and_wit</code>, <code>sidekick</code>) and
           Layer 4 (Overarching Teaching Policy: <code>orient_framing</code>, <code>instructional_stance</code>,{" "}
           <code>scaffolding_escalation</code>, <code>stay_on_course</code>, <code>misconception_policy</code>,{" "}
-          <code>prerequisite_support_policy</code>, <code>encouragement_style</code>, <code>close_summary_depth</code>,
-          plus the 9 per-block teaching configurations) live on{" "}
+          <code>prerequisite_support_policy</code>, <code>encouragement_style</code>, and <code>close_summary_depth</code>) live on{" "}
           <Link href="/admin/agent-customizations">AI Tutor Configuration</Link> and are documented with the Cross-Layer
           Ownership Matrix on <Link href="/documentation/kc-prompt-layers">KC prompt layers</Link>.
         </p>
@@ -224,7 +154,7 @@ export default function KcTutorDocsPage() {
           <li>With no card open, the page says a card opens one component.</li>
           <li>When every target component is known or fragile, the page offers the next course. It says every target is known only when none are fragile.</li>
           <li>A finished component hides the composer and shows the score in the header.</li>
-          <li>The wording of a question comes from the model. The score does not. A multiple-choice grade is the picked index.</li>
+          <li>The wording of a question comes from the model. The score does not. A quick-check grade is the picked index.</li>
         </ul>
       </article>
     </main>

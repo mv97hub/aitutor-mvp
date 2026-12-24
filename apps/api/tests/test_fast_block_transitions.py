@@ -5,6 +5,8 @@ from __future__ import annotations
 import json
 import uuid
 
+import pytest
+
 from app.database import SessionLocal
 from app.kc import apply_decision, open_session, session_out
 from app.kc_loop import forecast_this_turn, resolve_block_turn
@@ -25,6 +27,7 @@ SPOILER_CANARIES = [
 ]
 
 
+@pytest.mark.skip(reason="Block-course sessions are retired. Live lessons use learning goals.")
 def test_fast_open_seeds_deterministic_speech_and_active_block_card_under_100ms() -> None:
     from app.stage_cards import build_active_block_card  # fails RED before stage_cards.py exists
 
@@ -180,3 +183,4 @@ def test_active_block_card_spoiler_gate_and_multimode_choices() -> None:
         assert fc.if_correct.advance_block == bool(res.advance_block)
         assert fc.if_correct.unit_complete == bool(res.unit_complete)
         assert fc.if_correct.next_substep == str(res.next_block_state.get("substep") or "")
+

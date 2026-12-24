@@ -154,7 +154,7 @@ def test_a_note_anchors_to_the_lesson_without_calling_the_tutor() -> None:
         assert first["student_id"] == student_id
         assert first["goal_id"] == course_id
         assert first["session_id"] == session_id
-        assert first["step_label"]
+        assert first["step_label"] == ""
         assert "tutor_model" in first
 
         stored = SessionLocal()

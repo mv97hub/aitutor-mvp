@@ -57,13 +57,11 @@ test("mobile creator chrome and accordions keep the progress bar and the down ar
   const fold = readFileSync(new URL("../components/KcMobileFold.tsx", import.meta.url), "utf8");
   const chrome = readFileSync(new URL("../components/KcMobileCreatorChrome.tsx", import.meta.url), "utf8");
   const studio = readFileSync(new URL("../components/KcStudio.tsx", import.meta.url), "utf8");
-  const creator = readFileSync(new URL("../components/KcCreator.tsx", import.meta.url), "utf8");
   const studioPage = readFileSync(new URL("../app/kc-studio-mobile/page.tsx", import.meta.url), "utf8");
   const css = readFileSync(new URL("../app/globals.css", import.meta.url), "utf8");
   assert.match(fold, /kc-mobile-acc-arrow/);
   assert.match(chrome, /KcMobileProgress/);
   assert.match(studio, /studioMobileProgress/);
-  assert.match(creator, /componentProgress/);
   assert.match(studioPage, /goals-draft/);
   assert.match(css, /\.kc-mobile-acc-arrow/);
   assert.match(css, /\.kc-mobile-acc\[open\].*kc-mobile-acc-arrow/);

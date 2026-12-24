@@ -334,8 +334,8 @@ export function ParentBuild({
           </li>
           <li>
             <span>Course check</span>
-            <small>Gaps, overlap, jumps, capstone, outcomes, reading level</small>
-            <strong>{checking ? "Checking" : snap.checked ? "6 of 6 checks" : "Not started"}</strong>
+            <small>Gaps, overlap, jumps, reading level</small>
+            <strong>{checking ? "Checking" : snap.checked ? "4 of 4 checks" : "Not started"}</strong>
           </li>
           <li>
             <span>Lessons added to the course</span>

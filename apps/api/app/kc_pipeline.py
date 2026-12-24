@@ -12,7 +12,7 @@ import re
 from collections.abc import Callable
 from typing import Any
 
-from app.mastery import MASTERY_SPEC_SCHEMA, PLAN_RULES, UNIT_MASTERY_RULES, assign_mastery_spec, parse_mastery_spec
+from app.mastery import MASTERY_SPEC_SCHEMA, assign_mastery_spec, parse_mastery_spec
 from app.kc_standards import (
     STANDARDS,
     component_standards,
@@ -95,18 +95,16 @@ INTAKE_TEXT_FIELDS: dict[str, int] = {
     "subject": 160,
 }
 
-CHECKS: tuple[str, ...] = ("gaps", "overlap", "jumps", "capstone", "outcomes", "reading_level")
+CHECKS: tuple[str, ...] = ("gaps", "overlap", "jumps", "reading_level")
 
 INSTRUCTION_RULES = (
     "Instruction rules for this course:\n"
     "- One teachable idea per component, about 10 to 15 minutes.\n"
     "- Order from concrete to abstract. Teach a vocabulary word before any later component uses it.\n"
-    "- Each idea has a route: a worked example, then guided practice, then independent practice. "
-    "A component's idea has to be small enough for that route.\n"
     "- Every component builds on named earlier components and leads to later ones, "
     "so the course reads as one story and no step assumes something not yet taught.\n"
-    "- Later components revisit earlier ideas. The course ends with a capstone that combines them.\n"
-    "- Outcomes use observable verbs, so a check for understanding is possible."
+    "- Later components revisit earlier ideas.\n"
+    "- Each lesson's outcomes use observable verbs, so a check for understanding is possible."
 )
 
 BRIEF_SCHEMA = {
@@ -136,17 +134,15 @@ _BLUEPRINT_COMPONENT = {
         "ref": {"type": "string"},
         "title": {"type": "string"},
         "summary": {"type": "string"},
-        "mastery_spec": MASTERY_SPEC_SCHEMA,
         "prerequisites": {"type": "array", "items": {"type": "string"}},
     },
-    "required": ["ref", "title", "summary", "mastery_spec", "prerequisites"],
+    "required": ["ref", "title", "summary", "prerequisites"],
 }
 
 BLUEPRINT_SCHEMA = {
     "type": "object",
     "additionalProperties": False,
     "properties": {
-        "outcomes": {"type": "array", "items": {"type": "string"}},
         "units": {
             "type": "array",
             "items": {
@@ -161,7 +157,7 @@ BLUEPRINT_SCHEMA = {
             },
         },
     },
-    "required": ["outcomes", "units"],
+    "required": ["units"],
 }
 
 
@@ -236,10 +232,9 @@ def unit_schema(codes: list[str]) -> dict:
                     "additionalProperties": False,
                     "properties": {
                         "code": {"type": "string", "enum": list(codes)},
-                        "mastery_spec": MASTERY_SPEC_SCHEMA,
                         "description": _STRING,
                     },
-                    "required": ["code", "mastery_spec", "description"],
+                    "required": ["code", "description"],
                 },
             }
         },
@@ -258,35 +253,21 @@ BRIEF_RULES = (
     "When nothing is vague, return no questions."
 )
 
-BLUEPRINT_RULES = (
-    "You plan the blueprint of a children's course from its brief. "
-    "Return the course outcomes, then units, then the ordered components in each unit. "
-    "Outcomes are 3 to 6 sentences that each begin with an observable verb. "
-    "Group components into units of 3 to 8. "
-    "Give each component a ref (c1, c2, c3 in course order), a title, "
-    "a one-line summary, and prerequisites that name earlier refs only. "
-    "The first component has no prerequisites. "
-    "Name titles for the ideas themselves. Do not cut titles out of the author's sentences. "
-    "End the last unit with a capstone component that combines earlier ideas. "
-    "The capstone is one of the components in the total, not an extra component. "
-    "Cover every must-cover item and none of the must-avoid items. "
-    "Use the author's source text as the content when it is given."
-)
-
 BLUEPRINT_RULES_ITEMS = (
     "You plan the blueprint of a children's course from its brief. "
     "Return units, then the ordered components in each unit. "
     "Do not return course outcomes. Each component will hold its own outcomes after the outline is pushed. "
-    "Group components into units of 3 to 8. "
+    "Group components into units from the pasted units when a syllabus names them, "
+    "otherwise by topic shift. A short course may be one unit. "
     "Give each component a ref (c1, c2, c3 in course order), a title, "
     "a one-line summary, and prerequisites that name earlier refs only. "
     "The first component has no prerequisites. "
     "Name titles for the ideas themselves. Do not cut titles out of the author's sentences. "
-    "End the last unit with a capstone component that combines earlier ideas. "
-    "The capstone is one of the components in the total, not an extra component. "
     "Cover every must-cover item and none of the must-avoid items. "
     "Use the author's source text as the content when it is given."
 )
+
+BLUEPRINT_RULES = BLUEPRINT_RULES_ITEMS
 
 UNIT_RULES = (
     "You write the description of each component in one unit of a children's course. "
@@ -305,15 +286,13 @@ REVIEW_RULES = (
     "gaps (an outcome or a needed step that no component teaches), "
     "overlap (two components teach the same idea), "
     "jumps (a component assumes something not yet taught or leaps too far from its prerequisites), "
-    "capstone (the course ends with a component that combines earlier ideas), "
-    "outcomes (each outcome uses an observable verb and can be checked), "
     "reading_level (the wording fits the age band and reading level). "
     "Use result ok when nothing is wrong, fixed when you changed it below, and issue when you could not fix it. "
     "Fix problems with revisions (rewrite a title, summary, description, or prerequisites of an existing component) "
     "and additions (a new component placed after an existing code). "
     "Set a revision field to null when it does not change. "
     "Return an empty revisions list and an empty additions list when nothing needs a fix. "
-    "Return outcomes only when you rewrite them, otherwise null. "
+    "Do not return course outcomes. "
     "Prerequisites name codes of components that come earlier in the course. "
     "A description is plain text of 2 to 6 sentences. "
     "Do not write block lists, outlines, topics, headings, bullets, or line breaks."
@@ -567,13 +546,9 @@ def locked_paste_count(
 def _count_text(low: int, high: int) -> str:
     if low == high:
         return (
-            f"Return exactly {low} components total across all units "
-            "(including the final capstone component)."
+            f"Return exactly {low} components total across all units."
         )
-    return (
-        f"Return between {low} and {high} components total across all units "
-        "(including the final capstone component)."
-    )
+    return f"Return between {low} and {high} components total across all units."
 
 
 def _soft_ceiling(low: int, high: int, intake: dict | None, statements: list[dict] | None) -> int:
@@ -724,7 +699,8 @@ def _outcome_lines(blueprint: dict) -> str:
 
 
 def _items_course(course: object) -> bool:
-    return isinstance(course, dict) and course.get("lesson_format") == "items"
+    del course
+    return True
 
 
 def _blueprint_schema(statements: list[dict], *, outcomes: bool = True) -> dict:
@@ -766,18 +742,12 @@ def blueprint_bundle(*, course: dict, brief: str, model: str) -> dict:
     )
     items = _items_course(course)
     lines = [
-        BLUEPRINT_RULES_ITEMS if items else BLUEPRINT_RULES,
-        PLAN_RULES,
+        BLUEPRINT_RULES_ITEMS,
         INSTRUCTION_RULES,
         _count_text(low, high),
         (
             "A longer paste overrides the depth. Plan one component per pasted unit or statement."
             if paste_overrides_depth(course["intake"], statements)
-            else ""
-        ),
-        (
-            "A pasted course does not add a capstone beyond the pasted topics."
-            if is_matched_curriculum(course["intake"], statements) and low == high
             else ""
         ),
         f"Course topic: {course['title']}",
@@ -794,7 +764,7 @@ def blueprint_bundle(*, course: dict, brief: str, model: str) -> dict:
             "One component per statement, in the same order. "
             "Each component's standards list is exactly that one statement's code. "
             "Do not merge two statements into one component and do not add a component that covers nothing. "
-            "Use the curriculum's units when they are listed. A unit may have more or fewer than 3 to 8 components."
+            "Use the curriculum's units when they are listed."
         )
         groups = syllabus_units(course["intake"])
         if groups and sum(len(group["statements"]) for group in groups) == len(statements):
@@ -827,7 +797,7 @@ def blueprint_bundle(*, course: dict, brief: str, model: str) -> dict:
         "model": model,
         "system_prompt": "\n".join(line for line in lines if line),
         "user_prompt": "Plan the course blueprint.",
-        "schema": _blueprint_schema(statements, outcomes=not items),
+        "schema": _blueprint_schema(statements, outcomes=False),
     }
     calls = _blueprint_unit_calls(
         course=course, brief=brief, low=low, high=high, statements=statements, model=model
@@ -943,7 +913,6 @@ def _blueprint_unit_calls(
         ref += count
         lines = [
             "You plan one unit of a children's course. The other units are planned in their own calls.",
-            PLAN_RULES,
             INSTRUCTION_RULES,
             f"Return exactly {count} {'component' if count == 1 else 'components'} in this unit.",
             f"Course topic: {course['title']}",
@@ -960,12 +929,6 @@ def _blueprint_unit_calls(
                 else "This is the first unit. Its first component has no prerequisites."
             ),
         ]
-        wants_outcomes = index == 1 and not _items_course(course)
-        if wants_outcomes:
-            lines.append(
-                f"Also return the course outcomes: at least two, and at most {max(MAX_OUTCOMES, total)}. "
-                "Each outcome begins with an observable verb."
-            )
         lines.append("Topics in this unit:")
         for topic, name in zip(topics, refs):
             code = str(topic.get("code") or "")
@@ -979,16 +942,13 @@ def _blueprint_unit_calls(
         else:
             lines.append("Do not invent curriculum codes.")
         if index == total:
-            lines.append(
-                "A pasted course does not add a capstone beyond the pasted topics. "
-                "Do not add a component beyond the count above."
-            )
+            lines.append("Do not add a component beyond the count above.")
         calls.append(
             {
                 "label": f"Blueprint unit {index} of {total}",
                 "system_prompt": "\n".join(lines),
                 "user_prompt": f"Plan unit {index} of {total}: {group['title']}.",
-                "schema": _unit_plan_schema(topics if known else [], outcomes=wants_outcomes),
+                "schema": _unit_plan_schema(topics if known else [], outcomes=False),
             }
         )
     return calls
@@ -1137,7 +1097,7 @@ def _assign_component_specs(units: list[dict], course_text: str) -> None:
             title=str(item.get("title") or ""),
             summary=str(item.get("summary") or ""),
             course_text=course_text,
-            capstone=index == last and last >= 0,
+            capstone=False,
         )
         index += 1
 
@@ -1152,7 +1112,7 @@ def assemble_blueprint(
     matched: bool = False,
     intake: dict | None = None,
     course_text: str = "",
-    require_outcomes: bool = True,
+    require_outcomes: bool = False,
 ) -> dict:
     """Turn the model blueprint (refs) into the stored blueprint (codes)."""
     if not isinstance(result, dict):
@@ -1236,7 +1196,7 @@ def clean_blueprint_edit(
     make_code: Callable[[str, set[str]], str],
     statements: list[dict] | None = None,
     matched: bool = False,
-    require_outcomes: bool = True,
+    require_outcomes: bool = False,
 ) -> dict:
     """The blueprint as the author edited it. New rows have no code yet."""
     if not isinstance(raw, dict):
@@ -1337,7 +1297,6 @@ def unit_bundle(
     titles = "\n".join(f"{index}. {item['title']}" for index, item in enumerate(units, start=1))
     lines = [
         UNIT_RULES,
-        UNIT_MASTERY_RULES,
         INSTRUCTION_RULES,
         f"Course topic: {course['title']}",
         f"Age band: {course['audience']}",
@@ -1498,14 +1457,7 @@ def review_bundle(*, course: dict, brief: str, blueprint: dict, descriptions: di
         f"Reading level: {READING_LEVELS[course['intake']['reading_level']]}",
         "Course brief:",
         brief,
-        *(
-            [
-                "This course has no course-outcome list. Mark the outcomes check ok. "
-                "Each component will get its own outcomes after this outline."
-            ]
-            if _items_course(course)
-            else ["Course outcomes:", _outcome_lines(blueprint)]
-        ),
+        "Each lesson will get its own outcomes after this outline.",
         "Units:",
         "\n".join(f"{index}. {unit['title']}" for index, unit in enumerate(blueprint["units"], start=1)),
         "Drafted components:",
@@ -1572,14 +1524,7 @@ def _review_unit_calls(
             f"Reading level: {READING_LEVELS[course['intake']['reading_level']]}",
             "Course brief:",
             brief,
-            *(
-                [
-                    "This course has no course-outcome list. Mark the outcomes check ok. "
-                    "Each component will get its own outcomes after this outline."
-                ]
-                if _items_course(course)
-                else ["Course outcomes:", _outcome_lines(blueprint)]
-            ),
+            "Each lesson will get its own outcomes after this outline.",
             "Unit titles:",
             titles,
             f"Review now: unit {index + 1} of {total}, {unit['title']}.",
@@ -1617,7 +1562,7 @@ def apply_review(
     make_code: Callable[[str, set[str]], str],
     statements: list[dict] | None = None,
     matched: bool = False,
-    require_outcomes: bool = True,
+    require_outcomes: bool = False,
 ) -> tuple[dict, dict[str, str], dict]:
     """Apply the review fixes. Returns the new blueprint, descriptions, and the review record."""
     if not isinstance(result, dict):
@@ -1774,9 +1719,8 @@ def _chat_schema(statements: list[dict]) -> dict:
             "prerequisites": {"type": "array", "items": {"type": "string"}},
             "standards": standards,
             "description": _nullable(_STRING),
-            "mastery_spec": _nullable(MASTERY_SPEC_SCHEMA),
         },
-        "required": ["code", "title", "summary", "prerequisites", "standards", "description", "mastery_spec"],
+        "required": ["code", "title", "summary", "prerequisites", "standards", "description"],
     }
     return {
         "type": "object",
@@ -2013,7 +1957,7 @@ def _retain_mastery(proposed: dict, previous: dict) -> None:
                 current,
                 title=str(item.get("title") or ""),
                 summary=str(item.get("summary") or ""),
-                capstone=index == last,
+                capstone=False,
             )
             continue
         previous_row = old_rows.get(item.get("code"))
@@ -2026,7 +1970,7 @@ def _retain_mastery(proposed: dict, previous: dict) -> None:
                 None,
                 title=str(item.get("title") or ""),
                 summary=str(item.get("summary") or ""),
-                capstone=index == last,
+                capstone=False,
             )
 
 
@@ -2040,7 +1984,7 @@ def interpret_chat(
     make_code: Callable[[str, set[str]], str],
     matched: bool = False,
     locked_count: int | None = None,
-    require_outcomes: bool = True,
+    require_outcomes: bool = False,
 ) -> dict:
     """The proposed course. A partial reply is merged. Unchanged descriptions stay.
 

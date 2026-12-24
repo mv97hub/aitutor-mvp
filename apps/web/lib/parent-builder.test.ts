@@ -117,7 +117,8 @@ test("the builder page calls no model except describe, the outline, the build, a
   const outline = source("../components/parent/builder/ParentOutline.tsx");
   assert.match(outline, /outline_only: true/);
   assert.match(outline, /stage: "blueprint"/);
-  assert.match(outline, /goalsCourse/);
+  assert.match(outline, /LessonGoals/);
+  assert.doesNotMatch(outline, /By the end/);
   assert.match(outline, /Loading the outline/);
   assert.match(outline, /outlineWaitNote/);
   assert.match(outline, /parent-outline-wait/);
@@ -133,9 +134,8 @@ test("the builder page calls no model except describe, the outline, the build, a
   assert.doesNotMatch(serverBuild, /request\.signal/);
   assert.doesNotMatch(serverBuild, /stage: "blueprint"/);
   const review = source("../components/parent/builder/ParentReview.tsx");
-  assert.match(review, /As a child sees it/);
-  assert.match(review, /lesson-type/);
   assert.match(review, /ParentGoalsReview/);
+  assert.doesNotMatch(review, /lesson-type/);
   assert.doesNotMatch(review, /stage: "blueprint"/);
   const goals = source("../components/parent/builder/ParentGoalsReview.tsx");
   assert.match(goals, /Finish depth/);

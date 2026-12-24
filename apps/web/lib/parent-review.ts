@@ -30,12 +30,10 @@ const CHECK_NAMES: Record<string, string> = {
   gaps: "Missing ideas",
   overlap: "Repeated ideas",
   jumps: "A jump that is too big",
-  capstone: "A finishing lesson",
-  outcomes: "What the child will be able to do",
   reading_level: "Reading level",
 };
 
-const CHECK_ORDER = ["gaps", "overlap", "jumps", "capstone", "outcomes", "reading_level"] as const;
+const CHECK_ORDER = ["gaps", "overlap", "jumps", "reading_level"] as const;
 
 const RESULT_WORDS: Record<string, string> = {
   ok: "Looks good",

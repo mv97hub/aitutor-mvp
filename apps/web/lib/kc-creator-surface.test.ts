@@ -23,7 +23,6 @@ test("mobile creator routes stay beside the desktop creator", () => {
 
 test("phone creator keeps the same actions and uses a menu, overlays, and accordions", () => {
   const studio = readFileSync(new URL("../components/KcStudio.tsx", import.meta.url), "utf8");
-  const creator = readFileSync(new URL("../components/KcCreator.tsx", import.meta.url), "utf8");
   const chrome = readFileSync(new URL("../components/KcMobileCreatorChrome.tsx", import.meta.url), "utf8");
   const menu = readFileSync(new URL("./menu-pages.ts", import.meta.url), "utf8");
   const actions = readFileSync(new URL("./kc-actions.ts", import.meta.url), "utf8");
@@ -37,10 +36,7 @@ test("phone creator keeps the same actions and uses a menu, overlays, and accord
   assert.match(studio, /KcStructureList/);
   assert.match(studio, /KcPipelinePanel/);
   assert.match(studio, /KcCourseChat/);
-  assert.match(creator, /KcMobileCreatorChrome/);
-  assert.match(creator, /Fast Create All/);
-  assert.match(creator, /Push draft/);
-  assert.match(creator, /Mark complete/);
+  assert.match(studio, /KcMobileCreatorChrome/);
   assert.match(chrome, /aria-label="Menu"/);
   assert.match(chrome, /kc-mobile-overlay/);
   assert.match(chrome, /Courses/);

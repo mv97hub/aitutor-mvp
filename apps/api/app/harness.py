@@ -642,7 +642,7 @@ def run_again(db: Session, run_id: uuid.UUID) -> dict:
 
 
 def _settings_copy(
-    db: Session, profile: TutorProfile, node: KcNode, *, course_title: str = "", lesson_format: str = "blocks",
+    db: Session, profile: TutorProfile, node: KcNode, *, course_title: str = "", lesson_format: str = "items",
 ) -> dict:
     spec = node.learning_spec if isinstance(getattr(node, "learning_spec", None), dict) else {}
     return {
@@ -650,8 +650,8 @@ def _settings_copy(
         "ai_safety": read_ai_safety(db),
         "blocks": node.blocks if isinstance(node.blocks, list) else [],
         "course_title": str(course_title or "").strip(),
-        "lesson_format": lesson_format or "blocks",
-        "learning_spec": spec if lesson_format == "items" else {},
+        "lesson_format": lesson_format or "items",
+        "learning_spec": spec if (lesson_format or "items") == "items" else {},
         "profile_id": profile.id,
         "profile_name": profile.name,
         "code_version": HARNESS_CODE_VERSION,
@@ -738,7 +738,7 @@ def claim_chat(db: Session, run_id: uuid.UUID) -> dict | None:
     chat.session_id = session.id
     chat.claim_generation = next_claim_generation(chat.claim_generation)
     chat.settings_copy = _settings_copy(
-        db, profile, node, course_title=goal.title, lesson_format=str(goal.lesson_format or "blocks"),
+        db, profile, node, course_title=goal.title, lesson_format=str(goal.lesson_format or "items"),
     )
     chat.status = "running"
     chat.updated_at = _now()

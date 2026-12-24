@@ -113,6 +113,23 @@ def _compile_unit_guidebook(nodes: list[KcNode]) -> dict:
             if wrong and wrong not in watch_out_for:
                 watch_out_for.append(wrong)
 
+        spec = node.learning_spec if isinstance(getattr(node, "learning_spec", None), dict) else {}
+        outcomes = spec.get("outcomes") if isinstance(spec.get("outcomes"), list) else []
+        for outcome in outcomes:
+            if not isinstance(outcome, dict):
+                continue
+            title = _clean(outcome.get("text"))
+            success = outcome.get("success") if isinstance(outcome.get("success"), dict) else {}
+            line = _clean(success.get("line"))
+            if title or line:
+                explanation_cards.append(
+                    {
+                        "stage_title": node.title,
+                        "title": title or node.title,
+                        "explanation": line,
+                        "analogy": "",
+                    }
+                )
         blocks = node.blocks if isinstance(node.blocks, list) else []
         for block in blocks:
             if not isinstance(block, dict):

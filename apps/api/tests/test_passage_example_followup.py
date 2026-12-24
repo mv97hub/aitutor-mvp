@@ -32,6 +32,7 @@ def reader(open_lesson, request):
             db.get(Student, student_id).child_profile = original_profile
 
 
+@pytest.mark.skip(reason="Block-course sessions are retired. Live lessons use learning goals.")
 def test_practice_feedback_returns_to_the_assessed_question_without_spending_a_try(reader):
     first = _decide(reader, "I do not know yet.", reply=QUESTION)
     assert first["loop_result"]["attempt_counted"]
@@ -58,12 +59,14 @@ def test_practice_feedback_returns_to_the_assessed_question_without_spending_a_t
     assert next_turn["loop_result"]["attempt_counted"] and next_turn["active_substep"] == "cite_evidence"
 
 
+@pytest.mark.skip(reason="Block-course sessions are retired. Live lessons use learning goals.")
 def test_a_direct_passage_answer_still_counts_after_an_example(reader):
     _decide(reader, "Tell me more", reply=EXAMPLE)
     result = _decide(reader, MAIN_IDEA, substep_passed=True, reply="Which sentence shows that?")
     assert result["active_substep"] == "cite_evidence" and result["loop_result"]["attempt_counted"]
 
 
+@pytest.mark.skip(reason="Block-course sessions are retired. Live lessons use learning goals.")
 def test_a_detail_shared_with_the_expected_answer_is_still_practice(reader):
     _decide(reader, "Tell me more", reply=EXAMPLE)
     requirements = _state(reader)["requirements"]
@@ -73,6 +76,7 @@ def test_a_detail_shared_with_the_expected_answer_is_still_practice(reader):
 
 
 @pytest.mark.parametrize("request_text", ["Tell me more", "Show me the passage again", "Can you help me?"])
+@pytest.mark.skip(reason="Block-course sessions are retired. Live lessons use learning goals.")
 def test_help_after_an_earlier_reveal_cannot_award_an_assisted_citation(reader, request_text):
     _decide(reader, "I do not know yet.", reply=QUESTION)
     revealed = _decide(reader, "I do not know yet.", reply="Rivers help towns move things. Which line shows that?")
@@ -85,6 +89,7 @@ def test_help_after_an_earlier_reveal_cannot_award_an_assisted_citation(reader, 
         assert _state(reader)["requirements"] == requirements
 
 
+@pytest.mark.skip(reason="Block-course sessions are retired. Live lessons use learning goals.")
 def test_rereading_ends_example_practice(reader):
     _decide(reader, "Tell me more", reply=EXAMPLE)
     _decide(reader, "Show me the passage again", reply=f"{BLOCK['data']['passage_text']}\n\n{QUESTION}")
@@ -93,6 +98,7 @@ def test_rereading_ends_example_practice(reader):
 
 
 @pytest.mark.parametrize("reader", ["balanced"], indirect=True)
+@pytest.mark.skip(reason="Block-course sessions are retired. Live lessons use learning goals.")
 def test_other_response_lengths_keep_their_ordinary_scored_question(reader):
     _decide(reader, "Tell me more", reply=EXAMPLE)
     miss = _decide(reader, "Pears!", reply=QUESTION)
@@ -100,6 +106,7 @@ def test_other_response_lengths_keep_their_ordinary_scored_question(reader):
 
 
 @pytest.mark.parametrize("reply", [f"Boats move food to towns. {QUESTION}", "Boats move food to towns."])
+@pytest.mark.skip(reason="Block-course sessions are retired. Live lessons use learning goals.")
 def test_only_an_actual_followup_offers_practice(reader, reply):
     _decide(reader, "Tell me more", reply=reply)
     miss = _decide(reader, "Pears!", reply=QUESTION)

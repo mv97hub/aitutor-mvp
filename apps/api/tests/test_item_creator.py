@@ -248,7 +248,8 @@ def test_blueprint_prompt_stays_the_same_for_blocks_and_skips_course_outcomes_fo
     assert "course outcomes" not in goals["user_prompt"].lower()
     assert "Do not return course outcomes" in goals["system_prompt"]
     assert "outcomes" not in goals["schema"]["required"]
-    assert blocks["schema"]["required"] == ["outcomes", "units"]
+    assert blocks["schema"]["required"] == ["units"]
+    assert blocks["system_prompt"] == goals["system_prompt"]
     from app.kc_pipeline import assemble_blueprint
     from tests.test_kc_pipeline import _model_blueprint, _slug
 
@@ -316,19 +317,12 @@ def test_store_lesson_on_a_goals_course_and_a_blocks_course() -> None:
             db.close()
 
         block_node = _push(blocks.json()["id"], "zz-blocks-lesson-1", "The river")
-        clean = client.post(
-            f"/kc/nodes/{block_node}/lesson",
-            json={
-                "result": _lesson_draft(
-                    blocks=[{"id": "blk_color", "type": "topic_goal", "data": {"topic": "color", "goal": "Recall the color"}}]
-                )
-            },
-        )
+        clean = client.post(f"/kc/nodes/{block_node}/lesson", json={"result": _spec()})
         assert clean.status_code == 200, clean.text
         assert clean.json()["written"] is True
         block_detail = client.get(f"/kc/nodes/{block_node}").json()
-        assert block_detail["blocks"][0]["type"] == "topic_goal"
-        assert block_detail["learning_spec"] == {}
+        assert block_detail["blocks"] == []
+        assert block_detail["learning_spec"]["outcomes"]
     finally:
         _wipe_zz()
 

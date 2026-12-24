@@ -4,6 +4,8 @@ from __future__ import annotations
 
 import uuid
 
+import pytest
+
 from app.block_score import freeze_requirements, requirement_star_unit
 from app.database import SessionLocal
 from app.kc import _session_block_progress, open_session
@@ -65,6 +67,7 @@ def _seed_multi_substep_stage(db) -> tuple[Student, KcGoal, KcNode]:
     return student, goal, node
 
 
+@pytest.mark.skip(reason="Block-course sessions are retired. Live lessons use learning goals.")
 def test_substep_granular_stage_progress_advances_within_block() -> None:
     db = SessionLocal()
     try:
@@ -97,6 +100,7 @@ def test_substep_granular_stage_progress_advances_within_block() -> None:
         db.close()
 
 
+@pytest.mark.skip(reason="Block-course sessions are retired. Live lessons use learning goals.")
 def test_fast_tracked_blocks_earn_full_block_stars_and_report_titles() -> None:
     db = SessionLocal()
     try:
@@ -148,3 +152,4 @@ def test_fast_tracked_blocks_earn_full_block_stars_and_report_titles() -> None:
         assert roll["stars"] == expected_stars
     finally:
         db.close()
+

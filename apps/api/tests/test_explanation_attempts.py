@@ -26,6 +26,7 @@ CHECK = {
 
 
 @pytest.mark.parametrize("last_topic", [False, True], ids=["next-topic", "close-walkthrough"])
+@pytest.mark.skip(reason="Block-course sessions are retired. Live lessons use learning goals.")
 def test_walkthrough_help_at_the_topic_limit_uses_no_attempt(open_lesson, last_topic):
     session = open_lesson([BLOCK, CHECK])
     _speak(session, BLOCK["data"]["topics"][0]["explanation"])
@@ -59,6 +60,7 @@ def test_walkthrough_help_at_the_topic_limit_uses_no_attempt(open_lesson, last_t
     assert '"attempt_counted": false' in markdown and "try not counted" in markdown
 
 
+@pytest.mark.skip(reason="Block-course sessions are retired. Live lessons use learning goals.")
 def test_a_genuine_assessment_after_the_walkthrough_counts_once(open_lesson):
     session = open_lesson([BLOCK, CHECK])
     _speak(session, BLOCK["data"]["topics"][0]["explanation"])
@@ -76,6 +78,7 @@ def test_a_genuine_assessment_after_the_walkthrough_counts_once(open_lesson):
 
 
 @pytest.mark.parametrize("scoring_version", [1, 2])
+@pytest.mark.skip(reason="Block-course sessions are retired. Live lessons use learning goals.")
 def test_resuming_an_older_walkthrough_does_not_add_to_prior_attempts(open_lesson, scoring_version):
     session = open_lesson([BLOCK])
     _speak(session, BLOCK["data"]["topics"][0]["explanation"])

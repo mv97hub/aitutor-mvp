@@ -4,9 +4,8 @@ import { useState } from "react";
 
 import { KcSurfaceField } from "@/components/KcSurfaceField";
 import { addKcComponent, deleteKcUnit, moveKcComponent, removeKcComponent } from "@/lib/kc-actions";
-import { blockSummary } from "@/lib/kc-blocks";
 import type { KcComponent, KcStructure } from "@/lib/kc";
-import { creatorPageHref, studioHref, type CreatorSurface } from "@/lib/kc-creator-surface";
+import { studioHref, type CreatorSurface } from "@/lib/kc-creator-surface";
 import { pipelineAction } from "@/lib/kc-pipeline";
 import { structureControls, unitsAfterStartOver, type StartOverChoice } from "@/lib/kc-structure";
 
@@ -110,16 +109,11 @@ export function KcStructureList({
             {group.components.map((row) => (
               <li key={row.id}>
                 <a
-                  href={
-                    lessonFormat === "items"
-                      ? studioHref(surface, { course: courseId, kc: row.id })
-                      : creatorPageHref(surface, { course: courseId, kc: row.id })
-                  }
+                  href={studioHref(surface, { course: courseId, kc: row.id })}
                 >
                   <strong>{row.title}</strong>
                   {row.description ? <p className="kc-brief">{row.description}</p> : null}
-                  <span>{lessonFormat === "items" ? "Learning goals" : row.blocks?.length ? blockSummary(row.blocks) : "No blocks yet"}</span>
-                  {lessonFormat === "items" ? null : <em>{rowStatus(row)}</em>}
+                  <span>Learning goals</span>
                 </a>
                 <span className="kc-row-actions">
                   <form action={moveKcComponent}>
@@ -173,14 +167,12 @@ export function KcStructureList({
               <li key={patch.id}>
                 <a
                   href={
-                    lessonFormat === "items"
-                      ? studioHref(surface, { course: courseId, kc: patch.id })
-                      : creatorPageHref(surface, { course: courseId, kc: patch.id })
+                    studioHref(surface, { course: courseId, kc: patch.id })
                   }
                 >
                   <strong>{patch.title}</strong>
                   {patch.description ? <p className="kc-brief">{patch.description}</p> : null}
-                  <span>{patch.blocks?.length ? blockSummary(patch.blocks) : "No blocks yet"}</span>
+                  <span>Learning goals</span>
                   <em>Not a target</em>
                 </a>
               </li>

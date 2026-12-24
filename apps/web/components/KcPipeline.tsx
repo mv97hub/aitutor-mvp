@@ -18,8 +18,6 @@ const CHECK_LABELS: Record<string, string> = {
   gaps: "Gaps",
   overlap: "Overlap",
   jumps: "Steps that jump too far",
-  capstone: "Capstone",
-  outcomes: "Outcomes",
   reading_level: "Reading level",
 };
 
@@ -41,7 +39,7 @@ export function KcPipelinePanel({
   componentCount = 0,
   pasteNote = "",
   cutNotes = [],
-  lessonFormat = "blocks",
+  lessonFormat = "items",
   surface = "desktop",
 }: {
   courseId: string;
@@ -265,7 +263,7 @@ export function KcPipelinePanel({
           blueprint={state.blueprint}
           statements={state.standards}
           busy={Boolean(working)}
-          showOutcomes={lessonFormat !== "items"}
+          showOutcomes={false}
           onSave={(blueprint) => void saveBlueprint(blueprint, false)}
           onApprove={(blueprint) => void saveBlueprint(blueprint, true)}
         />

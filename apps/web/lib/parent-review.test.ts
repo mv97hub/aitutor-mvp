@@ -36,9 +36,8 @@ test("course checks are named in plain words", () => {
   assert.equal(lines[0]?.sentence, "Missing ideas: Looks good.");
   assert.equal(lines[1]?.sentence, "Repeated ideas: Fixed. Two lessons said the same thing.");
   assert.equal(lines[2]?.sentence, "A jump that is too big: Needs a look. The third lesson is much harder.");
-  assert.equal(lines[3]?.sentence, "A finishing lesson: Not checked yet.");
-  assert.equal(lines[4]?.sentence, "What the child will be able to do: Not checked yet.");
-  assert.equal(lines[5]?.sentence, "Reading level: Not checked yet.");
+  assert.equal(lines[3]?.sentence, "Reading level: Not checked yet.");
+  assert.equal(lines.length, 4);
 });
 
 test("a child's preview leaves out the answer key", () => {
@@ -71,13 +70,12 @@ test("hand edits move an activity and keep its words", () => {
   assert.equal(activityText("explanation", added.data), "New activity.");
 });
 
-test("the review page shows the type, the edits, and a read-only preview", () => {
+test("the review page edits learning goals", () => {
   const text = readFileSync(new URL("../components/parent/builder/ParentReview.tsx", import.meta.url), "utf8");
-  assert.match(text, /LESSON_TYPES/);
-  assert.match(text, /As a child sees it/);
-  assert.match(text, /lesson-type/);
-  assert.match(text, /action: "lesson"/);
-  assert.match(text, /activities/);
+  assert.match(text, /ParentGoalsReview/);
+  assert.doesNotMatch(text, /LESSON_TYPES/);
+  assert.doesNotMatch(text, /Refine with AI/);
+  assert.doesNotMatch(text, /lesson-type/);
   assert.doesNotMatch(text, /from "ai"|@ai-sdk|stage: "blueprint"/);
 });
 

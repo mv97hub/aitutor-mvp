@@ -6,7 +6,6 @@ import { useRouter } from "next/navigation";
 
 import { GuidebookIcon, StarIcon } from "@/components/learn/art/KinderIcons";
 import { SoundToggleButton } from "@/components/learn/art/SoundToggleButton";
-import { KcLesson } from "@/components/learn/KcLesson";
 import { type ReachLevelRequest } from "@/components/learn/items/GoalsPanel";
 import { GoalsSessionRail } from "@/components/learn/items/GoalsSessionRail";
 import { ItemLesson } from "@/components/learn/items/ItemLesson";
@@ -14,8 +13,8 @@ import { LearnQuestPanel, type TutorMood } from "@/components/learn/LearnQuestPa
 import { UnitGuidebookDrawer } from "@/components/learn/path/UnitGuidebookDrawer";
 import { SessionPanels } from "@/components/learn/SessionPanels";
 import type { KcProgress, KcTutorCourse, KcTutorSession } from "@/lib/kc";
-import { friendlyStrength, STAR_TOOLTIP, stageBarPercent, topicStars } from "@/lib/learn";
-import { learnMobileCoursePath, learnMobileHome, nextOpenTopic } from "@/lib/learn-mobile";
+import { STAR_TOOLTIP, stageBarPercent } from "@/lib/learn";
+import { learnMobileCoursePath, learnMobileHome } from "@/lib/learn-mobile";
 import type { Student, TutorProfile } from "@/lib/types";
 
 type MobileSheet = "goals" | "settings" | "quest" | null;
@@ -51,18 +50,16 @@ export function LearnMobileTutor({
   const [sheet, setSheet] = useState<MobileSheet>(null);
   const [reachLevel, setReachLevel] = useState<ReachLevelRequest | null>(null);
   const [guidebookOpen, setGuidebookOpen] = useState(false);
-  const [mood, setMood] = useState<TutorMood>("ready");
+  const [mood] = useState<TutorMood>("ready");
   const [session, setSession] = useState(initialSession);
   const [liveStars, setLiveStars] = useState(stars);
   const activeId = session?.kc_id || "";
-  const nextTopic = nextOpenTopic(progress?.units ?? [], activeId);
-  const currentTopic = (progress?.units ?? []).find((unit) => !unit.patch && unit.id === activeId) ?? null;
   const activePathUnit =
     (progress?.path_units ?? []).find((u) => u.stones.some((s) => s.kc_id === activeId)) ??
     progress?.path_units?.[0] ??
     null;
   const homeHref = learnMobileHome(studentId);
-  const goalsLesson = session?.recipe === "item_walk" && Boolean(session.items);
+  const goalsLesson = Boolean(session?.items);
 
   function openTopic(kcId: string) {
     setSheet(null);
@@ -163,9 +160,7 @@ export function LearnMobileTutor({
         <>
           <div className="dfa-mobile-stage-progress">
             <span>
-              Step {Math.min((session.active_block_index ?? session.step) + 1, session.total_blocks || 1)} of{" "}
-              {session.total_blocks || 1}
-              {session.active_substep_label ? ` · ${session.active_substep_label}` : ""}
+              {session.items ? `${session.items.core_shown} of ${session.items.core_total} outcomes` : "Topic Goals"}
             </span>
             <span
               className="learn-step-bar"
@@ -183,35 +178,16 @@ export function LearnMobileTutor({
               <p>{error}</p>
             </div>
           ) : null}
-          {session.recipe === "item_walk" ? (
-            <ItemLesson
-              key={session.id}
-              session={session}
-              model={model}
-              courseHref={coursePathHref || learnMobileCoursePath(studentId, courseId)}
-              onSession={(next) => setSession(next)}
-              reachLevel={reachLevel}
-              onReachLevelHandled={() => setReachLevel(null)}
-              learnMode
-            />
-          ) : (
-          <KcLesson
+          <ItemLesson
             key={session.id}
             session={session}
             model={model}
-            activeTutor={tutor}
+            courseHref={coursePathHref || learnMobileCoursePath(studentId, courseId)}
+            onSession={(next) => setSession(next)}
+            reachLevel={reachLevel}
+            onReachLevelHandled={() => setReachLevel(null)}
             learnMode
-            onActivity={setMood}
-            nextTopic={nextTopic ? { id: nextTopic.id, title: nextTopic.title } : null}
-            homeHref={homeHref}
-            topicCompleteStars={currentTopic ? topicStars(currentTopic) : 0}
-            topicStrength={friendlyStrength(currentTopic?.what_was_strong)}
-            onOpenTopic={openTopic}
-            courseDone={Boolean(progress?.course_complete) && session.status === "completed" && !nextTopic}
-            hideComposerWhileChoosing
-            coursePathHref={coursePathHref}
           />
-          )}
         </>
       ) : (
         <div className="ds-empty">

@@ -94,6 +94,18 @@ def _block_draft(parent_id: str, title: str | None = None) -> dict:
     return opened.json()
 
 
+def _goals_spec() -> dict:
+    spec = json.loads(GOALS_FIXTURE.read_text())
+    spec["key_items"] = [
+        "Unconditioned stimulus and response",
+        "Conditioned stimulus and response",
+        "Pairing a signal with the unconditioned stimulus",
+    ]
+    from tests.test_item_creator import with_depth_lines
+
+    return with_depth_lines(spec)
+
+
 def _add_lesson(course_id: str) -> str:
     """One lesson with every field the ready check asks for."""
     code = f"zz-pc-{uuid.uuid4().hex[:8]}"
@@ -103,46 +115,11 @@ def _add_lesson(course_id: str) -> str:
     )
     assert pushed.status_code == 200, pushed.text
     node_id = pushed.json()["components"][0]["id"]
-    course = client.get(f"/kc/courses/{course_id}")
-    assert course.status_code == 200, course.text
-    if course.json().get("lesson_format") == "items":
-        saved_outcomes = client.put(f"/kc/courses/{course_id}/outcomes", json={"outcomes": GOALS_OUTCOMES})
-        assert saved_outcomes.status_code == 200, saved_outcomes.text
-        spec = json.loads(GOALS_FIXTURE.read_text())
-        spec["key_items"] = [
-            "Unconditioned stimulus and response",
-            "Conditioned stimulus and response",
-            "Pairing a signal with the unconditioned stimulus",
-        ]
-        from tests.test_item_creator import with_depth_lines
-
-        spec = with_depth_lines(spec)
-        stored = client.post(
-            f"/kc/nodes/{node_id}/lesson",
-            json={"result": spec},
-        )
-        assert stored.status_code == 200, stored.text
-        return node_id
-    saved = client.put(
-        f"/kc/nodes/{node_id}",
-        json={
-            "title": "Parent lesson",
-            "outline": "How the fact works.",
-            "core_truth": "The river is blue.",
-            "rubric": ["Names the color."],
-            "misconceptions": [],
-            "prerequisite_codes": [],
-            "encompasses_codes": [],
-            "blocks": [
-                {
-                    "id": "blk-1",
-                    "type": "topic_goal",
-                    "data": {"topic": "Parent lesson", "goal": "Explain the color."},
-                }
-            ],
-        },
+    stored = client.post(
+        f"/kc/nodes/{node_id}/lesson",
+        json={"result": _goals_spec()},
     )
-    assert saved.status_code == 200, saved.text
+    assert stored.status_code == 200, stored.text
     return node_id
 
 
@@ -353,9 +330,7 @@ def test_delete_is_refused_once_the_course_was_published() -> None:
                 "misconceptions": [],
                 "prerequisite_codes": [],
                 "encompasses_codes": [],
-                "blocks": [
-                    {"id": "blk-1", "type": "topic_goal", "data": {"topic": "Parent lesson", "goal": "Explain it."}}
-                ],
+                "blocks": [],
             },
         )
         assert edited.status_code == 200, edited.text
@@ -891,7 +866,7 @@ def test_one_lesson_stores_and_a_placeholder_fails_the_final_check() -> None:
     parent_id = _parent()
     course_id = ""
     try:
-        course_id = _block_draft(parent_id, "ZZ lesson activities")["id"]
+        course_id = _draft(parent_id, "ZZ lesson activities")["id"]
         shaped = client.patch(
             f"/parents/{parent_id}/courses/{course_id}",
             json=_shell(course_id, title="ZZ lesson activities", step="build"),
@@ -903,20 +878,7 @@ def test_one_lesson_stores_and_a_placeholder_fails_the_final_check() -> None:
         )
         assert pushed.status_code == 200, pushed.text
         node_id = pushed.json()["components"][0]["id"]
-        clean = client.post(
-            f"/kc/nodes/{node_id}/lesson",
-            json={
-                "result": _lesson_draft(
-                    blocks=[
-                        {
-                            "id": "blk_color",
-                            "type": "topic_goal",
-                            "data": {"topic": "color", "goal": "Recall the color"},
-                        }
-                    ]
-                )
-            },
-        )
+        clean = client.post(f"/kc/nodes/{node_id}/lesson", json={"result": _goals_spec()})
         assert clean.status_code == 200, clean.text
         assert clean.json()["written"] is True
         assert "blocks" not in clean.json()
@@ -924,70 +886,16 @@ def test_one_lesson_stores_and_a_placeholder_fails_the_final_check() -> None:
         assert ready.status_code == 200, ready.text
         assert ready.json()["final_check"] is True
         assert ready.json()["lessons_done"] == 1
-        assert "A brass key" not in ready.text
+        assert client.get(f"/kc/nodes/{node_id}").json()["blocks"] == []
 
-        placeholder = client.post(
-            f"/kc/nodes/{node_id}/lesson",
-            json={
-                "result": _lesson_draft(
-                    blocks=[
-                        {
-                            "id": "blk_q",
-                            "type": "mcq",
-                            "data": {
-                                "mode": "static",
-                                "question_stem": "Which sentence is true?",
-                                "choices": [
-                                    {"id": "a", "text": "The claim holds.", "is_correct": True},
-                                    {"id": "b", "text": "A near miss.", "is_correct": False},
-                                ],
-                                "correct_explanation": "The river is blue.",
-                            },
-                        }
-                    ]
-                )
-            },
-        )
-        assert placeholder.status_code == 200, placeholder.text
-        assert placeholder.json()["placeholder"] is True
-        assert placeholder.json()["written"] is False
-        held = client.get(f"/kc/courses/{course_id}/build")
-        assert held.json()["final_check"] is False
-        assert held.json()["lessons_done"] == 0
-        assert held.json()["failed"][0]["reasons"] == ["This lesson still has placeholder text."]
-        assert "The claim holds." not in held.text
-
-        stock = client.post(
-            f"/kc/nodes/{node_id}/lesson",
-            json={
-                "result": _lesson_draft(
-                    blocks=[
-                        {
-                            "id": "blk_read",
-                            "type": "explanation",
-                            "data": {
-                                "block_title": "The river",
-                                "topics": [
-                                    {
-                                        "id": "t1",
-                                        "title": "The scene",
-                                        "explanation": "A brass key sits on the table in the first scene.",
-                                    }
-                                ],
-                                "summary_takeaway": "The river is blue.",
-                            },
-                        }
-                    ]
-                )
-            },
-        )
-        assert stock.status_code == 200, stock.text
-        assert stock.json()["stock_passage"] is True
-        assert stock.json()["placeholder"] is False
-        checked = client.get(f"/kc/courses/{course_id}/build")
-        assert checked.json()["final_check"] is False
-        assert checked.json()["failed"][0]["reasons"] == ["This lesson still has the stock passage."]
-        assert "A brass key" not in checked.text
+        incomplete = dict(_goals_spec())
+        incomplete["outcomes"] = []
+        incomplete["items"] = []
+        refused = client.post(f"/kc/nodes/{node_id}/lesson", json={"result": incomplete})
+        assert refused.status_code == 422, refused.text
+        kept = client.get(f"/kc/courses/{course_id}/build")
+        assert kept.json()["final_check"] is True
+        assert kept.json()["lessons_done"] == 1
     finally:
         _drop_courses(course_id)
         _drop_parents(parent_id)
@@ -1013,7 +921,7 @@ def test_a_hand_added_activity_is_tagged_and_capped_at_eight() -> None:
     parent_id = _parent()
     course_id = ""
     try:
-        course_id = _block_draft(parent_id, "ZZ review edits")["id"]
+        course_id = _draft(parent_id, "ZZ review edits")["id"]
         shaped = client.patch(
             f"/parents/{parent_id}/courses/{course_id}",
             json=_shell(course_id, title="ZZ review edits", step="review"),
@@ -1042,51 +950,38 @@ def test_a_hand_added_activity_is_tagged_and_capped_at_eight() -> None:
         assert pushed.status_code == 200, pushed.text
         node_id = pushed.json()["components"][0]["id"]
         added = client.put(
-            f"/kc/nodes/{node_id}/activities",
-            json={
-                "blocks": [
-                    {
-                        "id": "blk_hand",
-                        "type": "explanation",
-                        "data": {
-                            "block_title": "The color",
-                            "topics": [{"id": "t1", "title": "Color", "explanation": "The river is blue."}],
-                        },
-                    }
-                ]
-            },
+            f"/parents/{parent_id}/courses/{course_id}/lessons/{node_id}/goals",
+            json={"learning_spec": _goals_spec()},
         )
         assert added.status_code == 200, added.text
-        assert added.json()["count"] == 1
-        assert added.json()["blocks"][0]["claim_ids"] == ["c1"]
+        assert added.json()["problems"] == []
         opened = client.get(f"/kc/nodes/{node_id}")
         assert opened.status_code == 200, opened.text
-        assert opened.json()["blocks"][0]["claim_ids"] == ["c1"]
-        assert opened.json()["blocks"][0]["data"]["topics"][0]["explanation"] == "The river is blue."
+        assert opened.json()["blocks"] == []
+        assert opened.json()["learning_spec"]["outcomes"]
 
-        too_many = client.put(
-            f"/kc/nodes/{node_id}/activities",
-            json={
-                "blocks": [
-                    {"id": f"blk_{index}", "type": "explanation", "data": {"block_title": f"Part {index}"}}
-                    for index in range(9)
-                ]
-            },
+        too_many = dict(_goals_spec())
+        extra = dict((too_many.get("outcomes") or too_many.get("items") or [])[0])
+        too_many["outcomes"] = list(too_many.get("outcomes") or too_many.get("items") or []) + [
+            {**extra, "id": "g4", "priority": "core"},
+            {**extra, "id": "g5", "priority": "core"},
+            {**extra, "id": "g6", "priority": "core"},
+        ]
+        capped = client.put(
+            f"/parents/{parent_id}/courses/{course_id}/lessons/{node_id}/goals",
+            json={"learning_spec": too_many},
         )
-        assert too_many.status_code == 422
-        assert "eight" in too_many.json()["detail"]
+        assert capped.status_code == 422, capped.text
         kept = client.get(f"/kc/nodes/{node_id}")
-        assert len(kept.json()["blocks"]) == 1
-        assert kept.json()["blocks"][0]["id"] == "blk_hand"
+        assert kept.json()["blocks"] == []
+        assert kept.json()["learning_spec"]["outcomes"]
 
-        switched = client.post(f"/kc/nodes/{node_id}/lesson-type", json={"archetype": "causal_systems"})
-        assert switched.status_code == 200, switched.text
-        assert switched.json()["archetype"] == "causal_systems"
-        assert switched.json()["claims"][0]["id"] == "c1"
-        after = client.get(f"/kc/nodes/{node_id}")
-        assert after.json()["mastery_spec"]["archetype"] == "causal_systems"
-        assert after.json()["blocks"][0]["claim_ids"] == ["c1"]
-        assert after.json()["blocks"][0]["id"] == "blk_hand"
+        blocked = client.put(
+            f"/kc/nodes/{node_id}/activities",
+            json={"blocks": [{"id": "blk_hand", "type": "explanation", "data": {"block_title": "The color"}}]},
+        )
+        assert blocked.status_code == 422, blocked.text
+        assert "learning goals" in blocked.json()["detail"]
     finally:
         _drop_courses(course_id)
         _drop_parents(parent_id)
@@ -1131,94 +1026,34 @@ def test_a_refine_keeps_two_questions_and_undo_restores_the_lesson() -> None:
     parent_id = _parent()
     course_id = ""
     try:
-        course_id = _block_draft(parent_id, "ZZ refine")["id"]
+        course_id = _draft(parent_id, "ZZ refine")["id"]
         shaped = client.patch(
             f"/parents/{parent_id}/courses/{course_id}",
-            json=_shell(
-                course_id,
-                title="ZZ refine",
-                step="review",
-                allowed_block_types=["explanation", "mcq", "topic_goal"],
-            ),
+            json=_shell(course_id, title="ZZ refine", step="review"),
         )
         assert shaped.status_code == 200, shaped.text
         pushed = client.post(
             f"/kc/courses/{course_id}/push",
-            json={
-                "components": [
-                    {"code": "zz-river", "title": "The river", "mastery_spec": {**_spec(), "archetype": "factual_terminological"}},
-                    {"code": "zz-sea", "title": "The sea", "mastery_spec": {**_spec(), "archetype": "factual_terminological"}},
-                ]
-            },
+            json={"components": [{"code": "zz-river", "title": "The river"}]},
         )
         assert pushed.status_code == 200, pushed.text
-        by_title = {item["title"]: item["id"] for item in pushed.json()["components"]}
-        river = by_title["The river"]
-        sea = by_title["The sea"]
-        for node_id, words in ((river, "The river is blue."), (sea, "The sea is wide.")):
-            saved = client.put(
-                f"/kc/nodes/{node_id}/activities",
-                json={"blocks": [_explanation("blk_color", words)]},
-            )
-            assert saved.status_code == 200, saved.text
-
-        proposal = {
-            "summary": "Add two questions at the end.",
-            "blocks": [
-                _explanation("blk_color", "The river is blue."),
-                _question("blk_q1", "Which color is the river?"),
-                _question("blk_q2", "Where does the color show?"),
-            ],
-        }
+        river = pushed.json()["components"][0]["id"]
+        stored = client.post(f"/kc/nodes/{river}/lesson", json={"result": _goals_spec()})
+        assert stored.status_code == 200, stored.text
         preview = client.post(
             f"/kc/courses/{course_id}/refine/preview",
-            json={"scope": "lesson", "node_id": river, "message": "Add two questions.", "proposal": proposal},
+            json={"scope": "lesson", "node_id": river, "message": "Add two questions.", "proposal": {"blocks": []}},
         )
-        assert preview.status_code == 200, preview.text
-        assert [block["type"] for block in preview.json()["lessons"][0]["blocks"]] == ["explanation", "mcq", "mcq"]
+        assert preview.status_code == 422, preview.text
         asked = client.post(
             f"/kc/courses/{course_id}/refine/prompt",
-            json={"scope": "lesson", "node_id": river, "message": "Add two multiple choice questions.", "model": "gpt-4.1"},
+            json={"scope": "lesson", "node_id": river, "message": "Add two questions.", "model": "gpt-4.1"},
         )
-        assert asked.status_code == 200, asked.text
-        lesson_prompt = asked.json()["system_prompt"]
-        assert "1 to 8" in lesson_prompt
-        assert "second activity of the same type" in lesson_prompt
-        assert "1 to 6" not in lesson_prompt
-        every = client.post(
-            f"/kc/courses/{course_id}/refine/prompt",
-            json={"scope": "course", "node_id": river, "message": "Add two multiple choice questions.", "model": "gpt-4.1"},
-        )
-        assert every.status_code == 200, every.text
-        block_schema = every.json()["schema"]["properties"]["lessons"]["items"]["properties"]["blocks"]
-        assert block_schema["type"] == "array"
-        assert "items" in block_schema
-        assert client.get(f"/kc/nodes/{river}").json()["blocks"][0]["id"] == "blk_color"
-        assert len(client.get(f"/kc/nodes/{river}").json()["blocks"]) == 1
-        assert len(client.get(f"/kc/nodes/{sea}").json()["blocks"]) == 1
-
-        applied = client.post(f"/kc/nodes/{river}/refine", json={"blocks": proposal["blocks"]})
-        assert applied.status_code == 200, applied.text
-        assert applied.json()["count"] == 3
-        stored = client.get(f"/kc/nodes/{river}").json()["blocks"]
-        assert [block["type"] for block in stored] == ["explanation", "mcq", "mcq"]
-        assert [block["data"]["question_stem"] for block in stored if block["type"] == "mcq"] == [
-            "Which color is the river?",
-            "Where does the color show?",
-        ]
-        assert stored[1]["claim_ids"] == ["c1"]
-        assert stored[2]["claim_ids"] == ["c1"]
-        untouched = client.get(f"/kc/nodes/{sea}").json()["blocks"]
-        assert len(untouched) == 1
-        assert untouched[0]["data"]["topics"][0]["explanation"] == "The sea is wide."
-
-        undone = client.post(f"/kc/nodes/{river}/refine/undo")
-        assert undone.status_code == 200, undone.text
-        restored = client.get(f"/kc/nodes/{river}").json()["blocks"]
-        assert len(restored) == 1
-        assert restored[0]["id"] == "blk_color"
-        assert restored[0]["data"]["topics"][0]["explanation"] == "The river is blue."
-        assert client.get(f"/kc/courses/{course_id}/refine").json()["undo"] == []
+        assert asked.status_code == 422, asked.text
+        applied = client.post(f"/kc/nodes/{river}/refine", json={"blocks": []})
+        assert applied.status_code == 422, applied.text
+        assert client.get(f"/kc/nodes/{river}").json()["blocks"] == []
+        assert client.get(f"/kc/nodes/{river}").json()["learning_spec"]["outcomes"]
     finally:
         _drop_courses(course_id)
         _drop_parents(parent_id)
@@ -1235,8 +1070,8 @@ def test_publish_sets_the_owner_the_date_and_the_tier_and_an_edit_stays_ready() 
     course_id = ""
     other_id = ""
     try:
-        course_id = _block_draft(parent_id, "ZZ Fractions guide for home")["id"]
-        other_id = _block_draft(parent_id, "ZZ Fractions guide")["id"]
+        course_id = _draft(parent_id, "ZZ Fractions guide for home")["id"]
+        other_id = _draft(parent_id, "ZZ Fractions guide")["id"]
         _publish(other_id)
         db = SessionLocal()
         try:
@@ -1273,9 +1108,12 @@ def test_publish_sets_the_owner_the_date_and_the_tier_and_an_edit_stays_ready() 
         assert live.published_at is not None
         first_date = live.published_at
 
+        edited_spec = dict(_goals_spec())
+        edited_spec["outcomes"] = [dict(item) for item in (edited_spec.get("outcomes") or edited_spec.get("items") or [])]
+        edited_spec["outcomes"][0]["text"] = "Name the four parts of classical conditioning in a new example."
         edited = client.put(
-            f"/kc/nodes/{node_id}/activities",
-            json={"blocks": [_topic_block("Explain the color.")]},
+            f"/parents/{parent_id}/courses/{course_id}/lessons/{node_id}/goals",
+            json={"learning_spec": edited_spec},
         )
         assert edited.status_code == 200, edited.text
         assert edited.json()["ready"] is True
@@ -1283,9 +1121,12 @@ def test_publish_sets_the_owner_the_date_and_the_tier_and_an_edit_stays_ready() 
         assert after_edit is not None and after_edit.ready is True
         assert after_edit.published_at == first_date
 
+        broken = dict(edited_spec)
+        broken["outcomes"] = []
+        broken["items"] = []
         hidden = client.put(
-            f"/kc/nodes/{node_id}/activities",
-            json={"blocks": [_topic_block("The claim holds. Explain the color.")]},
+            f"/parents/{parent_id}/courses/{course_id}/lessons/{node_id}/goals",
+            json={"learning_spec": broken},
         )
         assert hidden.status_code == 200, hidden.text
         assert hidden.json()["ready"] is False
@@ -1294,12 +1135,11 @@ def test_publish_sets_the_owner_the_date_and_the_tier_and_an_edit_stays_ready() 
             json={"title": "ZZ Fractions guide for home", "description": "Add two fractions.", "show_maker": True},
         )
         assert refused.status_code == 422, refused.text
-        assert any("placeholder text" in item for item in refused.json()["detail"])
         assert _goal(course_id).ready is False  # type: ignore[union-attr]
 
         restored = client.put(
-            f"/kc/nodes/{node_id}/activities",
-            json={"blocks": [_topic_block("Explain the color.")]},
+            f"/parents/{parent_id}/courses/{course_id}/lessons/{node_id}/goals",
+            json={"learning_spec": _goals_spec()},
         )
         assert restored.status_code == 200, restored.text
         assert restored.json()["ready"] is True
@@ -1338,7 +1178,7 @@ def test_stopped_build_resumes_without_rewriting_a_finished_lesson() -> None:
     parent_id = _parent()
     course_id = ""
     try:
-        course_id = _block_draft(parent_id, "ZZ server build")["id"]
+        course_id = _draft(parent_id, "ZZ server build")["id"]
         shaped = client.patch(
             f"/parents/{parent_id}/courses/{course_id}",
             json=_shell(course_id, title="ZZ server build", step="build"),
@@ -1366,112 +1206,63 @@ def test_stopped_build_resumes_without_rewriting_a_finished_lesson() -> None:
 
         stored = client.post(
             f"/kc/courses/{course_id}/parent-build/lesson",
-            json={
-                "node_id": river,
-                "result": _lesson_draft(
-                    misconceptions=[{"wrong_move": "The river is purple.", "broken_kc": "zz-sea"}],
-                    blocks=[
-                        {
-                            "id": "blk_color",
-                            "type": "topic_goal",
-                            "data": {"topic": "color", "goal": "Recall the color"},
-                        }
-                    ]
-                ),
-            },
+            json={"node_id": river, "result": _goals_spec()},
         )
         assert stored.status_code == 200, stored.text
         assert stored.json()["written"] is True
-        finished_blocks = client.get(f"/kc/nodes/{river}").json()["blocks"]
-        assert finished_blocks[0]["id"] == "blk_color"
+        finished_spec = client.get(f"/kc/nodes/{river}").json()["learning_spec"]
+        assert finished_spec["outcomes"]
 
         midway = client.get(f"/kc/courses/{course_id}/parent-build")
         assert midway.status_code == 200, midway.text
         assert midway.json()["status"] == "running"
         assert river in midway.json()["finished"]
         assert [item["id"] for item in midway.json()["pending"]] == [sea]
-        assert client.get(f"/kc/nodes/{river}").json()["blocks"] == finished_blocks
+        assert client.get(f"/kc/nodes/{river}").json()["learning_spec"] == finished_spec
 
         resumed = client.post(f"/kc/courses/{course_id}/parent-build/resume")
         assert resumed.status_code == 200, resumed.text
         assert resumed.json()["status"] == "running"
         assert [item["id"] for item in resumed.json()["pending"]] == [sea]
-        assert client.get(f"/kc/nodes/{river}").json()["blocks"] == finished_blocks
+        assert client.get(f"/kc/nodes/{river}").json()["learning_spec"] == finished_spec
 
         stopped = client.post(f"/kc/courses/{course_id}/parent-build/stop", json={"note": ""})
         assert stopped.status_code == 200, stopped.text
         assert stopped.json()["status"] == "stopped"
         assert course_id not in client.get("/kc/parent-builds").json()["courses"]
-        assert client.get(f"/kc/nodes/{river}").json()["blocks"] == finished_blocks
+        assert client.get(f"/kc/nodes/{river}").json()["learning_spec"] == finished_spec
 
         continued = client.post(f"/kc/courses/{course_id}/parent-build/resume")
         assert continued.status_code == 200, continued.text
         assert continued.json()["status"] == "running"
         assert [item["id"] for item in continued.json()["pending"]] == [sea]
-        assert client.get(f"/kc/nodes/{river}").json()["blocks"] == finished_blocks
+        assert client.get(f"/kc/nodes/{river}").json()["learning_spec"] == finished_spec
         assert client.get(f"/parents/{parent_id}/courses/{course_id}").json()["step"] == "build"
 
         rewrite = client.post(
             f"/kc/courses/{course_id}/parent-build/lesson",
-            json={
-                "node_id": river,
-                "result": _lesson_draft(
-                    misconceptions=[{"wrong_move": "The river is green.", "broken_kc": "zz-sea"}],
-                    blocks=[
-                        {
-                            "id": "blk_width",
-                            "type": "topic_goal",
-                            "data": {"topic": "width", "goal": "Recall the width"},
-                        }
-                    ]
-                ),
-            },
+            json={"node_id": river, "result": _goals_spec()},
         )
         assert rewrite.status_code == 409, rewrite.text
         assert rewrite.json()["detail"] == "That lesson is already written."
-        assert client.get(f"/kc/nodes/{river}").json()["blocks"] == finished_blocks
+        assert client.get(f"/kc/nodes/{river}").json()["learning_spec"] == finished_spec
 
         second = client.post(
             f"/kc/courses/{course_id}/parent-build/lesson",
-            json={
-                "node_id": sea,
-                "result": _lesson_draft(
-                    title="The sea",
-                    misconceptions=[{"wrong_move": "The sea is fresh.", "broken_kc": "zz-river"}],
-                    blocks=[
-                        {
-                            "id": "blk_salt",
-                            "type": "topic_goal",
-                            "data": {"topic": "salt", "goal": "Recall the salt"},
-                        }
-                    ],
-                ),
-            },
+            json={"node_id": sea, "result": _goals_spec()},
         )
         assert second.status_code == 200, second.text
         assert second.json()["written"] is True
-        assert client.get(f"/kc/nodes/{river}").json()["blocks"] == finished_blocks
+        assert client.get(f"/kc/nodes/{river}").json()["learning_spec"] == finished_spec
         done = client.get(f"/kc/courses/{course_id}/parent-build")
         assert done.json()["status"] == "done"
         assert done.json()["pending"] == []
         assert sea in done.json()["finished"]
         assert course_id not in client.get("/kc/parent-builds").json()["courses"]
-        assert client.get(f"/kc/nodes/{sea}").json()["blocks"][0]["id"] == "blk_salt"
+        assert client.get(f"/kc/nodes/{sea}").json()["learning_spec"]["outcomes"]
     finally:
         _drop_courses(course_id)
         _drop_parents(parent_id)
-
-
-def _goals_spec() -> dict:
-    spec = json.loads(GOALS_FIXTURE.read_text())
-    spec["key_items"] = [
-        "Unconditioned stimulus and response",
-        "Conditioned stimulus and response",
-        "Pairing a signal with the unconditioned stimulus",
-    ]
-    from tests.test_item_creator import with_depth_lines
-
-    return with_depth_lines(spec)
 
 
 def test_a_parent_can_edit_component_outcomes_and_depth_lines() -> None:
@@ -1566,7 +1357,7 @@ def test_a_parent_can_edit_component_outcomes_and_depth_lines() -> None:
             f"/parents/{parent_id}/courses/{block_id}/lessons/{uuid.uuid4()}/goals",
             json={"learning_spec": spec},
         )
-        assert blocked.status_code == 422, blocked.text
+        assert blocked.status_code == 404, blocked.text
     finally:
         _drop_courses(course_id, block_id)
         _drop_parents(parent_id, other_id)

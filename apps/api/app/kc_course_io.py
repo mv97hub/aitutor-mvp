@@ -454,10 +454,10 @@ def _apply_course_fields(db: Session, goal: KcGoal, course: dict) -> None:
     if "standards" in course:
         goal.standards = clean_statements(course.get("standards") or [])
     if "lesson_format" in course:
-        lesson_format = _text(course.get("lesson_format")) or "blocks"
+        lesson_format = _text(course.get("lesson_format")) or "items"
         if lesson_format not in LESSON_FORMATS:
             raise ValueError("Lesson format is blocks or items.")
-        goal.lesson_format = lesson_format
+        goal.lesson_format = "items"
     if "done_rule" in course:
         goal.done_rule = dict(course.get("done_rule") or {}) if isinstance(course.get("done_rule"), dict) else {}
     if "goal_outcomes" in course:
@@ -526,7 +526,7 @@ def import_new_course(db: Session, raw: object) -> KcGoal:
     intake = course.get("intake") if isinstance(course.get("intake"), dict) else {}
     if _text(course.get("subject")):
         intake = {**intake, "subject": _text(course.get("subject"))}
-    lesson_format = _text(course.get("lesson_format")) or "blocks"
+    lesson_format = _text(course.get("lesson_format")) or "items"
     if lesson_format not in LESSON_FORMATS:
         raise ValueError("Lesson format is blocks or items.")
     goal = create_course(
@@ -538,12 +538,16 @@ def import_new_course(db: Session, raw: object) -> KcGoal:
         minutes=_minutes(course.get("estimated_minutes", course.get("minutes"))),
         code=_text(course.get("code")) or None,
         intake=intake,
-        lesson_format=lesson_format,
+        lesson_format="items",
     )
     _apply_course_fields(db, goal, course)
     statements = read_statements(goal.standards)
     _store_graph(db, goal, parsed["units"], replace=True)
     _store_draft(goal, parsed["units"], _outcomes(course, None), statements)
+    from app.block_to_goals import convert_block_course
+
+    goal.lesson_format = lesson_format if lesson_format == "blocks" else "items"
+    convert_block_course(db, goal)
     db.flush()
     return goal
 
@@ -626,6 +630,9 @@ def import_into_course(db: Session, goal: KcGoal, raw: object, mode: str) -> KcG
         _reject_unknown_standards(parsed["units"], statements)
         _store_graph(db, goal, parsed["units"], replace=True)
         _store_draft(goal, parsed["units"], _outcomes(parsed["course"], None), statements)
+        from app.block_to_goals import convert_block_course
+
+        convert_block_course(db, goal)
         db.flush()
         return goal
     if parsed["course"]:
@@ -642,6 +649,9 @@ def import_into_course(db: Session, goal: KcGoal, raw: object, mode: str) -> KcG
     existing_codes = _store_graph(db, goal, parsed["units"], replace=False)
     if not _edits_ungrouped_components(goal, parsed, existing_codes):
         _merge_blueprint(goal, parsed["units"], _outcomes(parsed["course"], goal), statements)
+    from app.block_to_goals import convert_block_course
+
+    convert_block_course(db, goal)
     db.flush()
     return goal
 
@@ -694,7 +704,7 @@ def export_course(db: Session, goal: KcGoal) -> dict:
             "intake": intake,
             "brief": goal.brief or "",
             "standards": statements,
-            "lesson_format": goal.lesson_format or "blocks",
+            "lesson_format": "items",
             "done_rule": dict(goal.done_rule or {}),
             "goal_outcomes": list(goal.outcomes or []),
         },
@@ -728,7 +738,8 @@ def _export_component(item: dict, node: KcNode | None, description: str, audienc
 
 
 def external_course_prompt(*, title: str, grade: str, audience: str, curriculum: str, block_notes: str) -> str:
-    """A prompt another model can follow to emit KcCourseExportV1 JSON."""
+    """A prompt another model can follow to emit a learning-goals KcCourseExportV1 file."""
+    del block_notes
     example = {
         "schema": SCHEMA,
         "course": {
@@ -739,7 +750,7 @@ def external_course_prompt(*, title: str, grade: str, audience: str, curriculum:
             "grade_band": audience if audience in _AUDIENCES else "15-17",
             "kind": "mastery",
             "estimated_minutes": None,
-            "outcomes": ["Explain the first idea.", "Use it on a new case."],
+            "lesson_format": "items",
             "intake": {},
             "brief": "",
             "standards": [{"code": "s1", "text": "The first topic."}],
@@ -754,17 +765,23 @@ def external_course_prompt(*, title: str, grade: str, audience: str, curriculum:
                         "title": "Topic title",
                         "description": "Three or four sentences on what the learner can do.",
                         "summary": "One line.",
-                        "outline": "",
-                        "core_truth": "The one idea.",
-                        "rubric": ["Names the idea."],
-                        "misconceptions": [{"wrong_move": "A common miss.", "broken_kc": ""}],
                         "standards": ["s1"],
                         "prerequisite_codes": [],
-                        "encompasses_codes": [],
-                        "blocks": [
-                            {"id": "blk_1", "type": "topic_goal", "data": _BLOCK_EXAMPLES["topic_goal"]},
-                            {"id": "blk_2", "type": "explanation", "data": _BLOCK_EXAMPLES["explanation"]},
-                        ],
+                        "learning_spec": {
+                            "version": 2,
+                            "big_question": "What is the main idea of this topic?",
+                            "outcomes": [
+                                {
+                                    "id": "g1",
+                                    "text": "Explain the first idea in your own words.",
+                                    "kind": "concept",
+                                    "target_level": 2,
+                                    "priority": "core",
+                                }
+                            ],
+                            "key_items": [{"text": "The first idea"}],
+                        },
+                        "blocks": [],
                     }
                 ],
             }
@@ -772,7 +789,9 @@ def external_course_prompt(*, title: str, grade: str, audience: str, curriculum:
     }
     lines = [
         "Write a children's course as JSON. The schema name is KcCourseExportV1.",
-        "Use only the block types listed below. Each block is {id, type, data}. Data uses the fields in that type's example.",
+        "This course uses learning goals. Set lesson_format to items. Each lesson has outcomes and key items.",
+        "Each lesson has a learning_spec with a big question, three to five must-have outcomes, and three to seven key items.",
+        "Each outcome starts with an observable verb. Never understand, know, learn, or appreciate.",
         "One teachable idea per component. Order topics so a later one can name earlier codes in prerequisite_codes.",
         "grade_band is one of 6-8, 9-11, 12-14, 15-17. kind is mastery, time_boxed, or curiosity.",
         "standards on a component are codes from course.standards. An empty list means the component is an extension.",
@@ -785,13 +804,7 @@ def external_course_prompt(*, title: str, grade: str, audience: str, curriculum:
         f"Age band: {audience or '15-17'}",
         "Curriculum, one topic per line. One component per topic, grouped into the curriculum's units:",
         curriculum.strip() or "No curriculum was pasted. Ask for one before you write the course.",
-        "Block preferences:",
-        block_notes.strip() or "Every component includes a topic_goal, an explanation, a worked_example, and one mcq.",
-        *passage_ela_generation_lines(title, grade, curriculum, block_notes),
-        "Block types and one example of data for each:",
+        "Example of the full file:",
+        json.dumps(example, ensure_ascii=False),
     ]
-    for kind, rule in BLOCK_AUTHORING_RULES.items():
-        lines.append(rule)
-        lines.append(json.dumps({"type": kind, "data": _BLOCK_EXAMPLES[kind]}, ensure_ascii=False))
-    lines.extend(["Example of the full file:", json.dumps(example, ensure_ascii=False)])
     return "\n".join(lines)

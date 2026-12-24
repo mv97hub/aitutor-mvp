@@ -94,22 +94,15 @@ test("a known tutor profile wins over the session fallback", () => {
   assert.equal(tutorForSession([], { tutor_name: "Owl" }, null).name, "Owl");
 });
 
-test("the lesson component is shared and the phone page hides the composer during a choice", () => {
+test("the live lesson is the goals walk on desktop and phone", () => {
   const tutor = source("components/KcTutor.tsx");
-  const lesson = source("components/learn/KcLesson.tsx");
   const mobile = source("components/learn/LearnMobileTutor.tsx");
-  assert.match(tutor, /from "@\/components\/learn\/KcLesson"/);
-  assert.equal(tutor.includes("function KcLesson"), false);
-  assert.equal(tutor.includes("hideComposerWhileChoosing"), false);
-  assert.match(lesson, /lessonComposerVisible/);
-  assert.match(lesson, /ChoiceWidget/);
-  assert.match(lesson, /learn-star-burst/);
-  assert.match(lesson, /learn-next-card/);
-  assert.match(lesson, /\/api\/kc\/tutor\/speak/);
-  assert.match(lesson, /kc-step-divider/);
-  assert.match(lesson, /lessonThreadEntries/);
-  assert.match(lesson, /\/api\/kc\/tutor\/answer/);
-  assert.match(mobile, /hideComposerWhileChoosing/);
+  assert.match(tutor, /from "@\/components\/learn\/items\/ItemLesson"/);
+  assert.doesNotMatch(tutor, /from "@\/components\/learn\/KcLesson"/);
+  assert.doesNotMatch(tutor, /Blocks Complete/);
+  assert.match(mobile, /from "@\/components\/learn\/items\/ItemLesson"/);
+  assert.doesNotMatch(mobile, /from "@\/components\/learn\/KcLesson"/);
+  assert.doesNotMatch(mobile, /Step \{Math\.min/);
   assert.equal(mobile.includes("KcDebugPanel"), false);
   assert.equal(mobile.includes("Debug"), false);
   assert.doesNotMatch(mobile, /GoalsStrip/);
