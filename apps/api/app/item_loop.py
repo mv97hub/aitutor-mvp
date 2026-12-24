@@ -1103,11 +1103,13 @@ def apply_item_decision(db: Session, session: KcSession, body: dict) -> dict:
 
     turn_id = str(body.get("turn_id") or "").strip()
     receipt = None
+    pending_answer = ""
     if turn_id:
         prepared = prepare_answer_commit(db, session, turn_id)
         if prepared.get("replay"):
             return {**prepared["replay"], "replayed": True}
         receipt = prepared.get("receipt")
+        pending_answer = str(prepared.get("pending") or "")
     if session.status == "completed":
         raise HTTPException(status_code=422, detail="This component session is already finished.")
     reply = str(body.get("reply") or "").strip()
@@ -1124,7 +1126,18 @@ def apply_item_decision(db: Session, session: KcSession, body: dict) -> dict:
     node = db.get(KcNode, session.kc_id)
     spec = session_spec(session, node, persist=True, state=state)
     messages = _messages(db, session)
-    child = next((message for message in reversed(messages) if message.role == "user"), None)
+    child = None
+    if pending_answer:
+        child = next(
+            (
+                message
+                for message in reversed(messages)
+                if message.role == "user" and str(message.content or "").strip() == pending_answer.strip()
+            ),
+            None,
+        )
+    if child is None:
+        child = next((message for message in reversed(messages) if message.role == "user"), None)
     if blank:
         stored = _add_message(db, session, "assistant", reply)
         state["disputed_check_id"] = None
