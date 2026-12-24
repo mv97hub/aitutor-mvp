@@ -9619,8 +9619,11 @@ textarea.lib-comment-box:disabled,
 .il-diagram { margin: 0.35rem 0 0; }
 .il-diagram-svg { display: block; width: min(100%, 280px); height: auto; color: rgb(23, 37, 84); }
 .il-diagram-svg rect { fill: rgb(237, 243, 254); stroke: currentColor; stroke-width: 1.6; }
-.il-diagram-svg path { fill: none; stroke: currentColor; stroke-width: 1.6; }
+.il-diagram-svg rect.il-diagram-bar { fill: rgb(191, 219, 254); }
+.il-diagram-svg path, .il-diagram-svg line { fill: none; stroke: currentColor; stroke-width: 1.6; }
+.il-diagram-svg .il-diagram-shift { stroke-dasharray: 4 3; }
 .il-diagram-svg marker path { fill: currentColor; stroke: none; }
+.il-diagram-svg circle { fill: currentColor; stroke: none; }
 .il-diagram-svg text { fill: currentColor; font-size: 11px; font-family: inherit; }
 .il-diagram figcaption { margin: 0.25rem 0 0; color: var(--ink-soft); font-size: 0.85rem; }
 .il-waiting { color: var(--ink-soft); font-style: italic; }

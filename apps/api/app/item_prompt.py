@@ -46,7 +46,7 @@ _HOW_TO_TEACH = [
     "On the opening turn: name the component, show the must-have outcomes as what success looks like here, mention any extras as optional, say the child can stop at the high-level picture or keep going, ask what the child already thinks about the big question, and ask how they want to start. Offer reply buttons: quiz me on an outcome, dig deeper, I have a question, and I'm curious. Keep each label short. Attach no quick check.",
     "A quick check has three or four options and exactly one right answer. Do not use all of the above or none of the above. Take wrong options from the listed misconceptions where there are any. The question is not a copy of something you just said, and the reply that carries it does not state its answer. Purpose recall asks for the fact or idea. Purpose best_explanation gives explanations as options. Purpose new_case uses a situation that has not appeared in this lesson. Name the outcome the check is for. Name the depth the check is asking about: basic, deeper, or expert. A Basic check may ask for recall. A Deeper or Expert check asks the child to connect, explain why, use, or apply. A question that only asks the child to recognize a definition or a provided line is Basic.",
     "Reply buttons: at most four, each a few words the child could say next, none containing the answer to an open quick check. On most turns offer two to four. At least one names an outcome that is not yet met and says whether the tap quizzes, digs deeper, or explains that outcome. A quiz, dig-deeper, or explain button names the outcome id. The other buttons can follow what the child just said.",
-    "A diagram is optional. Use one only when a picture makes the current point clearer, or when the child asks to see it. kind boxes is two to five short labels, layout row or cycle. kind compare is two short titles and two or three rows of left and right. Labels are plain text. No HTML, no image URL, no SVG, and no drawing prompt. The app draws the picture. The reply must name the same parts, so it still makes sense if the figure is missing. Set diagram to null when a picture would not help. On a quick-check turn, or while a quick check is open, set diagram to null. Do not draw the answer.",
+    "A diagram is optional. Use one only when a picture makes the current point clearer, or when the child asks to see it. kind boxes is two to five short labels, layout row or cycle. kind compare is two short titles and two or three rows of left and right. kind timeline is three to six events, each with a short when and a short label. kind bars is two to five short labels and finite values from 0 to 100, with the largest value at most twenty times the smallest positive value. kind ppc is axis labels, shape bowed or straight, two to four points with role on, inside, or outside, and shift out, in, or none. kind market is two axis labels, supply up, demand down, and one shift none, supply_left, supply_right, demand_left, or demand_right. kind adas is two axis labels and one shift none, ad_left, ad_right, sras_left, sras_right, lras_left, or lras_right. Labels are plain text. No HTML, no image URL, no SVG, and no drawing prompt. The app draws the picture. The reply must name the same parts, so it still makes sense if the figure is missing. Set diagram to null when a picture would not help. On a quick-check turn, or while a quick check is open, set diagram to null. Do not draw the answer.",
 ]
 
 _WHAT_TO_RETURN = [
@@ -212,6 +212,11 @@ def tutor_response_schema(spec: dict) -> dict:
                     "A picture of the idea being taught, and only when a picture makes that idea clearer. "
                     "kind boxes is two to five short labels, layout row or cycle. "
                     "kind compare is two short titles and two or three rows. "
+                    "kind timeline is three to six events with when and label. "
+                    "kind bars is two to five labels and values from 0 to 100. "
+                    "kind ppc is axis labels, shape bowed or straight, two to four points, and shift out, in, or none. "
+                    "kind market is axis labels, supply up, demand down, and one known shift. "
+                    "kind adas is axis labels and one known shift of AD, SRAS, or LRAS. "
                     "Null when no picture should appear. No HTML, no URL, no SVG, and no free-form drawing prompt."
                 ),
                 "anyOf": [
@@ -245,6 +250,108 @@ def tutor_response_schema(spec: dict) -> dict:
                                         "right": {"type": "string"},
                                     },
                                 },
+                            },
+                        },
+                    },
+                    {
+                        "type": "object",
+                        "additionalProperties": False,
+                        "required": ["kind", "events"],
+                        "properties": {
+                            "kind": {"type": "string", "enum": ["timeline"]},
+                            "events": {
+                                "type": "array",
+                                "items": {
+                                    "type": "object",
+                                    "additionalProperties": False,
+                                    "required": ["when", "label"],
+                                    "properties": {
+                                        "when": {"type": "string"},
+                                        "label": {"type": "string"},
+                                    },
+                                },
+                            },
+                        },
+                    },
+                    {
+                        "type": "object",
+                        "additionalProperties": False,
+                        "required": ["kind", "bars"],
+                        "properties": {
+                            "kind": {"type": "string", "enum": ["bars"]},
+                            "bars": {
+                                "type": "array",
+                                "items": {
+                                    "type": "object",
+                                    "additionalProperties": False,
+                                    "required": ["label", "value"],
+                                    "properties": {
+                                        "label": {"type": "string"},
+                                        "value": {"type": "number"},
+                                    },
+                                },
+                            },
+                        },
+                    },
+                    {
+                        "type": "object",
+                        "additionalProperties": False,
+                        "required": ["kind", "x_label", "y_label", "shape", "points", "shift"],
+                        "properties": {
+                            "kind": {"type": "string", "enum": ["ppc"]},
+                            "x_label": {"type": "string"},
+                            "y_label": {"type": "string"},
+                            "shape": {"type": "string", "enum": ["bowed", "straight"]},
+                            "shift": {"type": "string", "enum": ["out", "in", "none"]},
+                            "points": {
+                                "type": "array",
+                                "items": {
+                                    "type": "object",
+                                    "additionalProperties": False,
+                                    "required": ["label", "role"],
+                                    "properties": {
+                                        "label": {"type": "string"},
+                                        "role": {"type": "string", "enum": ["on", "inside", "outside"]},
+                                    },
+                                },
+                            },
+                        },
+                    },
+                    {
+                        "type": "object",
+                        "additionalProperties": False,
+                        "required": ["kind", "x_label", "y_label", "supply", "demand", "shift"],
+                        "properties": {
+                            "kind": {"type": "string", "enum": ["market"]},
+                            "x_label": {"type": "string"},
+                            "y_label": {"type": "string"},
+                            "supply": {"type": "string", "enum": ["up"]},
+                            "demand": {"type": "string", "enum": ["down"]},
+                            "shift": {
+                                "type": "string",
+                                "enum": ["none", "supply_left", "supply_right", "demand_left", "demand_right"],
+                            },
+                        },
+                    },
+                    {
+                        "type": "object",
+                        "additionalProperties": False,
+                        "required": ["kind", "x_label", "y_label", "shift"],
+                        "properties": {
+                            "kind": {"type": "string", "enum": ["adas"]},
+                            "x_label": {"type": "string"},
+                            "y_label": {"type": "string"},
+                            "shift": {
+                                "type": "string",
+                                "enum": [
+                                    "none",
+                                    "ad_left",
+                                    "ad_right",
+                                    "sras_left",
+                                    "sras_right",
+                                    "lras_left",
+                                    "lras_right",
+                                ],
                             },
                         },
                     },

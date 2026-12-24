@@ -7,14 +7,30 @@ SVG, HTML, or a free-form drawing prompt.
 
 from __future__ import annotations
 
+import math
 import re
 
-NAMED_KINDS = frozenset({"boxes", "compare"})
+NAMED_KINDS = frozenset({"boxes", "compare", "timeline", "bars", "ppc", "market", "adas"})
 _BOX_KEYS = frozenset({"kind", "layout", "labels"})
 _COMPARE_KEYS = frozenset({"kind", "left_title", "right_title", "rows"})
 _ROW_KEYS = frozenset({"left", "right"})
+_TIMELINE_KEYS = frozenset({"kind", "events"})
+_EVENT_KEYS = frozenset({"when", "label"})
+_BARS_KEYS = frozenset({"kind", "bars"})
+_BAR_KEYS = frozenset({"label", "value"})
+_PPC_KEYS = frozenset({"kind", "x_label", "y_label", "shape", "points"})
+_PPC_POINT_KEYS = frozenset({"label", "role"})
+_MARKET_KEYS = frozenset({"kind", "x_label", "y_label", "supply", "demand"})
+_ADAS_KEYS = frozenset({"kind", "x_label", "y_label"})
 _LAYOUTS = frozenset({"row", "cycle"})
+_PPC_SHAPES = frozenset({"bowed", "straight"})
+_PPC_ROLES = frozenset({"on", "inside", "outside"})
+_PPC_SHIFTS = frozenset({"out", "in", "none"})
+_MARKET_SHIFTS = frozenset({"none", "supply_left", "supply_right", "demand_left", "demand_right"})
+_ADAS_SHIFTS = frozenset({"none", "ad_left", "ad_right", "sras_left", "sras_right", "lras_left", "lras_right"})
 _MAX_LABEL = 32
+_MAX_BAR = 100
+_MAX_BAR_RATIO = 20
 _MARKUP = re.compile(r"[<>&]|://|www\.|javascript:", re.IGNORECASE)
 _QUIZ_MOVES = frozenset({"mcq", "retrieval_check"})
 
@@ -30,6 +46,32 @@ def _label(value: object) -> str | None:
     if _MARKUP.search(text):
         return None
     return text
+
+
+def _keys_ok(diagram: dict, required: frozenset[str], optional: frozenset[str] = frozenset()) -> bool:
+    keys = set(diagram)
+    if not required <= keys:
+        return False
+    return not (keys - required - optional)
+
+
+def _shift(value: object, allowed: frozenset[str]) -> str | None:
+    if value is None:
+        return "none"
+    if not isinstance(value, str) or value not in allowed:
+        return None
+    return value
+
+
+def _bar_value(value: object) -> int | float | None:
+    if isinstance(value, bool) or not isinstance(value, (int, float)):
+        return None
+    number = float(value)
+    if not math.isfinite(number) or number < 0 or number > _MAX_BAR:
+        return None
+    if number.is_integer():
+        return int(number)
+    return number
 
 
 def _boxes(diagram: dict) -> dict | None:
@@ -77,8 +119,116 @@ def _compare(diagram: dict) -> dict | None:
     }
 
 
+def _timeline(diagram: dict) -> dict | None:
+    if set(diagram) != _TIMELINE_KEYS:
+        return None
+    raw = diagram.get("events")
+    if not isinstance(raw, list) or not 3 <= len(raw) <= 6:
+        return None
+    events: list[dict[str, str]] = []
+    for item in raw:
+        if not isinstance(item, dict) or set(item) != _EVENT_KEYS:
+            return None
+        when = _label(item.get("when"))
+        label = _label(item.get("label"))
+        if when is None or label is None:
+            return None
+        events.append({"when": when, "label": label})
+    return {"kind": "timeline", "events": events}
+
+
+def _bars(diagram: dict) -> dict | None:
+    if set(diagram) != _BARS_KEYS:
+        return None
+    raw = diagram.get("bars")
+    if not isinstance(raw, list) or not 2 <= len(raw) <= 5:
+        return None
+    bars: list[dict[str, object]] = []
+    values: list[float] = []
+    for item in raw:
+        if not isinstance(item, dict) or set(item) != _BAR_KEYS:
+            return None
+        label = _label(item.get("label"))
+        value = _bar_value(item.get("value"))
+        if label is None or value is None:
+            return None
+        bars.append({"label": label, "value": value})
+        values.append(float(value))
+    positives = [value for value in values if value > 0]
+    if positives and max(positives) / min(positives) > _MAX_BAR_RATIO:
+        return None
+    return {"kind": "bars", "bars": bars}
+
+
+def _ppc(diagram: dict) -> dict | None:
+    if not _keys_ok(diagram, _PPC_KEYS, frozenset({"shift"})):
+        return None
+    x_label = _label(diagram.get("x_label"))
+    y_label = _label(diagram.get("y_label"))
+    shape = diagram.get("shape")
+    shift = _shift(diagram.get("shift"), _PPC_SHIFTS)
+    raw = diagram.get("points")
+    if x_label is None or y_label is None or shape not in _PPC_SHAPES or shift is None:
+        return None
+    if not isinstance(raw, list) or not 2 <= len(raw) <= 4:
+        return None
+    points: list[dict[str, str]] = []
+    for item in raw:
+        if not isinstance(item, dict) or set(item) != _PPC_POINT_KEYS:
+            return None
+        label = _label(item.get("label"))
+        role = item.get("role")
+        if label is None or role not in _PPC_ROLES:
+            return None
+        points.append({"label": label, "role": str(role)})
+    return {
+        "kind": "ppc",
+        "x_label": x_label,
+        "y_label": y_label,
+        "shape": shape,
+        "points": points,
+        "shift": shift,
+    }
+
+
+def _market(diagram: dict) -> dict | None:
+    if not _keys_ok(diagram, _MARKET_KEYS, frozenset({"shift"})):
+        return None
+    x_label = _label(diagram.get("x_label"))
+    y_label = _label(diagram.get("y_label"))
+    shift = _shift(diagram.get("shift"), _MARKET_SHIFTS)
+    if x_label is None or y_label is None or shift is None:
+        return None
+    if diagram.get("supply") != "up" or diagram.get("demand") != "down":
+        return None
+    return {
+        "kind": "market",
+        "x_label": x_label,
+        "y_label": y_label,
+        "supply": "up",
+        "demand": "down",
+        "shift": shift,
+    }
+
+
+def _adas(diagram: dict) -> dict | None:
+    if not _keys_ok(diagram, _ADAS_KEYS, frozenset({"shift"})):
+        return None
+    x_label = _label(diagram.get("x_label"))
+    y_label = _label(diagram.get("y_label"))
+    shift = _shift(diagram.get("shift"), _ADAS_SHIFTS)
+    if x_label is None or y_label is None or shift is None:
+        return None
+    return {
+        "kind": "adas",
+        "x_label": x_label,
+        "y_label": y_label,
+        "shift": shift,
+    }
+
+
 def check_lesson_diagram(diagram: object) -> dict | None:
-    """Return a cleaned boxes or compare spec, or None when the figure must be dropped."""
+    """Return a cleaned named spec, or None when the figure must be dropped."""
     if diagram is None:
         return None
     if not isinstance(diagram, dict):
@@ -88,19 +238,52 @@ def check_lesson_diagram(diagram: object) -> dict | None:
         return _boxes(diagram)
     if kind == "compare":
         return _compare(diagram)
+    if kind == "timeline":
+        return _timeline(diagram)
+    if kind == "bars":
+        return _bars(diagram)
+    if kind == "ppc":
+        return _ppc(diagram)
+    if kind == "market":
+        return _market(diagram)
+    if kind == "adas":
+        return _adas(diagram)
     return None
 
 
 def diagram_texts(diagram: dict) -> list[str]:
-    if diagram.get("kind") == "boxes":
+    kind = diagram.get("kind")
+    if kind == "boxes":
         return [str(label) for label in diagram.get("labels") or []]
-    if diagram.get("kind") == "compare":
+    if kind == "compare":
         texts = [str(diagram.get("left_title") or ""), str(diagram.get("right_title") or "")]
         for row in diagram.get("rows") or []:
             if isinstance(row, dict):
                 texts.append(str(row.get("left") or ""))
                 texts.append(str(row.get("right") or ""))
         return texts
+    if kind == "timeline":
+        texts: list[str] = []
+        for event in diagram.get("events") or []:
+            if isinstance(event, dict):
+                texts.append(str(event.get("when") or ""))
+                texts.append(str(event.get("label") or ""))
+        return texts
+    if kind == "bars":
+        texts = []
+        for bar in diagram.get("bars") or []:
+            if isinstance(bar, dict):
+                texts.append(str(bar.get("label") or ""))
+                texts.append(str(bar.get("value") if bar.get("value") is not None else ""))
+        return texts
+    if kind == "ppc":
+        texts = [str(diagram.get("x_label") or ""), str(diagram.get("y_label") or "")]
+        for point in diagram.get("points") or []:
+            if isinstance(point, dict):
+                texts.append(str(point.get("label") or ""))
+        return texts
+    if kind in {"market", "adas"}:
+        return [str(diagram.get("x_label") or ""), str(diagram.get("y_label") or "")]
     return []
 
 
