@@ -70,13 +70,12 @@ test("hand edits move an activity and keep its words", () => {
   assert.equal(activityText("explanation", added.data), "New activity.");
 });
 
-test("the review page shows the type, the edits, and a read-only preview", () => {
+test("the review page edits learning goals", () => {
   const text = readFileSync(new URL("../components/parent/builder/ParentReview.tsx", import.meta.url), "utf8");
-  assert.match(text, /LESSON_TYPES/);
-  assert.match(text, /As a child sees it/);
-  assert.match(text, /lesson-type/);
-  assert.match(text, /action: "lesson"/);
-  assert.match(text, /activities/);
+  assert.match(text, /ParentGoalsReview/);
+  assert.doesNotMatch(text, /LESSON_TYPES/);
+  assert.doesNotMatch(text, /Refine with AI/);
+  assert.doesNotMatch(text, /lesson-type/);
   assert.doesNotMatch(text, /from "ai"|@ai-sdk|stage: "blueprint"/);
 });
 

@@ -100,7 +100,7 @@ def _chat_metrics(db: Session, chat: HarnessChat) -> dict:
         "cost_usd": _usd(chat.cost_usd),
         "median_turn_ms": _median(elapsed),
         "mean_turn_ms": _mean(elapsed),
-        "lesson_format": str(settings.get("lesson_format") or ("items" if session and session.recipe == "item_walk" else "blocks")),
+        "lesson_format": str(settings.get("lesson_format") or "items"),
         "lesson_shape": lesson_shape(spec) if spec else None,
         "core_total": len(core),
         "core_shown_independently": len(shown),

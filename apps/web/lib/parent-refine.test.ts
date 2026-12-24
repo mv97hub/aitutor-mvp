@@ -22,14 +22,11 @@ test("an unticked lesson is left out", () => {
   );
 });
 
-test("the review page can propose, decline, apply, and undo", () => {
+test("the review page edits goals and does not refine a block list", () => {
   const text = readFileSync(new URL("../components/parent/builder/ParentReview.tsx", import.meta.url), "utf8");
-  assert.match(text, /REFINE_SHORTCUTS/);
-  assert.match(text, /Show what would change/);
-  assert.match(text, /This lesson/);
-  assert.match(text, /Every lesson/);
-  assert.match(text, /Decline/);
-  assert.match(text, /Undo/);
-  assert.match(text, /action: "refine"/);
+  assert.match(text, /ParentGoalsReview/);
+  assert.doesNotMatch(text, /REFINE_SHORTCUTS/);
+  assert.doesNotMatch(text, /Show what would change/);
+  assert.doesNotMatch(text, /action: "refine"/);
   assert.doesNotMatch(text, /from "ai"|@ai-sdk/);
 });

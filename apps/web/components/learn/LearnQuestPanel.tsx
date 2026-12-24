@@ -13,7 +13,7 @@ import {
 } from "@/components/learn/art/KinderIcons";
 import { SoundToggleButton } from "@/components/learn/art/SoundToggleButton";
 import { MemoryWarmupCard } from "@/components/learn/MemoryWarmupCard";
-import type { KcBlockProgress, KcProgress, KcTutorSession } from "@/lib/kc";
+import type { KcProgress, KcTutorSession } from "@/lib/kc";
 import { canSelectTopic, crownTierForUnit, firstUnfinishedTopic, learnerTopicStatus, patchCardsForProgress, topicStars } from "@/lib/learn";
 import { playTap } from "@/lib/learn-sound";
 import type { TutorProfile } from "@/lib/types";
@@ -262,7 +262,11 @@ export function LearnQuestPanel({
                     {active ? "Here Now" : shown}
                     {unit.status === "completed" ? ` · ★ ${stars}` : ""}
                   </small>
-                  {active && session?.block_progress?.length ? <BlockDots blocks={session.block_progress} /> : null}
+                  {active && session?.items ? (
+                    <small>
+                      {session.items.core_shown} of {session.items.core_total} outcomes
+                    </small>
+                  ) : null}
                 </span>
               </button>
             </li>
@@ -282,20 +286,5 @@ export function LearnQuestPanel({
         </ul>
       </article>
     </div>
-  );
-}
-
-function BlockDots({ blocks }: { blocks: KcBlockProgress[] }) {
-  const active = blocks.find((item) => item.status === "active");
-  const step = (active?.index ?? blocks.filter((item) => item.status === "completed").length) + 1;
-  return (
-    <span className="learn-dots" aria-label={`Step ${Math.min(step, blocks.length)} of ${blocks.length}`}>
-      {blocks.map((item) => (
-        <i key={item.id} className={`is-${item.status}`} />
-      ))}
-      <em>
-        Step {Math.min(step, blocks.length)} of {blocks.length}
-      </em>
-    </span>
   );
 }

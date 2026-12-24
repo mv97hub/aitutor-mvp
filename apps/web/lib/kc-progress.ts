@@ -75,9 +75,9 @@ export function unitLine(unit: KcProgressUnit): string {
     return `${unit.mastery}${patch}`;
   }
   if (unit.status === "in_progress") {
-    return `${unit.finished_blocks ?? 0} of ${unit.total_blocks ?? 0} blocks${patch}`;
+    return `${unit.finished_blocks ?? 0} of ${unit.total_blocks ?? 0} outcomes${patch}`;
   }
-  const name = unit.summary || "No blocks yet";
+  const name = unit.summary || "Learning goals";
   return unit.patch ? `${name} patch` : name;
 }
 
@@ -362,7 +362,7 @@ export function componentLine(unit: {
   const label = childComponentLabel(unit);
   const facts = blockFacts(unit);
   const total = unit.total_blocks ?? (unit.block_details?.length || unit.blocks?.length || 0);
-  const parts = [label, `${facts.passed} passed`, `${facts.revealed} revealed`];
+  const parts = [label, `${facts.passed} shown`, `${facts.revealed} with help`];
   if (total > 0) parts.push(`${facts.passed + facts.revealed} of ${total}`);
   return parts.filter(Boolean).join(" · ");
 }

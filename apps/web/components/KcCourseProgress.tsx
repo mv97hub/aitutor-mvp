@@ -372,9 +372,9 @@ export function KcCourseProgress({
               { label: "Components completed", value: totals.completed },
               { label: "Components in progress", value: totals.inProgress },
               { label: "Components not started", value: totals.notStarted },
-              { label: "Blocks passed", value: totals.blocksPassed },
-              { label: "Blocks revealed", value: totals.blocksRevealed },
-              { label: "Blocks not yet", value: totals.blocksNotYet },
+              { label: "Outcomes shown", value: totals.blocksPassed },
+              { label: "Outcomes with help", value: totals.blocksRevealed },
+              { label: "Outcomes not yet", value: totals.blocksNotYet },
             ]}
           />
           {revisit.length > 0 ? (
@@ -462,7 +462,7 @@ export function KcCourseProgress({
               <p>{componentLine(selected)}</p>
               {showed ? <p>{showed}</p> : null}
               {selectedRows.length > 0 ? (
-                <ul className="progress-blocks" aria-label="Blocks">
+                <ul className="progress-blocks" aria-label="Outcomes">
                   {selectedRows.map((row) => (
                     <li key={row.id}>
                       <span className="progress-block-name">{row.name}</span>

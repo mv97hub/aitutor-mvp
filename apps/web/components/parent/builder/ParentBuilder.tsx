@@ -14,11 +14,9 @@ import { ParentOutline } from "@/components/parent/builder/ParentOutline";
 import { modelSaveHeld } from "@/lib/parent-describe";
 import { parentCourses, type Parent } from "@/lib/parent";
 import {
-  ACTIVITY_CHOICES,
   BUILDER_DEPTHS,
   BUILDER_STEPS,
   COURSE_STYLES,
-  HIDDEN_ACTIVITY,
   NO_KEY_BANNER,
   PASTE_CHAR_LIMIT,
   READING_LEVELS,
@@ -34,7 +32,6 @@ import {
   syllabusCount,
   syllabusCountLabel,
   syllabusHasShape,
-  thinLessonWarnings,
   type BuilderKeys,
   type BuilderStep,
   type ParentBuilderCourse,
@@ -59,7 +56,6 @@ type Draft = {
   mistakes: string;
   interests: string;
   syllabus: string;
-  activities: string[];
   step: BuilderStep;
   model: string;
 };
@@ -70,9 +66,6 @@ function text(value: unknown): string {
 
 function draftFrom(course: ParentBuilderCourse, keys: BuilderKeys): Draft {
   const intake = course.intake ?? {};
-  const activities = ACTIVITY_CHOICES.map((item) => item.id).filter(
-    (id) => course.allowed_block_types.length === 0 || course.allowed_block_types.includes(id),
-  );
   const choice = builderModelChoice(course.model, keys);
   return {
     title: course.title,
@@ -92,7 +85,6 @@ function draftFrom(course: ParentBuilderCourse, keys: BuilderKeys): Draft {
     mistakes: text(intake.misconceptions_seen),
     interests: text(intake.interests),
     syllabus: text(intake.source_text),
-    activities,
     step: openingStep(course.step),
     model: choice.model ?? course.model,
   };
@@ -109,7 +101,6 @@ function payload(draft: Draft, intake: Record<string, unknown>) {
     minutes: draft.kind === "time_boxed" && minutes ? Number(minutes) : null,
     step: draft.step,
     model: draft.model,
-    allowed_block_types: [...draft.activities, HIDDEN_ACTIVITY],
     intake: {
       ...intake,
       reading_level: draft.readingLevel,
@@ -165,7 +156,6 @@ export function ParentBuilder({
   const anyKey = keys.openai || keys.openrouter;
   const count = syllabusCount(draft.syllabus);
   const pasted = syllabusHasShape(count);
-  const warnings = thinLessonWarnings(draft.activities);
   const stepName = BUILDER_STEPS.find((item) => item.id === draft.step)?.label ?? "Describe";
 
   function savesBlocked() {
@@ -418,10 +408,8 @@ export function ParentBuilder({
               <Shape
                 draft={draft}
                 pasted={pasted}
-                warnings={warnings}
                 editable={editable}
                 canPlan={Boolean(choice.model)}
-                goalsCourse
                 onChange={patch}
                 onBack={() => go("describe")}
                 onPlan={() => go("outline")}
@@ -432,7 +420,6 @@ export function ParentBuilder({
                 courseId={course.id}
                 model={choice.model}
                 editable={editable}
-                goalsCourse
                 lessons={record.lessons ?? []}
                 onBack={() => go("shape")}
                 onDescribe={() => go("describe")}
@@ -473,11 +460,6 @@ export function ParentBuilder({
                 onBack={() => go("build")}
                 beginModelWork={beginModelWork}
                 endModelWork={endModelWork}
-                onAllowType={(type) => {
-                  const current = draftRef.current.activities;
-                  if (current.includes(type)) return;
-                  patch({ activities: [...current, type] });
-                }}
               />
             ) : null}
           </div>
@@ -523,31 +505,20 @@ export function ParentBuilder({
 function Shape({
   draft,
   pasted,
-  warnings,
   editable,
   canPlan,
-  goalsCourse,
   onChange,
   onBack,
   onPlan,
 }: {
   draft: Draft;
   pasted: boolean;
-  warnings: string[];
   editable: boolean;
   canPlan: boolean;
-  goalsCourse: boolean;
   onChange: (partial: Partial<Draft>) => void;
   onBack: () => void;
   onPlan: () => void;
 }) {
-  function toggle(id: string) {
-    const activities = draft.activities.includes(id)
-      ? draft.activities.filter((item) => item !== id)
-      : [...draft.activities, id];
-    onChange({ activities });
-  }
-
   return (
     <form
       className="parent-builder-form"
@@ -675,38 +646,6 @@ function Shape({
               />
             </label>
           ) : null}
-          {goalsCourse ? null : (
-          <div>
-            <span className="parent-builder-legend">Activity types the lessons may use</span>
-            <div className="parent-builder-chips">
-              {ACTIVITY_CHOICES.map((item) => {
-                const on = draft.activities.includes(item.id);
-                return (
-                  <button
-                    key={item.id}
-                    type="button"
-                    className={on ? "is-on" : undefined}
-                    aria-pressed={on}
-                    disabled={!editable}
-                    onClick={() => toggle(item.id)}
-                  >
-                    {item.label}
-                  </button>
-                );
-              })}
-            </div>
-            <p className="learn-quiet">
-              All on to start. The builder picks from these for each lesson. Reading passage is only used in reading lessons.
-            </p>
-            {warnings.length > 0 ? (
-              <ul className="parent-builder-warnings">
-                {warnings.map((warning) => (
-                  <li key={warning}>{warning}</li>
-                ))}
-              </ul>
-            ) : null}
-          </div>
-          )}
         </div>
       </details>
       <div className="parent-courses-actions">

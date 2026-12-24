@@ -789,7 +789,7 @@ def external_course_prompt(*, title: str, grade: str, audience: str, curriculum:
     }
     lines = [
         "Write a children's course as JSON. The schema name is KcCourseExportV1.",
-        "This course uses learning goals. Set lesson_format to items. Do not write a block list.",
+        "This course uses learning goals. Set lesson_format to items. Each lesson has outcomes and key items.",
         "Each lesson has a learning_spec with a big question, three to five must-have outcomes, and three to seven key items.",
         "Each outcome starts with an observable verb. Never understand, know, learn, or appreciate.",
         "One teachable idea per component. Order topics so a later one can name earlier codes in prerequisite_codes.",

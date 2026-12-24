@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 
 import { api } from "@/lib/api";
-import type { KcBlockProgress, KcProgress, KcTutorCourse, KcTutorSession } from "@/lib/kc";
+import type { KcProgress, KcTutorCourse, KcTutorSession } from "@/lib/kc";
 import {
   CHALLENGES,
   CHECKINS,
@@ -94,9 +94,6 @@ export function SessionPanels({
   const blockType = sessionBlockType(session);
   const timed = (course?.kind || progress?.kind) === "time_boxed";
   const live = session?.status === "in_progress";
-  const blocks = session?.block_progress ?? [];
-  const step = Math.min((session?.active_block_index ?? session?.step ?? 0) + 1, Math.max(session?.total_blocks || blocks.length || 1, 1));
-  const stepTotal = session?.total_blocks || blocks.length || 0;
   const savedChild = {
     response_length: learner?.response_length || learner?.child_profile?.response_length || CHILD_BASE.response_length,
     challenge_appetite: learner?.challenge_appetite || learner?.child_profile?.challenge_appetite || CHILD_BASE.challenge_appetite,
@@ -186,14 +183,13 @@ export function SessionPanels({
             ★ {stars}
             <small>Stars</small>
           </span>
-          {stepTotal > 0 ? (
+          {session?.items ? (
             <span>
-              Step {step} of {stepTotal}
-              <small>This topic</small>
+              {session.items.core_shown} of {session.items.core_total}
+              <small>Outcomes</small>
             </span>
           ) : null}
         </div>
-        {blocks.length ? <BlockDots blocks={blocks} step={step} /> : null}
       </article>
       )}
       <article className="session-card" aria-label="Tutor for the next reply">
@@ -405,12 +401,3 @@ function Segments({
   );
 }
 
-function BlockDots({ blocks, step }: { blocks: KcBlockProgress[]; step: number }) {
-  return (
-    <span className="learn-dots" aria-label={`Step ${Math.min(step, blocks.length)} of ${blocks.length}`}>
-      {blocks.map((item) => (
-        <i key={item.id} className={`is-${item.status}`} />
-      ))}
-    </span>
-  );
-}

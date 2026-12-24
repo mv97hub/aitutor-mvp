@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from "react";
 
 import { api } from "@/lib/api";
 import type { KcBlueprint, KcPipeline } from "@/lib/kc";
-import { addComponent, addUnit, editComponent, editOutcomes, editUnit, moveComponent, removeComponent, removeUnit } from "@/lib/kc-blueprint-edit";
+import { addComponent, addUnit, editComponent, editUnit, moveComponent, removeComponent, removeUnit } from "@/lib/kc-blueprint-edit";
 import { pipelineAction, stageRunner } from "@/lib/kc-pipeline";
 import { parentModelFailure, providerErrorKind } from "@/lib/kc-stage";
 import { specFromComponent } from "@/lib/kc-goals";
@@ -52,7 +52,6 @@ export function ParentOutline({
   courseId,
   model,
   editable,
-  goalsCourse = true,
   lessons = [],
   onBack,
   onDescribe,
@@ -63,7 +62,6 @@ export function ParentOutline({
   courseId: string;
   model: string | null;
   editable: boolean;
-  goalsCourse?: boolean;
   lessons?: OutlineLesson[];
   onBack: () => void;
   onDescribe: () => void;
@@ -409,22 +407,10 @@ export function ParentOutline({
 
       {draft ? (
         <div className="parent-outline-plan">
-          {goalsCourse ? (
-            <p className="learn-quiet">
-              Each lesson gets its own outcomes, key items, and Basic, Deeper, and Expert lines when the lessons are
-              built. You can edit those on Review. This step is the units and lesson titles.
-            </p>
-          ) : (
-            <label className="learn-field">
-              <span>By the end</span>
-              <textarea
-                rows={3}
-                value={(draft.outcomes ?? []).join("\n")}
-                disabled={blocked}
-                onChange={(event) => setDraft(editOutcomes(draft, event.target.value))}
-              />
-            </label>
-          )}
+          <p className="learn-quiet">
+            Each lesson gets its own outcomes, key items, and Basic, Deeper, and Expert lines when the lessons are
+            built. You can edit those on Review. This step is the units and lesson titles.
+          </p>
           {draft.units.map((unit, unitIndex) => (
             <section key={`${unitIndex}-${unit.components.map((item) => item.code).join(",")}`} className="parent-outline-unit">
               <div className="parent-outline-row">
@@ -473,7 +459,7 @@ export function ParentOutline({
                           onChange={(event) => setDraft(editComponent(draft, spot, { summary: event.target.value }))}
                         />
                       </label>
-                      {goalsCourse ? <LessonGoals lesson={lessonByTitle.get(item.title.trim().toLowerCase())} /> : null}
+                      <LessonGoals lesson={lessonByTitle.get(item.title.trim().toLowerCase())} />
                       <div className="parent-describe-actions">
                         <button
                           className="learn-btn"

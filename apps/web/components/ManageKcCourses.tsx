@@ -81,35 +81,31 @@ export function ManageKcCourses() {
               <span className="studio-code">{selected.code}</span>
               {selected.title}
             </p>
-            {selected.lesson_format === "items" ? (
-              <label>
-                Steering mode
-                <select
-                  aria-label="Steering mode"
-                  value={selected.steering_mode || "tutor_proposes"}
-                  disabled={busy}
-                  onChange={(event) => {
-                    const mode = event.target.value;
-                    setBusy(true);
-                    setError(null);
-                    void api<KcCourse>(`/kc/courses/${selected.id}/steering`, {
-                      method: "PUT",
-                      body: JSON.stringify({ steering_mode: mode }),
-                    })
-                      .then(() => refresh(selected.id))
-                      .catch((err: unknown) => setError(err instanceof Error ? err.message : "The steering mode did not save."))
-                      .finally(() => setBusy(false));
-                  }}
-                >
-                  <option value="tutor_proposes">Tutor grades, code checks (one model call a turn)</option>
-                  <option value="free_chat_scored" disabled>
-                    Free chat, scored by a second model (not built yet)
-                  </option>
-                </select>
-              </label>
-            ) : (
-              <p>Block lessons do not use a steering mode.</p>
-            )}
+            <label>
+              Steering mode
+              <select
+                aria-label="Steering mode"
+                value={selected.steering_mode || "tutor_proposes"}
+                disabled={busy}
+                onChange={(event) => {
+                  const mode = event.target.value;
+                  setBusy(true);
+                  setError(null);
+                  void api<KcCourse>(`/kc/courses/${selected.id}/steering`, {
+                    method: "PUT",
+                    body: JSON.stringify({ steering_mode: mode }),
+                  })
+                    .then(() => refresh(selected.id))
+                    .catch((err: unknown) => setError(err instanceof Error ? err.message : "The steering mode did not save."))
+                    .finally(() => setBusy(false));
+                }}
+              >
+                <option value="tutor_proposes">Tutor grades, code checks (one model call a turn)</option>
+                <option value="free_chat_scored" disabled>
+                  Free chat, scored by a second model (not built yet)
+                </option>
+              </select>
+            </label>
             <button
               type="button"
               className="danger"

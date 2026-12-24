@@ -2064,15 +2064,15 @@ def _filled_justification(
         return stored
     if mastery == "known":
         if passed_b > 0:
-            return f"Known — all {passed_b} counting block(s) passed without requiring a reveal."
-        return "Known — every counting block in this component passed."
+            return f"Known — all {passed_b} outcome(s) shown without help."
+        return "Known — every outcome in this lesson was shown."
     if mastery == "fragile":
         if revealed_b > 0:
-            return f"Fragile — {revealed_b} block(s) required a reveal after max retries."
-        return "Fragile — a counting block was revealed during practice."
+            return f"Fragile — {revealed_b} outcome(s) were shown with help."
+        return "Fragile — an outcome was shown with help."
     if status == "in_progress":
-        return f"In progress — {done} of {total} block(s) completed so far."
-    return f"Not started — {total} block(s) queued in this component."
+        return f"In progress — {done} of {total} outcome(s) shown so far."
+    return f"Not started — {total} outcome(s) in this lesson."
 
 
 def _summary_unit(
@@ -3071,20 +3071,20 @@ def progress(db: Session, goal: KcGoal, student: Student) -> dict:
         if not just_val:
             if mastery == "known":
                 just_val = (
-                    f"Known — all {passed_b} counting block(s) passed without requiring a reveal."
+                    f"Known — all {passed_b} outcome(s) shown without help."
                     if passed_b > 0
-                    else "Known — every counting block in this component passed."
+                    else "Known — every outcome in this lesson was shown."
                 )
             elif mastery == "fragile":
                 just_val = (
-                    f"Fragile — {revealed_b} block(s) required a reveal after max retries."
+                    f"Fragile — {revealed_b} outcome(s) were shown with help."
                     if revealed_b > 0
-                    else "Fragile — a counting block was revealed during practice."
+                    else "Fragile — an outcome was shown with help."
                 )
             elif status == "in_progress":
-                just_val = f"In progress — {done} of {total} block(s) completed so far."
+                just_val = f"In progress — {done} of {total} outcome(s) shown so far."
             else:
-                just_val = f"Not started — {total} block(s) queued in this component."
+                just_val = f"Not started — {total} outcome(s) in this lesson."
 
         p_known_val = (
             round(max(float(state.stability or 0.0), 0.95), 2)
@@ -3756,7 +3756,35 @@ def loop_result_label(facts: dict) -> str:
     return ", ".join(parts)
 
 
+def _goals_session(db: Session, session: KcSession) -> KcSession:
+    """A stored block session keeps its chat and continues as a goals lesson."""
+    from sqlalchemy.orm.attributes import flag_modified
+
+    from app.block_to_goals import ensure_goals_course
+    from app.item_loop import new_item_state, session_spec
+    from app.item_memory import priority_overrides
+    from app.models import KcGoal, KcNode, Student
+
+    goal = db.get(KcGoal, session.goal_id)
+    if goal is not None:
+        goal = ensure_goals_course(db, goal)
+    if str(session.recipe or "") == "item_walk":
+        return session
+    node = db.get(KcNode, session.kc_id)
+    student = db.get(Student, session.student_id)
+    spec = node.learning_spec if node is not None and isinstance(node.learning_spec, dict) else {}
+    overrides = priority_overrides(db, student, goal, node) if student is not None and goal is not None and node is not None else {}
+    session.recipe = "item_walk"
+    session.item_state = new_item_state(spec, overrides)
+    flag_modified(session, "item_state")
+    if node is not None:
+        session_spec(session, node, persist=True)
+    db.flush()
+    return session
+
+
 def session_out(db: Session, session: KcSession) -> dict:
+    session = _goals_session(db, session)
     if session.recipe == "item_walk":
         from app.item_loop import item_session_out
 

@@ -82,6 +82,12 @@ def test_a_stored_block_course_converts_on_read_and_keeps_chat() -> None:
     finally:
         db.close()
 
+    held = client.get(f"/kc/tutor/sessions/{session_id}")
+    assert held.status_code == 200, held.text
+    held_body = held.json()
+    assert held_body["recipe"] == "item_walk"
+    assert any(message.get("content") == "Welcome to angle sum." for message in held_body["messages"])
+
     opened = client.get(f"/kc/courses/{course_id}")
     assert opened.status_code == 200, opened.text
     body = opened.json()

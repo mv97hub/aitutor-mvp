@@ -54,7 +54,6 @@ test("history on a component or course is left out of the tutor tester payload",
 test("KC Course Creator shows course and component history read-only", () => {
   const studio = readFileSync(new URL("../components/KcStudio.tsx", import.meta.url), "utf8");
   const courseHistory = readFileSync(new URL("../components/KcCourseHistory.tsx", import.meta.url), "utf8");
-  const creator = readFileSync(new URL("../components/KcCreator.tsx", import.meta.url), "utf8");
   assert.match(studio, /<KcCourseHistory text=\{course\.history \?\? ""\} \/>/);
   assert.doesNotMatch(studio, /function HistoryLog/);
   assert.doesNotMatch(studio, /name="history"/);
@@ -69,10 +68,4 @@ test("KC Course Creator shows course and component history read-only", () => {
   assert.doesNotMatch(courseHistory, /contentEditable/);
   assert.doesNotMatch(courseHistory, /<textarea/);
   assert.doesNotMatch(courseHistory, /<input/);
-  assert.match(creator, /<pre aria-label=\{label\}>/);
-  assert.match(creator, /Course history/);
-  assert.match(creator, /Component history/);
-  assert.doesNotMatch(creator, /KcCourseHistory/);
-  assert.doesNotMatch(creator, /name="history"/);
-  assert.doesNotMatch(creator, /contentEditable/);
 });

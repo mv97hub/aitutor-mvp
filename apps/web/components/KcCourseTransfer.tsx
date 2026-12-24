@@ -174,7 +174,7 @@ export function KcCourseTransfer({
                   aria-label="Lesson notes"
                   rows={2}
                   value={notes}
-                  placeholder="Each lesson has outcomes and key items. Do not write a block list."
+                  placeholder="Each lesson has outcomes and key items."
                   onChange={(event) => setNotes(event.target.value)}
                 />
               </label>
@@ -226,14 +226,15 @@ export function KcCourseTransfer({
               {preview ? (
                 <div aria-label="Import preview">
                   <p>
-                    {preview.component_count} components, {preview.block_count} blocks
+                    {preview.component_count} lessons
                     {preview.standards.length ? `, ${preview.standards.length} statements` : ""}.
+                    {preview.block_count ? " This file still lists blocks. Import converts them to learning goals." : ""}
                     {preview.partial ? " This file is one unit and will merge." : ""}
                   </p>
                   <ul>
                     {preview.units.map((unit) => (
                       <li key={unit.title}>
-                        {unit.title}: {unit.components} components, {unit.blocks} blocks
+                        {unit.title}: {unit.components} lessons
                       </li>
                     ))}
                   </ul>

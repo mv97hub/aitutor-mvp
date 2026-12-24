@@ -5,7 +5,6 @@ import { useEffect, useRef, useState, type FormEvent } from "react";
 import { KcBanner } from "@/components/KcBanner";
 import { KcDebugPanel } from "@/components/KcDebugPanel";
 import { LearnTutorAvatar } from "@/components/learn/art/KinderCharacters";
-import { KcLesson } from "@/components/learn/KcLesson";
 import { type ReachLevelRequest } from "@/components/learn/items/GoalsPanel";
 import { GoalsSessionRail } from "@/components/learn/items/GoalsSessionRail";
 import { GoalsStrip } from "@/components/learn/items/GoalsStrip";
@@ -16,7 +15,7 @@ import { UnitGuidebookDrawer } from "@/components/learn/path/UnitGuidebookDrawer
 import { SessionPanels } from "@/components/learn/SessionPanels";
 import { TutorAvatar } from "@/components/TutorAvatar";
 import { api } from "@/lib/api";
-import type { KcBlockProgress, KcDebugVariable, KcProgress, KcTutorCourse, KcTutorSession } from "@/lib/kc";
+import type { KcDebugVariable, KcProgress, KcTutorCourse, KcTutorSession } from "@/lib/kc";
 import { courseHeaderCounts, finishDepthHint } from "@/lib/kc-items";
 import type { KcDebugTurn } from "@/lib/kc-debug";
 import {
@@ -36,7 +35,7 @@ import {
 } from "@/lib/kc-layer-fields";
 import { KC_MODEL_OPTIONS, explicitKcModel, kcModel, type KcModel } from "@/lib/kc-models";
 import { tutorPath } from "@/lib/kc-tutor-path";
-import { firstUnfinishedTopic, friendlyStrength, learnCoursePath, learnStagePath, stageBarPercent, topicStars } from "@/lib/learn";
+import { learnCoursePath, learnStagePath, stageBarPercent } from "@/lib/learn";
 import type { Student, TutorProfile } from "@/lib/types";
 import { useRouter } from "next/navigation";
 
@@ -523,10 +522,6 @@ export function KcTutor({
   const components = (liveProgress ?? progress)?.ring ?? [];
   const openKc = session?.kc_id || kcId;
   const jumpValue = components.some((item) => item.id === openKc) ? openKc : "";
-  const topics = ((liveProgress ?? progress)?.units ?? []).filter((unit) => !unit.patch);
-  const topicIndex = topics.findIndex((unit) => unit.id === (session?.kc_id || openKc));
-  const nextTopic = firstUnfinishedTopic(topics, session?.kc_id || openKc);
-  const currentTopic = topicIndex >= 0 ? topics[topicIndex] : null;
   const homeHref = `/learn/${studentId}`;
 
   function openLearnTopic(nextKc: string) {
@@ -783,9 +778,8 @@ export function KcTutor({
         ) : null}
         {session && !learnMode ? (
           <header className="ds-header">
-            <BlockProgressBanner session={session} />
             <p className="kc-step">
-              {session.title} · {session.recipe} · {session.step_label}
+              {session.title} · {session.items ? `${session.items.core_shown} of ${session.items.core_total} outcomes` : "Topic Goals"}
               {session.status === "completed" ? ` · score ${session.score ?? 0}` : ""}
             </p>
           </header>
@@ -808,31 +802,20 @@ export function KcTutor({
             />
           <div>
             <strong>{session.title}</strong>
-            {session.recipe === "item_walk" ? (
-              <span>
-                {session.items ? `${session.items.core_shown} of ${session.items.core_total} outcomes` : "Topic Goals"}
-                {session.items
-                  ? (() => {
-                      const hint = finishDepthHint(
-                        session.items.goals,
-                        session.items.finish_depth,
-                        session.items.core_shown,
-                        session.items.core_total,
-                      );
-                      return hint ? ` · ${hint}` : "";
-                    })()
-                  : ""}
-              </span>
-            ) : (
             <span>
-              Step {Math.min((session.active_block_index ?? session.step) + 1, session.total_blocks || 1)} of{" "}
-              {session.total_blocks || 1}
-              {session.active_substep_label ? ` · ${session.active_substep_label}` : ""}
-              {typeof session.requirements_total === "number" && session.requirements_total > 0
-                ? ` (${session.requirements_done ?? 0}/${session.requirements_total} checks)`
+              {session.items ? `${session.items.core_shown} of ${session.items.core_total} outcomes` : "Topic Goals"}
+              {session.items
+                ? (() => {
+                    const hint = finishDepthHint(
+                      session.items.goals,
+                      session.items.finish_depth,
+                      session.items.core_shown,
+                      session.items.core_total,
+                    );
+                    return hint ? ` · ${hint}` : "";
+                  })()
                 : ""}
             </span>
-            )}
             <span
               className="learn-step-bar"
               role="progressbar"
@@ -852,7 +835,7 @@ export function KcTutor({
             <p>{error || (learnMode ? "This course is opening." : "A card opens one component.")}</p>
           </div>
         ) : null}
-        {session?.recipe === "item_walk" ? (
+        {session ? (
           <ItemLesson
             key={session.id}
             session={session}
@@ -863,23 +846,6 @@ export function KcTutor({
             onReachLevelHandled={() => setReachLevel(null)}
             learnMode={learnMode}
             voiceSuspended={feedbackOpen}
-          />
-        ) : session ? (
-          <KcLesson
-            key={session.id}
-            session={session}
-            model={activeModel}
-            activeTutor={activeTutor}
-            learnMode={learnMode}
-            onActivity={setMood}
-            onReplyInFlight={learnMode ? setReplyInFlight : undefined}
-            nextTopic={nextTopic ? { id: nextTopic.id, title: nextTopic.title } : null}
-            homeHref={homeHref}
-            topicCompleteStars={currentTopic ? topicStars(currentTopic) : 0}
-            topicStrength={friendlyStrength(currentTopic?.what_was_strong)}
-            onOpenTopic={openLearnTopic}
-            courseDone={Boolean(progress?.course_complete) && session.status === "completed" && !nextTopic}
-            coursePathHref={coursePathHref || (learnMode ? `/learn/${studentId}/course/${courseId}` : undefined)}
           />
         ) : null}
       </section>
@@ -957,52 +923,6 @@ export function KcTutor({
       ) : null}
     </main>
   );
-}
-
-function BlockProgressBanner({ session }: { session: KcTutorSession }) {
-  if (typeof session.total_blocks !== "number") return null;
-  const total = session.total_blocks;
-  const completed = session.completed_blocks ?? 0;
-  const pct = Math.max(0, Math.min(100, session.completion_pct ?? 0));
-  const active = session.block_progress?.find((item) => item.status === "active");
-  const index = session.active_block_index ?? active?.index ?? session.step;
-  const typeLabel = active?.type_label ?? "";
-  return (
-    <div className="kc-block-progress" aria-label="Component block progress">
-      <p>
-        {completed} / {total} Blocks Complete · {pct}%
-      </p>
-      {total > 0 && typeLabel ? (
-        <p>
-          Block {index + 1} of {total}: {typeLabel}
-          {session.active_substep_label ? <span className="kc-substep">{session.active_substep_label}</span> : null}
-        </p>
-      ) : null}
-      <div className="kc-block-bar" role="progressbar" aria-valuenow={pct} aria-valuemin={0} aria-valuemax={100} aria-label="Blocks complete">
-        <span style={{ width: `${pct}%` }} />
-      </div>
-      {session.block_progress?.length ? (
-        <ol className="kc-block-pills">
-          {session.block_progress.map((item, position) => (
-            <li key={item.id || position} className={`is-${item.status}`} title={pillTitle(item)}>
-              <strong>{(item.index ?? position) + 1}</strong>
-              <span>{item.type_label}</span>
-            </li>
-          ))}
-        </ol>
-      ) : null}
-    </div>
-  );
-}
-
-function pillTitle(item: KcBlockProgress): string {
-  if (item.status === "upcoming") return "Upcoming";
-  if (item.status === "active") {
-    const attempts = item.attempts ? `${item.attempts} ${item.attempts === 1 ? "attempt" : "attempts"}` : "";
-    return ["Active", item.outcome, attempts].filter(Boolean).join(" · ");
-  }
-  const attempts = item.attempts ? `${item.attempts} ${item.attempts === 1 ? "attempt" : "attempts"}` : "";
-  return [item.outcome || "Completed", attempts].filter(Boolean).join(" · ");
 }
 
 function InterestTagChips({

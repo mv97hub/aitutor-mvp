@@ -172,7 +172,7 @@ export function KcStructureList({
                 >
                   <strong>{patch.title}</strong>
                   {patch.description ? <p className="kc-brief">{patch.description}</p> : null}
-                  <span>{patch.blocks?.length ? blockSummary(patch.blocks) : "No blocks yet"}</span>
+                  <span>Learning goals</span>
                   <em>Not a target</em>
                 </a>
               </li>
