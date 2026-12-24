@@ -34,7 +34,7 @@ test("creator pages omit learner links and name the topic creator", () => {
   assert.match(creator, /learnerNav=\{false\}/);
   assert.match(studio, /CreatorDebugButton/);
   assert.match(creator, /CreatorDebugButton/);
-  assert.match(creator, /name="KC Topic Creator"/);
+  assert.match(creator, /KC Topic Creator/);
   assert.match(page, /title: "KC Topic Creator · AI Tutor"/);
   assert.doesNotMatch(creator, /name="KC Creator"/);
 });

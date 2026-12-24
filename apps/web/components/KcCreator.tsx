@@ -7,6 +7,9 @@ import { CreatorDebugButton, CreatorDebugShell } from "@/components/CreatorDebug
 import { KcBanner } from "@/components/KcBanner";
 import { KcBlockCanvas, KcBlockScope } from "@/components/KcBlockCanvas";
 import { KcCreatorComposer } from "@/components/KcComposer";
+import { KcMobileCreatorChrome } from "@/components/KcMobileCreatorChrome";
+import { KcMobileFold } from "@/components/KcMobileFold";
+import { KcSurfaceField } from "@/components/KcSurfaceField";
 import { markKcComplete, markKcCourseReady, pushKcComponent, saveKcComponent } from "@/lib/kc-actions";
 import { blockSummary, scopeFromCourse } from "@/lib/kc-blocks";
 import {
@@ -29,6 +32,7 @@ import {
 } from "@/lib/kc-fast-create";
 import { creatorBubbleText } from "@/lib/kc-draft-text";
 import { creatorPushPayload } from "@/lib/kc-creator-push";
+import { creatorPageHref, creatorRoot, studioHref, type CreatorSurface } from "@/lib/kc-creator-surface";
 import { kcModel } from "@/lib/kc-models";
 import type { PromptTurn } from "@/lib/kc-prompt-log";
 
@@ -52,6 +56,7 @@ export function KcCreator({
   error,
   promptScope,
   promptTurn,
+  surface = "desktop",
 }: {
   courses: KcCourse[];
   course: KcCourse | null;
@@ -61,7 +66,9 @@ export function KcCreator({
   error: string | null;
   promptScope: string;
   promptTurn: PromptTurn | null;
+  surface?: CreatorSurface;
 }) {
+  const mobile = surface === "mobile";
   const router = useRouter();
   const rows = course ? [...course.components, ...course.patches] : [];
   const [record, setRecord] = useState<FastRecord | null>(null);
@@ -111,7 +118,7 @@ export function KcCreator({
       if (acted.has(key)) return true;
       try {
         if (action.type === "open") {
-          const href = creatorHref(action.courseId, action.componentId, action.model);
+          const href = creatorHref(action.courseId, action.componentId, action.model, creatorRoot(surface));
           const here = `${window.location.pathname}${window.location.search}`;
           if (here === href && error) {
             const stopped = { ...committed, active: false };
@@ -174,25 +181,92 @@ export function KcCreator({
   function openCourse(id: string) {
     const next = courses.find((item) => item.id === id);
     const first = next?.components[0] ?? next?.patches[0];
-    const params = new URLSearchParams();
-    params.set("course", id);
-    if (first) params.set("kc", first.id);
-    if (model) params.set("model", model);
-    router.push(`/kc-creator?${params.toString()}`);
+      router.push(creatorPageHref(surface, { course: id, kc: first?.id, model: model || undefined }));
   }
+
+  const componentList = (
+    <>
+      {courses.length === 0 ? (
+        <p className="ds-quiet">No courses yet</p>
+      ) : (
+        <label className="kc-course-pick">
+          Course
+          <select
+            aria-label="Course"
+            value={course?.id ?? ""}
+            onChange={(event) => {
+              if (event.target.value) openCourse(event.target.value);
+            }}
+          >
+            {course ? null : <option value="">Choose a course</option>}
+            {courses.map((item) => (
+              <option key={item.id} value={item.id}>
+                {item.title}
+              </option>
+            ))}
+          </select>
+        </label>
+      )}
+      {course ? (
+        <ul className="kc-component-list" aria-label="Components">
+          {rows.length === 0 ? <li className="ds-quiet">No components yet</li> : null}
+          {course.components.map((item) => (
+            <li key={item.id}>
+              <a
+                className={`ds-row${component?.id === item.id ? " is-on" : ""}`}
+                href={creatorPageHref(surface, { course: course.id, kc: item.id, model })}
+              >
+                <strong>{item.title}</strong>
+                <small>{item.blocks?.length ? blockSummary(item.blocks) : "No blocks yet"}</small>
+              </a>
+            </li>
+          ))}
+          {course.patches.map((item) => (
+            <li key={item.id}>
+              <a
+                className={`ds-row${component?.id === item.id ? " is-on" : ""}`}
+                href={creatorPageHref(surface, { course: course.id, kc: item.id, model })}
+              >
+                <strong>{item.title}</strong>
+                <small>Not a target</small>
+              </a>
+            </li>
+          ))}
+        </ul>
+      ) : (
+        <p className="ds-quiet">Choose a course, then a component.</p>
+      )}
+    </>
+  );
 
   if (course?.lesson_format === "items") {
     return (
-      <main className="ds-shell studio-shell">
+      <main className={`ds-shell studio-shell${mobile ? " kc-mobile-creator" : ""}`}>
+        {mobile ? (
+          <KcMobileCreatorChrome
+            kind="creator"
+            surface={surface}
+            courseId={course.id}
+            courseTitle={course.title}
+            courses={courses}
+            coursesPanel={componentList}
+          />
+        ) : null}
         <p>This lesson uses learning goals. Edit it in the KC Course Creator.</p>
-        <a href={`/kc-studio?course=${course.id}`}>KC Course Creator</a>
+        <a href={studioHref(surface, { course: course.id })}>
+          {mobile ? "Mobile course creator" : "KC Course Creator"}
+        </a>
       </main>
     );
   }
 
   return (
-    <CreatorDebugShell className="ds-shell studio-shell kc-screen kc-creator" scope={promptScope} turn={promptTurn}>
-      <KcBanner name="KC Topic Creator" learnerNav={false}>
+    <CreatorDebugShell
+      className={`ds-shell studio-shell kc-screen kc-creator${mobile ? " kc-mobile-creator" : ""}`}
+      scope={promptScope}
+      turn={promptTurn}
+    >
+      <KcBanner name={mobile ? "Mobile topic creator" : "KC Topic Creator"} learnerNav={false}>
         <div className="kc-fast">
           {course ? (
             course.ready ? (
@@ -204,6 +278,7 @@ export function KcCreator({
                 <input type="hidden" name="course_id" value={course.id} />
                 <input type="hidden" name="node_id" value={component?.id ?? ""} />
                 <input type="hidden" name="model" value={model} />
+                <KcSurfaceField surface={surface} />
                 <button className="button" type="submit">
                   Mark whole course ready
                 </button>
@@ -221,6 +296,7 @@ export function KcCreator({
               nodeId={component?.id ?? ""}
               model={model}
               allowed={course.allowed_block_types}
+              mobile={mobile}
             />
           ) : null}
           <button className="button" type="button" onClick={startFastCreate} disabled={!course || Boolean(record?.active)}>
@@ -229,58 +305,18 @@ export function KcCreator({
           <CreatorDebugButton />
         </div>
       </KcBanner>
-      <aside className="ds-side">
-        {courses.length === 0 ? (
-          <p className="ds-quiet">No courses yet</p>
-        ) : (
-          <label className="kc-course-pick">
-            Course
-            <select
-              aria-label="Course"
-              value={course?.id ?? ""}
-              onChange={(event) => {
-                if (event.target.value) openCourse(event.target.value);
-              }}
-            >
-              {course ? null : <option value="">Choose a course</option>}
-              {courses.map((item) => (
-                <option key={item.id} value={item.id}>
-                  {item.title}
-                </option>
-              ))}
-            </select>
-          </label>
-        )}
-        {course ? (
-          <ul className="kc-component-list" aria-label="Components">
-            {rows.length === 0 ? <li className="ds-quiet">No components yet</li> : null}
-            {course.components.map((item) => (
-              <li key={item.id}>
-                <a
-                  className={`ds-row${component?.id === item.id ? " is-on" : ""}`}
-                  href={`/kc-creator?course=${course.id}&kc=${item.id}&model=${encodeURIComponent(model)}`}
-                >
-                  <strong>{item.title}</strong>
-                  <small>{item.blocks?.length ? blockSummary(item.blocks) : "No blocks yet"}</small>
-                </a>
-              </li>
-            ))}
-            {course.patches.map((item) => (
-              <li key={item.id}>
-                <a
-                  className={`ds-row${component?.id === item.id ? " is-on" : ""}`}
-                  href={`/kc-creator?course=${course.id}&kc=${item.id}&model=${encodeURIComponent(model)}`}
-                >
-                  <strong>{item.title}</strong>
-                  <small>Not a target</small>
-                </a>
-              </li>
-            ))}
-          </ul>
-        ) : (
-          <p className="ds-quiet">Choose a course, then a component.</p>
-        )}
-      </aside>
+      {mobile ? (
+        <KcMobileCreatorChrome
+          kind="creator"
+          surface={surface}
+          courseId={course?.id ?? null}
+          courseTitle={component?.title ?? course?.title ?? null}
+          courses={courses}
+          coursesPanel={componentList}
+          showChat={Boolean(course && component)}
+        />
+      ) : null}
+      <aside className="ds-side">{componentList}</aside>
       <section className="studio-stage kc-creator-stage">
         {notice ? (
           <div className="banner" role="alert">
@@ -297,6 +333,7 @@ export function KcCreator({
                 component={component}
                 model={model}
                 completeRef={completeRef}
+                surface={surface}
               />
             ) : null}
           </div>
@@ -308,6 +345,7 @@ export function KcCreator({
               model={model}
               draftFormRef={draftFormRef}
               pushFormRef={pushFormRef}
+              surface={surface}
             />
           </div>
         </div>
@@ -323,6 +361,7 @@ function CreatorChat({
   model,
   draftFormRef,
   pushFormRef,
+  surface = "desktop",
 }: {
   course: KcCourse | null;
   component: KcComponent | null;
@@ -330,6 +369,7 @@ function CreatorChat({
   model: string;
   draftFormRef: RefObject<HTMLFormElement | null>;
   pushFormRef: RefObject<HTMLFormElement | null>;
+  surface?: CreatorSurface;
 }) {
   if (!course || !component || !thread) {
     return <p className="ds-quiet">Open a component before asking for a draft.</p>;
@@ -363,6 +403,7 @@ function CreatorChat({
           <input type="hidden" name="course_id" value={course.id} />
           <input type="hidden" name="node_id" value={component.id} />
           <input type="hidden" name="model" value={model} />
+          <KcSurfaceField surface={surface} />
           <input
             type="hidden"
             name="payload"
@@ -379,6 +420,7 @@ function CreatorChat({
         model={model}
         formRef={draftFormRef}
         allowedBlockTypes={scopeFromCourse(course.allowed_block_types)}
+        surface={surface}
       />
     </>
   );
@@ -401,12 +443,15 @@ function ComponentEditor({
   component,
   model,
   completeRef,
+  surface = "desktop",
 }: {
   course: KcCourse;
   component: KcComponent;
   model: string;
   completeRef: RefObject<HTMLButtonElement | null>;
+  surface?: CreatorSurface;
 }) {
+  const mobile = surface === "mobile";
   const codes = [...course.components, ...course.patches]
     .map((item) => item.code)
     .filter((code) => code !== component.code);
@@ -420,7 +465,9 @@ function ComponentEditor({
       <input type="hidden" name="course_id" value={course.id} />
       <input type="hidden" name="node_id" value={component.id} />
       <input type="hidden" name="model" value={model} />
+      <KcSurfaceField surface={surface} />
       <h2>Component</h2>
+      <KcMobileFold mobile={mobile} title="Description, title, and outline" defaultOpen>
       <label title={TIPS.description}>
         Description
         <textarea
@@ -447,11 +494,15 @@ function ComponentEditor({
           rows={3}
         />
       </label>
+      </KcMobileFold>
       {/* Remount when Push draft replaces the saved blocks. Edits stay until that list changes. */}
+      <KcMobileFold mobile={mobile} title="Blocks" defaultOpen>
       <KcBlockCanvas
         key={`${component.id}:${JSON.stringify(component.blocks ?? [])}`}
         initial={component.blocks ?? []}
       />
+      </KcMobileFold>
+      <KcMobileFold mobile={mobile} title="Core truth and rubric">
       <label title={TIPS.core_truth}>
         Core truth
         <textarea
@@ -472,6 +523,8 @@ function ComponentEditor({
           </ul>
         </fieldset>
       ) : null}
+      </KcMobileFold>
+      <KcMobileFold mobile={mobile} title="Misconceptions">
       <fieldset>
         <legend>Misconceptions</legend>
         {misconceptions.map((item, index) => (
@@ -494,6 +547,8 @@ function ComponentEditor({
           </div>
         ))}
       </fieldset>
+      </KcMobileFold>
+      <KcMobileFold mobile={mobile} title="Prerequisites">
       <fieldset>
         <legend>Prerequisite of this component</legend>
         {codes.map((code) => (
@@ -509,6 +564,8 @@ function ComponentEditor({
           </label>
         ))}
       </fieldset>
+      </KcMobileFold>
+      <KcMobileFold mobile={mobile} title="Encompasses">
       <fieldset>
         <legend>Encompasses, stability bump</legend>
         {codes.map((code) => (
@@ -524,6 +581,7 @@ function ComponentEditor({
           </label>
         ))}
       </fieldset>
+      </KcMobileFold>
       <datalist id="kc-codes">
         {codes.map((code) => (
           <option key={code} value={code} />
@@ -545,8 +603,12 @@ function ComponentEditor({
         </button>
       </div>
       </form>
-      <HistoryLog label="Component history" text={component.history ?? ""} />
-      <HistoryLog label="Course history" text={course.history ?? ""} />
+      <KcMobileFold mobile={mobile} title="Component history">
+        <HistoryLog label="Component history" text={component.history ?? ""} />
+      </KcMobileFold>
+      <KcMobileFold mobile={mobile} title="Course history">
+        <HistoryLog label="Course history" text={course.history ?? ""} />
+      </KcMobileFold>
     </>
   );
 }

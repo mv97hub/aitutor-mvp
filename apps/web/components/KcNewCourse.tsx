@@ -2,10 +2,12 @@
 
 import { useEffect, useState } from "react";
 
+import { KcSurfaceField } from "@/components/KcSurfaceField";
 import { createKcCourse } from "@/lib/kc-actions";
 import { AUDIENCES, KINDS } from "@/lib/kc";
+import type { CreatorSurface } from "@/lib/kc-creator-surface";
 
-export function KcNewCourse() {
+export function KcNewCourse({ surface = "desktop" }: { surface?: CreatorSurface }) {
   const [open, setOpen] = useState(false);
   const [kind, setKind] = useState("mastery");
 
@@ -52,6 +54,7 @@ export function KcNewCourse() {
               </button>
             </div>
             <form className="studio-new-form" action={createKcCourse}>
+              <KcSurfaceField surface={surface} />
               <label>
                 Name
                 <input aria-label="New course name" name="title" required autoFocus />

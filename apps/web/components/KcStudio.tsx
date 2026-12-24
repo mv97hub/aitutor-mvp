@@ -10,6 +10,8 @@ import { NetworkMap } from "@/components/KcNetwork";
 import { KcNewCourse } from "@/components/KcNewCourse";
 import { KcCourseChat } from "@/components/KcCourseChat";
 import { KcCourseTransfer } from "@/components/KcCourseTransfer";
+import { KcMobileCreatorChrome } from "@/components/KcMobileCreatorChrome";
+import { KcMobileFold } from "@/components/KcMobileFold";
 import { KcPipelinePanel } from "@/components/KcPipeline";
 import { KcGoalsDraft } from "@/components/KcGoalsDraft";
 import { KcGoalsEditor } from "@/components/KcGoalsEditor";
@@ -17,6 +19,7 @@ import { KcReadyProblems } from "@/components/KcReadyProblems";
 import type { GroupedReadyProblems } from "@/lib/kc-ready-problems";
 import { KcStructureList } from "@/components/KcStructureList";
 import { PASTE_OVERRIDE_NOTE, intakeCutNotes, pasteOverridesDepth, pastedCurriculumCount } from "@/lib/kc-curriculum";
+import { studioHref, type CreatorSurface } from "@/lib/kc-creator-surface";
 import type { KcCourse, KcNetwork, KcPipeline, KcStructure } from "@/lib/kc";
 import type { PromptTurn } from "@/lib/kc-prompt-log";
 
@@ -34,6 +37,7 @@ export function KcStudio({
   selectedLessonId = null,
   autoDraft = false,
   readyGroups = null,
+  surface = "desktop",
 }: {
   initialCourses: KcCourse[];
   initialCourse: KcCourse | null;
@@ -48,7 +52,9 @@ export function KcStudio({
   selectedLessonId?: string | null;
   autoDraft?: boolean;
   readyGroups?: GroupedReadyProblems | null;
+  surface?: CreatorSurface;
 }) {
+  const mobile = surface === "mobile";
   const course = initialCourse;
   const order = course?.components.map((item) => item.id) ?? [];
   const componentCount = initialStructure?.groups.reduce((sum, group) => sum + group.components.length, 0) ?? 0;
@@ -65,10 +71,15 @@ export function KcStudio({
       ? PASTE_OVERRIDE_NOTE
       : "";
   const cutNotes = course ? intakeCutNotes(course.intake) : [];
+  const courseHref = course ? studioHref(surface, { course: course.id }) : studioHref(surface);
 
   return (
-    <CreatorDebugShell className="ds-shell studio-shell kc-screen" scope={promptScope} turn={promptTurn}>
-      <KcBanner name="KC Course Creator" learnerNav={false}>
+    <CreatorDebugShell
+      className={`ds-shell studio-shell kc-screen${mobile ? " kc-mobile-creator" : ""}`}
+      scope={promptScope}
+      turn={promptTurn}
+    >
+      <KcBanner name={mobile ? "Mobile course creator" : "KC Course Creator"} learnerNav={false}>
         <div className="kc-fast">
           {course ? (
             <KcBlockScope
@@ -77,17 +88,32 @@ export function KcStudio({
               model={initialModel}
               allowed={course.allowed_block_types}
               surface="studio"
+              mobile={mobile}
             />
           ) : null}
           <CreatorDebugButton />
         </div>
       </KcBanner>
+      {mobile ? (
+        <KcMobileCreatorChrome
+          kind="studio"
+          surface={surface}
+          courseId={course?.id ?? null}
+          courseTitle={course?.title ?? null}
+          mode={mode}
+          courses={initialCourses}
+        />
+      ) : null}
       <aside className="ds-side">
         <Link href="/manage-kc-courses" className="studio-manage-link">
           Manage KC courses
         </Link>
-        <KcNewCourse />
-        <KcCourseList courses={initialCourses} activeId={course?.id ?? null} hrefBase="/kc-studio?course=" />
+        <KcNewCourse surface={surface} />
+        <KcCourseList
+          courses={initialCourses}
+          activeId={course?.id ?? null}
+          hrefBase={`${studioHref(surface)}?course=`}
+        />
       </aside>
       <section className="studio-stage kc-course-stage">
         {readyGroups ? <KcReadyProblems groups={readyGroups} /> : null}
@@ -103,73 +129,95 @@ export function KcStudio({
         ) : null}
         {course && initialPipeline ? (
           <>
-            <KcCourseSettings course={course} drafted={Boolean(initialPipeline.brief || initialPipeline.blueprint)} />
+            <KcMobileFold mobile={mobile} title="Course settings">
+              <KcCourseSettings
+                course={course}
+                drafted={Boolean(initialPipeline.brief || initialPipeline.blueprint)}
+                surface={surface}
+              />
+            </KcMobileFold>
             <div className="kc-modes" aria-label="Course creator">
-              <a href={`/kc-studio?course=${course.id}`} aria-current={mode === "chat" ? undefined : "page"}>
+              <a href={studioHref(surface, { course: course.id })} aria-current={mode === "chat" ? undefined : "page"}>
                 Wizard
               </a>
-              <a href={`/kc-studio?course=${course.id}&mode=chat`} aria-current={mode === "chat" ? "page" : undefined}>
+              <a
+                href={studioHref(surface, { course: course.id, mode: "chat" })}
+                aria-current={mode === "chat" ? "page" : undefined}
+              >
                 Chat
               </a>
               <KcCourseTransfer courseId={course.id} title={course.title} audience={course.audience} curriculum={syllabus} />
             </div>
             {course.lesson_format === "items" ? (
-              <KcGoalsDraft
-                course={course}
-                model={initialModel}
-                nodeId={selectedLessonId}
-                autoStart={autoDraft}
-              />
+              <KcMobileFold mobile={mobile} title="Lesson goals draft" defaultOpen>
+                <KcGoalsDraft
+                  course={course}
+                  model={initialModel}
+                  nodeId={selectedLessonId}
+                  autoStart={autoDraft}
+                  surface={surface}
+                />
+              </KcMobileFold>
             ) : null}
             {course.lesson_format === "items" && selectedLessonId ? (
-              <KcGoalsEditor
-                key={selectedLessonId}
-                course={course}
-                component={
-                  course.components.find((item) => item.id === selectedLessonId) ??
-                  course.patches.find((item) => item.id === selectedLessonId) ??
-                  course.components[0]
-                }
-              />
+              <KcMobileFold mobile={mobile} title="Lesson goals" defaultOpen>
+                <KcGoalsEditor
+                  key={selectedLessonId}
+                  course={course}
+                  component={
+                    course.components.find((item) => item.id === selectedLessonId) ??
+                    course.patches.find((item) => item.id === selectedLessonId) ??
+                    course.components[0]
+                  }
+                />
+              </KcMobileFold>
             ) : null}
             <div className="studio-columns">
               <div className="studio-tree" aria-label="Course structure">
-                <KcStructureList
-                  courseId={course.id}
-                  structure={initialStructure}
-                  patches={course.patches}
-                  order={order}
-                  mode={mode}
-                  lessonFormat={course.lesson_format}
-                />
+                <KcMobileFold mobile={mobile} title="Course structure" defaultOpen>
+                  <KcStructureList
+                    courseId={course.id}
+                    structure={initialStructure}
+                    patches={course.patches}
+                    order={order}
+                    mode={mode}
+                    lessonFormat={course.lesson_format}
+                    surface={surface}
+                  />
+                </KcMobileFold>
               </div>
               <div className="studio-chat">
                 <div className="ds-scroll">
                   <div className="ds-column">
-                    {mode === "chat" ? (
-                      <KcCourseChat key={course.id} courseId={course.id} model={initialModel} pipeline={initialPipeline} />
-                    ) : (
-                      <KcPipelinePanel
-                        key={course.id}
-                        courseId={course.id}
-                        model={initialModel}
-                        pipeline={initialPipeline}
-                        componentCount={componentCount}
-                        pasteNote={pasteNote}
-                        cutNotes={cutNotes}
-                        lessonFormat={course.lesson_format === "blocks" ? "blocks" : "items"}
-                      />
-                    )}
+                    <KcMobileFold mobile={mobile} title={mode === "chat" ? "Course chat" : "Wizard"} defaultOpen>
+                      {mode === "chat" ? (
+                        <KcCourseChat key={course.id} courseId={course.id} model={initialModel} pipeline={initialPipeline} />
+                      ) : (
+                        <KcPipelinePanel
+                          key={course.id}
+                          courseId={course.id}
+                          model={initialModel}
+                          pipeline={initialPipeline}
+                          componentCount={componentCount}
+                          pasteNote={pasteNote}
+                          cutNotes={cutNotes}
+                          lessonFormat={course.lesson_format === "blocks" ? "blocks" : "items"}
+                          surface={surface}
+                        />
+                      )}
+                    </KcMobileFold>
                   </div>
                 </div>
               </div>
             </div>
-            <KcCourseHistory text={course.history ?? ""} />
+            <KcMobileFold mobile={mobile} title="Course history">
+              <KcCourseHistory text={course.history ?? ""} />
+            </KcMobileFold>
           </>
         ) : null}
       </section>
       {initialNetwork && course ? (
-        <NetworkModal title={course.title} network={initialNetwork} closeHref={`/kc-studio?course=${course.id}`} />
+        <NetworkModal title={course.title} network={initialNetwork} closeHref={courseHref} />
       ) : null}
     </CreatorDebugShell>
   );

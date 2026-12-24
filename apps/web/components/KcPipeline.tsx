@@ -5,8 +5,10 @@ import { useEffect, useRef, useState } from "react";
 import { useCreatorDebug } from "@/components/CreatorDebug";
 import { KcBlueprintEditor } from "@/components/KcBlueprintEditor";
 import { KcCoverageMatrix } from "@/components/KcCoverageMatrix";
+import { KcSurfaceField } from "@/components/KcSurfaceField";
 import { pushKcDraft } from "@/lib/kc-actions";
 import type { KcBlueprint, KcPipeline } from "@/lib/kc";
+import { studioHref, type CreatorSurface } from "@/lib/kc-creator-surface";
 import { KC_MODEL_OPTIONS, kcModel } from "@/lib/kc-models";
 import { pipelineAction, requestOf, runPipeline, stageRunner, workingText } from "@/lib/kc-pipeline";
 import { promptTurnId } from "@/lib/kc-prompt-log";
@@ -40,6 +42,7 @@ export function KcPipelinePanel({
   pasteNote = "",
   cutNotes = [],
   lessonFormat = "blocks",
+  surface = "desktop",
 }: {
   courseId: string;
   model: string;
@@ -48,6 +51,7 @@ export function KcPipelinePanel({
   pasteNote?: string;
   cutNotes?: string[];
   lessonFormat?: "blocks" | "items";
+  surface?: CreatorSurface;
 }) {
   const [state, setState] = useState(pipeline);
   const [modelId, setModelId] = useState(kcModel(model));
@@ -151,7 +155,7 @@ export function KcPipelinePanel({
     try {
       setState(await pipelineAction(courseId, "reset", { components: clearComponents }));
       setProgress("");
-      if (clearComponents) window.location.assign(`/kc-studio?course=${courseId}`);
+      if (clearComponents) window.location.assign(studioHref(surface, { course: courseId }));
     } catch (err) {
       setError(err instanceof Error ? err.message : "The draft did not reset.");
     }
@@ -310,6 +314,7 @@ export function KcPipelinePanel({
           </ol>
           <form action={pushKcDraft}>
             <input type="hidden" name="course_id" value={courseId} />
+            <KcSurfaceField surface={surface} />
             <input type="hidden" name="components" value={JSON.stringify(state.draft.components)} />
             <button className="button studio-push" type="submit">
               Push draft

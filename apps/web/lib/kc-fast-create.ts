@@ -145,12 +145,12 @@ export function fastProgress(record: FastRecord | null): { done: number; total: 
   return { done: record.done, total: record.ids.length };
 }
 
-export function creatorHref(courseId: string, componentId: string, model: string): string {
+export function creatorHref(courseId: string, componentId: string, model: string, base = "/kc-creator"): string {
   const params = new URLSearchParams();
   params.set("course", courseId);
   params.set("kc", componentId);
   if (model) params.set("model", model);
-  return `/kc-creator?${params.toString()}`;
+  return `${base}?${params.toString()}`;
 }
 
 export function beginFastCreate(courseId: string, ids: string[], model: string, token = Date.now()): FastRecord {

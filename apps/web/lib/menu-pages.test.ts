@@ -8,6 +8,7 @@ const previousDestinations = [
   ["/admin", "Admin"],
   ["/admin/agent-customizations", "AI Tutor Configurations"],
   ["/kc-studio", "KC Course Creator"],
+  ["/kc-studio-mobile", "Mobile course creator"],
   ["/manage-kc-courses", "Manage KC courses"],
   ["/kc-creator", "KC Topic Creator"],
   ["/kc-tutor", "KC Tutor"],
@@ -60,6 +61,7 @@ test("menu sections keep every destination under the six headers", () => {
   ]);
   assert.deepEqual(byTitle["KC course creation"], [
     ["KC Course Creator", "/kc-studio"],
+    ["Mobile course creator", "/kc-studio-mobile"],
     ["KC Topic Creator", "/kc-creator"],
     ["Manage KC courses", "/manage-kc-courses"],
   ]);

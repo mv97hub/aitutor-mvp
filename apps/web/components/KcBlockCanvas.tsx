@@ -24,12 +24,14 @@ export function KcBlockScope({
   model,
   allowed,
   surface = "creator",
+  mobile = false,
 }: {
   courseId: string;
   nodeId: string;
   model: string;
   allowed: readonly string[] | null | undefined;
   surface?: "creator" | "studio";
+  mobile?: boolean;
 }) {
   const saved = scopeFromCourse(allowed);
   const [open, setOpen] = useState(false);
@@ -64,6 +66,7 @@ export function KcBlockScope({
     data.set("node_id", nodeId);
     data.set("model", model);
     if (surface === "studio") data.set("return_to", "studio");
+    if (mobile) data.set("surface", "mobile");
     next.forEach((item) => data.append("allowed_block_types", item));
     startTransition(() => {
       saveKcBlockScope(data);
