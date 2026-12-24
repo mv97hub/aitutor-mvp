@@ -19,9 +19,11 @@ test("DFA-01: later topics look selectable, crowns distinguish Silver vs Gold, a
   assert.equal(isTopicLocked({ child_status: "Up Next", status: "not_started", mastery: "" }), false);
   assert.equal(canSelectTopic({ child_status: "Locked", status: "not_started", mastery: "" }), true);
   assert.equal(canSelectTopic({ child_status: "Up Next", status: "not_started", mastery: "" }), true);
-  assert.equal(learnerTopicStatus("Locked", "not_started", ""), "Up Next");
-  assert.equal(learnerTopicStatus("Up Next", "not_started", ""), "Up Next");
-  assert.equal(learnerTopicStatus("In Progress", "in_progress", ""), "In Progress");
+  assert.equal(learnerTopicStatus("Locked", "not_started", "", true), "Up Next");
+  assert.equal(learnerTopicStatus("Up Next", "not_started", "", true), "Up Next");
+  assert.equal(learnerTopicStatus("Locked", "not_started", "", false), "");
+  assert.equal(learnerTopicStatus("Up Next", "not_started", "", false), "");
+  assert.equal(learnerTopicStatus("In Progress", "in_progress", "", false), "In Progress");
 
   const crownTierForUnit = api.crownTierForUnit as (u: {
     status?: string;

@@ -364,14 +364,16 @@ export function canSelectTopic(_unit?: {
   return true;
 }
 
-/** Learner path copy: later topics look open. The final challenge can stay gated. */
+/** Learner path copy: only the next unfinished topic says Up Next. Later topics stay unlabeled. */
 export function learnerTopicStatus(
   label: string | undefined,
   status?: string,
   mastery?: string,
+  recommended = false,
 ): string {
   const shown = displayChildStatus(label, status, mastery);
-  return shown === "Locked" ? "Up Next" : shown;
+  if (shown === "Mastered" || shown === "Completed" || shown === "In Progress") return shown;
+  return recommended ? "Up Next" : "";
 }
 
 export function topicIsFinished(unit: {

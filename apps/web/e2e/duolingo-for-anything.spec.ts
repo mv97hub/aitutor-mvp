@@ -150,7 +150,7 @@ test.describe("Duolingo for Anything — End-to-End Browser Verification", () =>
     await guidebook.getByRole("button", { name: /Close/i }).click();
 
     // Later stones look selectable. The final challenge can stay gated.
-    const laterBtn = page.getByRole("button", { name: /Yellowstone Trophic Cascades \(Up Next\)/i });
+    const laterBtn = page.getByRole("button", { name: /Yellowstone Trophic Cascades/i });
     await expect(laterBtn).toHaveAttribute("aria-disabled", "false");
     await expect(page.getByText(/Yellowstone Trophic Cascades/i)).toBeVisible();
     await expect(page.getByText(/START STAGE|CONTINUE STAGE/i)).toBeVisible();

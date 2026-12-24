@@ -34,7 +34,15 @@ export function PathStoneNode({
 }) {
   const [lockPopover, setLockPopover] = useState(false);
   const examLocked = stone.stone_type === "post_exam" && stone.child_status === "Locked";
-  const visibleStatus = examLocked ? "Locked" : stone.child_status === "Locked" ? "Up Next" : stone.child_status;
+  const visibleStatus = examLocked
+    ? "Locked"
+    : stone.child_status === "In Progress"
+      ? "In Progress"
+      : stone.child_status === "Mastered" || stone.child_status === "Completed"
+        ? stone.child_status
+        : isFrontier
+          ? "Up Next"
+          : "";
   const segTotal = Math.max(stone.ring_segments?.total ?? 1, 1);
   const segDone = Math.min(stone.ring_segments?.done ?? 0, segTotal);
   const pct = stone.status === "completed" ? 100 : Math.round((segDone / segTotal) * 100);
@@ -91,7 +99,7 @@ export function PathStoneNode({
           type="button"
           className={`dfa-stone-btn crown-${stone.crown_tier}${isFrontier ? " is-pulsing" : ""}`}
           aria-disabled={examLocked}
-          aria-label={`${stone.title} (${visibleStatus})`}
+          aria-label={visibleStatus ? `${stone.title} (${visibleStatus})` : stone.title}
           onClick={() => {
             if (examLocked) {
               playRetry();
@@ -147,7 +155,7 @@ export function PathStoneNode({
                   ? examLocked
                     ? "Finish stages to unlock"
                     : "Ready for Final Trophy!"
-                  : visibleStatus}
+                  : visibleStatus || "\u00a0"}
         </small>
       </div>
 

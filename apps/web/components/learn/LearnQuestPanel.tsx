@@ -14,7 +14,7 @@ import {
 import { SoundToggleButton } from "@/components/learn/art/SoundToggleButton";
 import { MemoryWarmupCard } from "@/components/learn/MemoryWarmupCard";
 import type { KcBlockProgress, KcProgress, KcTutorSession } from "@/lib/kc";
-import { canSelectTopic, crownTierForUnit, learnerTopicStatus, patchCardsForProgress, topicStars } from "@/lib/learn";
+import { canSelectTopic, crownTierForUnit, firstUnfinishedTopic, learnerTopicStatus, patchCardsForProgress, topicStars } from "@/lib/learn";
 import { playTap } from "@/lib/learn-sound";
 import type { TutorProfile } from "@/lib/types";
 
@@ -168,6 +168,7 @@ export function LearnQuestPanel({
 }) {
   const allUnits = progress?.units ?? [];
   const topics = allUnits.filter((unit) => !unit.patch);
+  const recommendedId = firstUnfinishedTopic(topics)?.id ?? null;
   const patchCards = patchCardsForProgress(progress);
   const discovered = topics.filter((unit) => unit.status === "completed" && (unit.core_truth || "").trim());
   const warmups = progress?.warmups ?? [];
@@ -219,7 +220,7 @@ export function LearnQuestPanel({
       ) : null}
       <ol className="learn-trail" aria-label="Course quest trail">
         {topics.map((unit, index) => {
-          const label = learnerTopicStatus(unit.child_status, unit.status, unit.mastery);
+          const label = learnerTopicStatus(unit.child_status, unit.status, unit.mastery, unit.id === recommendedId);
           const selectable = canSelectTopic(unit);
           const crown = crownTierForUnit(unit);
           const shown =
