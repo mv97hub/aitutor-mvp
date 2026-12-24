@@ -20,6 +20,7 @@ test("learn debug sits immediately left of Guidebook and reuses the stored trans
   assert.match(tutor, /showDebug/);
   const railStart = tutor.indexOf('id="learn-session-sheet"');
   const rail = tutor.slice(railStart, tutor.indexOf("</aside>", railStart));
+  assert.match(rail, /<GoalsSessionRail/);
   assert.match(rail, /<SessionPanels/);
   assert.equal(/debugOpen \?/.test(rail), false);
 

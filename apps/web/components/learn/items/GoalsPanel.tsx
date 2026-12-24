@@ -105,9 +105,11 @@ function GoalRows({
 export function GoalsPanel({
   items,
   onReachLevel,
+  embedded = false,
 }: {
   items: KcItemsPayload;
   onReachLevel?: (request: ReachLevelRequest) => void;
+  embedded?: boolean;
 }) {
   const core = items.goals.filter((goal) => goal.priority !== "stretch");
   const extras = items.goals.filter((goal) => goal.priority === "stretch");
@@ -115,7 +117,7 @@ export function GoalsPanel({
   const hint = finishDepthHint(items.goals, items.finish_depth, items.core_shown, items.core_total);
   return (
     <section className="il-panel il-goals-panel" aria-label="Key success">
-      <h2>Key success</h2>
+      {embedded ? null : <h2>Key success</h2>}
       <p className="il-goals-question">{items.big_question}</p>
       {finish ? <p className="il-finish-depth">Finish depth: {finish}</p> : null}
       {hint ? <p className="il-finish-depth">{hint}</p> : null}

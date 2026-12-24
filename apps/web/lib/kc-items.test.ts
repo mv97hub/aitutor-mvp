@@ -156,7 +156,8 @@ test("learner lesson settings, phone goals, and the course creator stay usable",
   assert.ok(settingsAt > learnRail);
   assert.match(tutor, /Tutor settings/);
   assert.match(tutor, /learnStagePath\("\/learn"/);
-  assert.match(tutor, /settingsOnly/);
+  assert.match(tutor, /<GoalsSessionRail/);
+  assert.match(readFileSync(join(webRoot, "components/learn/items/GoalsSessionRail.tsx"), "utf8"), /settingsOnly/);
   const saveAt = tutor.indexOf("async function saveSettings");
   const saveFn = tutor.slice(saveAt, tutor.indexOf("const components", saveAt));
   assert.match(saveFn, /if \(learnMode && studentId && courseId\)/);
@@ -305,8 +306,12 @@ test("the child screen shows key success and composer suggestions", () => {
   assert.match(strip, /depthReachedLabel/);
   assert.match(mobile, /learn-mobile-key-success-sheet/);
   assert.match(mobile, /Key success and progress/);
-  assert.match(mobile, /<SessionPanels/);
-  assert.match(mobile, /settingsOnly/);
+  assert.match(mobile, /<GoalsSessionRail/);
+  assert.match(mobile, /onReachLevel/);
+  const goalsRail = readFileSync(join(webRoot, "components/learn/items/GoalsSessionRail.tsx"), "utf8");
+  assert.match(goalsRail, /<SessionPanels/);
+  assert.match(goalsRail, /settingsOnly/);
+  assert.match(goalsRail, /defaultOpen/);
   const panels = readFileSync(join(webRoot, "components/learn/SessionPanels.tsx"), "utf8");
   assert.match(panels, /How deep/);
   assert.match(panels, /item_walk/);

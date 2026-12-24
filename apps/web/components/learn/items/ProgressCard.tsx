@@ -1,6 +1,6 @@
 import { finishDepthHint, ringFraction, type KcItemsPayload } from "@/lib/kc-items";
 
-export function ProgressCard({ items }: { items: KcItemsPayload }) {
+export function ProgressCard({ items, embedded = false }: { items: KcItemsPayload; embedded?: boolean }) {
   const shown = items.goals.filter((goal) => goal.priority !== "stretch" && (goal.status === "shown" || goal.status === "shown_with_help")).length;
   const total = items.core_total || items.goals.filter((goal) => goal.priority !== "stretch").length;
   const coreShown = Math.max(items.core_shown || 0, shown);
@@ -8,7 +8,7 @@ export function ProgressCard({ items }: { items: KcItemsPayload }) {
   const hint = finishDepthHint(items.goals, items.finish_depth, coreShown, total);
   return (
     <section className="il-panel" aria-label="How this chat is going">
-      <h2>How this chat is going</h2>
+      {embedded ? null : <h2>How this chat is going</h2>}
       <p>
         {coreShown} of {total} outcomes
       </p>

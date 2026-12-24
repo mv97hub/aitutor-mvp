@@ -6,11 +6,10 @@ import { KcBanner } from "@/components/KcBanner";
 import { KcDebugPanel } from "@/components/KcDebugPanel";
 import { LearnTutorAvatar } from "@/components/learn/art/KinderCharacters";
 import { KcLesson } from "@/components/learn/KcLesson";
-import { GoalsPanel, type ReachLevelRequest } from "@/components/learn/items/GoalsPanel";
+import { type ReachLevelRequest } from "@/components/learn/items/GoalsPanel";
+import { GoalsSessionRail } from "@/components/learn/items/GoalsSessionRail";
 import { GoalsStrip } from "@/components/learn/items/GoalsStrip";
 import { ItemLesson } from "@/components/learn/items/ItemLesson";
-import { ProgressCard } from "@/components/learn/items/ProgressCard";
-import { WonderJar } from "@/components/learn/items/WonderJar";
 import { LearnCourseBar, LearnQuestPanel, type TutorMood } from "@/components/learn/LearnQuestPanel";
 import { TesterFeedbackDialog } from "@/components/learn/TesterFeedbackDialog";
 import { UnitGuidebookDrawer } from "@/components/learn/path/UnitGuidebookDrawer";
@@ -897,8 +896,14 @@ export function KcTutor({
               <button type="button" className="learn-session-close" onClick={() => setSessionOpen(false)}>
                 Close
               </button>
-              <GoalsPanel
+              <GoalsSessionRail
                 items={session.items}
+                session={session}
+                progress={liveProgress ?? progress}
+                course={course}
+                learner={learner}
+                tutorConfig={"kc_tutor_config" in activeTutor ? activeTutor.kc_tutor_config : undefined}
+                onSaved={() => router.refresh()}
                 onReachLevel={
                   session.status === "completed"
                     ? undefined
@@ -907,17 +912,6 @@ export function KcTutor({
                         setSessionOpen(false);
                       }
                 }
-              />
-              <WonderJar items={session.items} />
-              <ProgressCard items={session.items} />
-              <SessionPanels
-                progress={liveProgress ?? progress}
-                course={course}
-                session={session}
-                learner={learner}
-                tutorConfig={"kc_tutor_config" in activeTutor ? activeTutor.kc_tutor_config : undefined}
-                onSaved={() => router.refresh()}
-                settingsOnly
               />
               <button type="button" onClick={openSettings}>
                 Tutor settings

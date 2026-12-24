@@ -9796,3 +9796,58 @@ textarea.lib-comment-box:disabled,
   border-top: 1px solid rgba(0, 0, 0, 0.08);
 }
 .learn-session-rail .il-panel { position: static; }
+.il-fold-stack {
+  display: grid;
+  gap: 8px;
+  align-content: start;
+}
+.learn-session-rail .il-fold-stack,
+.learn-mobile-sheet .il-fold-stack { margin-top: 4px; }
+.il-fold {
+  background: var(--paper-2);
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  overflow: hidden;
+}
+.il-fold-toggle {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 4px 8px;
+  align-items: baseline;
+  width: 100%;
+  margin: 0;
+  padding: 10px 12px;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.il-fold-title {
+  margin: 0;
+  font-family: var(--serif);
+  font-size: 1.05rem;
+  font-weight: 600;
+  letter-spacing: -0.02em;
+}
+.il-fold-chev { color: var(--ink-soft); font-size: 0.8rem; }
+.il-fold-sum {
+  grid-column: 1 / -1;
+  color: var(--ink-soft);
+  font-size: 0.76rem;
+  font-weight: 700;
+}
+.il-fold-body { padding: 0 12px 12px; }
+.il-fold-body .il-panel,
+.il-fold-body .session-card {
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  overflow: visible;
+}
+.il-fold-body .learn-session-stack { gap: 0; }
+.learn-session-rail .il-fold-toggle,
+.learn-mobile-sheet .il-fold-toggle {
+  min-height: 44px;
+}

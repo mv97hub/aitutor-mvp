@@ -7,14 +7,12 @@ import { useRouter } from "next/navigation";
 import { GuidebookIcon, StarIcon } from "@/components/learn/art/KinderIcons";
 import { SoundToggleButton } from "@/components/learn/art/SoundToggleButton";
 import { KcLesson } from "@/components/learn/KcLesson";
-import { GoalsPanel, type ReachLevelRequest } from "@/components/learn/items/GoalsPanel";
+import { type ReachLevelRequest } from "@/components/learn/items/GoalsPanel";
+import { GoalsSessionRail } from "@/components/learn/items/GoalsSessionRail";
 import { GoalsStrip } from "@/components/learn/items/GoalsStrip";
 import { ItemLesson } from "@/components/learn/items/ItemLesson";
-import { ProgressCard } from "@/components/learn/items/ProgressCard";
-import { WonderJar } from "@/components/learn/items/WonderJar";
 import { LearnQuestPanel, type TutorMood } from "@/components/learn/LearnQuestPanel";
 import { UnitGuidebookDrawer } from "@/components/learn/path/UnitGuidebookDrawer";
-import { SessionPanels } from "@/components/learn/SessionPanels";
 import type { KcProgress, KcTutorCourse, KcTutorSession } from "@/lib/kc";
 import { friendlyStrength, STAR_TOOLTIP, stageBarPercent, topicStars } from "@/lib/learn";
 import { learnMobileCoursePath, learnMobileHome, nextOpenTopic } from "@/lib/learn-mobile";
@@ -217,8 +215,14 @@ export function LearnMobileTutor({
                 Close
               </button>
             </header>
-            <GoalsPanel
+            <GoalsSessionRail
               items={session.items}
+              session={session}
+              progress={progress}
+              course={course}
+              learner={learner}
+              tutorConfig={tutor.kc_tutor_config}
+              onSaved={() => router.refresh()}
               onReachLevel={
                 session.status === "completed"
                   ? undefined
@@ -227,17 +231,6 @@ export function LearnMobileTutor({
                       setSheet(false);
                     }
               }
-            />
-            <WonderJar items={session.items} />
-            <ProgressCard items={session.items} />
-            <SessionPanels
-              progress={progress}
-              course={course}
-              session={session}
-              learner={learner}
-              tutorConfig={tutor.kc_tutor_config}
-              onSaved={() => router.refresh()}
-              settingsOnly
             />
           </div>
         </div>

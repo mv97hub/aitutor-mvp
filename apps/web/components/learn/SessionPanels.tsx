@@ -38,6 +38,7 @@ import {
   type Overlay,
   type TutorConfigSlice,
 } from "@/lib/session-levers";
+import { sessionBlockType, tutorSummary } from "@/lib/panel-summaries";
 import type { Student } from "@/lib/types";
 
 const CHILD_BASE = {
@@ -54,7 +55,9 @@ export function SessionPanels({
   learner,
   tutorConfig,
   onSaved,
+  onSummary,
   settingsOnly = false,
+  embedded = false,
 }: {
   progress: KcProgress | null;
   course: KcTutorCourse | null;
@@ -62,7 +65,9 @@ export function SessionPanels({
   learner: Student | null;
   tutorConfig?: TutorConfigSlice | null;
   onSaved: () => void;
+  onSummary?: (summary: string) => void;
   settingsOnly?: boolean;
+  embedded?: boolean;
 }) {
   const sessionId = session?.id ?? "";
   const [overlay, setOverlay] = useState<Overlay>(() => asOverlay(session?.session_overlay));
@@ -86,8 +91,7 @@ export function SessionPanels({
   const done = progress?.completed_count ?? course?.completed_count ?? 0;
   const total = progress?.total_count ?? course?.component_count ?? topics.length;
   const stars = course?.stars ?? progress?.stars ?? 0;
-  const blockType =
-    session?.recipe === "item_walk" ? session.active_block_type || "explanation" : session?.active_block_type || "";
+  const blockType = sessionBlockType(session);
   const timed = (course?.kind || progress?.kind) === "time_boxed";
   const live = session?.status === "in_progress";
   const blocks = session?.block_progress ?? [];
@@ -144,6 +148,17 @@ export function SessionPanels({
 
   const depth = Number(readBlock(overlay, tutorConfig, blockType, "explanation_depth") || 1);
   const tries = retryControl(blockType, timed);
+
+  useEffect(() => {
+    onSummary?.(
+      tutorSummary({
+        overlay,
+        learner,
+        tutorConfig,
+        blockType,
+      }),
+    );
+  }, [blockType, learner, onSummary, overlay, tutorConfig]);
   const tryValue = tries
     ? Math.min(tries.max, Math.max(tries.min, Number(readBlock(overlay, tutorConfig, blockType, tries.field) || tries.min)))
     : 1;
@@ -182,8 +197,8 @@ export function SessionPanels({
       </article>
       )}
       <article className="session-card" aria-label="Tutor for the next reply">
-        <p className="session-kicker">This session</p>
-        <h2>Tutor for the next reply</h2>
+        {embedded ? null : <p className="session-kicker">This session</p>}
+        {embedded ? null : <h2>Tutor for the next reply</h2>}
         <p className="session-next">
           {live
             ? session?.recipe === "item_walk"
