@@ -5,6 +5,7 @@ import { useEffect, useState } from "react";
 import { api } from "@/lib/api";
 import type { KcCourse } from "@/lib/kc";
 import { draftGoalsLessons, writeGoalsLesson, type GoalsDraftLesson } from "@/lib/kc-goals-draft";
+import { studioHref, type CreatorSurface } from "@/lib/kc-creator-surface";
 import { kcModel } from "@/lib/kc-models";
 
 type DraftState = {
@@ -16,11 +17,13 @@ export function KcGoalsDraft({
   model,
   nodeId = null,
   autoStart = false,
+  surface = "desktop",
 }: {
   course: KcCourse;
   model: string;
   nodeId?: string | null;
   autoStart?: boolean;
+  surface?: CreatorSurface;
 }) {
   const [busy, setBusy] = useState(false);
   const [note, setNote] = useState("");
@@ -79,7 +82,7 @@ export function KcGoalsDraft({
         setError(result.failed.map((item) => `${item.lesson.title}: ${item.problems[0] || "still failing"}`).join(" "));
         return;
       }
-      window.location.assign(`/kc-studio?course=${course.id}${target ? `&kc=${target}` : ""}`);
+      window.location.assign(studioHref(surface, { course: course.id, kc: target ?? undefined }));
     } catch (err) {
       setError(err instanceof Error ? err.message : "The lesson goals could not be written.");
       setNote("");

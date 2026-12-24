@@ -6,25 +6,29 @@ export function KcCourseList({
   courses,
   activeId,
   hrefBase,
+  alwaysOpen = false,
 }: {
   courses: { id: string; title: string; ready: boolean }[];
   activeId: string | null;
   hrefBase: string;
+  alwaysOpen?: boolean;
 }) {
-  const [open, setOpen] = useState(false);
+  const [open, setOpen] = useState(alwaysOpen);
   return (
     <>
-      <button
-        type="button"
-        className="studio-courses-toggle"
-        aria-expanded={open}
-        aria-controls="kc-course-list"
-        onClick={() => setOpen((value) => !value)}
-      >
-        Courses
-        <span aria-hidden="true">{open ? "▴" : "▾"}</span>
-      </button>
-      <ul id="kc-course-list" className={`studio-courses${open ? " is-open" : ""}`} aria-label="Courses">
+      {alwaysOpen ? null : (
+        <button
+          type="button"
+          className="studio-courses-toggle"
+          aria-expanded={open}
+          aria-controls="kc-course-list"
+          onClick={() => setOpen((value) => !value)}
+        >
+          Courses
+          <span aria-hidden="true">{open ? "▴" : "▾"}</span>
+        </button>
+      )}
+      <ul id="kc-course-list" className={`studio-courses${open || alwaysOpen ? " is-open" : ""}`} aria-label="Courses">
         {courses.length === 0 ? <li className="ds-quiet">No courses yet</li> : null}
         {courses.map((item) => (
           <li key={item.id}>

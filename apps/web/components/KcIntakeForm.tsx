@@ -2,13 +2,23 @@
 
 import { useRef, useState } from "react";
 
+import { KcSurfaceField } from "@/components/KcSurfaceField";
 import { markKcReady, saveKcCourse } from "@/lib/kc-actions";
 import { AUDIENCES, COURSE_USES, DEPTHS, KINDS, READING_LEVELS, type KcCourse } from "@/lib/kc";
+import { studioHref, type CreatorSurface } from "@/lib/kc-creator-surface";
 import { PASTE_OVERRIDE_NOTE, intakeCutNotes } from "@/lib/kc-curriculum";
 import { CURRICULA, curriculumOf, STANDARD_EXAMPLE } from "@/lib/kc-standards";
 
 /** The course intake. Required answers come first. A standard is optional and can be pasted. */
-export function KcCourseSettings({ course, drafted }: { course: KcCourse; drafted: boolean }) {
+export function KcCourseSettings({
+  course,
+  drafted,
+  surface = "desktop",
+}: {
+  course: KcCourse;
+  drafted: boolean;
+  surface?: CreatorSurface;
+}) {
   const [kind, setKind] = useState(course.kind);
   const [standard, setStandard] = useState(course.intake.standard || "");
   const help = useRef<HTMLDialogElement>(null);
@@ -19,6 +29,7 @@ export function KcCourseSettings({ course, drafted }: { course: KcCourse; drafte
   return (
     <form className="studio-prefs" action={saveKcCourse}>
       <input type="hidden" name="course_id" value={course.id} />
+      <KcSurfaceField surface={surface} />
       <div className="studio-prefs-head">
         <div className="studio-prefs-title">
           <h1>
@@ -31,7 +42,7 @@ export function KcCourseSettings({ course, drafted }: { course: KcCourse; drafte
           <button className="button" type="submit">
             Save course
           </button>
-          <a className="ghost" href={`/kc-studio?course=${course.id}&network=1`}>
+          <a className="ghost" href={studioHref(surface, { course: course.id, network: "1" })}>
             Network
           </a>
           <button type="submit" formAction={markKcReady}>

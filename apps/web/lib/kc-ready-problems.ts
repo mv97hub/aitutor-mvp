@@ -1,3 +1,5 @@
+import { studioHref, type CreatorSurface } from "./kc-creator-surface.ts";
+
 /** Group Mark ready problems by lesson so the course page can link each editor. */
 
 export type ReadyLesson = { id: string; title: string };
@@ -14,14 +16,15 @@ export type GroupedReadyProblems = {
   course: string[];
 };
 
-export function lessonEditorHref(courseId: string, lessonId: string): string {
-  return `/kc-studio?course=${courseId}&kc=${lessonId}`;
+export function lessonEditorHref(courseId: string, lessonId: string, surface: CreatorSurface = "desktop"): string {
+  return studioHref(surface, { course: courseId, kc: lessonId });
 }
 
 export function groupReadyProblems(
   courseId: string,
   problems: string[],
   lessons: ReadyLesson[],
+  surface: CreatorSurface = "desktop",
 ): GroupedReadyProblems {
   const byTitle = new Map<string, ReadyLesson[]>();
   for (const lesson of lessons) {
@@ -43,7 +46,7 @@ export function groupReadyProblems(
     const current = grouped.get(lesson.id) ?? {
       id: lesson.id,
       title: lesson.title,
-      href: lessonEditorHref(courseId, lesson.id),
+      href: lessonEditorHref(courseId, lesson.id, surface),
       problems: [],
     };
     current.problems.push(line.slice(split + 2));
@@ -61,6 +64,7 @@ export function groupsFromReadiness(
     lessons?: { id?: string; title?: string; problems?: string[] }[];
     course?: string[];
   },
+  surface: CreatorSurface = "desktop",
 ): GroupedReadyProblems {
   const lessons: ReadyGroup[] = [];
   for (const lesson of readiness.lessons ?? []) {
@@ -69,7 +73,7 @@ export function groupsFromReadiness(
     lessons.push({
       id: lesson.id,
       title: String(lesson.title || "Lesson"),
-      href: lessonEditorHref(courseId, lesson.id),
+      href: lessonEditorHref(courseId, lesson.id, surface),
       problems,
     });
   }

@@ -54,7 +54,7 @@ test("the course page shows one line per unfinished component, with a link", () 
   assert.match(studio, /KcReadyProblems/);
   assert.match(page, /ready=0|params.ready/);
   assert.match(page, /\/readiness/);
-  assert.match(actions, /ready=0/);
+  assert.match(actions, /ready=0|ready: "0"/);
   assert.match(banner, /lesson\.href/);
   assert.match(banner, /lesson\.title/);
   assert.doesNotMatch(banner, /lesson\.problems\.map/);
