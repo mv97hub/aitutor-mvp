@@ -34,6 +34,7 @@ export const GRADE_SHORT: Record<string, string> = {
   upper_elementary: "Grades 3–5",
   middle_school: "Grades 6–8",
   high_school: "Grades 9–12",
+  adult: "Adult (18+)",
 };
 
 export const EXPLANATION_SHORT: Record<string, string> = {
@@ -199,7 +200,7 @@ export function draftFromStudent(student: Student): ChildDraft {
 export function childDraftError(draft: ChildDraft): string | null {
   if (!draft.name.trim()) return "Name is required.";
   const age = Number(draft.age);
-  if (!Number.isInteger(age) || age < 4 || age > 18) return "Age must be from 4 to 18.";
+  if (!Number.isInteger(age) || age < 4 || age > 120) return "Age must be from 4 to 120.";
   return null;
 }
 

@@ -364,3 +364,75 @@ def test_a_goals_course_with_no_course_outcomes_can_be_marked_ready() -> None:
         assert refused.status_code == 422
     finally:
         _wipe_zz()
+
+
+def test_finish_depth_defaults_and_distinct_fallbacks_including_18_plus() -> None:
+    from app.item_spec import depth_subtitle, finish_depth_from_audience
+
+    # Confirmed decision: 18+ and adult default to Deeper; university/college stays Expert.
+    assert finish_depth_from_audience("6-8") == "basic"
+    assert finish_depth_from_audience("9-11") == "basic"
+    assert finish_depth_from_audience("12-14") == "deeper"
+    assert finish_depth_from_audience("15-17") == "deeper"
+    assert finish_depth_from_audience("18+") == "deeper"
+    assert finish_depth_from_audience("adult") == "deeper"
+    assert finish_depth_from_audience("university") == "expert"
+    assert depth_subtitle("basic") == "Big Picture"
+    assert depth_subtitle("deeper") == "Why & Use"
+    assert depth_subtitle("expert") == "Limits & Teach"
+
+    # Adult 18+ drafting bundle uses peer-level adult framing and Deeper default.
+    adult_bundle = goals_bundle(
+        course={"title": "Macroeconomics", "audience": "18+", "brief": "Adult practical economics."},
+        node={"title": "Inflation", "code": "macro-1"},
+        outcomes=[],
+        rule=done_rule_of({"kind": "mastery"}),
+        position="1 of 3",
+        model="gpt-6-luna",
+    )
+    assert "Adult course (18+)" in adult_bundle["system_prompt"]
+    assert "ages 12-14, 15-17, and 18+ -> deeper" in adult_bundle["system_prompt"]
+    assert "Big Picture" in adult_bundle["system_prompt"]
+    assert "Why & Use" in adult_bundle["system_prompt"]
+    assert "Limits & Teach" in adult_bundle["system_prompt"]
+
+    # repair_goals_draft fills distinct non-identical Basic / Deeper / Expert fallbacks when omitted.
+    raw = {
+        "question": "How does inflation change purchasing power?",
+        "finish_depth": "deeper",
+        "outcomes": [
+            {
+                "id": "g1",
+                "text": "Explain how inflation lowers purchasing power.",
+                "basic": "",
+                "deeper": "",
+                "expert": "",
+            }
+        ],
+        "key_items": [{"text": "Purchasing power", "basic": "", "deeper": "", "expert": ""}],
+    }
+    repaired = repair_goals_draft(raw)
+    out = repaired["outcomes"][0]
+    assert out["basic"] != out["deeper"]
+    assert out["deeper"] != out["expert"]
+    assert out["basic"] != out["expert"]
+    ki = repaired["key_items"][0]
+    assert ki["basic"] != ki["deeper"]
+    assert ki["deeper"] != ki["expert"]
+
+
+def test_adult_18_plus_student_defaults_and_age_band() -> None:
+    from app.engine.defaults import PROFILES, age_band_for
+    from app.models import default_child_profile, grade_band_for_age
+
+    assert age_band_for(17) == "15-17"
+    assert age_band_for(18) == "18+"
+    assert age_band_for(45) == "18+"
+    assert "18+" in PROFILES
+    assert grade_band_for_age(18) == "adult"
+    assert grade_band_for_age(35) == "adult"
+    profile = default_child_profile(35)
+    assert profile["reading_level"] == "advanced"
+    assert profile["expression_style"] == "conversational"
+
+

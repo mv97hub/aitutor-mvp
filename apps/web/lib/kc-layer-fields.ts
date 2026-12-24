@@ -32,7 +32,8 @@ export const GRADE_BAND_OPTIONS = [
   ["early_elementary", "Early elementary (Grades K-2, ages 5-7)"],
   ["upper_elementary", "Upper elementary (Grades 3-5, ages 8-10)"],
   ["middle_school", "Middle school (Grades 6-8, ages 11-13)"],
-  ["high_school", "High school (Grades 9-12, ages 14-18)"],
+  ["high_school", "High school (Grades 9-12, ages 14-17)"],
+  ["adult", "Adult (18+)"],
 ] as const;
 
 export const READING_LEVEL_OPTIONS = [
@@ -166,7 +167,8 @@ export function gradeBandForAge(age: number | null | undefined): string {
   if (age <= 7) return "early_elementary";
   if (age <= 10) return "upper_elementary";
   if (age <= 13) return "middle_school";
-  return "high_school";
+  if (age < 18) return "high_school";
+  return "adult";
 }
 
 export function normalizeReadingLevelOption(raw: string | undefined | null): string {

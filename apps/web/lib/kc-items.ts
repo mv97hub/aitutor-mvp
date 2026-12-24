@@ -5,7 +5,7 @@ export type KcItemGoal = {
   status: string;
   depth_shown?: string;
   depth_label?: string;
-  evidence: { kind: string; state: string }[];
+  evidence: { kind: string; label?: string; state: string }[];
   child_view: string;
 };
 
@@ -64,11 +64,15 @@ export function finishDepthHint(
   coreTotal: number,
 ): string {
   if (!finishDepth || coreTotal <= 0 || coreShown >= coreTotal) return "";
-  const waiting = goals.some(
+  const waitingGoals = goals.filter(
     (goal) => goal.priority !== "stretch" && depthRank(goal.depth_shown) > 0 && !finishDepthMet(goal, finishDepth),
   );
-  if (!waiting) return "";
+  if (!waitingGoals.length) return "";
   const need = finishDepthLabel(finishDepth);
+  const highest = Math.max(...waitingGoals.map((goal) => depthRank(goal.depth_shown)));
+  if (highest >= 2) {
+    return `Deeper is strong progress. This topic counts an outcome when it reaches ${need}.`;
+  }
   return `Basic is a start. This topic counts an outcome when it reaches ${need}.`;
 }
 
@@ -144,12 +148,18 @@ export function canStillGoDeeper(goal: { depth_shown?: string }): boolean {
 export const DEPTH_BLOCKS = ["Basic", "Deeper", "Expert"] as const;
 
 export const DEPTH_LEVELS = [
-  { word: "basic", label: "Basic" },
-  { word: "deeper", label: "Deeper" },
-  { word: "expert", label: "Expert" },
+  { word: "basic", label: "Basic", subtitle: "Big Picture" },
+  { word: "deeper", label: "Deeper", subtitle: "Why & Use" },
+  { word: "expert", label: "Expert", subtitle: "Limits & Teach" },
 ] as const;
 
 export type DepthLevel = (typeof DEPTH_LEVELS)[number]["word"];
+
+export function depthSubtitle(depth: string | undefined): string {
+  const level = depthLevelWord(depth ?? "");
+  if (!level) return "";
+  return DEPTH_LEVELS.find((item) => item.word === level)?.subtitle ?? "";
+}
 
 export function depthBlocksReached(depth: string | undefined): number {
   return depthRank(depth);
@@ -163,6 +173,10 @@ export function depthLevelWord(label: string): DepthLevel | "" {
 
 export function reachLevelLine(levelLabel: string, outcome: string): string {
   const text = outcome.replace(/\s+/g, " ").trim();
+  const level = depthLevelWord(levelLabel);
+  if (level === "basic") return `Walk me through the big picture of ${text}`;
+  if (level === "deeper") return `Help me understand why and how to use ${text}`;
+  if (level === "expert") return `Challenge me on limits and edge cases for ${text}`;
   return `Help me reach ${levelLabel} on ${text}`;
 }
 
@@ -184,8 +198,12 @@ export function nextOpenDepthLevel(goal: { depth_shown?: string }): DepthLevel |
 }
 
 export function requestedDepthFromLine(text: string): DepthLevel | "" {
-  const match = text.match(/\bhelp me reach (basic|deeper|expert)\b/i);
-  return match ? depthLevelWord(match[1]) : "";
+  const legacy = text.match(/\bhelp me reach (basic|deeper|expert)\b/i);
+  if (legacy) return depthLevelWord(legacy[1]);
+  if (/\b(?:limits and edge cases|challenge me on limits)\b/i.test(text)) return "expert";
+  if (/\b(?:why and how to use|help me understand why)\b/i.test(text)) return "deeper";
+  if (/\b(?:walk me through the )?big picture\b/i.test(text)) return "basic";
+  return "";
 }
 
 export function shortOutcome(text: string): string {

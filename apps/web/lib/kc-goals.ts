@@ -83,11 +83,11 @@ export function finishDepthFromAudience(audience: unknown): KcFinishDepth {
     .trim()
     .toLowerCase();
   if (!text) return "basic";
-  if (["adult", "university", "college", "undergrad"].some((word) => text.includes(word))) return "expert";
+  if (["university", "college", "undergrad"].some((word) => text.includes(word))) return "expert";
+  if (text.includes("adult")) return "deeper";
   const match = /(\d+)/.exec(text);
   if (match) {
     const age = Number(match[1]);
-    if (age >= 18) return "expert";
     if (age >= 12) return "deeper";
     return "basic";
   }

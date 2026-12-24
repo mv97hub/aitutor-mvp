@@ -34,15 +34,15 @@ function DepthLines({
   return (
     <div className="kc-depth-lines">
       <label>
-        Basic
+        Basic (Big Picture)
         <textarea rows={2} value={basic} disabled={disabled} onChange={(event) => onChange({ basic: event.target.value })} />
       </label>
       <label>
-        Deeper
+        Deeper (Why &amp; Use)
         <textarea rows={2} value={deeper} disabled={disabled} onChange={(event) => onChange({ deeper: event.target.value })} />
       </label>
       <label>
-        Expert
+        Expert (Limits &amp; Teach)
         <textarea rows={2} value={expert} disabled={disabled} onChange={(event) => onChange({ expert: event.target.value })} />
       </label>
     </div>

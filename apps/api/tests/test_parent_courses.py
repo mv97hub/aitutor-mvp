@@ -208,7 +208,12 @@ def test_create_uses_the_default_ages_and_refuses_bad_input() -> None:
         assert client.post(f"/parents/{parent_id}/courses", json={"title": "x" * 241}).status_code == 422
         bad_ages = client.post(f"/parents/{parent_id}/courses", json={"title": "ZZ ages", "audience": "3-5"})
         assert bad_ages.status_code == 422
-        assert bad_ages.json()["detail"] == "Ages are 6-8, 9-11, 12-14, or 15-17."
+        assert bad_ages.json()["detail"] == "Ages are 6-8, 9-11, 12-14, 15-17, or 18+."
+        adult = client.post(f"/parents/{parent_id}/courses", json={"title": "ZZ adult course", "audience": "18+"})
+        assert adult.status_code == 200, adult.text
+        assert adult.json()["audience"] == "18+"
+        adult_id = adult.json()["id"]
+        _drop_courses(adult_id)
         assert [item["id"] for item in _listed(parent_id)] == [course_id]
 
         missing = str(uuid.uuid4())

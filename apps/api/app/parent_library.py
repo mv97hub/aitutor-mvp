@@ -339,7 +339,7 @@ def _checked(
     bands = [item.strip() for item in audiences if item and item.strip()]
     for band in bands:
         if band not in AUDIENCES:
-            raise HTTPException(status_code=422, detail="Ages are 6-8, 9-11, 12-14, or 15-17.")
+            raise HTTPException(status_code=422, detail="Ages are 6-8, 9-11, 12-14, 15-17, or 18+.")
     who = maker.strip()
     if who and who not in MAKERS:
         raise HTTPException(status_code=422, detail="Made by is parents or kinder.")

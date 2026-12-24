@@ -156,8 +156,8 @@ def _clean_traits(raw: dict | None) -> dict:
 def create_persona(db: Session, body: dict) -> dict:
     number = _next_number(db)
     age = int(body.get("age") or 10)
-    if age < 4 or age > 18:
-        raise HTTPException(status_code=422, detail="Age must be from 4 to 18.")
+    if age < 4 or age > 120:
+        raise HTTPException(status_code=422, detail="Age must be from 4 to 120.")
     description = str(body.get("description") or "").strip()[:240]
     profile = normalize_child_profile(body.get("child_profile") if isinstance(body.get("child_profile"), dict) else {}, age=age)
     row = HarnessPersona(
@@ -182,8 +182,8 @@ def update_persona(db: Session, persona_id: uuid.UUID, body: dict) -> dict:
         row.description = str(body.get("description") or "").strip()[:240]
     if "age" in body and body.get("age") is not None:
         age = int(body["age"])
-        if age < 4 or age > 18:
-            raise HTTPException(status_code=422, detail="Age must be from 4 to 18.")
+        if age < 4 or age > 120:
+            raise HTTPException(status_code=422, detail="Age must be from 4 to 120.")
         row.age = age
     if isinstance(body.get("child_profile"), dict):
         row.child_profile = normalize_child_profile(body["child_profile"], age=row.age)

@@ -36,7 +36,7 @@ from app.models import KcGoal, KcNode
 
 SCHEMA = "KcCourseExportV1"
 _UNGROUPED_TITLE = "Components"
-_AUDIENCES = ("6-8", "9-11", "12-14", "15-17")
+_AUDIENCES = ("6-8", "9-11", "12-14", "15-17", "18+")
 _KINDS = ("mastery", "time_boxed", "curiosity")
 
 _BLOCK_EXAMPLES: dict[str, dict] = {
@@ -286,7 +286,7 @@ def _audience(value: object) -> str:
     text = _text(value)
     if text in _AUDIENCES:
         return text
-    raise ValueError("grade_band is 6-8, 9-11, 12-14, or 15-17.")
+    raise ValueError("grade_band is 6-8, 9-11, 12-14, 15-17, or 18+.")
 
 
 def _kind(value: object) -> str:
@@ -793,7 +793,7 @@ def external_course_prompt(*, title: str, grade: str, audience: str, curriculum:
         "Each lesson has a learning_spec with a big question, three to five must-have outcomes, and three to seven key items.",
         "Each outcome starts with an observable verb. Never understand, know, learn, or appreciate.",
         "One teachable idea per component. Order topics so a later one can name earlier codes in prerequisite_codes.",
-        "grade_band is one of 6-8, 9-11, 12-14, 15-17. kind is mastery, time_boxed, or curiosity.",
+        "grade_band is one of 6-8, 9-11, 12-14, 15-17, 18+. kind is mastery, time_boxed, or curiosity.",
         "standards on a component are codes from course.standards. An empty list means the component is an extension.",
         "If the course has more than 8 units or more than 40 components, do not send the whole course in one reply.",
         "First send the course header as JSON: {\"schema\":\"KcCourseExportV1\",\"course\":{...},\"unit_count\":N} with no units.",

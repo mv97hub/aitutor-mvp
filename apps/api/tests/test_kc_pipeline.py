@@ -1186,7 +1186,7 @@ def test_standard_depth_with_a_42_unit_paste_accepts_42_components() -> None:
         assert prompt.status_code == 200, prompt.text
         system = prompt.json()["system_prompt"]
         assert "Return exactly 42 components total across all units." in system
-        assert "A longer paste overrides the depth." in system
+        assert "A longer paste overrides the course length." in system
         assert "Return between 8 and 12" not in system
         assert prompt.json()["combine"] == "blueprint"
         assert len(prompt.json()["calls"]) == 42

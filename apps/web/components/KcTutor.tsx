@@ -385,8 +385,8 @@ export function KcTutor({
       setAddNotice("Name is required.");
       return;
     }
-    if (!Number.isInteger(age) || age < 4 || age > 18) {
-      setAddNotice("Age must be from 4 to 18.");
+    if (!Number.isInteger(age) || age < 4 || age > 120) {
+      setAddNotice("Age must be from 4 to 120.");
       return;
     }
     setSavingChild(true);
@@ -452,8 +452,8 @@ export function KcTutor({
     try {
       if (learner) {
         const age = Number(draft.age);
-        if (!Number.isInteger(age) || age < 4 || age > 18) {
-          setSettingsNotice("Age must be from 4 to 18.");
+        if (!Number.isInteger(age) || age < 4 || age > 120) {
+          setSettingsNotice("Age must be from 4 to 120.");
           return;
         }
         await api<Student>(`/students/${learner.id}`, {
@@ -1052,7 +1052,7 @@ function AddChildDialog({
               type="number"
               inputMode="numeric"
               min={5}
-              max={18}
+              max={120}
               required
               title={hoverFor("Age")}
               value={draft.age}
@@ -1314,7 +1314,7 @@ function TutorSettingsDialog({
                 <input
                   type="number"
                   min={5}
-                  max={18}
+                  max={120}
                   required
                   title={hoverFor("Age")}
                   value={draft.age}

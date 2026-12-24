@@ -12,13 +12,14 @@ from sqlalchemy.orm import Session
 from sqlalchemy.orm.attributes import flag_modified
 
 from app.ai_safety import AiSafetyError, normalize_safety_flag, read_ai_safety, record_safety_event
-from app.item_prompt import build_tutor_prompt
+from app.item_prompt import build_tutor_prompt, pathway_summary
 from app.lesson_diagram import kept_lesson_diagram, stored_lesson_diagram
 from app.item_score import apply_claims, check_shown_depth, is_new_case, mark_check, recompute, set_latch, verdict, void_check
 from app.item_spec import (
     BUILT_STEERING_MODES,
     depth_label,
     depth_rank,
+    depth_subtitle,
     depth_word,
     done_rule_of,
     finish_depth_of,
@@ -30,6 +31,23 @@ from app.models import KcEvidence, KcGoal, KcMessage, KcNode, KcSession, Student
 
 _SPACE = re.compile(r"\s+")
 _REACH_LEVEL = re.compile(r"\bhelp me reach (basic|deeper|expert)\b", re.I)
+_NATURAL_BASIC = re.compile(r"\b(?:walk me through the )?big picture\b", re.I)
+_NATURAL_DEEPER = re.compile(r"\b(?:why and how to use|help me understand why)\b", re.I)
+_NATURAL_EXPERT = re.compile(r"\b(?:limits and edge cases|challenge me on limits)\b", re.I)
+
+
+def _requested_depth_from_text(answer: str) -> str:
+    text = str(answer or "")
+    match = _REACH_LEVEL.search(text)
+    if match:
+        return depth_word(match.group(1))
+    if _NATURAL_EXPERT.search(text):
+        return "expert"
+    if _NATURAL_DEEPER.search(text):
+        return "deeper"
+    if _NATURAL_BASIC.search(text):
+        return "basic"
+    return ""
 _INTENTS = {
     "check",
     "example",
@@ -321,31 +339,40 @@ def item_session_out(db: Session, session: KcSession) -> dict:
     evidence_total = 0
     evidence_done = 0
     retry_ids = []
+    finish = finish_depth_of(spec)
+    finish_rank = depth_rank(finish)
     for item in _outcomes(spec):
         goal_id = str(item.get("id") or "")
         row = (state.get("goals") or {}).get(goal_id) or {}
-        kinds = _required_kinds(int(row.get("target_level") or item.get("target_level") or 1))
+        priority = str(row.get("priority") or item.get("priority") or "core")
+        shown = depth_word(row.get("depth_shown") or row.get("level_shown"))
+        shown_rank = depth_rank(shown)
+        helped = bool(row.get("depth_help"))
         evidence = []
-        stored = row.get("evidence") if isinstance(row.get("evidence"), dict) else {}
-        for kind in kinds:
-            shown = _evidence_state(str(stored.get(kind) or "none"))
-            evidence.append({"kind": kind, "state": shown})
-            evidence_total += 1
-            if shown != "open":
-                evidence_done += 1
+        for rank, word in ((1, "basic"), (2, "deeper"), (3, "expert")):
+            if rank > finish_rank:
+                continue
+            if shown_rank >= rank:
+                ev_state = "with_help" if (helped and shown_rank == rank) else "done"
+            else:
+                ev_state = "open"
+            evidence.append({"kind": word, "label": depth_subtitle(word), "state": ev_state})
+            if priority == "core":
+                evidence_total += 1
+                if ev_state != "open":
+                    evidence_done += 1
         status = str(row.get("status") or "not_yet")
-        if str(row.get("priority") or item.get("priority") or "core") == "core":
+        if priority == "core":
             core_total += 1
             if status in {"shown", "shown_with_help"}:
                 core_shown += 1
             if status == "shown_with_help":
                 retry_ids.append(goal_id)
-        shown = depth_word(row.get("depth_shown") or row.get("level_shown"))
         goals_out.append(
             {
                 "id": goal_id,
                 "text": _sentence(item),
-                "priority": str(row.get("priority") or item.get("priority") or "core"),
+                "priority": priority,
                 "status": status,
                 "depth_shown": shown,
                 "depth_label": depth_label(shown) if shown else "Not yet",
@@ -585,30 +612,51 @@ def steering_notes(state: dict, spec: dict, rule: dict) -> list[str]:
     texts = {str(item.get("id") or ""): _sentence(item) for item in _outcomes(spec)}
     goals = state.get("goals") if isinstance(state.get("goals"), dict) else {}
     finish = finish_depth_of(spec)
+    pathway = pathway_summary(state, spec)
     intent = str(state.get("last_intent") or "")
     requested = depth_word(state.get("last_requested_depth"))
-    if intent == "deeper" and requested:
+    if intent == "deeper" and pathway["early_tap"] is not None:
+        tap = pathway["early_tap"]
+        shown_txt = depth_label(tap["shown_word"]) if tap["shown_word"] else "Not yet"
+        found = tap["foundation"]
         notes.append(
-            f"The child asked to reach {depth_label(requested)}. Teach the {depth_label(requested)} layer on the named outcome, then check that understanding. Do not stop at a lower layer already shown. Leave one next step."
+            f"The learner tapped {depth_label(tap['requested'])} early on '{tap['label']}' while at {shown_txt}. "
+            f"Do not jump straight to {depth_label(tap['requested'])}. First run a quick 1-turn {depth_label(found)} ({depth_subtitle(found)}) foundation check before stepping up. Leave one next step."
+        )
+    elif intent == "deeper" and requested:
+        notes.append(
+            f"The learner asked to reach {depth_label(requested)} ({depth_subtitle(requested)}). Teach the {depth_label(requested)} layer on the named outcome, then check that understanding. Do not stop at a lower layer already shown. Leave one next step."
         )
     elif intent == "deeper":
         notes.append(
-            "The child asked to get deeper. Teach more of the next layer: more of the topic, the connections, and a wider use. Do not repeat the high-level picture. Do not open a quiz on this turn unless the child also asked to be quizzed. Then probe for understanding. Leave one next step."
+            "The learner asked to get deeper. Teach more of the next layer: more of the topic, the connections, and a wider use. Do not repeat the high-level picture. Do not open a quiz on this turn unless they also asked to be quizzed. Then probe for understanding. Leave one next step."
         )
     if intent == "move_on":
         notes.append(
-            "The child asked to move on to the next key success outcome. Teach that next outcome. Leave the outcome they left at the depth already shown. Do not open another same-layer quiz on the outcome they left."
+            "The learner asked to move on to the next key success outcome. Teach that next outcome. Leave the outcome they left at the depth already shown. Do not open another same-layer quiz on the outcome they left."
         )
     if intent == "again":
-        notes.append("The child asked you to say it another way. Explain the current layer another way. Do not open a quiz.")
+        notes.append("The learner asked you to say it another way. Explain the current layer another way. Do not open a quiz.")
     if intent == "stuck" and not state.get("open_check_id"):
-        notes.append("The child is stuck. Give a small hint toward the missing connection, why, or use. Do not open a new same-layer quiz.")
+        notes.append("The learner is stuck. Give a small hint toward the missing connection, why, or use. Do not open a new same-layer quiz.")
     if state.get("ready_to_close") and intent != "retry":
-        notes.append(
-            "Every must-have outcome has met the finish depth. Answer in one or two sentences. The child can finish the topic, or keep digging deeper. Do not push a deeper layer if the child asked to stop."
-        )
+        next_stretch = pathway["next_stretch"]
+        if next_stretch:
+            notes.append(
+                f"Every must-have outcome has met the finish depth ({depth_label(finish)}). Tell the learner they hit the goal and can finish now, or optionally try for {depth_label(next_stretch)} ({depth_subtitle(next_stretch)}). Never push {depth_label(next_stretch)} if they choose to stop."
+            )
+        else:
+            notes.append(
+                "Every must-have outcome has reached Expert. Celebrate full mastery in one or two sentences; no higher depth exists."
+            )
     if state.get("open_check_id"):
         notes.append("A quick check is open. Do not ask another.")
+    for unlocked in pathway["just_unlocked"]:
+        if unlocked["below_finish"] and unlocked["next_word"]:
+            next_lbl = depth_label(unlocked["next_word"])
+            notes.append(
+                f"Outcome '{unlocked['label']}' just unlocked {depth_label(unlocked['depth'])} (below finish depth {depth_label(finish)}). Celebrate in one sentence and proactively launch the {next_lbl} ({depth_subtitle(unlocked['next_word'])}) bridge now without waiting for a pill tap."
+            )
     for goal_id, row in goals.items():
         if not isinstance(row, dict):
             continue
@@ -619,36 +667,39 @@ def steering_notes(state: dict, spec: dict, rule: dict) -> list[str]:
         if shown < need:
             next_word = depth_word(shown + 1) or "basic"
             notes.append(
-                f"Outcome '{label}' is at {depth_label(shown) if shown else 'Not yet'}. Teach the broader {depth_label(next_word)} layer next: more of the topic, the connections, and a wider use. Then probe for that understanding."
+                f"Outcome '{label}' is at {depth_label(shown) if shown else 'Not yet'}. Teach the broader {depth_label(next_word)} ({depth_subtitle(next_word)}) layer next: more of the topic, the connections, and a wider use. Then probe for that understanding."
             )
         elif shown < 3 and state.get("ready_to_close"):
-            notes.append(f"Outcome '{label}' can go to Expert if the child asks. Teach that broader layer only when asked. Do not push it.")
+            next_word = depth_word(shown + 1)
+            notes.append(
+                f"Outcome '{label}' can optionally stretch to {depth_label(next_word)} ({depth_subtitle(next_word)}) if the learner asks. Teach that next rung only when invited; never skip Deeper and never push it."
+            )
         if answered and answered[-1].get("correct") is True:
             notes.append(
                 f"A correct check on '{label}' is already recorded. Do not offer another check on that outcome at the same layer. Teach or probe the missing connection, why, or use."
             )
         if len(answered) >= 2:
             notes.append(
-                f"The child has already had two checks on '{label}'. Teach or ask an open question. Do not attach a third similar check."
+                f"The learner has already had two checks on '{label}'. Teach or ask an open question. Do not attach a third similar check."
             )
         if int(row.get("misses") or 0) >= 2:
-            notes.append(f"The child has missed outcome '{label}' twice. Teach it another way before checking again.")
+            notes.append(f"The learner has missed outcome '{label}' twice. Teach it another way before checking again.")
         if int(row.get("own_words_rejects") or 0) >= 2:
             notes.append(
                 f"The last typed answers on '{label}' stayed thin. Name the missing connection or use, and ask for that. Do not offer another best-explanation quiz of the same definitions."
             )
     if int(state.get("explain_streak") or 0) >= 2:
-        notes.append("You have explained twice in a row. Ask the child to do something now.")
+        notes.append("You have explained twice in a row. Ask the learner to do something now.")
     checks = state.get("checks") if isinstance(state.get("checks"), dict) else {}
     answered_all = [check for check in checks.values() if isinstance(check, dict) and check.get("answered_seq")]
     if answered_all:
         last = max(answered_all, key=lambda item: int(item.get("answered_seq") or 0))
         if last.get("sureness") == "certain" and last.get("correct") is False:
-            notes.append("The child was certain and wrong. Be kind, and ask how they know.")
+            notes.append("The learner was certain and wrong. Be kind, and ask how they know.")
     left = int(state.get("quiz_left") or 0)
     if left > 0:
         notes.append(
-            f"The child asked for quiz questions on this subject. {left} unique question(s) still need to be asked. Each question must be new and stay on this subject. After a marked check, if questions remain, attach the next unique check."
+            f"The learner asked for quiz questions on this subject. {left} unique question(s) still need to be asked. Each question must be new and stay on this subject. After a marked check, if questions remain, attach the next unique check."
         )
     if int(state.get("wonder_turns_used") or 0) >= int(rule.get("wonder_turns") or 2):
         notes.append("The curiosity budget is used. Save new side questions to the Wonder Jar.")
@@ -1009,8 +1060,7 @@ def item_turn(db: Session, session: KcSession, body: dict) -> dict:
         intent = ""
     requested = depth_word(body.get("depth"))
     if not requested:
-        match = _REACH_LEVEL.search(answer)
-        requested = depth_word(match.group(1) if match else "")
+        requested = _requested_depth_from_text(answer)
     if requested and not intent:
         intent = "deeper"
     state["last_intent"] = intent
@@ -1358,6 +1408,9 @@ def apply_item_decision(db: Session, session: KcSession, body: dict) -> dict:
     for change in recompute(state):
         if str(change.get("id") or "") not in seen_ids:
             changed.append(change)
+    state["last_depth_changes"] = changed
+    if state.get("ready_to_close"):
+        state["ready_to_close_offered"] = True
     spoken = depth_change_sentence(changed, spec)
     if spoken and spoken.casefold() not in reply.casefold():
         reply = f"{reply} {spoken}".strip()
@@ -1557,27 +1610,27 @@ def item_variables(db: Session, session: KcSession) -> list[dict[str, str]]:
     student = _student_or_404(db, session.student_id)
     state = _state(session)
     rows = [
-        _row("steering_mode", session.steering_mode or goal.steering_mode, "This turn"),
-        _row("lesson_format", goal.lesson_format, "This turn"),
-        _row("scored_through_seq", state.get("scored_through_seq"), "This turn"),
-        _row("last_recorded", state.get("last_recorded"), "What just happened"),
-        _row("claims_made", state.get("claims_made"), "This turn"),
-        _row("claims_rejected", state.get("claims_rejected"), "This turn"),
-        _row("lenient_suspect", state.get("lenient_suspect"), "This turn"),
-        _row("dropped_checks", state.get("dropped_checks"), "This turn"),
-        _row("voided_checks", state.get("voided_checks"), "This turn"),
-        _row("disputes", state.get("disputes"), "This turn"),
+        _row("steering_mode", session.steering_mode or goal.steering_mode, "L2 · This turn"),
+        _row("lesson_format", goal.lesson_format, "L1 · What to teach"),
+        _row("scored_through_seq", state.get("scored_through_seq"), "L2 · This turn"),
+        _row("last_recorded", state.get("last_recorded"), "L6 · What just happened"),
+        _row("claims_made", state.get("claims_made"), "L2 · This turn"),
+        _row("claims_rejected", state.get("claims_rejected"), "L2 · This turn"),
+        _row("lenient_suspect", state.get("lenient_suspect"), "L2 · This turn"),
+        _row("dropped_checks", state.get("dropped_checks"), "L2 · This turn"),
+        _row("voided_checks", state.get("voided_checks"), "L2 · This turn"),
+        _row("disputes", state.get("disputes"), "L2 · This turn"),
     ]
     for goal_id, row in (state.get("goals") or {}).items():
         if isinstance(row, dict):
-            rows.append(_row(f"goal {goal_id}", f"{row.get('status')} depth {depth_word(row.get('depth_shown') or row.get('level_shown')) or 'none'} {row.get('evidence')}", "What to teach"))
+            rows.append(_row(f"goal {goal_id}", f"{row.get('status')} depth {depth_word(row.get('depth_shown') or row.get('level_shown')) or 'none'} {row.get('evidence')}", "L1 · What to teach"))
     for check_id, check in (state.get("checks") or {}).items():
         if isinstance(check, dict):
             rows.append(
                 _row(
                     f"check {check_id}",
                     f"{check.get('question')} key {check.get('key_index')} {check.get('why')} pick {check.get('picked_index')} void {check.get('void')}",
-                    "What just happened",
+                    "L6 · What just happened",
                 )
             )
     rows.extend(debug_memory_rows(db, student, goal, node, session, state))

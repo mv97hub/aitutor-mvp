@@ -421,10 +421,10 @@ _ANALYSIS_FOR_GENRE = {
 def passage_paragraph_bounds(audience: str) -> tuple[int, int]:
     """Paragraph count for a course audience, using the passage grade bands.
 
-    Ages 6-11 follow Grades 3-5. Ages 12-14 follow Grades 6-8. Ages 15-17 follow Grades 9-12.
+    Ages 6-11 follow Grades 3-5. Ages 12-14 follow Grades 6-8. Ages 15-17 and 18+ follow Grades 9-12 / adult.
     """
     band = (audience or "").strip()
-    if band == "15-17":
+    if band in {"15-17", "18+"}:
         return 3, 4
     if band == "12-14":
         return 2, 3

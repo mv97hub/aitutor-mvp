@@ -75,8 +75,8 @@ export function KcCourseSettings({
           </select>
         </label>
         <label>
-          Depth
-          <select aria-label="Depth" name="depth" defaultValue={intake.depth}>
+          Course length
+          <select aria-label="Course length" name="depth" defaultValue={intake.depth}>
             {DEPTHS.map((depth) => (
               <option key={depth.id} value={depth.id}>
                 {depth.label}
@@ -86,13 +86,13 @@ export function KcCourseSettings({
           <span className="ds-quiet">{PASTE_OVERRIDE_NOTE}</span>
         </label>
         <label className="studio-span">
-          By the end the child can
+          By the end the learner can
           <textarea
             aria-label="Course description"
             name="description"
             defaultValue={course.description}
             rows={2}
-            placeholder="One sentence, in the form: by the end the child can..."
+            placeholder="One sentence, in the form: by the end the learner can..."
           />
         </label>
         <label>
@@ -102,7 +102,7 @@ export function KcCourseSettings({
             name="component_count"
             inputMode="numeric"
             defaultValue={intake.component_count ?? ""}
-            placeholder="Leave blank to use the depth"
+            placeholder="Leave blank to use the course length"
           />
         </label>
         <label>

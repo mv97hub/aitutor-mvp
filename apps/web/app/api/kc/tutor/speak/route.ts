@@ -21,6 +21,7 @@ type PromptBundle = {
   recipe: string;
   step: number;
   step_label: string;
+  user_message?: string;
   tutor_model?: string;
   model?: string;
 };
@@ -120,10 +121,12 @@ export async function POST(req: Request) {
   let itemDecision: Record<string, unknown> | null = null;
   let usage: ModelUsageCounts = readModelUsage(undefined);
   try {
+    const openingPrompt =
+      prior.recipe === "item_walk" ? bundle.user_message?.trim() || "Open the lesson." : SPEAK_PROMPT;
     const result = await generateText({
       model: wrapLanguageModel({ model: languageModel(modelName), middleware: captureRequest }),
       instructions: bundle.system_prompt,
-      prompt: SPEAK_PROMPT,
+      prompt: openingPrompt,
       temperature: bundle.temperature,
       output: Output.object({ schema: jsonSchema(bundle.response_schema) }),
     });

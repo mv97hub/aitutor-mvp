@@ -168,7 +168,7 @@ def _validate_legacy(payload) -> dict:
     title = _text(payload.get("title"), "title")
     age_band = _text(payload.get("age_band"), "age_band")
     if age_band not in AGE_BANDS:
-        raise CourseFileError("age_band", "must be 6-8, 9-11, 12-14, or 15-17")
+        raise CourseFileError("age_band", "must be 6-8, 9-11, 12-14, 15-17, or 18+")
     standards = _text(payload.get("standards_alignment"), "standards_alignment")
     dictionary = _as_list(payload.get("competency_dictionary"), "competency_dictionary")
     competencies: list[dict] = []
@@ -393,10 +393,10 @@ def _header(payload: dict) -> dict:
     title = _text(payload.get("title"), "title")
     age_band = _text(payload.get("age_band"), "age_band")
     if age_band not in AGE_BANDS:
-        raise CourseFileError("age_band", "must be 6-8, 9-11, 12-14, or 15-17")
+        raise CourseFileError("age_band", "must be 6-8, 9-11, 12-14, 15-17, or 18+")
     audience = payload.get("audience") or age_band
     if audience not in AGE_BANDS:
-        raise CourseFileError("audience", "must be 6-8, 9-11, 12-14, or 15-17")
+        raise CourseFileError("audience", "must be 6-8, 9-11, 12-14, 15-17, or 18+")
     standards = payload.get("standards_alignment")
     if not isinstance(standards, str) or not standards.strip():
         standards = title
@@ -688,7 +688,7 @@ def _published_payload(payload: dict) -> dict:
         raise CourseFileError("course", "needs a code and a title")
     audience = str(payload.get("audience") or "9-11")
     if audience not in AGE_BANDS:
-        raise CourseFileError("audience", "must be 6-8, 9-11, 12-14, or 15-17")
+        raise CourseFileError("audience", "must be 6-8, 9-11, 12-14, 15-17, or 18+")
     quests = []
     for item in payload.get("quests") or []:
         if not isinstance(item, dict):

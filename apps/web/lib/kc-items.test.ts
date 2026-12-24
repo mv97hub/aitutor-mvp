@@ -5,6 +5,7 @@ import test from "node:test";
 import { fileURLToPath } from "node:url";
 
 import {
+  DEPTH_LEVELS,
   answeredCheckCard,
   asksForQuestion,
   chatEntries,
@@ -271,7 +272,18 @@ test("the child screen shows topic goals and composer suggestions", () => {
   assert.equal(depthBlocksReached("deeper"), 2);
   assert.equal(depthBlocksReached("expert"), 3);
   assert.equal(canStillGoDeeper({ depth_shown: "expert" }), false);
-  assert.equal(reachLevelLine("Deeper", "Name the four parts of classical conditioning in an example."), "Help me reach Deeper on Name the four parts of classical conditioning in an example.");
+  assert.equal(
+    reachLevelLine("Basic", "Name the four parts of classical conditioning in an example."),
+    "Walk me through the big picture of Name the four parts of classical conditioning in an example.",
+  );
+  assert.equal(
+    reachLevelLine("Deeper", "Name the four parts of classical conditioning in an example."),
+    "Help me understand why and how to use Name the four parts of classical conditioning in an example.",
+  );
+  assert.equal(
+    reachLevelLine("Expert", "Name the four parts of classical conditioning in an example."),
+    "Challenge me on limits and edge cases for Name the four parts of classical conditioning in an example.",
+  );
   assert.equal(levelIsShown({ depth_shown: "basic" }, "basic"), true);
   assert.equal(levelIsShown({ depth_shown: "basic" }, "deeper"), false);
   assert.equal(currentDepthLevel({ depth_shown: "deeper" }), "deeper");
@@ -281,6 +293,9 @@ test("the child screen shows topic goals and composer suggestions", () => {
   assert.equal(nextOpenDepthLevel({ depth_shown: "deeper" }), "expert");
   assert.equal(nextOpenDepthLevel({ depth_shown: "expert" }), "");
   assert.equal(requestedDepthFromLine("Help me reach Expert on pairing"), "expert");
+  assert.equal(requestedDepthFromLine("Walk me through the big picture of pairing"), "basic");
+  assert.equal(requestedDepthFromLine("Help me understand why and how to use pairing"), "deeper");
+  assert.equal(requestedDepthFromLine("Challenge me on limits and edge cases for pairing"), "expert");
   assert.deepEqual(
     curiousQuestions("How can a sound make a dog's mouth water?", [
       { text: "Name the four parts of classical conditioning in an example." },
@@ -431,4 +446,32 @@ test("goals lesson scrolls inside the clipped lesson shell", () => {
   assert.match(tutor, /<ItemLesson/);
   assert.match(mobile, /<ItemLesson/);
   assert.match(lesson, /node\.scrollTop = node\.scrollHeight/);
+});
+
+test("depth pills carry plain subtitles, course length is labeled, 18+ is available, and speak forwards item_walk user_message", () => {
+  assert.deepEqual(
+    DEPTH_LEVELS.map((row) => [row.word, row.label, row.subtitle]),
+    [
+      ["basic", "Basic", "Big Picture"],
+      ["deeper", "Deeper", "Why & Use"],
+      ["expert", "Expert", "Limits & Teach"],
+    ],
+  );
+  assert.match(finishDepthHint([{ priority: "core", depth_shown: "basic" }], "deeper", 0, 1), /Deeper/);
+  assert.match(finishDepthHint([{ priority: "core", depth_shown: "deeper" }], "expert", 0, 1), /Expert/);
+  const intake = readFileSync(join(webRoot, "components/KcIntakeForm.tsx"), "utf8");
+  const parentBuilder = readFileSync(join(webRoot, "components/parent/builder/ParentBuilder.tsx"), "utf8");
+  const describeChat = readFileSync(join(webRoot, "components/parent/builder/DescribeChat.tsx"), "utf8");
+  assert.match(intake, /Course length/);
+  assert.match(parentBuilder, /Course length/);
+  assert.match(describeChat, /course length/i);
+  const kcLib = readFileSync(join(webRoot, "lib/kc.ts"), "utf8");
+  const parentLib = readFileSync(join(webRoot, "lib/parent.ts"), "utf8");
+  const parentLibrary = readFileSync(join(webRoot, "lib/parent-library.ts"), "utf8");
+  assert.match(kcLib, /"18\+"/);
+  assert.match(parentLib, /"18\+"/);
+  assert.match(parentLibrary, /"18\+"/);
+  const speakRoute = readFileSync(join(webRoot, "app/api/kc/tutor/speak/route.ts"), "utf8");
+  assert.match(speakRoute, /prior\.recipe === "item_walk"/);
+  assert.match(speakRoute, /bundle\.user_message/);
 });

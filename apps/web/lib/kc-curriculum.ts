@@ -3,7 +3,7 @@
 export const PASTE_LIMIT = 100_000;
 
 export const PASTE_OVERRIDE_NOTE =
-  "A longer paste overrides Standard depth. The course uses one component for each pasted unit or statement.";
+  "A longer paste overrides Standard course length. The course uses one component for each pasted unit or statement.";
 
 const DEPTH_HIGH: Record<string, number> = {
   intro: 6,

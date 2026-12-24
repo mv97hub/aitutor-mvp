@@ -146,8 +146,8 @@ def test_opening_prompt_lists_outcomes_and_key_items() -> None:
         assert spec["items"][0]["statement"] not in teach
         assert "name the component" in text
         assert "what success looks like here" in text
-        assert "stop at the high-level picture or keep going" in text
-        assert "say so in plain words" in text
+        assert "start with the Basic big picture and build to Deeper (explaining why and using the ideas)" in text
+        assert "acknowledge it in plain human words" in text
         assert "Expert is reachable" in text
         assert "Recall can support Basic" in text
         assert "Deeper and Expert need understanding" in text
@@ -157,6 +157,10 @@ def test_opening_prompt_lists_outcomes_and_key_items() -> None:
         this_turn = text.split("\n\nThis turn\n", 1)[1].split("\n\nWhat just happened\n", 1)[0]
         assert "Depth shown so far: Not yet" in this_turn
         assert "Finish depth for this component: Deeper" in this_turn
+        assert text.startswith("Safety\n")
+        assert "Notice -> Build -> Stretch" in text
+        assert "Stealth Assessment" in text
+        assert "Proactive Depth Pathway" in text
         assert "at most four" in text
         assert "Never say an outcome is met" in text
         assert prompt.json()["user_message"] == "Open the lesson."
@@ -239,3 +243,115 @@ def test_opening_prompt_lists_outcomes_and_key_items() -> None:
         assert "Next layer to teach" in later_prompt
     finally:
         _wipe_zz()
+
+
+def test_goals_prompt_cache_prefix_is_stable_across_memory_and_state_changes() -> None:
+    from app.item_loop import new_item_state
+    from app.item_prompt import build_tutor_prompt
+    from app.models import KcGoal, KcNode, Student, TutorProfile
+
+    spec = with_depth_lines(json.loads(FIXTURE.read_text()))
+    spec["key_items"] = [
+        "Unconditioned stimulus and response",
+        "Conditioned stimulus and response",
+    ]
+    spec = with_depth_lines(spec)
+    state_a = new_item_state(spec)
+    state_b = new_item_state(spec)
+    state_b["goals"]["g1"]["depth_shown"] = 1
+
+    student = Student(
+        display_name="Sam",
+        age=13,
+        reading_level="grade_level",
+        interests="weather",
+        child_profile={"grade_band": "6-8", "expression_style": "conversational"},
+    )
+    profile = TutorProfile(name="Coach")
+    goal = KcGoal(title="Learning", audience="12-14", kind="mastery")
+    node = KcNode(title="Classical conditioning", code="cc-1", learning_spec=spec)
+
+    prompt_a = build_tutor_prompt(
+        student=student,
+        profile=profile,
+        node=node,
+        goal=goal,
+        state=state_a,
+        messages=[],
+        pending_answer="What is a bell doing here?",
+        safety={},
+        frozen_tutor_note="",
+        opening=False,
+        notes=[],
+        wonders=["Why do dogs drool at bells?"],
+        spec=spec,
+        remember=["Interest: Likes weather maps"],
+    )["system_prompt"]
+    prompt_b = build_tutor_prompt(
+        student=student,
+        profile=profile,
+        node=node,
+        goal=goal,
+        state=state_b,
+        messages=[],
+        pending_answer="Now tell me why.",
+        safety={},
+        frozen_tutor_note="",
+        opening=False,
+        notes=["Step up to Deeper."],
+        wonders=[],
+        spec=spec,
+        remember=["Interest: Likes weather maps", "Interest: Likes rockets"],
+    )["system_prompt"]
+    prefix_a, suffix_a = prompt_a.split("\n\nThis turn\n", 1)
+    prefix_b, suffix_b = prompt_b.split("\n\nThis turn\n", 1)
+    assert prefix_a == prefix_b
+    assert prefix_a.startswith("Safety\n")
+    assert "Interest: Likes weather maps" not in prefix_a
+    assert "What you remember:" not in prefix_a
+    assert "What you remember:" in suffix_a
+    assert "Interest: Likes rockets" in suffix_b
+    assert "Why do dogs drool at bells?" in suffix_a
+
+
+def test_goals_prompt_adapts_opening_for_finish_depth_and_adult_audience() -> None:
+    from app.item_loop import new_item_state
+    from app.item_prompt import build_tutor_prompt
+    from app.models import KcGoal, KcNode, Student, TutorProfile
+
+    student = Student(
+        display_name="Alex",
+        age=32,
+        reading_level="advanced",
+        interests="economics",
+        child_profile={"grade_band": "adult", "expression_style": "conversational"},
+    )
+    profile = TutorProfile(name="Mentor")
+    goal = KcGoal(title="Behavioral Psychology", audience="18+", kind="mastery")
+
+    for finish_depth, expected in (
+        ("basic", "stop at the Basic (Big Picture) level to finish"),
+        ("deeper", "start with the Basic big picture and build to Deeper (explaining why and using the ideas)"),
+        ("expert", "all the way to Expert (testing limits, edge cases, and teaching the idea clearly)"),
+    ):
+        spec = with_depth_lines(json.loads(FIXTURE.read_text()))
+        spec["finish_depth"] = finish_depth
+        node = KcNode(title="Classical conditioning", code="cc-adult", learning_spec=spec)
+        prompt = build_tutor_prompt(
+            student=student,
+            profile=profile,
+            node=node,
+            goal=goal,
+            state=new_item_state(spec),
+            messages=[],
+            pending_answer="",
+            safety={},
+            frozen_tutor_note="",
+            opening=True,
+            spec=spec,
+        )["system_prompt"]
+        assert expected in prompt
+        assert "Adult (18+)" in prompt
+        assert "peer" in prompt.lower()
+        assert "sidekick (none)" in prompt.lower()
+
