@@ -25,7 +25,7 @@ GOALS_RULES = "\n".join(
         "Write three to seven key items: short points the lesson must cover, such as ideas, names, or steps. They are teaching content, not a second scored list. Each key item has text plus Basic, Deeper, and Expert. Each key item text is 3 to 120 characters.",
         "Each outcome lists at most three thinking skills from: evidence, perspectives, causes, inquiry, errors, transfer, explaining, calibration.",
         "Misconceptions are real, common errors for this topic. Leave the list empty rather than invent one.",
-        "The big question is one the lesson answers. A hook is optional, a short question or fact that sparks curiosity. At most two hooks.",
+        "The big question is one the lesson answers. Write two concrete, varied curiosity hooks: short intriguing questions about specific figures, stories, mechanisms, or surprising real-world examples from this topic (at most two hooks).",
         "Do not write course outcomes. Do not write a fixed check.",
         "Use only facts you are sure of. Do not invent sources or quotations.",
     ]

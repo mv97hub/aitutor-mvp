@@ -1799,3 +1799,76 @@ def test_student_depth_path_ux_payload_check_steering_and_almost_there_nudge() -
     finally:
         _wipe_zz()
 
+
+def test_curiosity_prompts_use_saved_hooks_key_items_misconceptions_and_clean_outcomes() -> None:
+    from app.item_loop import _curiosity_prompts, new_item_state
+    from app.models import KcNode
+
+    # 1. Existing saved classical conditioning spec surfaces authored hook, big question, and misconception.
+    cc_spec = _spec()
+    cc_node = KcNode(title="Classical conditioning", code="cc-curious", learning_spec=cc_spec)
+    cc_prompts = _curiosity_prompts(cc_spec, new_item_state(cc_spec), cc_node)
+    assert len(cc_prompts) == 3
+    assert "Why might the sound of a dentist's drill make someone tense before anything touches them?" in cc_prompts
+    assert "How can a sound make a dog's mouth water?" in cc_prompts
+    assert any(q.startswith("Wait — is it actually true that ") for q in cc_prompts)
+    assert len({" ".join(q.casefold().split()[:3]) for q in cc_prompts}) == len(cc_prompts)
+
+    # 2. Existing saved Ancient Greece spec WITH key_items and misconceptions (no hooks needed).
+    greece_spec = {
+        "version": 2,
+        "big_question": "How did myths and religion shape daily life in ancient Greece?",
+        "hooks": [],
+        "finish_depth": "deeper",
+        "key_items": [
+            {"text": "Athena and Poseidon's contest for Athens"},
+            {"text": "Mount Olympus and the twelve Olympians"},
+            {"text": "Greek temples, sacrifices, and civic festivals"},
+        ],
+        "outcomes": [
+            {
+                "id": "g1",
+                "text": "Compare the events told in the Athena and Poseidon myth with how Athenians worshipped Athena.",
+                "misconceptions": [{"id": "m1", "text": "Ancient Greeks saw their gods as perfectly fair and all-good."}],
+            },
+            {
+                "id": "g2",
+                "text": "Use a different detail from the myth, festival, or temple to explain Greek religious practice.",
+                "misconceptions": [],
+            },
+        ],
+    }
+    greece_node = KcNode(title="Myths, Gods, and Religious Practice", code="gr-1", learning_spec=greece_spec)
+    greece_prompts = _curiosity_prompts(greece_spec, new_item_state(greece_spec), greece_node)
+    assert len(greece_prompts) == 3
+    assert any("Athena and Poseidon" in q for q in greece_prompts)
+    assert any("perfectly fair and all-good" in q for q in greece_prompts)
+    for q in greece_prompts:
+        assert q.endswith("?")
+        assert "what should i know about" not in q.casefold()
+        assert not q.endswith(",?")
+        assert not q.casefold().endswith(" and?")
+
+    # 3. Worst-case legacy Ancient Greece spec with NO hooks, NO key_items, and NO misconceptions — only imperative outcomes!
+    legacy_spec = {
+        "version": 1,
+        "big_question": "",
+        "hooks": [],
+        "key_items": [],
+        "outcomes": [
+            {"id": "g1", "text": "Compare the events told in the Athena and Poseidon myth with how Athenians worshipped Athena."},
+            {"id": "g2", "text": "Use a different detail from the myth, festival, or temple to explain Greek religious practice."},
+            {"id": "g3", "text": "Use a different detail from the myth, such as the olive tree or Parthenon."},
+        ],
+    }
+    legacy_prompts = _curiosity_prompts(legacy_spec, new_item_state(legacy_spec), greece_node)
+    assert len(legacy_prompts) >= 3
+    assert len({" ".join(q.casefold().split()[:3]) for q in legacy_prompts}) == len(legacy_prompts)
+    for q in legacy_prompts:
+        assert q.endswith("?")
+        assert "what should i know about" not in q.casefold()
+        assert "about compare" not in q.casefold()
+        assert "about use" not in q.casefold()
+        assert not q.endswith(",?")
+        assert not q.casefold().endswith(" and?")
+

@@ -21,6 +21,7 @@ export type KcItemGoal = {
 
 export type KcItemsPayload = {
   big_question: string;
+  curiosity_prompts?: string[];
   finish_depth?: string;
   active_goal_id?: string;
   pathway?: {
@@ -318,29 +319,135 @@ export function shortOutcome(text: string): string {
   return `${broken || cut}…`;
 }
 
-function asQuestion(text: string): string {
-  const cleaned = text.replace(/\s+/g, " ").trim();
-  if (!cleaned) return "";
-  return /[?]$/.test(cleaned) ? cleaned : `${cleaned}?`;
+const CURIOSITY_IMPERATIVE =
+  /^(?:compare|contrast|use|apply|classify|analyze|analyse|evaluate|identify|describe|explain|predict|name|list|state|cite|support|demonstrate|show|trace|connect|distinguish|determine|interpret|examine|investigate|summarize|summarise|synthesize|argue|defend|critique|justify|relate|check|test|solve|calculate|measure|draw|sketch|map|label|define|recall|recognize|recognise|find|spot|notice|tell|give|write|create|build|choose|pick|match|sort)\s+/i;
+
+const CURIOSITY_TASK_META =
+  /^(?:a\s+different\s+detail\s+from|different\s+details\s+from|a\s+detail\s+from|details\s+from|evidence\s+from|an\s+example\s+from|examples\s+from|information\s+from|a\s+quote\s+from|the\s+events\s+told\s+in|the\s+details\s+of|the\s+roles\s+of|the\s+ideas\s+in)\s+/i;
+
+const CURIOSITY_TRAILING_STOP =
+  /(?:[\s,;:\-—]+|\b(?:and|or|but|the|a|an|of|in|on|to|for|with|from|by|at|as|that|which|who|such|like|about|into|between))+$/i;
+
+const CURIOSITY_COMMON_LEAD =
+  /^(The|A|An|This|That|These|Those|Each|Every|Both|Some|Many|Most|All|How|Why|What|When|Where|Whether|Ancient|Modern|Early|Later|Classical|Operant|Unconditioned|Conditioned|Extinction|Opportunity|Productive|Allocative|Repeated|Different|Common|Everyday|Daily|Major|Main|Key|Core|Basic|Simple|Real|Natural|Pairing|Learning|Thinking|Believing|Assuming|Confusing|Mixing)\b/;
+
+const CURIOSITY_BAD_END =
+  /(?:[,;:\-—…]|\b(?:and|or|but|the|a|an|of|in|on|to|for|with|from|by|at|as|that|which|such|like|about|into|between))\?$/i;
+
+const CURIOSITY_LEAK =
+  /\b(?:what should i know about|(?:about|behind|of)\s+(?:compare|use|apply|classify|identify|describe|explain|predict|name|list|cite|support|demonstrate)\b)/i;
+
+const CURIOSITY_ANGLES = [
+  (phrase: string) => `What's a surprising story or detail behind ${phrase}?`,
+  (phrase: string) => `What do people often misunderstand about ${phrase}?`,
+  (phrase: string) => `What's a real-life example that brings ${phrase} to life?`,
+  (phrase: string) => `What's one hidden detail about ${phrase} that most people miss?`,
+] as const;
+
+function lowercaseCommonLead(phrase: string): string {
+  return phrase.replace(CURIOSITY_COMMON_LEAD, (match) => match.toLowerCase());
 }
 
-function questionFromOutcome(text: string): string {
+function cleanCuriosityPhrase(raw: string, maxLen = 58): string {
+  let text = raw.replace(/\s+/g, " ").trim().replace(/[.?!]+$/g, "");
+  if (!text) return "";
+  for (let pass = 0; pass < 3; pass += 1) {
+    const prev = text;
+    text = text.replace(CURIOSITY_IMPERATIVE, "").trim();
+    text = text.replace(CURIOSITY_TASK_META, "").trim();
+    if (text === prev) break;
+  }
+  text = text.replace(/\s+(?:in an example|in your own words|with an example|to support your answer)$/i, "").trim();
+  if (text.length > maxLen) {
+    const cut = text.slice(0, maxLen);
+    const boundary = Math.max(cut.lastIndexOf(","), cut.lastIndexOf(";"), cut.lastIndexOf(" — "), cut.lastIndexOf(" - "));
+    text = boundary >= 14 ? cut.slice(0, boundary).trim() : cut.replace(/\s+\S*$/, "").trim();
+  }
+  for (let pass = 0; pass < 4; pass += 1) {
+    const next = text.replace(CURIOSITY_TRAILING_STOP, "").trim();
+    if (next === text) break;
+    text = next;
+  }
+  if (text.length < 4 || CURIOSITY_IMPERATIVE.test(`${text} `)) return "";
+  return lowercaseCommonLead(text);
+}
+
+function asQuestion(text: string, maxLen = 112): string {
+  let cleaned = text.replace(/\s+/g, " ").trim();
+  if (!cleaned) return "";
+  cleaned = cleaned.replace(/[,;:\-—]+\s*\??$/, "").trim();
+  if (!cleaned) return "";
+  const question = /[?]$/.test(cleaned) ? cleaned : `${cleaned.replace(/[.!]+$/, "")}?`;
+  if (question.length < 12 || question.length > maxLen) return "";
+  if (CURIOSITY_BAD_END.test(question) || CURIOSITY_LEAK.test(question)) return "";
+  return question;
+}
+
+function questionFromOutcome(text: string, angleSlot: number): string {
   const cleaned = text.replace(/\s+/g, " ").trim().replace(/[.?!]+$/g, "");
   if (!cleaned) return "";
   if (/^name\s+/i.test(cleaned)) {
-    const rest = cleaned.replace(/^name\s+/i, "").replace(/\s+in an example$/i, "");
-    return asQuestion(`What are ${rest}`);
+    const rest = cleanCuriosityPhrase(cleaned.replace(/^name\s+/i, ""));
+    if (rest) {
+      const plural =
+        /\b(?:parts|ways|types|kinds|steps|causes|factors|gods|myths|events|rules|reasons|examples|features|elements|stages|four|three|two|five)\b/i.test(
+          rest,
+        ) || /s$/i.test(rest);
+      return asQuestion(`What ${plural ? "are" : "is"} ${rest}`);
+    }
   }
-  if (/^explain\s+/i.test(cleaned)) {
-    return asQuestion(`Can you explain ${cleaned.replace(/^explain\s+/i, "")}`);
+  if (/^explain\s+(?:how|why|what|when|where)\b/i.test(cleaned)) {
+    return asQuestion(`Can you explain ${cleaned.replace(/^explain\s+/i, "").trim()}`);
   }
-  if (/^predict\s+/i.test(cleaned)) {
-    const rest = cleaned.replace(/^predict\s+/i, "");
-    return asQuestion(/^what happens\b/i.test(rest) ? rest : `What happens with ${rest}`);
+  if (/^predict\s+what\s+happens\b/i.test(cleaned)) {
+    const rest = cleaned.replace(/^predict\s+/i, "").trim();
+    return asQuestion(rest.charAt(0).toUpperCase() + rest.slice(1));
   }
-  const short = shortOutcome(text).replace(/…$/, "").trim();
-  if (!short) return "";
-  return asQuestion(`What should I know about ${short.split(" ").slice(0, 8).join(" ")}`);
+  const compareMatch = cleaned.match(/^compare\s+(.+?)\s+(?:with|to)\s+(.+)$/i);
+  if (compareMatch) {
+    const left = cleanCuriosityPhrase(compareMatch[1], 46);
+    const rightRaw = compareMatch[2].trim();
+    if (left && /^(?:how|why|what)\b/i.test(rightRaw)) {
+      const q = asQuestion(`How does ${left} connect to ${rightRaw}`);
+      if (q) return q;
+    }
+    const right = cleanCuriosityPhrase(rightRaw, 42);
+    if (left && right) {
+      const q = asQuestion(`How do ${left} and ${right} compare`);
+      if (q) return q;
+    }
+    if (left) return asQuestion(CURIOSITY_ANGLES[angleSlot % CURIOSITY_ANGLES.length](left));
+  }
+  const usePurpose = cleaned.match(/^use\s+.+?\s+to\s+(?:explain|show|describe|illustrate|support|demonstrate)\s+(.+)$/i);
+  if (usePurpose) {
+    const target = usePurpose[1].trim();
+    if (/^(?:how|why|what)\b/i.test(target)) {
+      const q = asQuestion(`Can you explain ${target}`);
+      if (q) return q;
+    }
+    const phrase = cleanCuriosityPhrase(target);
+    if (phrase) return asQuestion(CURIOSITY_ANGLES[angleSlot % CURIOSITY_ANGLES.length](phrase));
+  }
+  const suchAs = /^use\s+/i.test(cleaned) ? cleaned.match(/\bsuch\s+as\s+(.+)$/i) : null;
+  if (suchAs) {
+    const phrase = cleanCuriosityPhrase(suchAs[1]);
+    if (phrase) return asQuestion(CURIOSITY_ANGLES[angleSlot % CURIOSITY_ANGLES.length](phrase));
+  }
+  const diffMatch = cleaned.match(/\bdifference\s+between\s+(.+?)\s+and\s+(.+)$/i);
+  if (diffMatch) {
+    const left = cleanCuriosityPhrase(diffMatch[1], 36);
+    const right = cleanCuriosityPhrase(diffMatch[2], 36);
+    if (left && right) {
+      const q = asQuestion(`What's the real difference between ${left} and ${right}`);
+      if (q) return q;
+    }
+  }
+  const phrase = cleanCuriosityPhrase(cleaned);
+  if (!phrase) return "";
+  if (/^(?:how|why|what)\b/i.test(phrase)) {
+    return asQuestion(`Can you explain ${phrase}`);
+  }
+  return asQuestion(CURIOSITY_ANGLES[angleSlot % CURIOSITY_ANGLES.length](phrase));
 }
 
 export function understandLines(bigQuestion: string, goals: { text: string }[]): string[] {
@@ -370,23 +477,49 @@ export function curiousQuestions(
   bigQuestion: string,
   goals: { text: string }[],
   tutorButtons: { intent: string; label: string }[] = [],
+  curatedPrompts: string[] = [],
+  topicTitle = "",
 ): string[] {
   const questions: string[] = [];
-  const add = (value: string) => {
+  const usedStems = new Set<string>();
+  let angleSlot = 0;
+
+  const add = (value: string): boolean => {
     const question = asQuestion(value);
-    if (!question || question.length > 88) return;
-    if (questions.some((existing) => existing.toLowerCase() === question.toLowerCase())) return;
+    if (!question) return false;
+    const folded = question.toLowerCase();
+    if (questions.some((existing) => existing.toLowerCase() === folded)) return false;
+    const stem = folded.split(/\s+/).slice(0, 3).join(" ");
+    if (usedStems.has(stem)) return false;
+    usedStems.add(stem);
     questions.push(question);
+    return true;
   };
-  if (bigQuestion.trim()) add(bigQuestion);
+
+  for (const prompt of curatedPrompts) {
+    if (questions.length >= 3) break;
+    add(prompt);
+  }
+  if (bigQuestion.trim() && questions.length < 3) add(bigQuestion);
   for (const button of tutorButtons) {
+    if (questions.length >= 3) break;
     if (button.intent === "wonder" && button.label.includes("?") && !isPlaceholderQuestion(button.label)) {
       add(button.label);
     }
   }
   for (const goal of goals) {
     if (questions.length >= 3) break;
-    add(questionFromOutcome(goal.text));
+    const q = questionFromOutcome(goal.text, angleSlot);
+    if (q && add(q)) {
+      angleSlot += 1;
+    }
+  }
+  const cleanTitle = topicTitle.replace(/\s+/g, " ").trim();
+  if (questions.length < 2 && cleanTitle) {
+    add(`What's a surprising story or real-world detail about ${cleanTitle}`);
+  }
+  if (questions.length === 0) {
+    add("What's a surprising story or real-world detail about this topic");
   }
   return questions.slice(0, 3);
 }

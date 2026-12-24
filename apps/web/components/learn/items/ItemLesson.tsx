@@ -558,6 +558,8 @@ export function ItemLesson({
                 <ComposerPills
                   disabled={busy}
                   bigQuestion={items.big_question}
+                  topicTitle={live.title}
+                  curiosityPrompts={items.curiosity_prompts}
                   goals={items.goals}
                   activeGoalId={items.active_goal_id || items.pathway?.active_goal_id}
                   nextSteps={items.open_check ? [] : nextSteps}
