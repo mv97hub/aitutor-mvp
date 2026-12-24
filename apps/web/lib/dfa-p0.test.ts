@@ -3,20 +3,25 @@ import test from "node:test";
 
 import * as learnMod from "./learn.ts";
 
-test("DFA-01: Locked topics stay Locked and selectable, crowns distinguish Silver vs Gold, and URLs stay in fence", () => {
+test("DFA-01: later topics look selectable, crowns distinguish Silver vs Gold, and URLs stay in fence", () => {
   const api = learnMod as Record<string, unknown>;
   assert.equal(typeof api.isTopicLocked, "function", "Expected isTopicLocked helper in lib/learn.ts");
   assert.equal(typeof api.canSelectTopic, "function", "Expected canSelectTopic helper in lib/learn.ts");
+  assert.equal(typeof api.learnerTopicStatus, "function", "Expected learnerTopicStatus helper in lib/learn.ts");
   assert.equal(typeof api.crownTierForUnit, "function", "Expected crownTierForUnit helper in lib/learn.ts");
   assert.equal(typeof api.patchCardsForProgress, "function", "Expected patchCardsForProgress helper in lib/learn.ts");
   assert.equal(typeof api.isLearnerHrefInFence, "function", "Expected isLearnerHrefInFence helper in lib/learn.ts");
 
   const isTopicLocked = api.isTopicLocked as (u: { child_status?: string; status?: string; mastery?: string }) => boolean;
   const canSelectTopic = api.canSelectTopic as (u?: { child_status?: string; status?: string; mastery?: string }) => boolean;
+  const learnerTopicStatus = api.learnerTopicStatus as (label?: string, status?: string, mastery?: string) => string;
   assert.equal(isTopicLocked({ child_status: "Locked", status: "not_started", mastery: "" }), true);
   assert.equal(isTopicLocked({ child_status: "Up Next", status: "not_started", mastery: "" }), false);
   assert.equal(canSelectTopic({ child_status: "Locked", status: "not_started", mastery: "" }), true);
   assert.equal(canSelectTopic({ child_status: "Up Next", status: "not_started", mastery: "" }), true);
+  assert.equal(learnerTopicStatus("Locked", "not_started", ""), "Up Next");
+  assert.equal(learnerTopicStatus("Up Next", "not_started", ""), "Up Next");
+  assert.equal(learnerTopicStatus("In Progress", "in_progress", ""), "In Progress");
 
   const crownTierForUnit = api.crownTierForUnit as (u: {
     status?: string;

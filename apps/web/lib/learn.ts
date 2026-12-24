@@ -364,6 +364,16 @@ export function canSelectTopic(_unit?: {
   return true;
 }
 
+/** Learner path copy: later topics look open. The final challenge can stay gated. */
+export function learnerTopicStatus(
+  label: string | undefined,
+  status?: string,
+  mastery?: string,
+): string {
+  const shown = displayChildStatus(label, status, mastery);
+  return shown === "Locked" ? "Up Next" : shown;
+}
+
 export function topicIsFinished(unit: {
   status?: string;
   child_status?: string;

@@ -33,8 +33,8 @@ export function PathStoneNode({
   onWarmup?: () => void;
 }) {
   const [lockPopover, setLockPopover] = useState(false);
-  const locked = stone.child_status === "Locked";
-  const examLocked = locked && stone.stone_type === "post_exam";
+  const examLocked = stone.stone_type === "post_exam" && stone.child_status === "Locked";
+  const visibleStatus = examLocked ? "Locked" : stone.child_status === "Locked" ? "Up Next" : stone.child_status;
   const segTotal = Math.max(stone.ring_segments?.total ?? 1, 1);
   const segDone = Math.min(stone.ring_segments?.done ?? 0, segTotal);
   const pct = stone.status === "completed" ? 100 : Math.round((segDone / segTotal) * 100);
@@ -42,7 +42,7 @@ export function PathStoneNode({
   const circumference = 2 * Math.PI * radius;
   const dashOffset = circumference - (pct / 100) * circumference;
 
-  const coreIcon = locked ? (
+  const coreIcon = examLocked ? (
     <LockIcon size={28} />
   ) : stone.stone_type === "pre_exam" ? (
     <CompassIcon size={32} />
@@ -62,7 +62,7 @@ export function PathStoneNode({
 
   return (
     <div
-      className={`dfa-stone-row is-${stone.stone_type}${isFrontier ? " is-frontier" : ""}${locked ? " is-locked" : ""}`}
+      className={`dfa-stone-row is-${stone.stone_type}${isFrontier ? " is-frontier" : ""}${examLocked ? " is-locked" : ""}`}
       style={{ transform: `translateX(${offsetPx}px)` }}
       data-stone-id={stone.id}
     >
@@ -91,7 +91,7 @@ export function PathStoneNode({
           type="button"
           className={`dfa-stone-btn crown-${stone.crown_tier}${isFrontier ? " is-pulsing" : ""}`}
           aria-disabled={examLocked}
-          aria-label={`${stone.title} (${stone.child_status})`}
+          aria-label={`${stone.title} (${visibleStatus})`}
           onClick={() => {
             if (examLocked) {
               playRetry();
@@ -144,10 +144,10 @@ export function PathStoneNode({
               : stone.stone_type === "pre_exam"
                 ? "Optional 3-min check"
                 : stone.stone_type === "post_exam"
-                  ? locked
+                  ? examLocked
                     ? "Finish stages to unlock"
                     : "Ready for Final Trophy!"
-                  : stone.child_status}
+                  : visibleStatus}
         </small>
       </div>
 

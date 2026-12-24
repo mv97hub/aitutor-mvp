@@ -8,14 +8,13 @@ import {
   BoltIcon,
   CrownIcon,
   GuidebookIcon,
-  LockIcon,
   SilverMedalIcon,
   StarIcon,
 } from "@/components/learn/art/KinderIcons";
 import { SoundToggleButton } from "@/components/learn/art/SoundToggleButton";
 import { MemoryWarmupCard } from "@/components/learn/MemoryWarmupCard";
 import type { KcBlockProgress, KcProgress, KcTutorSession } from "@/lib/kc";
-import { canSelectTopic, crownTierForUnit, displayChildStatus, isTopicLocked, patchCardsForProgress, topicStars } from "@/lib/learn";
+import { canSelectTopic, crownTierForUnit, learnerTopicStatus, patchCardsForProgress, topicStars } from "@/lib/learn";
 import { playTap } from "@/lib/learn-sound";
 import type { TutorProfile } from "@/lib/types";
 
@@ -168,7 +167,6 @@ export function LearnQuestPanel({
   onOpenTopic: (kcId: string) => void;
 }) {
   const allUnits = progress?.units ?? [];
-  const byCode = new Map(allUnits.map((unit) => [unit.code, unit.title]));
   const topics = allUnits.filter((unit) => !unit.patch);
   const patchCards = patchCardsForProgress(progress);
   const discovered = topics.filter((unit) => unit.status === "completed" && (unit.core_truth || "").trim());
@@ -221,18 +219,11 @@ export function LearnQuestPanel({
       ) : null}
       <ol className="learn-trail" aria-label="Course quest trail">
         {topics.map((unit, index) => {
-          const label = displayChildStatus(unit.child_status, unit.status, unit.mastery);
-          const locked = isTopicLocked(unit);
+          const label = learnerTopicStatus(unit.child_status, unit.status, unit.mastery);
           const selectable = canSelectTopic(unit);
           const crown = crownTierForUnit(unit);
-          const prereqNames = (unit.prerequisite_codes ?? [])
-            .map((code) => byCode.get(code) || code)
-            .filter(Boolean);
-          const shown = locked
-            ? prereqNames.length > 0
-              ? `Locked · Requires: ${prereqNames.join(", ")}`
-              : "Locked"
-            : crown === "gold_independent"
+          const shown =
+            crown === "gold_independent"
               ? "Mastered · Gold Crown"
               : crown === "silver_guided"
                 ? unit.practice_bonus
@@ -247,7 +238,6 @@ export function LearnQuestPanel({
                 type="button"
                 disabled={!selectable}
                 aria-disabled={!selectable}
-                title={locked && prereqNames.length > 0 ? `Requires: ${prereqNames.join(", ")}` : undefined}
                 onClick={() => {
                   if (selectable) {
                     playTap();
@@ -256,9 +246,7 @@ export function LearnQuestPanel({
                 }}
               >
                 <span className="learn-trail-index">
-                  {locked ? (
-                    <LockIcon size={15} />
-                  ) : crown === "gold_independent" ? (
+                  {crown === "gold_independent" ? (
                     <CrownIcon size={17} />
                   ) : crown === "silver_guided" ? (
                     <SilverMedalIcon size={16} />

@@ -149,9 +149,10 @@ test.describe("Duolingo for Anything — End-to-End Browser Verification", () =>
     await snap(page, "e2e_04_unit_guidebook.png");
     await guidebook.getByRole("button", { name: /Close/i }).click();
 
-    // Later stones stay visually Locked, and the learner can still open them.
-    const lockedBtn = page.getByRole("button", { name: /Yellowstone Trophic Cascades \(Locked\)/i });
-    await expect(lockedBtn).toHaveAttribute("aria-disabled", "false");
+    // Later stones look selectable. The final challenge can stay gated.
+    const laterBtn = page.getByRole("button", { name: /Yellowstone Trophic Cascades \(Up Next\)/i });
+    await expect(laterBtn).toHaveAttribute("aria-disabled", "false");
+    await expect(page.getByText(/Yellowstone Trophic Cascades/i)).toBeVisible();
     await expect(page.getByText(/START STAGE|CONTINUE STAGE/i)).toBeVisible();
 
     // Open Unit Jump-Here modal cleanly

@@ -5744,7 +5744,6 @@ a.ds-row { text-decoration: none; }
   padding: 6px 8px;
 }
 .learn-trail button:disabled { opacity: 0.55; cursor: not-allowed; }
-.learn-trail .is-locked button { opacity: 0.72; }
 .learn-trail strong,
 .learn-trail small { display: block; }
 .learn-trail small { color: var(--ink-soft); font-weight: 600; }
