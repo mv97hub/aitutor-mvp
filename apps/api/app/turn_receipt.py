@@ -11,6 +11,7 @@ from __future__ import annotations
 import hashlib
 import uuid
 from collections.abc import Callable
+from datetime import datetime, timedelta, timezone
 
 from fastapi import HTTPException
 from sqlalchemy import select
@@ -18,6 +19,10 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app.models import KcSession, KcTurnReceipt
+
+# The web answer route allows 60s. A claim older than this, or left behind
+# after the session revision moved, cannot still be marking.
+CLAIM_STALE_AFTER = timedelta(seconds=90)
 
 
 def payload_hash(payload: str) -> str:
@@ -38,6 +43,7 @@ def claim_answer(
     # A domain tag distinguishes new submission hashes from legacy transcript hashes.
     digest = payload_hash("answer-v2\0" + answer)
     _lock(db, session)
+    _drop_abandoned_claims(db, session)
     existing = _by_turn(db, session.id, client_turn_id)
     if existing is not None:
         if existing.route != "answer":
@@ -89,8 +95,24 @@ def prepare_answer_commit(db: Session, session: KcSession, turn_id: str) -> dict
         raise HTTPException(status_code=409, detail="Claim this turn before scoring it.")
     if existing.status == "committed" and isinstance(existing.result, dict):
         return {"replay": existing.result, "pending": None, "receipt": existing}
+    if int(existing.revision or 0) != int(session.revision or 0):
+        db.delete(existing)
+        db.flush()
+        raise HTTPException(status_code=409, detail="The session changed. Refresh and try again.")
     _check_revision(session, existing.revision)
     return {"replay": None, "pending": str(existing.payload or ""), "receipt": existing}
+
+
+def release_answer_claim(db: Session, session: KcSession, turn_id: str) -> dict:
+    """Drop an unfinished claim so the next answer can be sent."""
+    client_turn_id = _turn_id(turn_id)
+    _lock(db, session)
+    existing = _by_turn(db, session.id, client_turn_id)
+    if existing is None or existing.route != "answer" or existing.status != "claimed":
+        return {"released": False}
+    db.delete(existing)
+    db.flush()
+    return {"released": True}
 
 
 def claim_speech(
@@ -206,6 +228,34 @@ def seal_receipt(db: Session, session: KcSession, receipt: KcTurnReceipt | None,
     receipt.result = stored
     db.flush()
     return stored
+
+
+def _drop_abandoned_claims(db: Session, session: KcSession) -> None:
+    held_rows = db.scalars(
+        select(KcTurnReceipt).where(
+            KcTurnReceipt.session_id == session.id,
+            KcTurnReceipt.route == "answer",
+            KcTurnReceipt.status == "claimed",
+        )
+    ).all()
+    dropped = False
+    for held in held_rows:
+        if _claim_abandoned(session, held):
+            db.delete(held)
+            dropped = True
+    if dropped:
+        db.flush()
+
+
+def _claim_abandoned(session: KcSession, receipt: KcTurnReceipt) -> bool:
+    if int(receipt.revision or 0) != int(session.revision or 0):
+        return True
+    created = receipt.created_at
+    if created is None:
+        return False
+    if created.tzinfo is None:
+        created = created.replace(tzinfo=timezone.utc)
+    return datetime.now(timezone.utc) - created > CLAIM_STALE_AFTER
 
 
 def _turn_id(turn_id: str) -> str:

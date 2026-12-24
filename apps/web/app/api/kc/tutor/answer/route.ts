@@ -46,6 +46,14 @@ type StoredCall = {
   model: string;
 };
 
+async function releaseClaim(sessionId: string, turnId: string): Promise<void> {
+  if (!turnId) return;
+  await api(`/kc/tutor/sessions/${encodeURIComponent(sessionId)}/turn/release`, {
+    method: "POST",
+    body: JSON.stringify({ turn_id: turnId }),
+  }).catch(() => undefined);
+}
+
 function replyUnreadable(reply: string, errorMessage = ""): boolean {
   const text = reply.trim();
   if (!errorMessage) return !text || /^[.…·\s]+$/.test(text);
@@ -257,7 +265,10 @@ export async function POST(req: Request) {
     return new Response(message, { status: error instanceof ApiError && error.status === 409 ? 409 : 502 });
   }
   if (bundle.replayed) return Response.json(bundle);
-  if (missingKey) return new Response(missingKey, { status: 503 });
+  if (missingKey) {
+    await releaseClaim(sessionId, turnId);
+    return new Response(missingKey, { status: 503 });
+  }
 
   let captured: StoredCall | null = null;
   const captureRequest: LanguageModelMiddleware = {
@@ -313,6 +324,7 @@ export async function POST(req: Request) {
   } catch (error) {
     const message = error instanceof Error ? error.message : "The tutor could not answer.";
     if (!replyUnreadable("", message)) {
+      await releaseClaim(sessionId, turnId);
       return new Response(message, { status: 502 });
     }
     decision = blankDecision();
@@ -357,6 +369,7 @@ export async function POST(req: Request) {
     );
   } catch (error) {
     const message = error instanceof Error ? error.message : "Could not apply that decision.";
+    await releaseClaim(sessionId, turnId);
     return new Response(message, { status: error instanceof ApiError && error.status === 409 ? 409 : 502 });
   }
   // Two in-flight calls can finish together. Record actual provider usage for

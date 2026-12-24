@@ -399,6 +399,11 @@ test("a sent line stays in the thread until the stored child message arrives", (
   const send = lesson.slice(lesson.indexOf("async function send"), lesson.indexOf("function fillComposer"));
   assert.ok(send.indexOf('setDraft("")') < send.indexOf("fetch("));
   assert.ok(send.lastIndexOf('setDraft("")') < send.indexOf("fetch("));
+  assert.match(lesson, /sendingRef\.current/);
+  assert.match(lesson, /if \(!cleaned \|\| busy \|\| sendingRef\.current\) return;/);
+  const composer = lesson.slice(lesson.indexOf('className="il-composer"'));
+  assert.ok(lesson.lastIndexOf('role="alert"') < lesson.indexOf('className="il-composer"'));
+  assert.match(composer, /disabled=\{busy \|\| !draft\.trim\(\)\}/);
 });
 
 test("a stored lesson diagram stays on the tutor message", () => {

@@ -76,6 +76,7 @@ export function ItemLesson({
   const answerRef = useRef<HTMLTextAreaElement>(null);
   const lessonRef = useRef<HTMLDivElement>(null);
   const draftValueRef = useRef("");
+  const sendingRef = useRef(false);
   const lastAutoPlayedId = useRef("");
   const lastSurenessCheckId = useRef("");
   draftValueRef.current = draft;
@@ -213,12 +214,14 @@ export function ItemLesson({
 
   async function send(answer: string, extra: Record<string, unknown> = {}) {
     const cleaned = answer.trim();
-    if (!cleaned || busy) return;
+    if (!cleaned || busy || sendingRef.current) return;
+    sendingRef.current = true;
     tutorAudioManager.stop();
     setCancelAutoSendSignal((n) => n + 1);
     if (extra.intent === "wonder" && isPlaceholderQuestion(cleaned)) {
       setAskOpen(true);
       setDraft("");
+      sendingRef.current = false;
       return;
     }
     const priorMatches = live.messages.filter((message) => message.role === "user" && message.content === cleaned).length;
@@ -261,6 +264,7 @@ export function ItemLesson({
       setDraft((current) => (current.trim() ? current : cleaned));
       setError(err instanceof Error ? err.message : "The tutor could not answer.");
     } finally {
+      sendingRef.current = false;
       setBusy(false);
     }
   }
@@ -371,11 +375,6 @@ export function ItemLesson({
 
   return (
     <div className="il-lesson" ref={lessonRef}>
-      {error ? (
-        <p className="banner" role="alert">
-          {error}
-        </p>
-      ) : null}
       {speech.audioToast ? (
         <p className="banner" role="status">
           {speech.audioToast}
@@ -481,6 +480,11 @@ export function ItemLesson({
         </div>
       ) : null}
       {items?.finished ? <TopicComplete items={items} courseHref={courseHref} /> : null}
+      {error ? (
+        <p className="banner" role="alert">
+          {error}
+        </p>
+      ) : null}
       {live.status !== "completed" && !live.needs_speech ? (
         <form className="il-composer" onSubmit={submit}>
           <label>

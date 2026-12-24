@@ -96,7 +96,8 @@ for (const failsBeforeCommit of [true, false]) {
     }));
     if (failsBeforeCommit) {
       assert.equal(response.status, 502);
-      assert.deepEqual(writes, {});
+      assert.equal(writes.release?.turn_id, "pending-id");
+      assert.equal(writes.decision, undefined);
     } else {
       assert.equal(response.status, 200);
       assert.deepEqual(await response.json(), winner);

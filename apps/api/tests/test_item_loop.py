@@ -1,12 +1,15 @@
 """Goals lesson turns, with scripted tutor objects and no model call."""
 
 import json
+import uuid
+from datetime import datetime, timedelta, timezone
 
 from fastapi.testclient import TestClient
+from sqlalchemy import select
 
 from app.database import SessionLocal
 from app.main import app
-from app.models import KcEvidence, KcGoal, KcSession
+from app.models import KcEvidence, KcGoal, KcSession, KcTurnReceipt
 from app.parents import session_star_unit
 from tests.test_item_creator import FIXTURE, OUTCOMES, _push, with_depth_lines
 from tests.test_kc import _clear_progress, _storm, _wipe_zz
@@ -1412,5 +1415,106 @@ def test_a_second_answer_waits_while_the_first_turn_is_still_open() -> None:
         user_lines = [message["content"] for message in held["messages"] if message["role"] == "user"]
         assert user_lines[-1] == "A point inside the curve is inefficient."
         assert "Help me reach Deeper" not in user_lines[-1]
+    finally:
+        _wipe_zz()
+
+
+def test_an_abandoned_claim_does_not_block_the_next_answer() -> None:
+    _wipe_zz()
+    try:
+        course_id, node_id = _ready("zz-abandoned-claim")
+        session_id = _open(course_id, node_id)["id"]
+        _speak(session_id)
+        revision = client.get(f"/kc/tutor/sessions/{session_id}").json()["revision"]
+        first = client.post(
+            f"/kc/tutor/sessions/{session_id}/turn",
+            json={"answer": "Inside the curve is inefficient.", "turn_id": "stuck-1", "revision": revision},
+        )
+        assert first.status_code == 200, first.text
+        db = SessionLocal()
+        try:
+            receipt = db.scalar(select(KcTurnReceipt).where(KcTurnReceipt.client_turn_id == "stuck-1"))
+            assert receipt is not None
+            receipt.created_at = datetime.now(timezone.utc) - timedelta(minutes=5)
+            db.commit()
+        finally:
+            db.close()
+        nxt = client.post(
+            f"/kc/tutor/sessions/{session_id}/turn",
+            json={"answer": "People can make more when they specialize.", "turn_id": "stuck-2", "revision": revision},
+        )
+        assert nxt.status_code == 200, nxt.text
+        decided = _decide(session_id, "stuck-2", "Yes. Specializing lets people make more.")
+        replies = [message["content"] for message in decided["messages"] if message["role"] == "assistant"]
+        assert replies[-1] == "Yes. Specializing lets people make more."
+    finally:
+        _wipe_zz()
+
+
+def test_a_claim_left_behind_by_a_moved_revision_is_dropped() -> None:
+    _wipe_zz()
+    try:
+        course_id, node_id = _ready("zz-stale-revision-claim")
+        session_id = _open(course_id, node_id)["id"]
+        _speak(session_id)
+        revision = client.get(f"/kc/tutor/sessions/{session_id}").json()["revision"]
+        first = client.post(
+            f"/kc/tutor/sessions/{session_id}/turn",
+            json={"answer": "Inside the curve is inefficient.", "turn_id": "old-rev", "revision": revision},
+        )
+        assert first.status_code == 200, first.text
+        db = SessionLocal()
+        try:
+            session = db.get(KcSession, session_id)
+            assert session is not None
+            session.revision = int(session.revision or 0) + 1
+            db.commit()
+            moved = int(session.revision or 0)
+        finally:
+            db.close()
+        late = client.post(
+            f"/kc/tutor/sessions/{session_id}/decision",
+            json={"reply": "Too late.", "decision": "stay", "turn_id": "old-rev", "item_decision": {"reply": "Too late."}},
+        )
+        assert late.status_code == 409, late.text
+        nxt = client.post(
+            f"/kc/tutor/sessions/{session_id}/turn",
+            json={"answer": "People can make more when they specialize.", "turn_id": "new-rev", "revision": moved},
+        )
+        assert nxt.status_code == 200, nxt.text
+    finally:
+        _wipe_zz()
+
+
+def test_releasing_a_failed_claim_lets_the_same_answer_send_again() -> None:
+    _wipe_zz()
+    try:
+        course_id, node_id = _ready("zz-release-claim")
+        session_id = _open(course_id, node_id)["id"]
+        _speak(session_id)
+        revision = client.get(f"/kc/tutor/sessions/{session_id}").json()["revision"]
+        answer = "Inside the curve is inefficient."
+        first = client.post(
+            f"/kc/tutor/sessions/{session_id}/turn",
+            json={"answer": answer, "turn_id": "fail-1", "revision": revision},
+        )
+        assert first.status_code == 200, first.text
+        released = client.post(
+            f"/kc/tutor/sessions/{session_id}/turn/release",
+            json={"turn_id": "fail-1"},
+        )
+        assert released.status_code == 200, released.text
+        assert released.json()["released"] is True
+        again = client.post(
+            f"/kc/tutor/sessions/{session_id}/turn",
+            json={"answer": answer, "turn_id": "fail-2", "revision": revision},
+        )
+        assert again.status_code == 200, again.text
+        held = client.get(f"/kc/tutor/sessions/{session_id}").json()
+        user_lines = [message["content"] for message in held["messages"] if message["role"] == "user"]
+        assert user_lines.count(answer) == 1
+        decided = _decide(session_id, "fail-2", "Right. That point cannot be produced.")
+        replies = [message["content"] for message in decided["messages"] if message["role"] == "assistant"]
+        assert replies[-1] == "Right. That point cannot be produced."
     finally:
         _wipe_zz()
