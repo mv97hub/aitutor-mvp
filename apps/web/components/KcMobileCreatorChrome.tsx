@@ -58,7 +58,7 @@ export function KcMobileCreatorChrome({
         <button
           type="button"
           className="kc-mobile-bar-btn"
-          aria-label="Creator menu"
+          aria-label="Menu"
           aria-expanded={overlay === "menu"}
           aria-controls="kc-mobile-menu"
           onClick={() => setOverlay((value) => (value === "menu" ? null : "menu"))}

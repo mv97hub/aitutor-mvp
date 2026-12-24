@@ -41,7 +41,7 @@ test("phone creator keeps the same actions and uses a menu, overlays, and accord
   assert.match(creator, /Fast Create All/);
   assert.match(creator, /Push draft/);
   assert.match(creator, /Mark complete/);
-  assert.match(chrome, /aria-label="Creator menu"/);
+  assert.match(chrome, /aria-label="Menu"/);
   assert.match(chrome, /kc-mobile-overlay/);
   assert.match(chrome, /Courses/);
   assert.match(actions, /surfaceFromForm/);

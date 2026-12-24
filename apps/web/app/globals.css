@@ -10008,6 +10008,10 @@ textarea.lib-comment-box:disabled,
   grid-template-columns: 1fr;
   grid-template-rows: auto;
 }
+.kc-mobile-creator .studio-tree,
+.kc-mobile-creator .studio-chat .ds-scroll {
+  padding: 0;
+}
 .kc-mobile-creator .studio-prefs { padding: 8px 0 12px; }
 .kc-mobile-creator .studio-grid { grid-template-columns: 1fr; }
 .kc-mobile-creator .kc-modes { flex-wrap: wrap; }
@@ -10029,6 +10033,14 @@ textarea.lib-comment-box:disabled,
 .kc-mobile-acc-body .kc-history h3 { display: none; }
 .kc-mobile-creator .kc-structure li {
   grid-template-columns: 1fr;
+}
+.kc-mobile-creator .kc-add {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: end;
+}
+.kc-mobile-creator .kc-add .button {
+  min-height: 44px;
 }
 .kc-mobile-creator .kc-row-actions {
   display: flex;
