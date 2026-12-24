@@ -36,7 +36,7 @@ import {
 } from "@/lib/kc-layer-fields";
 import { KC_MODEL_OPTIONS, explicitKcModel, kcModel, type KcModel } from "@/lib/kc-models";
 import { tutorPath } from "@/lib/kc-tutor-path";
-import { friendlyStrength, learnCoursePath, learnStagePath, stageBarPercent, topicStars } from "@/lib/learn";
+import { firstUnfinishedTopic, friendlyStrength, learnCoursePath, learnStagePath, stageBarPercent, topicStars } from "@/lib/learn";
 import type { Student, TutorProfile } from "@/lib/types";
 import { useRouter } from "next/navigation";
 
@@ -525,7 +525,7 @@ export function KcTutor({
   const jumpValue = components.some((item) => item.id === openKc) ? openKc : "";
   const topics = ((liveProgress ?? progress)?.units ?? []).filter((unit) => !unit.patch);
   const topicIndex = topics.findIndex((unit) => unit.id === (session?.kc_id || openKc));
-  const nextTopic = topicIndex >= 0 ? (topics[topicIndex + 1] ?? null) : null;
+  const nextTopic = firstUnfinishedTopic(topics, session?.kc_id || openKc);
   const currentTopic = topicIndex >= 0 ? topics[topicIndex] : null;
   const homeHref = `/learn/${studentId}`;
 

@@ -34,6 +34,7 @@ export function PathStoneNode({
 }) {
   const [lockPopover, setLockPopover] = useState(false);
   const locked = stone.child_status === "Locked";
+  const examLocked = locked && stone.stone_type === "post_exam";
   const segTotal = Math.max(stone.ring_segments?.total ?? 1, 1);
   const segDone = Math.min(stone.ring_segments?.done ?? 0, segTotal);
   const pct = stone.status === "completed" ? 100 : Math.round((segDone / segTotal) * 100);
@@ -89,10 +90,10 @@ export function PathStoneNode({
         <button
           type="button"
           className={`dfa-stone-btn crown-${stone.crown_tier}${isFrontier ? " is-pulsing" : ""}`}
-          aria-disabled={locked}
+          aria-disabled={examLocked}
           aria-label={`${stone.title} (${stone.child_status})`}
           onClick={() => {
-            if (locked) {
+            if (examLocked) {
               playRetry();
               setLockPopover((prev) => !prev);
               return;
@@ -150,7 +151,7 @@ export function PathStoneNode({
         </small>
       </div>
 
-      {locked && lockPopover ? (
+      {examLocked && lockPopover ? (
         <div className="dfa-lock-popover" role="status">
           <strong>Locked Stage</strong>
           <p>
