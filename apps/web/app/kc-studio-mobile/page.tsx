@@ -1,6 +1,10 @@
+import { cookies } from "next/headers";
+import { redirect } from "next/navigation";
+
 import { KcStudio } from "@/components/KcStudio";
 import { api } from "@/lib/api";
 import type { KcCourse, KcNetwork, KcPipeline, KcStructure } from "@/lib/kc";
+import { MOBILE_STUDIO_RESUME_KEY, parseStudioResume, resumeStudioHref } from "@/lib/kc-creator-resume";
 import { kcModel } from "@/lib/kc-models";
 import type { PromptTurn } from "@/lib/kc-prompt-log";
 import { groupsFromReadiness, type GroupedReadyProblems } from "@/lib/kc-ready-problems";
@@ -33,8 +37,16 @@ export default async function KcStudioMobilePage({
   const promptTurn: PromptTurn | null = null;
   let error: string | null = params.error ? decodeURIComponent(params.error) : null;
   let readyGroups: GroupedReadyProblems | null = null;
+  let resumeHref: string | null = null;
   try {
     courses = await api<KcCourse[]>("/kc/courses");
+    if (!params.course) {
+      const resume = parseStudioResume((await cookies()).get(MOBILE_STUDIO_RESUME_KEY)?.value);
+      resumeHref = resumeStudioHref(
+        resume,
+        courses.map((item) => item.id),
+      );
+    }
     if (params.course) {
       selected = courses.find((item) => item.id === params.course) ?? (await api<KcCourse>(`/kc/courses/${params.course}`));
       structure = await api<KcStructure>(`/kc/courses/${params.course}/structure`);
@@ -53,6 +65,7 @@ export default async function KcStudioMobilePage({
   } catch (err) {
     error = err instanceof Error ? err.message : "The studio service is not reachable.";
   }
+  if (resumeHref) redirect(resumeHref);
   return (
     <KcStudio
       initialCourses={courses}

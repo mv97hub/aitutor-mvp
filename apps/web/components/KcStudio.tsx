@@ -11,6 +11,7 @@ import { KcNewCourse } from "@/components/KcNewCourse";
 import { KcCourseChat } from "@/components/KcCourseChat";
 import { KcCourseTransfer } from "@/components/KcCourseTransfer";
 import { KcMobileCreatorChrome } from "@/components/KcMobileCreatorChrome";
+import { KcMobileCreatorRemember } from "@/components/KcMobileCreatorRemember";
 import { KcMobileFold } from "@/components/KcMobileFold";
 import { KcPipelinePanel } from "@/components/KcPipeline";
 import { KcGoalsDraft } from "@/components/KcGoalsDraft";
@@ -102,6 +103,15 @@ export function KcStudio({
           courseTitle={course?.title ?? null}
           mode={mode}
           courses={initialCourses}
+        />
+      ) : null}
+      {mobile && course ? (
+        <KcMobileCreatorRemember
+          kind="studio"
+          course={course.id}
+          kc={selectedLessonId}
+          mode={mode}
+          model={initialModel}
         />
       ) : null}
       <aside className="ds-side">
