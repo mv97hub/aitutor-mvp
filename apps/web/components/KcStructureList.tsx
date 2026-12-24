@@ -2,9 +2,11 @@
 
 import { useState } from "react";
 
+import { KcSurfaceField } from "@/components/KcSurfaceField";
 import { addKcComponent, deleteKcUnit, moveKcComponent, removeKcComponent } from "@/lib/kc-actions";
 import { blockSummary } from "@/lib/kc-blocks";
 import type { KcComponent, KcStructure } from "@/lib/kc";
+import { creatorPageHref, studioHref, type CreatorSurface } from "@/lib/kc-creator-surface";
 import { pipelineAction } from "@/lib/kc-pipeline";
 import { structureControls, unitsAfterStartOver, type StartOverChoice } from "@/lib/kc-structure";
 
@@ -22,6 +24,7 @@ export function KcStructureList({
   order,
   mode = "wizard",
   lessonFormat,
+  surface = "desktop",
 }: {
   courseId: string;
   structure: KcStructure | null;
@@ -29,6 +32,7 @@ export function KcStructureList({
   order: string[];
   mode?: "wizard" | "chat";
   lessonFormat?: string;
+  surface?: CreatorSurface;
 }) {
   const unitGroups = (structure?.groups ?? []).filter((group) => typeof group.unit_index === "number");
   const controls = structureControls(unitGroups.length);
@@ -42,8 +46,7 @@ export function KcStructureList({
     setResetError(null);
     try {
       await pipelineAction(courseId, "reset", { components: clearComponents });
-      const modeQuery = mode === "chat" ? "&mode=chat" : "";
-      window.location.assign(`/kc-studio?course=${courseId}${modeQuery}`);
+      window.location.assign(studioHref(surface, { course: courseId, mode: mode === "chat" ? "chat" : undefined }));
     } catch (error) {
       setResetError(error instanceof Error ? error.message : "The draft did not reset.");
     }
@@ -93,6 +96,7 @@ export function KcStructureList({
                   }}
                 >
                   <input type="hidden" name="course_id" value={courseId} />
+                  <KcSurfaceField surface={surface} />
                   <input type="hidden" name="unit_index" value={group.unit_index} />
                   {mode === "chat" ? <input type="hidden" name="mode" value="chat" /> : null}
                   <button className="ghost" type="submit">
@@ -105,7 +109,13 @@ export function KcStructureList({
           <ul>
             {group.components.map((row) => (
               <li key={row.id}>
-                <a href={lessonFormat === "items" ? `/kc-studio?course=${courseId}&kc=${row.id}` : `/kc-creator?course=${courseId}&kc=${row.id}`}>
+                <a
+                  href={
+                    lessonFormat === "items"
+                      ? studioHref(surface, { course: courseId, kc: row.id })
+                      : creatorPageHref(surface, { course: courseId, kc: row.id })
+                  }
+                >
                   <strong>{row.title}</strong>
                   {row.description ? <p className="kc-brief">{row.description}</p> : null}
                   <span>{lessonFormat === "items" ? "Learning goals" : row.blocks?.length ? blockSummary(row.blocks) : "No blocks yet"}</span>
@@ -114,6 +124,7 @@ export function KcStructureList({
                 <span className="kc-row-actions">
                   <form action={moveKcComponent}>
                     <input type="hidden" name="course_id" value={courseId} />
+                    <KcSurfaceField surface={surface} />
                     <input type="hidden" name="id" value={row.id} />
                     <input type="hidden" name="direction" value="-1" />
                     {order.map((id) => (
@@ -125,6 +136,7 @@ export function KcStructureList({
                   </form>
                   <form action={moveKcComponent}>
                     <input type="hidden" name="course_id" value={courseId} />
+                    <KcSurfaceField surface={surface} />
                     <input type="hidden" name="id" value={row.id} />
                     <input type="hidden" name="direction" value="1" />
                     {order.map((id) => (
@@ -141,6 +153,7 @@ export function KcStructureList({
                     }}
                   >
                     <input type="hidden" name="course_id" value={courseId} />
+                    <KcSurfaceField surface={surface} />
                     <input type="hidden" name="id" value={row.id} />
                     <button className="ghost" type="submit" aria-label={`Remove ${row.title}`}>
                       Remove
@@ -158,7 +171,13 @@ export function KcStructureList({
           <ul>
             {patches.map((patch) => (
               <li key={patch.id}>
-                <a href={lessonFormat === "items" ? `/kc-studio?course=${courseId}&kc=${patch.id}` : `/kc-creator?course=${courseId}&kc=${patch.id}`}>
+                <a
+                  href={
+                    lessonFormat === "items"
+                      ? studioHref(surface, { course: courseId, kc: patch.id })
+                      : creatorPageHref(surface, { course: courseId, kc: patch.id })
+                  }
+                >
                   <strong>{patch.title}</strong>
                   {patch.description ? <p className="kc-brief">{patch.description}</p> : null}
                   <span>{patch.blocks?.length ? blockSummary(patch.blocks) : "No blocks yet"}</span>
@@ -171,6 +190,7 @@ export function KcStructureList({
       ) : null}
       <form className="kc-add" action={addKcComponent}>
         <input type="hidden" name="course_id" value={courseId} />
+        <KcSurfaceField surface={surface} />
         <label>
           Add a component by title
           <input aria-label="New component title" name="title" required />

@@ -4,6 +4,7 @@ import { redirect } from "next/navigation";
 
 import { api, ApiError } from "@/lib/api";
 import type { KcCourse } from "@/lib/kc";
+import { creatorPageHref, studioHref, surfaceFromForm } from "@/lib/kc-creator-surface";
 import { draftKcComponent } from "@/lib/kc-draft";
 import { kcModel } from "@/lib/kc-models";
 import { KcDraftError, promptTurnId, rememberCreatorPrompts } from "@/lib/kc-prompt-log";
@@ -45,14 +46,15 @@ function intakeOf(formData: FormData) {
 
 function creatorBack(courseId: string, nodeId: string, formData: FormData) {
   const raw = String(formData.get("model") || "").trim();
-  const params = new URLSearchParams();
-  params.set("course", courseId);
-  params.set("kc", nodeId);
-  if (raw) params.set("model", kcModel(raw));
-  return `/kc-creator?${params.toString()}`;
+  return creatorPageHref(surfaceFromForm(formData), {
+    course: courseId,
+    kc: nodeId,
+    model: raw ? kcModel(raw) : undefined,
+  });
 }
 
 export async function createKcCourse(formData: FormData) {
+  const surface = surfaceFromForm(formData);
   let created: KcCourse | null = null;
   const sourceText = String(formData.get("source_text") || "").trim();
   try {
@@ -69,13 +71,14 @@ export async function createKcCourse(formData: FormData) {
       }),
     });
   } catch (error) {
-    bounce("/kc-studio", error);
+    bounce(studioHref(surface), error);
   }
-  redirect(`/kc-studio?course=${created?.id}`);
+  redirect(studioHref(surface, { course: created?.id }));
 }
 
 export async function saveKcCourse(formData: FormData) {
   const courseId = String(formData.get("course_id") || "");
+  const back = studioHref(surfaceFromForm(formData), { course: courseId });
   try {
     await api(`/kc/courses/${courseId}`, {
       method: "PATCH",
@@ -89,33 +92,35 @@ export async function saveKcCourse(formData: FormData) {
       }),
     });
   } catch (error) {
-    bounce(`/kc-studio?course=${courseId}`, error);
+    bounce(back, error);
   }
-  redirect(`/kc-studio?course=${courseId}`);
+  redirect(back);
 }
 
 export async function markKcReady(formData: FormData) {
   const courseId = String(formData.get("course_id") || "");
+  const surface = surfaceFromForm(formData);
+  const back = studioHref(surface, { course: courseId });
   try {
     await api(`/kc/courses/${courseId}/ready`, { method: "POST" });
   } catch (error) {
     if (error instanceof ApiError && error.status === 422) {
-      redirect(`/kc-studio?course=${courseId}&ready=0`);
+      redirect(studioHref(surface, { course: courseId, ready: "0" }));
     }
-    bounce(`/kc-studio?course=${courseId}`, error);
+    bounce(back, error);
   }
-  redirect(`/kc-studio?course=${courseId}`);
+  redirect(back);
 }
 
 function creatorReadyBack(formData: FormData) {
   const courseId = String(formData.get("course_id") || "");
   const nodeId = String(formData.get("node_id") || "").trim();
   const raw = String(formData.get("model") || "").trim();
-  const params = new URLSearchParams();
-  params.set("course", courseId);
-  if (nodeId) params.set("kc", nodeId);
-  if (raw) params.set("model", kcModel(raw));
-  return `/kc-creator?${params.toString()}`;
+  return creatorPageHref(surfaceFromForm(formData), {
+    course: courseId,
+    kc: nodeId || undefined,
+    model: raw ? kcModel(raw) : undefined,
+  });
 }
 
 export async function markKcCourseReady(formData: FormData) {
@@ -133,7 +138,7 @@ export async function deleteKcUnit(formData: FormData) {
   const courseId = String(formData.get("course_id") || "");
   const unitIndex = String(formData.get("unit_index") || "");
   const chat = String(formData.get("mode") || "") === "chat";
-  const back = `/kc-studio?course=${courseId}${chat ? "&mode=chat" : ""}`;
+  const back = studioHref(surfaceFromForm(formData), { course: courseId, mode: chat ? "chat" : undefined });
   try {
     await api(`/kc/courses/${courseId}/units/${unitIndex}`, { method: "DELETE" });
   } catch (error) {
@@ -144,6 +149,7 @@ export async function deleteKcUnit(formData: FormData) {
 
 export async function pushKcDraft(formData: FormData) {
   const courseId = String(formData.get("course_id") || "");
+  const surface = surfaceFromForm(formData);
   let goals = false;
   try {
     const components = JSON.parse(String(formData.get("components") || "[]")) as unknown[];
@@ -153,9 +159,9 @@ export async function pushKcDraft(formData: FormData) {
     });
     goals = course.lesson_format === "items";
   } catch (error) {
-    bounce(`/kc-studio?course=${courseId}`, error);
+    bounce(studioHref(surface, { course: courseId }), error);
   }
-  redirect(goals ? `/kc-studio?course=${courseId}&draft=1` : `/kc-studio?course=${courseId}`);
+  redirect(studioHref(surface, { course: courseId, draft: goals ? "1" : undefined }));
 }
 
 export async function pushKcComponent(formData: FormData) {
@@ -176,7 +182,7 @@ export async function postKcCreatorMessage(formData: FormData) {
   const nodeId = String(formData.get("node_id") || "");
   const model = kcModel(String(formData.get("model") || ""));
   const message = String(formData.get("message") || "");
-  const back = `/kc-creator?course=${courseId}&kc=${nodeId}&model=${encodeURIComponent(model)}`;
+  const back = creatorPageHref(surfaceFromForm(formData), { course: courseId, kc: nodeId, model });
   const turnId = promptTurnId([nodeId, message, String(Date.now()), String(Math.random())]);
   try {
     const allowed = String(formData.get("allowed_block_types") || "")
@@ -213,19 +219,21 @@ export async function markKcComplete(formData: FormData) {
 
 export async function addKcComponent(formData: FormData) {
   const courseId = String(formData.get("course_id") || "");
+  const back = studioHref(surfaceFromForm(formData), { course: courseId });
   try {
     await api(`/kc/courses/${courseId}/components`, {
       method: "POST",
       body: JSON.stringify({ title: String(formData.get("title") || "") }),
     });
   } catch (error) {
-    bounce(`/kc-studio?course=${courseId}`, error);
+    bounce(back, error);
   }
-  redirect(`/kc-studio?course=${courseId}`);
+  redirect(back);
 }
 
 export async function moveKcComponent(formData: FormData) {
   const courseId = String(formData.get("course_id") || "");
+  const back = studioHref(surfaceFromForm(formData), { course: courseId });
   const id = String(formData.get("id") || "");
   const direction = Number(formData.get("direction") || 0);
   const ids = formData.getAll("order").map(String);
@@ -241,21 +249,22 @@ export async function moveKcComponent(formData: FormData) {
         body: JSON.stringify({ ids: swapped }),
       });
     } catch (error) {
-      bounce(`/kc-studio?course=${courseId}`, error);
+      bounce(back, error);
     }
   }
-  redirect(`/kc-studio?course=${courseId}`);
+  redirect(back);
 }
 
 export async function removeKcComponent(formData: FormData) {
   const courseId = String(formData.get("course_id") || "");
+  const back = studioHref(surfaceFromForm(formData), { course: courseId });
   const id = String(formData.get("id") || "");
   try {
     await api(`/kc/nodes/${id}`, { method: "DELETE" });
   } catch (error) {
-    bounce(`/kc-studio?course=${courseId}`, error);
+    bounce(back, error);
   }
-  redirect(`/kc-studio?course=${courseId}`);
+  redirect(back);
 }
 
 function blocksOf(formData: FormData): unknown[] {
@@ -269,9 +278,11 @@ function blocksOf(formData: FormData): unknown[] {
 export async function saveKcBlockScope(formData: FormData) {
   const courseId = String(formData.get("course_id") || "");
   const nodeId = String(formData.get("node_id") || "");
+  const surface = surfaceFromForm(formData);
+  const model = String(formData.get("model") || "");
   const back =
     String(formData.get("return_to") || "") === "studio"
-      ? `/kc-studio?course=${courseId}${formData.get("model") ? `&model=${encodeURIComponent(String(formData.get("model")))}` : ""}`
+      ? studioHref(surface, { course: courseId, model: model || undefined })
       : creatorBack(courseId, nodeId, formData);
   const allowed = formData.getAll("allowed_block_types").map(String);
   try {
