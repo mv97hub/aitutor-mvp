@@ -5,7 +5,9 @@ import { useState } from "react";
 import {
   DEPTH_LEVELS,
   currentDepthLevel,
+  depthHintText,
   depthReachedLabel,
+  depthSubtitle,
   finishDepthHint,
   finishDepthLabel,
   finishDepthMet,
@@ -20,15 +22,18 @@ export type ReachLevelRequest = {
   goal: KcItemGoal;
   level: DepthLevel;
   label: string;
+  mode?: "coach" | "check";
 };
 
 function DepthBar({
   goal,
   finishDepth,
+  openLevel,
   onPick,
 }: {
   goal: KcItemGoal;
   finishDepth?: string;
+  openLevel: DepthLevel | null;
   onPick: (level: DepthLevel, label: string) => void;
 }) {
   const current = currentDepthLevel(goal);
@@ -38,11 +43,13 @@ function DepthBar({
       {DEPTH_LEVELS.map(({ word, label, subtitle }) => {
         const shown = levelIsShown(goal, word);
         const isTarget = finishDepth === word;
+        const isOpen = openLevel === word;
         const classes = [
           shown ? "is-filled" : "",
           current === word ? "is-current" : "",
           nextOpen === word ? "is-ready" : "",
           isTarget ? "is-target" : "",
+          isOpen ? "is-open" : "",
         ]
           .filter(Boolean)
           .join(" ");
@@ -54,6 +61,7 @@ function DepthBar({
             type="button"
             className={classes || undefined}
             aria-pressed={current === word}
+            aria-expanded={!shown ? isOpen : undefined}
             aria-label={`${label} (${subtitle}), ${statusText}${targetText}`}
             onClick={() => onPick(word, label)}
           >
@@ -69,38 +77,96 @@ function DepthBar({
 function GoalRows({
   goals,
   finishDepth,
+  activeGoalId,
   startAt = 1,
   onReachLevel,
 }: {
   goals: KcItemGoal[];
   finishDepth?: string;
+  activeGoalId?: string;
   startAt?: number;
   onReachLevel?: (request: ReachLevelRequest) => void;
 }) {
   const [notice, setNotice] = useState("");
+  const [preview, setPreview] = useState<{ goalId: string; level: DepthLevel; label: string } | null>(null);
   return (
     <ul className="il-goal-cards">
       {goals.map((goal, index) => {
         const met = finishDepthMet(goal, finishDepth);
+        const active = Boolean(activeGoalId && goal.id === activeGoalId);
+        const openForGoal = preview && preview.goalId === goal.id ? preview : null;
+        const classes = ["il-goal-card", met ? "is-done" : "", active ? "is-active" : ""].filter(Boolean).join(" ");
         return (
-          <li key={goal.id} className={met ? "il-goal-card is-done" : "il-goal-card"}>
+          <li key={goal.id} className={classes}>
             <span className="il-goal-num" aria-hidden="true">
               {startAt + index}
             </span>
             <div>
-              <strong>{goal.text}</strong>
+              <div className="il-goal-head">
+                <strong>{goal.text}</strong>
+                {active ? <span className="il-goal-active-tag">Working on now</span> : null}
+              </div>
               <DepthBar
                 goal={goal}
                 finishDepth={finishDepth}
+                openLevel={openForGoal?.level ?? null}
                 onPick={(level, label) => {
                   if (levelIsShown(goal, level)) {
+                    setPreview(null);
                     setNotice(`${label} is complete`);
                     return;
                   }
                   setNotice("");
-                  onReachLevel?.({ goal, level, label });
+                  if (!onReachLevel) return;
+                  setPreview((current) =>
+                    current && current.goalId === goal.id && current.level === level
+                      ? null
+                      : { goalId: goal.id, level, label },
+                  );
                 }}
               />
+              {openForGoal ? (
+                <div className="il-depth-popover" role="region" aria-label={`${openForGoal.label} preview`}>
+                  <div className="il-depth-popover-head">
+                    <strong>
+                      {openForGoal.label} · {depthSubtitle(openForGoal.level)}
+                    </strong>
+                    <button
+                      type="button"
+                      className="il-depth-popover-close"
+                      aria-label="Close level preview"
+                      onClick={() => setPreview(null)}
+                    >
+                      ×
+                    </button>
+                  </div>
+                  <p>{depthHintText(goal, openForGoal.level)}</p>
+                  <div className="il-depth-popover-actions">
+                    <button
+                      type="button"
+                      className="il-depth-action is-primary"
+                      onClick={() => {
+                        const req = openForGoal;
+                        setPreview(null);
+                        onReachLevel?.({ goal, level: req.level, label: req.label, mode: "coach" });
+                      }}
+                    >
+                      Coach me through it
+                    </button>
+                    <button
+                      type="button"
+                      className="il-depth-action"
+                      onClick={() => {
+                        const req = openForGoal;
+                        setPreview(null);
+                        onReachLevel?.({ goal, level: req.level, label: req.label, mode: "check" });
+                      }}
+                    >
+                      Test me with a challenge
+                    </button>
+                  </div>
+                </div>
+              ) : null}
               {met ? <span className="il-goal-met">Finish depth met</span> : null}
             </div>
           </li>
@@ -124,12 +190,14 @@ export function GoalsPanel({
   onReachLevel?: (request: ReachLevelRequest) => void;
   embedded?: boolean;
 }) {
+  const [legendOpen, setLegendOpen] = useState(false);
   const core = items.goals.filter((goal) => goal.priority !== "stretch");
   const extras = items.goals.filter((goal) => goal.priority === "stretch");
   const finish = finishDepthLabel(items.finish_depth);
   const hint = finishDepthHint(items.goals, items.finish_depth, items.core_shown, items.core_total);
   const done = items.core_shown || 0;
   const total = items.core_total || core.length;
+  const activeGoalId = items.active_goal_id || items.pathway?.active_goal_id || "";
   return (
     <section className="il-panel il-goals-panel" aria-label="Topic Goals">
       {embedded ? null : <h2>Topic Goals</h2>}
@@ -140,22 +208,54 @@ export function GoalsPanel({
           <span className="il-goals-chip">
             {done} of {total} done
           </span>
+          <button
+            type="button"
+            className={legendOpen ? "il-legend-toggle is-open" : "il-legend-toggle"}
+            aria-label="How levels work"
+            aria-expanded={legendOpen}
+            title="How levels work"
+            onClick={() => setLegendOpen((open) => !open)}
+          >
+            ?
+          </button>
         </div>
+        {legendOpen ? (
+          <div className="il-depth-legend" role="note" aria-label="How levels work">
+            <ul>
+              <li>
+                <strong>Basic (Big Picture):</strong> Share the main idea in your own words or pass a quick check.
+              </li>
+              <li>
+                <strong>Deeper (Why &amp; Use):</strong> Explain why it works or apply it to a new situation.
+              </li>
+              <li>
+                <strong>Expert (Limits &amp; Teach):</strong> Spot when a rule breaks, catch a common mistake, or teach it clearly.
+              </li>
+            </ul>
+            <p>Explain ideas in chat or answer scenario quick checks to level up — tap any level to jump in.</p>
+          </div>
+        ) : null}
         {hint ? <p className="il-finish-depth">{hint}</p> : null}
       </div>
-      <GoalRows goals={core} finishDepth={items.finish_depth} onReachLevel={onReachLevel} />
+      <GoalRows
+        goals={core}
+        finishDepth={items.finish_depth}
+        activeGoalId={activeGoalId}
+        onReachLevel={onReachLevel}
+      />
       {extras.length ? (
         <>
           <h3>Optional extras</h3>
           <GoalRows
             goals={extras}
             finishDepth={items.finish_depth}
+            activeGoalId={activeGoalId}
             startAt={core.length + 1}
             onReachLevel={onReachLevel}
           />
         </>
       ) : null}
-      <p className="il-goals-tap">Tap a level that is not done yet. It fills your answer.</p>
+      <p className="il-goals-tap">Tap any level to see what it covers and jump right in.</p>
     </section>
   );
 }

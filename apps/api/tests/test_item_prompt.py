@@ -355,3 +355,118 @@ def test_goals_prompt_adapts_opening_for_finish_depth_and_adult_audience() -> No
         assert "peer" in prompt.lower()
         assert "sidekick (none)" in prompt.lower()
 
+
+def test_depth_targeted_check_and_almost_there_nudge_keep_cache_prefix_stable() -> None:
+    from app.item_loop import new_item_state
+    from app.item_prompt import build_tutor_prompt, pathway_summary
+    from app.models import KcGoal, KcNode, Student, TutorProfile
+
+    spec = with_depth_lines(json.loads(FIXTURE.read_text()))
+    spec["finish_depth"] = "deeper"
+    student = Student(
+        display_name="Maya",
+        age=14,
+        reading_level="grade_level",
+        interests="music",
+        child_profile={"grade_band": "6-8", "expression_style": "conversational"},
+    )
+    profile = TutorProfile(name="Coach")
+    goal = KcGoal(title="Learning", audience="12-14", kind="mastery")
+    node = KcNode(title="Classical conditioning", code="cc-nudge", learning_spec=spec)
+
+    # Baseline prompt
+    base_state = new_item_state(spec)
+    base_prompt = build_tutor_prompt(
+        student=student,
+        profile=profile,
+        node=node,
+        goal=goal,
+        state=base_state,
+        messages=[],
+        pending_answer="Tell me more.",
+        safety={},
+        frozen_tutor_note="",
+        opening=False,
+        spec=spec,
+    )["system_prompt"]
+    base_prefix, _ = base_prompt.split("\n\nThis turn\n", 1)
+
+    # 1. Depth-targeted quick check (adjacent Basic -> Deeper)
+    check_state = new_item_state(spec)
+    check_state["goals"]["g1"]["depth_shown"] = 1
+    check_state["last_intent"] = "check"
+    check_state["last_item_id"] = "g1"
+    check_state["last_requested_depth"] = "deeper"
+    pw_adj = pathway_summary(check_state, spec)
+    assert pw_adj["requested"] is not None
+    assert pw_adj["requested"]["requested"] == "deeper"
+    assert pw_adj["early_tap"] is None
+    check_prompt = build_tutor_prompt(
+        student=student,
+        profile=profile,
+        node=node,
+        goal=goal,
+        state=check_state,
+        messages=[],
+        pending_answer="Test me with a Deeper challenge",
+        safety={},
+        frozen_tutor_note="",
+        opening=False,
+        intent="check",
+        spec=spec,
+    )["system_prompt"]
+    check_prefix, check_suffix = check_prompt.split("\n\nThis turn\n", 1)
+    assert check_prefix == base_prefix
+    assert "Deeper (Why & Use) quick check" in check_suffix
+
+    # 2. Early higher-pill check (Not yet -> Expert) triggers foundation check first
+    early_check_state = new_item_state(spec)
+    early_check_state["last_intent"] = "check"
+    early_check_state["last_item_id"] = "g1"
+    early_check_state["last_requested_depth"] = "expert"
+    pw_early = pathway_summary(early_check_state, spec)
+    assert pw_early["early_tap"] is not None
+    assert pw_early["early_tap"]["foundation"] == "basic"
+
+    # 3. Phase 3 private L2 "almost there" coaching nudge: capped Deeper, capped Expert, and too_short
+    for nudge, last_rec, expected_cue in (
+        (
+            {"item_id": "g1", "kind": "capped", "shown_depth": "basic", "target_depth": "deeper"},
+            [{"what": "own_words", "item_id": "g1", "result": "counted", "depth": "basic", "asked_depth": "deeper", "capped": True}],
+            "captured the Basic big picture while aiming toward Deeper",
+        ),
+        (
+            {"item_id": "g1", "kind": "capped", "shown_depth": "deeper", "target_depth": "expert"},
+            [{"what": "own_words", "item_id": "g1", "result": "counted", "depth": "deeper", "asked_depth": "expert", "capped": True}],
+            "showed solid Deeper understanding while aiming toward Expert",
+        ),
+        (
+            {"item_id": "g1", "kind": "too_short", "target_depth": "deeper"},
+            [{"what": "own_words", "item_id": "g1", "result": "rejected", "reason": "too_short", "asked_depth": "deeper"}],
+            "previous reply was a brief start",
+        ),
+    ):
+        nudge_state = new_item_state(spec)
+        nudge_state["goals"]["g1"]["depth_shown"] = 1 if nudge.get("shown_depth") == "basic" else 2
+        nudge_state["almost_there_nudge"] = nudge
+        nudge_state["last_recorded"] = last_rec
+        nudge_prompt = build_tutor_prompt(
+            student=student,
+            profile=profile,
+            node=node,
+            goal=goal,
+            state=nudge_state,
+            messages=[],
+            pending_answer="Here is another try.",
+            safety={},
+            frozen_tutor_note="",
+            opening=False,
+            spec=spec,
+        )["system_prompt"]
+        nudge_prefix, nudge_suffix = nudge_prompt.split("\n\nThis turn\n", 1)
+        assert nudge_prefix == base_prefix
+        assert "Gentle follow-up cue:" in nudge_suffix
+        assert expected_cue in nudge_suffix
+        for forbidden in ("word floor", "checks_met", "capped", "scorer"):
+            assert forbidden not in nudge_suffix.lower()
+

@@ -11,12 +11,16 @@ import {
   chatEntries,
   canGoDeeper,
   canStillGoDeeper,
+  checkLevelLine,
   curiousQuestions,
   currentDepthLevel,
   decisionButtons,
   depthBlocksReached,
+  depthHintText,
   levelIsShown,
   nextOpenDepthLevel,
+  nextStepItems,
+  progressRingFraction,
   reachLevelLine,
   requestedDepthFromLine,
   moveOnTarget,
@@ -126,15 +130,24 @@ test("an answered quick check stays on the card with the pick and the mark", () 
     item_ids: [],
   });
   assert.deepEqual(
-    answeredCheckCard({ ...last, item_ids: ["g1"] })?.item_ids,
-    ["g1"],
+    answeredCheckCard({ ...last, item_ids: ["g1"], depth: "deeper" }),
+    {
+      id: "chk_1",
+      question: "What starts evaporation?",
+      options: ["The sun", "The wind", "The moon"],
+      item_ids: ["g1"],
+      depth: "deeper",
+    },
   );
   assert.equal(answeredCheckCard({ id: "chk_1", picked_index: 0, correct: true, correct_index: 0, counted: "yes" }), null);
   const lesson = readFileSync(join(webRoot, "components/learn/items/ItemLesson.tsx"), "utf8");
   const card = readFileSync(join(webRoot, "components/learn/items/QuickCheckCard.tsx"), "utf8");
   assert.match(lesson, /answeredCheckCard\(items\?\.last_check\)/);
   assert.match(lesson, /lessonThread\(/);
-  assert.match(card, /answered\.correct \? "Right\." : "Wrong\."/);
+  assert.match(card, /Right · Counts toward/);
+  assert.match(card, /"Right\."/);
+  assert.match(card, /"Wrong\."/);
+  assert.match(card, /il-check-depth/);
   assert.match(card, /How sure are you\?/);
   assert.match(card, /Skip this check/);
   assert.match(card, /Asked before marking/);
@@ -198,7 +211,7 @@ test("the child screen shows topic goals and composer suggestions", () => {
   assert.match(panel, /il-goals-banner/);
   assert.match(panel, /il-goal-card/);
   assert.match(panel, /il-goal-num/);
-  assert.match(panel, /Tap a level that is not done yet/);
+  assert.match(panel, /Tap any level to see what it covers and jump right in/);
   assert.doesNotMatch(panel, /Learning goals/);
   assert.doesNotMatch(panel, /key_items/);
   assert.doesNotMatch(lesson, /ReplyButtons/);
@@ -474,4 +487,124 @@ test("depth pills carry plain subtitles, course length is labeled, 18+ is availa
   const speakRoute = readFileSync(join(webRoot, "app/api/kc/tutor/speak/route.ts"), "utf8");
   assert.match(speakRoute, /prior\.recipe === "item_walk"/);
   assert.match(speakRoute, /bundle\.user_message/);
+});
+
+test("student depth-path UX helpers, 1-tap popover, next-step bar, and micro-legend preserve stealth assessment", () => {
+  // Partial progress ring fills from evidence_done/evidence_total and falls back to core_shown/core_total.
+  assert.equal(
+    progressRingFraction({
+      core_shown: 0,
+      core_total: 2,
+      evidence_done: 1,
+      evidence_total: 4,
+    }),
+    0.25,
+  );
+  assert.equal(
+    progressRingFraction({
+      core_shown: 1,
+      core_total: 2,
+    }),
+    0.5,
+  );
+
+  // Depth-targeted check lines round-trip through requestedDepthFromLine.
+  assert.equal(
+    checkLevelLine("Deeper", "Explain how pairing creates a conditioned response."),
+    "Test me with a Deeper challenge on Explain how pairing creates a conditioned response.",
+  );
+  assert.equal(requestedDepthFromLine("Test me with a Basic challenge on pairing"), "basic");
+  assert.equal(requestedDepthFromLine("Test me with a Deeper challenge on pairing"), "deeper");
+  assert.equal(requestedDepthFromLine("Test me with an Expert challenge on pairing"), "expert");
+  assert.equal(requestedDepthFromLine("Test me with a Expert challenge on pairing"), "expert");
+
+  // Depth hints prefer authored outcome text and fall back cleanly for frozen sessions.
+  assert.equal(
+    depthHintText(
+      { depth_hints: { deeper: "Explain why pairing changes the response in a fresh scenario." } },
+      "deeper",
+    ),
+    "Explain why pairing changes the response in a fresh scenario.",
+  );
+  assert.match(depthHintText({}, "basic"), /main idea/i);
+  assert.match(depthHintText({}, "deeper"), /why it works/i);
+  assert.match(depthHintText({}, "expert"), /breaks|mistake|teach/i);
+
+  // Next-step items prefer backend pathway and fall back cleanly on frozen sessions.
+  const backendSteps = [
+    {
+      kind: "coach" as const,
+      label: "Step up to Deeper: pairing",
+      prompt: "Help me understand why and how to use pairing",
+      intent: "deeper",
+      item_id: "g1",
+      depth: "deeper" as const,
+    },
+  ];
+  assert.deepEqual(
+    nextStepItems({
+      goals: [{ id: "g1", text: "Explain pairing.", priority: "core", depth_shown: "basic" }],
+      finish_depth: "deeper",
+      pathway: {
+        all_core_met: false,
+        next_stretch: "",
+        active_goal_id: "g1",
+        next_steps: backendSteps,
+      },
+    }),
+    backendSteps,
+  );
+  const frozenFallback = nextStepItems({
+    goals: [{ id: "g1", text: "Explain pairing.", priority: "core", depth_shown: "basic" }],
+    finish_depth: "deeper",
+  });
+  assert.equal(frozenFallback.length, 2);
+  assert.equal(frozenFallback[0]?.depth, "deeper");
+  assert.equal(frozenFallback[0]?.intent, "deeper");
+  assert.equal(frozenFallback[1]?.intent, "check");
+  assert.deepEqual(
+    nextStepItems({
+      goals: [{ id: "g1", text: "Explain pairing.", priority: "core", depth_shown: "expert" }],
+      finish_depth: "expert",
+    }),
+    [],
+  );
+
+  // Component wiring & stealth assessment invariants (no rubric jargon anywhere in learner UI).
+  const panel = readFileSync(join(webRoot, "components/learn/items/GoalsPanel.tsx"), "utf8");
+  const lesson = readFileSync(join(webRoot, "components/learn/items/ItemLesson.tsx"), "utf8");
+  const progress = readFileSync(join(webRoot, "components/learn/items/ProgressCard.tsx"), "utf8");
+  const pills = readFileSync(join(webRoot, "components/learn/items/ComposerPills.tsx"), "utf8");
+  const card = readFileSync(join(webRoot, "components/learn/items/QuickCheckCard.tsx"), "utf8");
+
+  assert.match(panel, /is-active/);
+  assert.match(panel, /Working on now/);
+  assert.match(panel, /il-depth-popover/);
+  assert.match(panel, /Coach me through it/);
+  assert.match(panel, /Test me with a challenge/);
+  assert.match(panel, /il-legend-toggle/);
+  assert.match(panel, /il-depth-legend/);
+  assert.match(panel, /How levels work/);
+  assert.match(panel, /quick check/i);
+
+  assert.match(lesson, /il-next-steps/);
+  assert.match(lesson, /il-next-step-chip/);
+  assert.match(lesson, /mode === "check"/);
+  assert.match(lesson, /activeGoalId=/);
+
+  assert.match(progress, /progressRingFraction/);
+  assert.match(progress, /depth steps shown/);
+
+  assert.match(pills, /Next level check/);
+  assert.match(pills, /nextOpenDepthLevel/);
+
+  for (const [name, src] of [
+    ["GoalsPanel", panel],
+    ["ItemLesson", lesson],
+    ["ProgressCard", progress],
+    ["ComposerPills", pills],
+    ["QuickCheckCard", card],
+  ]) {
+    assert.doesNotMatch(src, /checks_met|word floor|target_level|scorer|capped/i, name);
+  }
 });

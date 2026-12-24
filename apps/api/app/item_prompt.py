@@ -552,14 +552,14 @@ def pathway_summary(state: dict, spec: dict) -> dict:
         )
     req = requested_depth_context(state, spec)
     intent = str(state.get("last_intent") or "")
-    early_tap = req if (intent == "deeper" and req is not None and req["gap"] > 1) else None
+    early_tap = req if (intent in {"deeper", "check"} and req is not None and req["gap"] > 1) else None
     return {
         "finish": finish,
         "finish_rank": finish_rank,
         "all_core_met": all_core_met,
         "next_stretch": next_stretch,
         "just_unlocked": just_unlocked,
-        "requested": req if intent == "deeper" else None,
+        "requested": req if intent in {"deeper", "check"} else None,
         "early_tap": early_tap,
     }
 
@@ -635,10 +635,34 @@ def build_tutor_prompt(
         tap = pathway["early_tap"]
         shown_txt = depth_label(tap["shown_word"]) if tap["shown_word"] else "Not yet"
         found_word = tap["foundation"]
-        this_turn.append(
-            f"Early higher-pill foundation check: the {learner_word} tapped {depth_label(tap['requested'])} on '{tap['label']}' while at {shown_txt}. "
-            f"Do not jump straight to {depth_label(tap['requested'])}. Honor their curiosity warmly and run a quick 1-turn {depth_label(found_word)} ({depth_subtitle(found_word)}) foundation check first using {_COACHING_MOVES[found_word]} before stepping up."
-        )
+        if intent == "check":
+            this_turn.append(
+                f"Early higher-pill foundation check: the {learner_word} requested a {depth_label(tap['requested'])} challenge on '{tap['label']}' while at {shown_txt}. "
+                f"Do not jump straight to {depth_label(tap['requested'])}. Honor their curiosity warmly and attach a quick 1-turn {depth_label(found_word)} ({depth_subtitle(found_word)}) foundation check first before stepping up."
+            )
+        else:
+            this_turn.append(
+                f"Early higher-pill foundation check: the {learner_word} tapped {depth_label(tap['requested'])} on '{tap['label']}' while at {shown_txt}. "
+                f"Do not jump straight to {depth_label(tap['requested'])}. Honor their curiosity warmly and run a quick 1-turn {depth_label(found_word)} ({depth_subtitle(found_word)}) foundation check first using {_COACHING_MOVES[found_word]} before stepping up."
+            )
+    elif intent == "check" and pathway["requested"] is not None:
+        req = pathway["requested"]
+        req_word = req["requested"]
+        if req_word == "expert":
+            this_turn.append(
+                f"Targeted Expert challenge check: the {learner_word} asked for an Expert ({depth_subtitle('expert')}) check on '{req['label']}'. "
+                "Attach a quick_check with depth='expert' and purpose='new_case' that tests a boundary condition, exception, edge case, trade-off, or common misconception rebuttal — never a bare definition or recall question."
+            )
+        elif req_word == "deeper":
+            this_turn.append(
+                f"Targeted Deeper challenge check: the {learner_word} asked for a Deeper ({depth_subtitle('deeper')}) check on '{req['label']}'. "
+                "Attach a quick_check with depth='deeper' and purpose='new_case' or 'best_explanation' that asks why, how, or to predict/apply to a new situation — never a bare definition or recall question."
+            )
+        else:
+            this_turn.append(
+                f"Targeted Basic check: the {learner_word} asked for a Basic ({depth_subtitle('basic')}) check on '{req['label']}'. "
+                "Attach a quick_check with depth='basic' covering the core mental model clearly."
+            )
     for item in _outcomes(spec):
         row = goals.get(str(item.get("id") or "")) or {}
         shown = depth_word(row.get("depth_shown") or row.get("level_shown"))
@@ -656,6 +680,31 @@ def build_tutor_prompt(
                 if misconception:
                     line += f" Rookie Rebuttal candidate misconception: {misconception}"
         this_turn.append(line)
+    nudge = state.get("almost_there_nudge") if isinstance(state.get("almost_there_nudge"), dict) else None
+    if nudge:
+        nudge_id = str(nudge.get("item_id") or "")
+        nudge_item = next((item for item in _outcomes(spec) if str(item.get("id") or "") == nudge_id), None)
+        nudge_label = _sentence(nudge_item) if nudge_item else "this outcome"
+        nudge_row = goals.get(nudge_id) if isinstance(goals.get(nudge_id), dict) else {}
+        cur_rank = depth_rank(nudge_row.get("depth_shown") or nudge_row.get("level_shown"))
+        target_word = depth_word(nudge.get("target_depth")) or "deeper"
+        if cur_rank < depth_rank(target_word) or nudge.get("kind") == "too_short":
+            if nudge.get("kind") == "too_short":
+                this_turn.append(
+                    f"Gentle follow-up cue: on '{nudge_label}', the {learner_word}'s previous reply was a brief start. "
+                    "Affirm what they got right and invite one fuller explanation in their own words — never mention word limits, length rules, or grading."
+                )
+            elif target_word == "expert":
+                shown_lbl = depth_label(nudge.get("shown_depth") or "deeper")
+                this_turn.append(
+                    f"Gentle follow-up cue: on '{nudge_label}', the {learner_word}'s previous reply showed solid {shown_lbl} understanding while aiming toward Expert. "
+                    "Affirm what worked and invite one concrete limit, exception, edge case, or common-mistake check to bridge into Expert — never say it was held back or mention any internal check."
+                )
+            else:
+                this_turn.append(
+                    f"Gentle follow-up cue: on '{nudge_label}', the {learner_word}'s previous reply captured the Basic big picture while aiming toward Deeper. "
+                    "Affirm what they got right and invite one 'why' explanation or 'what if' prediction to bridge into Deeper — never say it was held back or mention any internal check."
+                )
     this_turn.extend(notes or [])
     if state.get("open_check_id"):
         this_turn.append("A quick check is open.")
@@ -727,6 +776,16 @@ def build_tutor_prompt(
         )
     elif intent == "deeper":
         happened.append(f"The {learner_word} asked to get deeper. Teach more of the next layer. Do not only re-quiz.")
+    elif intent == "check" and pathway["early_tap"] is not None:
+        tap = pathway["early_tap"]
+        happened.append(
+            f"The {learner_word} asked for a {depth_label(tap['requested'])} challenge early on '{tap['label']}'. Give a quick {depth_label(tap['foundation'])} foundation check first before stepping up."
+        )
+    elif intent == "check" and pathway["requested"] is not None:
+        req = pathway["requested"]
+        happened.append(
+            f"The {learner_word} asked for a {depth_label(req['requested'])} ({depth_subtitle(req['requested'])}) quick check on '{req['label']}'. Attach one matching quick check at that depth."
+        )
     if intent == "again":
         happened.append(f"The {learner_word} asked you to say it another way. Explain the current layer another way. Do not open a quiz.")
     if intent == "continue":
@@ -749,9 +808,20 @@ def build_tutor_prompt(
         result = str(entry.get("result") or "")
         reason = str(entry.get("reason") or "")
         if what == "own_words" and result == "counted":
-            happened.append(f"The app recorded: '{child_text}' explained in the {learner_word}'s own words.")
+            if entry.get("capped") is True:
+                shown_lbl = depth_label(entry.get("depth"))
+                asked_lbl = depth_label(entry.get("asked_depth"))
+                happened.append(
+                    f"The app recorded '{child_text}' at {shown_lbl} (still building toward {asked_lbl}). "
+                    "Keep coaching naturally without mentioning internal checks or limits."
+                )
+            else:
+                happened.append(f"The app recorded: '{child_text}' explained in the {learner_word}'s own words.")
         elif what == "own_words" and result == "rejected" and reason == "too_short":
-            happened.append(f"The app did not count the {learner_word}'s last explanation of '{child_text}' because it was too short. Ask for a fuller answer.")
+            happened.append(
+                f"The app did not count the {learner_word}'s last explanation of '{child_text}' because it was too brief. "
+                "Invite one fuller explanation in their own words without mentioning word limits or grading."
+            )
         elif what == "own_words" and result == "rejected" and reason == "copied_tutor":
             happened.append(f"The app did not count the {learner_word}'s last explanation of '{child_text}' because it repeated your words. Ask them to say it their own way.")
         elif what == "own_words" and result == "rejected":

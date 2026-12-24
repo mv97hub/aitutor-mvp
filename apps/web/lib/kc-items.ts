@@ -1,3 +1,12 @@
+export type KcNextStep = {
+  kind: "coach" | "check";
+  label: string;
+  prompt: string;
+  intent: string;
+  item_id: string;
+  depth: DepthLevel;
+};
+
 export type KcItemGoal = {
   id: string;
   text: string;
@@ -5,6 +14,7 @@ export type KcItemGoal = {
   status: string;
   depth_shown?: string;
   depth_label?: string;
+  depth_hints?: Partial<Record<DepthLevel, string>>;
   evidence: { kind: string; label?: string; state: string }[];
   child_view: string;
 };
@@ -12,17 +22,25 @@ export type KcItemGoal = {
 export type KcItemsPayload = {
   big_question: string;
   finish_depth?: string;
+  active_goal_id?: string;
+  pathway?: {
+    all_core_met: boolean;
+    next_stretch: string;
+    active_goal_id: string;
+    next_steps: KcNextStep[];
+  };
   goals: KcItemGoal[];
   core_total: number;
   core_shown: number;
   evidence_total: number;
   evidence_done: number;
-  open_check?: { id: string; question: string; options: string[]; item_ids: string[] };
+  open_check?: { id: string; question: string; options: string[]; item_ids: string[]; depth?: string };
   last_check?: {
     id: string;
     question?: string;
     options?: string[];
     item_ids?: string[];
+    depth?: string;
     picked_index: number;
     correct: boolean;
     correct_index: number;
@@ -55,6 +73,23 @@ export type KcItemsPayload = {
 export function ringFraction(shown: number, total: number): number {
   if (total <= 0) return 0;
   return Math.max(0, Math.min(1, shown / total));
+}
+
+export function progressRingFraction(items: {
+  evidence_done?: number;
+  evidence_total?: number;
+  core_shown?: number;
+  core_total?: number;
+  goals?: { priority?: string; status?: string }[];
+}): number {
+  const evTotal = items.evidence_total ?? 0;
+  if (evTotal > 0) {
+    return ringFraction(items.evidence_done ?? 0, evTotal);
+  }
+  const coreGoals = (items.goals ?? []).filter((goal) => goal.priority !== "stretch");
+  const shown = coreGoals.filter((goal) => goal.status === "shown" || goal.status === "shown_with_help").length;
+  const total = items.core_total || coreGoals.length;
+  return ringFraction(Math.max(items.core_shown ?? 0, shown), total);
 }
 
 export function finishDepthHint(
@@ -95,7 +130,13 @@ export function answeredCheckCard(
   last: KcItemsPayload["last_check"] | undefined,
 ): NonNullable<KcItemsPayload["open_check"]> | null {
   if (!last?.question || !last.options?.length) return null;
-  return { id: last.id, question: last.question, options: last.options, item_ids: last.item_ids ?? [] };
+  return {
+    id: last.id,
+    question: last.question,
+    options: last.options,
+    item_ids: last.item_ids ?? [],
+    ...(last.depth ? { depth: last.depth } : {}),
+  };
 }
 
 export function goalStateLabel(status: string): string {
@@ -180,6 +221,65 @@ export function reachLevelLine(levelLabel: string, outcome: string): string {
   return `Help me reach ${levelLabel} on ${text}`;
 }
 
+export function checkLevelLine(levelLabel: string, outcome: string): string {
+  const text = outcome.replace(/\s+/g, " ").trim();
+  const level = depthLevelWord(levelLabel) || "basic";
+  const label = finishDepthLabel(level) || "Basic";
+  const article = level === "expert" ? "an" : "a";
+  return `Test me with ${article} ${label} challenge on ${text}`;
+}
+
+export function depthHintText(goal: Pick<KcItemGoal, "depth_hints">, level: DepthLevel): string {
+  const custom = goal.depth_hints?.[level]?.trim();
+  if (custom) return custom;
+  if (level === "basic") return "Name the main idea and key parts in your own words.";
+  if (level === "deeper") return "Explain why it works and apply it to a new situation.";
+  return "Spot when the simple rule breaks, catch a common mistake, or teach it clearly.";
+}
+
+export function nextStepItems(items: KcItemsPayload | undefined): KcNextStep[] {
+  if (!items || items.open_check || items.finished) return [];
+  if (Array.isArray(items.pathway?.next_steps)) {
+    return items.pathway.next_steps.slice(0, 2);
+  }
+  const core = items.goals.filter((goal) => goal.priority !== "stretch");
+  if (!core.length) return [];
+  const finishRank = depthRank(items.finish_depth) || 1;
+  const active =
+    core.find((goal) => goal.id === items.active_goal_id && depthRank(goal.depth_shown) < finishRank) ??
+    core.find((goal) => depthRank(goal.depth_shown) < finishRank) ??
+    core.find((goal) => depthRank(goal.depth_shown) < 3);
+  if (!active) return [];
+  const next = nextOpenDepthLevel(active);
+  if (!next) return [];
+  const label = finishDepthLabel(next);
+  const sub = depthSubtitle(next);
+  const article = next === "expert" ? "an" : "a";
+  const coachLabel = items.ready_to_close
+    ? `Stretch to ${label}: ${sub}`
+    : next === "basic"
+      ? `Start ${label}: ${sub}`
+      : `Level up to ${label}: ${sub}`;
+  return [
+    {
+      kind: "coach",
+      label: coachLabel,
+      prompt: reachLevelLine(label, active.text),
+      intent: "deeper",
+      item_id: active.id,
+      depth: next,
+    },
+    {
+      kind: "check",
+      label: `Try ${article} ${label} check`,
+      prompt: checkLevelLine(label, active.text),
+      intent: "check",
+      item_id: active.id,
+      depth: next,
+    },
+  ];
+}
+
 export function levelIsShown(goal: { depth_shown?: string }, level: string): boolean {
   const need = depthRank(level);
   return need > 0 && depthRank(goal.depth_shown) >= need;
@@ -200,6 +300,8 @@ export function nextOpenDepthLevel(goal: { depth_shown?: string }): DepthLevel |
 export function requestedDepthFromLine(text: string): DepthLevel | "" {
   const legacy = text.match(/\bhelp me reach (basic|deeper|expert)\b/i);
   if (legacy) return depthLevelWord(legacy[1]);
+  const check = text.match(/\b(?:test me|quiz me|give me|try)\b.*\b(basic|deeper|expert)\b/i);
+  if (check) return depthLevelWord(check[1]);
   if (/\b(?:limits and edge cases|challenge me on limits)\b/i.test(text)) return "expert";
   if (/\b(?:why and how to use|help me understand why)\b/i.test(text)) return "deeper";
   if (/\b(?:walk me through the )?big picture\b/i.test(text)) return "basic";

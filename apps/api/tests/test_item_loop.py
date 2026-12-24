@@ -1591,3 +1591,211 @@ def test_proactive_depth_pathway_steering_and_depth_aligned_evidence() -> None:
     finally:
         _wipe_zz()
 
+
+def test_student_depth_path_ux_payload_check_steering_and_almost_there_nudge() -> None:
+    from app.item_loop import (
+        _requested_depth_from_text,
+        new_item_state,
+        quiz_request_count,
+        steering_notes,
+    )
+    from app.item_score import raise_depth, recompute
+
+    # 1. Depth-targeted check parsing & quiz request count
+    assert _requested_depth_from_text("Test me with a Basic challenge on pairing") == "basic"
+    assert _requested_depth_from_text("Test me with a Deeper challenge on pairing") == "deeper"
+    assert _requested_depth_from_text("Test me with an Expert challenge on pairing") == "expert"
+    assert quiz_request_count("Test me with a Deeper challenge on pairing", "check") == 1
+    assert quiz_request_count("Test me with an Expert challenge on pairing", "check") == 1
+
+    # 2. Depth-aware check steering: targeted Deeper/Expert check + early higher-pill foundation check
+    spec = with_depth_lines(json.loads(FIXTURE.read_text()))
+    spec["finish_depth"] = "deeper"
+    state = new_item_state(spec)
+    state["last_intent"] = "check"
+    state["last_item_id"] = "g1"
+    state["last_requested_depth"] = "expert"
+    early_notes = " ".join(steering_notes(state, spec, {}))
+    assert "foundation check" in early_notes.lower()
+    assert "Basic" in early_notes
+
+    raise_depth(state["goals"]["g1"], "basic", False)
+    recompute(state)
+    state["last_requested_depth"] = "deeper"
+    targeted_notes = " ".join(steering_notes(state, spec, {}))
+    assert "Deeper" in targeted_notes
+    assert "foundation check" not in targeted_notes.lower()
+
+    # 3. Live session payload: depth_hints, active_goal_id, pathway.next_steps, open_check.depth, and Phase 3 nudge
+    _wipe_zz()
+    try:
+        course_id, node_id = _ready("zz-depth-path-ux")
+        session = _open(course_id, node_id)
+        session_id = session["id"]
+        items = session["items"]
+        assert items["active_goal_id"] == items["goals"][0]["id"]
+        assert set(items["goals"][0]["depth_hints"].keys()) == {"basic", "deeper", "expert"}
+        assert all(bool(v.strip()) for v in items["goals"][0]["depth_hints"].values())
+        assert items["pathway"]["all_core_met"] is False
+        assert items["pathway"]["active_goal_id"] == items["active_goal_id"]
+        assert len(items["pathway"]["next_steps"]) >= 1
+        assert items["pathway"]["next_steps"][0]["depth"] == "basic"
+
+        # Opening speech + depth-targeted Deeper check carries open_check.depth
+        _speak(session_id)
+        rev = client.get(f"/kc/tutor/sessions/{session_id}").json()["revision"]
+        turn_check = client.post(
+            f"/kc/tutor/sessions/{session_id}/turn",
+            json={
+                "answer": "Test me with a Deeper challenge on this outcome.",
+                "intent": "check",
+                "item_id": items["goals"][0]["id"],
+                "depth": "deeper",
+                "turn_id": "ux-chk-1",
+                "revision": rev,
+            },
+        )
+        assert turn_check.status_code == 200, turn_check.text
+        check_dec = client.post(
+            f"/kc/tutor/sessions/{session_id}/decision",
+            json={
+                "reply": "Try this scenario.",
+                "decision": "stay",
+                "turn_id": "ux-chk-1",
+                "item_decision": {
+                    "reply": "Try this scenario.",
+                    "move": "quick_check",
+                    "item_ids": [items["goals"][0]["id"]],
+                    "quick_check": {
+                        "present": True,
+                        "question": "Suppose a town leaves half its tractors idle during harvest. Why does this place it inside its production curve?",
+                        "options": [
+                            "Because available resources are underused, so total output stays below productive capacity.",
+                            "Because idle tractors immediately shift the entire production frontier outward.",
+                            "Because opportunity cost drops to zero whenever factories run at full speed.",
+                        ],
+                        "correct_index": 0,
+                        "answer_text": "Because available resources are underused, so total output stays below productive capacity.",
+                        "purpose": "new_case",
+                        "item_ids": [items["goals"][0]["id"]],
+                        "depth": "deeper",
+                    },
+                },
+            },
+        )
+        assert check_dec.status_code == 200, check_dec.text
+        assert check_dec.json()["items"]["open_check"]["depth"] == "deeper"
+        # While a quick check is open, pathway.next_steps stays quiet so the check owns the focus.
+        assert check_dec.json()["items"]["pathway"]["next_steps"] == []
+
+        # Skip check to test Phase 3 almost_there_nudge on a too_short typed reply
+        rev2 = check_dec.json()["revision"]
+        skip_turn = client.post(
+            f"/kc/tutor/sessions/{session_id}/turn",
+            json={"answer": "Skip this check", "intent": "continue", "turn_id": "ux-skip", "revision": rev2},
+        )
+        assert skip_turn.status_code == 200, skip_turn.text
+        skip_dec = _decide(session_id, "ux-skip", "No problem, let us talk it through.")
+        rev3 = skip_dec["revision"]
+
+        short_turn = client.post(
+            f"/kc/tutor/sessions/{session_id}/turn",
+            json={"answer": "Bell causes drooling.", "turn_id": "ux-short", "revision": rev3},
+        )
+        assert short_turn.status_code == 200, short_turn.text
+        short_dec = client.post(
+            f"/kc/tutor/sessions/{session_id}/decision",
+            json={
+                "reply": "Good start.",
+                "decision": "stay",
+                "turn_id": "ux-short",
+                "item_decision": {
+                    "reply": "Good start.",
+                    "move": "probe",
+                    "item_ids": [items["goals"][0]["id"]],
+                    "seen": {
+                        "goals": [
+                            {
+                                "item_id": items["goals"][0]["id"],
+                                "checks_met": [True, True],
+                                "own_words_met": True,
+                                "quote": "Bell causes drooling",
+                                "misconception_id": "",
+                                "level": 2,
+                                "depth": "deeper",
+                            }
+                        ],
+                        "help_requested": False,
+                        "question_asked": False,
+                    },
+                },
+            },
+        )
+        assert short_dec.status_code == 200, short_dec.text
+        # Next turn's private L2 prompt receives the almost_there_nudge with zero rubric leakage!
+        rev4 = short_dec.json()["revision"]
+        followup_turn = client.post(
+            f"/kc/tutor/sessions/{session_id}/turn",
+            json={"answer": "The bell is called the conditioned stimulus and the food is the unconditioned stimulus.", "turn_id": "ux-nudge-check", "revision": rev4},
+        )
+        assert followup_turn.status_code == 200, followup_turn.text
+        followup_prompt = followup_turn.json()["system_prompt"]
+        _, followup_suffix = followup_prompt.split("\n\nThis turn\n", 1)
+        assert "Gentle follow-up cue:" in followup_suffix
+        assert "brief start" in followup_suffix
+        for forbidden in ("word floor", "checks_met", "capped", "scorer"):
+            assert forbidden not in followup_suffix.lower()
+        # Recall-only reply aiming for Deeper gets capped to Basic -> triggers capped almost_there_nudge!
+        capped_dec = client.post(
+            f"/kc/tutor/sessions/{session_id}/decision",
+            json={
+                "reply": "Nice naming of the parts.",
+                "decision": "stay",
+                "turn_id": "ux-nudge-check",
+                "item_decision": {
+                    "reply": "Nice naming of the parts.",
+                    "move": "probe",
+                    "item_ids": [items["goals"][0]["id"]],
+                    "seen": {
+                        "goals": [
+                            {
+                                "item_id": items["goals"][0]["id"],
+                                "checks_met": [True, True],
+                                "own_words_met": True,
+                                "quote": "conditioned stimulus",
+                                "misconception_id": "",
+                                "level": 2,
+                                "depth": "deeper",
+                            }
+                        ],
+                        "help_requested": False,
+                        "question_asked": False,
+                    },
+                },
+            },
+        )
+        assert capped_dec.status_code == 200, capped_dec.text
+        rev5 = capped_dec.json()["revision"]
+        capped_followup = client.post(
+            f"/kc/tutor/sessions/{session_id}/turn",
+            json={"answer": "Can you give me a hint on why?", "turn_id": "ux-capped-check", "revision": rev5},
+        )
+        assert capped_followup.status_code == 200, capped_followup.text
+        capped_prompt = capped_followup.json()["system_prompt"]
+        _, capped_suffix = capped_prompt.split("\n\nThis turn\n", 1)
+        assert "Gentle follow-up cue:" in capped_suffix
+        assert "captured the Basic big picture while aiming toward Deeper" in capped_suffix
+        for forbidden in ("word floor", "checks_met", "capped", "scorer"):
+            assert forbidden not in capped_suffix.lower()
+        # Clean decision clears almost_there_nudge so it does not repeat forever.
+        cleared_dec = _decide(session_id, "ux-capped-check", "Let us unpack why pairing makes the bell predict food.")
+        rev6 = cleared_dec["revision"]
+        after_turn = client.post(
+            f"/kc/tutor/sessions/{session_id}/turn",
+            json={"answer": "Got it, thanks!", "turn_id": "ux-after-clear", "revision": rev6},
+        )
+        assert after_turn.status_code == 200, after_turn.text
+        assert "Gentle follow-up cue:" not in after_turn.json()["system_prompt"]
+    finally:
+        _wipe_zz()
+
