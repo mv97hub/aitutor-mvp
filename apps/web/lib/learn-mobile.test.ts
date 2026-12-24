@@ -111,6 +111,10 @@ test("the lesson component is shared and the phone page hides the composer durin
   assert.match(mobile, /hideComposerWhileChoosing/);
   assert.equal(mobile.includes("KcDebugPanel"), false);
   assert.equal(mobile.includes("Debug"), false);
+  assert.doesNotMatch(mobile, /GoalsStrip/);
+  assert.match(mobile, /Topic Goals/);
+  assert.match(mobile, /Settings/);
+  assert.match(mobile, /learn-mobile-settings-sheet/);
 });
 
 test("the phone routes redirect to a session and desktop /learn stays on KcTutor", () => {
