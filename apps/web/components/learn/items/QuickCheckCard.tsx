@@ -3,7 +3,7 @@
 import { useEffect, useState } from "react";
 
 import { SURENESS_CHOICES } from "@/lib/item-voice";
-import { outcomeText, type KcItemsPayload } from "@/lib/kc-items";
+import { depthSubtitle, finishDepthLabel, outcomeText, type KcItemsPayload } from "@/lib/kc-items";
 
 const LETTERS = ["A", "B", "C", "D"];
 
@@ -30,6 +30,9 @@ export function QuickCheckCard({
   const answered = last && last.id === check.id ? last : null;
   const chosen = answered ? answered.picked_index : picked;
   const outcome = outcomeText(goals, check.item_ids);
+  const checkDepth = check.depth || answered?.depth || "";
+  const depthLabel = finishDepthLabel(checkDepth);
+  const depthSub = depthSubtitle(checkDepth);
   useEffect(() => {
     setPicked(null);
   }, [check.id]);
@@ -43,9 +46,17 @@ export function QuickCheckCard({
   }
   return (
     <section className="il-check" aria-label="Quick check">
-      <p className="il-check-for">
-        Quick check{outcome ? ` · checks “${outcome}”` : ""}
-      </p>
+      <div className="il-check-head">
+        <p className="il-check-for">
+          Quick check{outcome ? ` · checks “${outcome}”` : ""}
+        </p>
+        {depthLabel ? (
+          <span className={`il-check-depth is-${checkDepth}`}>
+            {depthLabel}
+            {depthSub ? ` · ${depthSub}` : ""}
+          </span>
+        ) : null}
+      </div>
       <p className="il-check-question">{check.question}</p>
       <div className="il-options">
         {check.options.map((option, index) => {
@@ -105,7 +116,13 @@ export function QuickCheckCard({
             </p>
           ) : null}
           <p className="il-check-result">
-            {answered.counted === "void" ? "This one didn't count." : answered.correct ? "Right." : "Wrong."}
+            {answered.counted === "void"
+              ? "This one didn't count."
+              : answered.correct
+                ? depthLabel
+                  ? `Right · Counts toward ${depthLabel}`
+                  : "Right."
+                : "Wrong."}
           </p>
         </>
       ) : null}

@@ -581,13 +581,22 @@ def apply_claims(
                 continue
             state["claims_made"] = int(state.get("claims_made") or 0) + 1
             reason = _claim_reason(state, spec, seen, seq, child, child_text, minimum, tutor_texts, messages)
-            claimed = typed_shown_depth(child_text, _claimed_depth(seen), goal)
+            asked_depth = _claimed_depth(seen)
+            claimed = typed_shown_depth(child_text, asked_depth, goal)
             if reason:
                 state["claims_rejected"] = int(state.get("claims_rejected") or 0) + 1
                 if row is not None and reason != "was_a_check":
                     row["own_words_rejects"] = int(row.get("own_words_rejects") or 0) + 1
                 rows.append(_evidence_row(goal_id, "own_words", depth_rank(claimed) or 2, "rejected", None, False, seq, None, reason, decided_by=source, quote=str(seen.get("quote") or "")))
-                recorded.append({"item_id": goal_id, "what": "own_words", "result": "rejected", "reason": reason})
+                recorded.append(
+                    {
+                        "item_id": goal_id,
+                        "what": "own_words",
+                        "result": "rejected",
+                        "reason": reason,
+                        "asked_depth": asked_depth,
+                    }
+                )
                 continue
             with_help = bool(row.get("help_latch")) if row is not None else False
             if row is not None:
@@ -597,7 +606,17 @@ def apply_claims(
             signals = state.setdefault("signals", {})
             signals["own_words_turns"] = int(signals.get("own_words_turns") or 0) + 1
             rows.append(_evidence_row(goal_id, "own_words", depth_rank(claimed) or 2, "counted", True, with_help, seq, None, "", decided_by=source, quote=str(seen.get("quote") or "")))
-            recorded.append({"item_id": goal_id, "what": "own_words", "result": "counted", "reason": "", "depth": claimed})
+            recorded.append(
+                {
+                    "item_id": goal_id,
+                    "what": "own_words",
+                    "result": "counted",
+                    "reason": "",
+                    "depth": claimed,
+                    "asked_depth": asked_depth,
+                    "capped": depth_rank(claimed) < depth_rank(asked_depth),
+                }
+            )
         for signal in (claims.get("skill_signals") or [])[:2]:
             if not isinstance(signal, dict):
                 continue

@@ -522,3 +522,165 @@ def test_cross_subject_and_kid_friendly_expert_reasoning_markers() -> None:
     recall_only = "The bell is called the conditioned stimulus."
     assert typed_shown_depth(recall_only, "expert") == "basic"
 
+
+def test_apply_claims_tracks_asked_depth_and_capped_for_private_nudge() -> None:
+    spec = {
+        "finish_depth": "deeper",
+        "outcomes": [
+            {
+                "id": "g1",
+                "text": "Explain how a neutral signal comes to cause a response.",
+                "basic": "Repeating a neutral signal before food makes the signal trigger the response.",
+                "deeper": "Repeated pairing links the neutral signal with the food so the signal predicts food and causes the response.",
+                "expert": "If the signal repeats without food, the link weakens; it is an automatic association, not a conscious choice.",
+                "success": {
+                    "line": "Explains pairing and prediction in own words.",
+                    "checks": ["Explains repeated pairing creates the conditioned response."],
+                },
+            }
+        ],
+    }
+
+    # 1. Too-short reply while aiming for Deeper records rejected + reason=too_short + asked_depth=deeper.
+    state_short = new_item_state(spec)
+    res_short = apply_claims(
+        state_short,
+        spec,
+        {
+            "scored": [
+                {
+                    "seq": 2,
+                    "goals": [
+                        {
+                            "item_id": "g1",
+                            "checks_met": [True],
+                            "own_words_met": True,
+                            "quote": "pairing",
+                            "misconception_id": "",
+                            "level": 2,
+                            "depth": "deeper",
+                        }
+                    ],
+                    "help_requested": False,
+                    "question_asked": False,
+                }
+            ],
+            "revealed": [],
+        },
+        messages=[{"seq": 2, "role": "user", "content": "Because pairing."}],
+        expression_style="conversational",
+        source="tutor",
+    )
+    assert res_short["recorded"][0]["result"] == "rejected"
+    assert res_short["recorded"][0]["reason"] == "too_short"
+    assert res_short["recorded"][0]["asked_depth"] == "deeper"
+
+    # 2. Recall-only reply while aiming for Deeper gets capped to basic with capped=True and asked_depth=deeper.
+    state_cap = new_item_state(spec)
+    recall_line = "The bell is called the conditioned stimulus and the food is the unconditioned stimulus."
+    res_cap = apply_claims(
+        state_cap,
+        spec,
+        {
+            "scored": [
+                {
+                    "seq": 3,
+                    "goals": [
+                        {
+                            "item_id": "g1",
+                            "checks_met": [True],
+                            "own_words_met": True,
+                            "quote": "conditioned stimulus",
+                            "misconception_id": "",
+                            "level": 2,
+                            "depth": "deeper",
+                        }
+                    ],
+                    "help_requested": False,
+                    "question_asked": False,
+                }
+            ],
+            "revealed": [],
+        },
+        messages=[{"seq": 3, "role": "user", "content": recall_line}],
+        expression_style="conversational",
+        source="tutor",
+    )
+    assert res_cap["recorded"][0]["result"] == "counted"
+    assert res_cap["recorded"][0]["depth"] == "basic"
+    assert res_cap["recorded"][0]["asked_depth"] == "deeper"
+    assert res_cap["recorded"][0]["capped"] is True
+
+    # 3. Deeper cause-effect reply while aiming for Expert gets capped to deeper with capped=True.
+    deeper_line = (
+        "Because the bell keeps ringing right before food arrives, the dog starts predicting food "
+        "and therefore salivates whenever the bell rings."
+    )
+    res_exp_cap = apply_claims(
+        state_cap,
+        spec,
+        {
+            "scored": [
+                {
+                    "seq": 4,
+                    "goals": [
+                        {
+                            "item_id": "g1",
+                            "checks_met": [True],
+                            "own_words_met": True,
+                            "quote": "predicting food",
+                            "misconception_id": "",
+                            "level": 3,
+                            "depth": "expert",
+                        }
+                    ],
+                    "help_requested": False,
+                    "question_asked": False,
+                }
+            ],
+            "revealed": [],
+        },
+        messages=[{"seq": 4, "role": "user", "content": deeper_line}],
+        expression_style="conversational",
+        source="tutor",
+    )
+    assert res_exp_cap["recorded"][0]["result"] == "counted"
+    assert res_exp_cap["recorded"][0]["depth"] == "deeper"
+    assert res_exp_cap["recorded"][0]["asked_depth"] == "expert"
+    assert res_exp_cap["recorded"][0]["capped"] is True
+
+    # 4. Full Deeper explanation when asking for Deeper is NOT capped.
+    state_ok = new_item_state(spec)
+    res_ok = apply_claims(
+        state_ok,
+        spec,
+        {
+            "scored": [
+                {
+                    "seq": 5,
+                    "goals": [
+                        {
+                            "item_id": "g1",
+                            "checks_met": [True],
+                            "own_words_met": True,
+                            "quote": "predicting food",
+                            "misconception_id": "",
+                            "level": 2,
+                            "depth": "deeper",
+                        }
+                    ],
+                    "help_requested": False,
+                    "question_asked": False,
+                }
+            ],
+            "revealed": [],
+        },
+        messages=[{"seq": 5, "role": "user", "content": deeper_line}],
+        expression_style="conversational",
+        source="tutor",
+    )
+    assert res_ok["recorded"][0]["result"] == "counted"
+    assert res_ok["recorded"][0]["depth"] == "deeper"
+    assert res_ok["recorded"][0]["asked_depth"] == "deeper"
+    assert res_ok["recorded"][0]["capped"] is False
+

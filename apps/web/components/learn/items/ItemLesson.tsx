@@ -23,11 +23,16 @@ import type { KcTutorSession } from "@/lib/kc";
 import {
   answeredCheckCard,
   canGoDeeper,
+  checkLevelLine,
+  finishDepthLabel,
   isPlaceholderQuestion,
   lessonThread,
+  nextOpenDepthLevel,
+  nextStepItems,
   pendingChildEcho,
   reachLevelLine,
   requestedDepthFromLine,
+  shortOutcome,
   type KcItemGoal,
 } from "@/lib/kc-items";
 import { lessonDiagramCaption, readLessonDiagram } from "@/lib/lesson-diagram";
@@ -339,12 +344,20 @@ export function ItemLesson({
 
   useEffect(() => {
     if (!reachLevel || busy || live.status === "completed") return;
-    const key = `${live.id}:${reachLevel.goal.id}:${reachLevel.level}:${live.revision ?? 0}`;
+    const mode = reachLevel.mode === "check" ? "check" : "coach";
+    const key = `${live.id}:${reachLevel.goal.id}:${reachLevel.level}:${mode}:${live.revision ?? 0}`;
     if (reachFilled.current === key) return;
     reachFilled.current = key;
     onReachLevelHandled?.();
-    fillComposer({
-      text: reachLevelLine(reachLevel.label, reachLevel.goal.text),
+    if (mode === "check") {
+      void send(checkLevelLine(reachLevel.label, reachLevel.goal.text), {
+        intent: "check",
+        itemId: reachLevel.goal.id,
+        depth: reachLevel.level,
+      });
+      return;
+    }
+    void send(reachLevelLine(reachLevel.label, reachLevel.goal.text), {
       intent: "deeper",
       itemId: reachLevel.goal.id,
       depth: reachLevel.level,
@@ -363,6 +376,7 @@ export function ItemLesson({
   const pendingText = pendingChildEcho(live.messages, pendingLine);
   const entries = lessonThread(live.messages, items?.notes ?? [], items?.last_check, items?.open_check, pendingText);
   const answeredCheck = items?.open_check ? null : answeredCheckCard(items?.last_check);
+  const nextSteps = nextStepItems(items);
   const waiting = busy && !live.needs_speech;
   const voiceOn = learnMode && !voiceSuspended;
   const lastMessageId = live.messages.at(-1)?.id ?? "";
@@ -453,30 +467,59 @@ export function ItemLesson({
       </div>
       {items?.ready_to_close && live.status !== "completed" ? (
         <div className="il-finish-bar">
-          <p>You can finish this topic, or go deeper.</p>
-          <button type="button" className="il-finish il-chip-btn" disabled={busy} onClick={() => void finish()}>
-            Finish topic
-          </button>
-          {(items.goals ?? [])
-            .filter((goal) => canGoDeeper(goal, items.finish_depth))
-            .slice(0, 3)
-            .map((goal) => (
-              <button
-                key={goal.id}
-                type="button"
-                className="il-go-deeper il-chip-btn"
-                disabled={busy}
-                onClick={() =>
-                  fillComposer({
-                    text: `I want to get deeper on ${goal.text}`,
-                    intent: "deeper",
-                    itemId: goal.id,
-                  })
-                }
-              >
-                Get deeper: {goal.text}
-              </button>
-            ))}
+          <p>
+            {items.pathway?.next_stretch
+              ? `You hit the topic goal! Finish now or stretch to ${finishDepthLabel(items.pathway.next_stretch)}.`
+              : "You hit the topic goal! You can finish this topic now."}
+          </p>
+          <div className="il-finish-actions">
+            <button type="button" className="il-finish il-chip-btn" disabled={busy} onClick={() => void finish()}>
+              Finish topic
+            </button>
+            {nextSteps.length
+              ? nextSteps.map((step) => (
+                  <button
+                    key={`${step.kind}-${step.item_id}-${step.depth}`}
+                    type="button"
+                    className="il-go-deeper il-chip-btn"
+                    disabled={busy}
+                    onClick={() =>
+                      void send(step.prompt, {
+                        intent: step.intent,
+                        itemId: step.item_id,
+                        depth: step.depth,
+                      })
+                    }
+                  >
+                    {step.label}
+                  </button>
+                ))
+              : (items.goals ?? [])
+                  .filter((goal) => canGoDeeper(goal, items.finish_depth))
+                  .slice(0, 2)
+                  .map((goal) => {
+                    const next = nextOpenDepthLevel(goal);
+                    const nextLbl = finishDepthLabel(next);
+                    if (!next || !nextLbl) return null;
+                    return (
+                      <button
+                        key={goal.id}
+                        type="button"
+                        className="il-go-deeper il-chip-btn"
+                        disabled={busy}
+                        onClick={() =>
+                          void send(reachLevelLine(nextLbl, goal.text), {
+                            intent: "deeper",
+                            itemId: goal.id,
+                            depth: next,
+                          })
+                        }
+                      >
+                        Stretch to {nextLbl}: {shortOutcome(goal.text)}
+                      </button>
+                    );
+                  })}
+          </div>
         </div>
       ) : null}
       {items?.finished ? <TopicComplete items={items} courseHref={courseHref} /> : null}
@@ -487,6 +530,30 @@ export function ItemLesson({
       ) : null}
       {live.status !== "completed" && !live.needs_speech ? (
         <form className="il-composer" onSubmit={submit}>
+          {!items?.ready_to_close && !items?.open_check && nextSteps.length > 0 ? (
+            <div className="il-next-steps" role="group" aria-label="Next step">
+              <span className="il-next-steps-label">Next step</span>
+              <div className="il-next-steps-chips">
+                {nextSteps.map((step) => (
+                  <button
+                    key={`${step.kind}-${step.item_id}-${step.depth}`}
+                    type="button"
+                    className={step.kind === "coach" ? "il-next-step-chip is-primary" : "il-next-step-chip"}
+                    disabled={busy}
+                    onClick={() =>
+                      void send(step.prompt, {
+                        intent: step.intent,
+                        itemId: step.item_id,
+                        depth: step.depth,
+                      })
+                    }
+                  >
+                    {step.label}
+                  </button>
+                ))}
+              </div>
+            </div>
+          ) : null}
           <label>
             Your answer
             <span className="il-composer-box">
@@ -516,6 +583,7 @@ export function ItemLesson({
                   disabled={busy}
                   bigQuestion={items.big_question}
                   goals={items.goals}
+                  activeGoalId={items.active_goal_id || items.pathway?.active_goal_id}
                   tutorButtons={items.buttons}
                   quizOpen={Boolean(items.open_check)}
                   onFill={fillComposer}

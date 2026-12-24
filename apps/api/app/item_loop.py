@@ -31,6 +31,7 @@ from app.models import KcEvidence, KcGoal, KcMessage, KcNode, KcSession, Student
 
 _SPACE = re.compile(r"\s+")
 _REACH_LEVEL = re.compile(r"\bhelp me reach (basic|deeper|expert)\b", re.I)
+_CHECK_LEVEL = re.compile(r"\b(?:test me|quiz me|give me|try)\b.*\b(basic|deeper|expert)\b", re.I)
 _NATURAL_BASIC = re.compile(r"\b(?:walk me through the )?big picture\b", re.I)
 _NATURAL_DEEPER = re.compile(r"\b(?:why and how to use|help me understand why)\b", re.I)
 _NATURAL_EXPERT = re.compile(r"\b(?:limits and edge cases|challenge me on limits)\b", re.I)
@@ -41,6 +42,9 @@ def _requested_depth_from_text(answer: str) -> str:
     match = _REACH_LEVEL.search(text)
     if match:
         return depth_word(match.group(1))
+    check_match = _CHECK_LEVEL.search(text)
+    if check_match:
+        return depth_word(check_match.group(1))
     if _NATURAL_EXPERT.search(text):
         return "expert"
     if _NATURAL_DEEPER.search(text):
@@ -79,7 +83,8 @@ def quiz_request_count(answer: str, intent: str) -> int:
     match = _QUIZ_COUNT.search(str(answer or ""))
     if match:
         return int(match.group(1))
-    if _norm(answer).startswith("quiz me"):
+    normed = _norm(answer)
+    if normed.startswith(("quiz me", "test me", "try a", "try an", "give me a", "give me an")):
         return 1
     return 0
 
@@ -324,6 +329,164 @@ def _required_kinds(level: int) -> list[str]:
     return ["check"]
 
 
+_THIRD_PERSON_HINT = re.compile(r"^(?:the\s+)?(?:child|learner|student)\s+can\b", re.I)
+
+
+def _learner_hint(raw: object, fallback: str) -> str:
+    text = _SPACE.sub(" ", str(raw or "")).strip()
+    if not text:
+        return fallback
+    return _THIRD_PERSON_HINT.sub("You can", text)
+
+
+def _depth_hints(item: dict) -> dict[str, str]:
+    success = item.get("success") if isinstance(item.get("success"), dict) else {}
+    return {
+        "basic": _learner_hint(
+            item.get("basic") or success.get("line"),
+            "Name the main idea and key parts in your own words.",
+        ),
+        "deeper": _learner_hint(
+            item.get("deeper"),
+            "Explain why it works and apply it to a new situation.",
+        ),
+        "expert": _learner_hint(
+            item.get("expert"),
+            "Spot when the simple rule breaks, catch a common mistake, or teach it clearly.",
+        ),
+    }
+
+
+def _reach_prompt(level: str, text: str) -> str:
+    cleaned = _SPACE.sub(" ", str(text or "")).strip()
+    if level == "basic":
+        return f"Walk me through the big picture of {cleaned}"
+    if level == "deeper":
+        return f"Help me understand why and how to use {cleaned}"
+    if level == "expert":
+        return f"Challenge me on limits and edge cases for {cleaned}"
+    return f"Help me reach {depth_label(level)} on {cleaned}"
+
+
+def _check_prompt(level: str, text: str) -> str:
+    cleaned = _SPACE.sub(" ", str(text or "")).strip()
+    article = "an" if level == "expert" else "a"
+    return f"Test me with {article} {depth_label(level)} challenge on {cleaned}"
+
+
+def _active_goal_id(state: dict, spec: dict, goals_out: list[dict], open_check: dict | None) -> str:
+    valid_ids = {str(goal.get("id") or "") for goal in goals_out if goal.get("id")}
+    if isinstance(open_check, dict):
+        for gid in open_check.get("item_ids") or []:
+            if str(gid) in valid_ids:
+                return str(gid)
+    for gid in state.get("last_item_ids") or []:
+        if str(gid) in valid_ids:
+            return str(gid)
+    finish_rank = depth_rank(finish_depth_of(spec))
+    for goal in goals_out:
+        if goal.get("priority") != "stretch" and depth_rank(goal.get("depth_shown")) < finish_rank:
+            return str(goal["id"])
+    for goal in goals_out:
+        if goal.get("priority") != "stretch" and depth_rank(goal.get("depth_shown")) < 3:
+            return str(goal["id"])
+    return str(goals_out[0]["id"]) if goals_out else ""
+
+
+def _pathway_out(
+    state: dict,
+    spec: dict,
+    goals_out: list[dict],
+    active_goal_id: str,
+    *,
+    completed: bool,
+    has_open_check: bool,
+) -> dict:
+    pathway = pathway_summary(state, spec)
+    next_steps: list[dict] = []
+    if not completed and not has_open_check and goals_out:
+        by_id = {str(goal["id"]): goal for goal in goals_out if goal.get("id")}
+        finish_rank = pathway["finish_rank"]
+        if pathway["all_core_met"]:
+            stretch = pathway["next_stretch"]
+            if stretch:
+                stretch_rank = depth_rank(stretch)
+                target = by_id.get(active_goal_id)
+                if not target or target.get("priority") == "stretch" or depth_rank(target.get("depth_shown")) >= stretch_rank:
+                    target = next(
+                        (
+                            g
+                            for g in goals_out
+                            if g.get("priority") != "stretch" and depth_rank(g.get("depth_shown")) < stretch_rank
+                        ),
+                        None,
+                    )
+                if target:
+                    lbl = depth_label(stretch)
+                    sub = depth_subtitle(stretch)
+                    article = "an" if stretch == "expert" else "a"
+                    next_steps = [
+                        {
+                            "kind": "coach",
+                            "label": f"Stretch to {lbl}: {sub}",
+                            "prompt": _reach_prompt(stretch, target["text"]),
+                            "intent": "deeper",
+                            "item_id": target["id"],
+                            "depth": stretch,
+                        },
+                        {
+                            "kind": "check",
+                            "label": f"Try {article} {lbl} check",
+                            "prompt": _check_prompt(stretch, target["text"]),
+                            "intent": "check",
+                            "item_id": target["id"],
+                            "depth": stretch,
+                        },
+                    ]
+        else:
+            target = by_id.get(active_goal_id)
+            if not target or target.get("priority") == "stretch" or depth_rank(target.get("depth_shown")) >= finish_rank:
+                target = next(
+                    (
+                        g
+                        for g in goals_out
+                        if g.get("priority") != "stretch" and depth_rank(g.get("depth_shown")) < finish_rank
+                    ),
+                    goals_out[0],
+                )
+            shown_rank = depth_rank(target.get("depth_shown"))
+            next_word = depth_word(min(shown_rank + 1, 3))
+            if next_word:
+                lbl = depth_label(next_word)
+                sub = depth_subtitle(next_word)
+                article = "an" if next_word == "expert" else "a"
+                coach_label = f"Start {lbl}: {sub}" if next_word == "basic" else f"Level up to {lbl}: {sub}"
+                next_steps = [
+                    {
+                        "kind": "coach",
+                        "label": coach_label,
+                        "prompt": _reach_prompt(next_word, target["text"]),
+                        "intent": "deeper",
+                        "item_id": target["id"],
+                        "depth": next_word,
+                    },
+                    {
+                        "kind": "check",
+                        "label": f"Try {article} {lbl} check",
+                        "prompt": _check_prompt(next_word, target["text"]),
+                        "intent": "check",
+                        "item_id": target["id"],
+                        "depth": next_word,
+                    },
+                ]
+    return {
+        "all_core_met": pathway["all_core_met"],
+        "next_stretch": pathway["next_stretch"],
+        "active_goal_id": active_goal_id,
+        "next_steps": next_steps,
+    }
+
+
 def item_session_out(db: Session, session: KcSession) -> dict:
     from app.kc import _node_or_404, _session_messages, _student_or_404, _tutor_meta_dict, resolve_active_profile
 
@@ -376,6 +539,7 @@ def item_session_out(db: Session, session: KcSession) -> dict:
                 "status": status,
                 "depth_shown": shown,
                 "depth_label": depth_label(shown) if shown else "Not yet",
+                "depth_hints": _depth_hints(item),
                 "evidence": evidence,
                 "child_view": str(row.get("child_view") or ""),
             }
@@ -391,6 +555,7 @@ def item_session_out(db: Session, session: KcSession) -> dict:
                 "question": check.get("question") or "",
                 "options": list(check.get("options") or []),
                 "item_ids": list(check.get("item_ids") or []),
+                "depth": depth_word(check.get("depth")) or "basic",
             }
     last_check = None
     answered = [check for check in checks.values() if isinstance(check, dict) and check.get("answered_seq")]
@@ -404,6 +569,7 @@ def item_session_out(db: Session, session: KcSession) -> dict:
             "question": check.get("question") or "",
             "options": list(check.get("options") or []),
             "item_ids": list(check.get("item_ids") or []),
+            "depth": depth_word(check.get("depth")) or "basic",
             "picked_index": check.get("picked_index"),
             "correct": bool(check.get("correct")),
             "correct_index": check.get("key_index"),
@@ -411,10 +577,21 @@ def item_session_out(db: Session, session: KcSession) -> dict:
             "sureness": str(check.get("sureness") or ""),
             "answered_seq": int(check.get("answered_seq") or 0),
         }
+    active_goal_id = _active_goal_id(state, spec, goals_out, open_check)
+    pathway_out = _pathway_out(
+        state,
+        spec,
+        goals_out,
+        active_goal_id,
+        completed=session.status == "completed",
+        has_open_check=open_check is not None,
+    )
     signals = state.get("signals") if isinstance(state.get("signals"), dict) else {}
     items = {
         "big_question": spec.get("big_question") or "",
         "finish_depth": finish_depth_of(spec),
+        "active_goal_id": active_goal_id,
+        "pathway": pathway_out,
         "goals": goals_out,
         "core_total": core_total,
         "core_shown": core_shown,
@@ -631,6 +808,32 @@ def steering_notes(state: dict, spec: dict, rule: dict) -> list[str]:
         notes.append(
             "The learner asked to get deeper. Teach more of the next layer: more of the topic, the connections, and a wider use. Do not repeat the high-level picture. Do not open a quiz on this turn unless they also asked to be quizzed. Then probe for understanding. Leave one next step."
         )
+    elif intent == "check" and pathway["early_tap"] is not None:
+        tap = pathway["early_tap"]
+        shown_txt = depth_label(tap["shown_word"]) if tap["shown_word"] else "Not yet"
+        found = tap["foundation"]
+        notes.append(
+            f"The learner requested a {depth_label(tap['requested'])} challenge early on '{tap['label']}' while at {shown_txt}. "
+            f"Do not jump straight to {depth_label(tap['requested'])}. Attach one quick {depth_label(found)} ({depth_subtitle(found)}) foundation check first before stepping up."
+        )
+    elif intent == "check" and requested:
+        req = pathway["requested"]
+        target_label = req["label"] if req else "the named outcome"
+        if requested == "expert":
+            notes.append(
+                f"The learner asked for an Expert ({depth_subtitle('expert')}) quick check on '{target_label}'. "
+                "Attach a quick_check with depth='expert' and purpose='new_case' that tests a boundary condition, exception, edge case, trade-off, or misconception rebuttal — never a bare definition or recall question."
+            )
+        elif requested == "deeper":
+            notes.append(
+                f"The learner asked for a Deeper ({depth_subtitle('deeper')}) quick check on '{target_label}'. "
+                "Attach a quick_check with depth='deeper' and purpose='new_case' or 'best_explanation' that asks why, how, or to predict/apply a new case — never a bare definition or recall question."
+            )
+        else:
+            notes.append(
+                f"The learner asked for a Basic ({depth_subtitle('basic')}) quick check on '{target_label}'. "
+                "Attach a quick_check with depth='basic' covering the main idea clearly."
+            )
     if intent == "move_on":
         notes.append(
             "The learner asked to move on to the next key success outcome. Teach that next outcome. Leave the outcome they left at the depth already shown. Do not open another same-layer quiz on the outcome they left."
@@ -1062,7 +1265,7 @@ def item_turn(db: Session, session: KcSession, body: dict) -> dict:
     if not requested:
         requested = _requested_depth_from_text(answer)
     if requested and not intent:
-        intent = "deeper"
+        intent = "check" if _CHECK_LEVEL.search(answer) else "deeper"
     state["last_intent"] = intent
     state["last_requested_depth"] = requested
     named_item = str(body.get("item_id") or "")
@@ -1277,6 +1480,26 @@ def apply_item_decision(db: Session, session: KcSession, body: dict) -> dict:
     )
     _insert_evidence(db, session, applied["rows"])
     state.setdefault("last_recorded", []).extend(applied["recorded"])
+    nudge = None
+    for entry in applied["recorded"]:
+        if not isinstance(entry, dict):
+            continue
+        if entry.get("result") == "rejected" and entry.get("reason") == "too_short":
+            nudge = {
+                "item_id": str(entry.get("item_id") or ""),
+                "kind": "too_short",
+                "target_depth": depth_word(entry.get("asked_depth")) or "basic",
+            }
+            break
+        if entry.get("result") == "counted" and entry.get("capped") is True:
+            nudge = {
+                "item_id": str(entry.get("item_id") or ""),
+                "kind": "capped",
+                "shown_depth": depth_word(entry.get("depth")) or "basic",
+                "target_depth": depth_word(entry.get("asked_depth")) or "deeper",
+            }
+            break
+    state["almost_there_nudge"] = nudge
     seen = decision.get("seen") if isinstance(decision.get("seen"), dict) else {}
     state["help_requested_now"] = bool(seen.get("help_requested"))
     state["revealed_now"] = [str(item) for item in (decision.get("revealed_item_ids") or []) if str(item)]

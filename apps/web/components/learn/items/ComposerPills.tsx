@@ -5,8 +5,13 @@ import { createPortal } from "react-dom";
 
 import {
   canStillGoDeeper,
+  checkLevelLine,
   curiousQuestions,
+  depthSubtitle,
+  finishDepthLabel,
+  nextOpenDepthLevel,
   quizFillLine,
+  reachLevelLine,
   understandLines,
   type KcItemGoal,
 } from "@/lib/kc-items";
@@ -40,6 +45,7 @@ export function ComposerPills({
   disabled,
   bigQuestion,
   goals,
+  activeGoalId,
   tutorButtons,
   quizOpen,
   onFill,
@@ -47,6 +53,7 @@ export function ComposerPills({
   disabled: boolean;
   bigQuestion: string;
   goals: KcItemGoal[];
+  activeGoalId?: string;
   tutorButtons: { intent: string; label: string }[];
   quizOpen: boolean;
   onFill: (fill: ComposerFill) => void;
@@ -59,6 +66,11 @@ export function ComposerPills({
   const questions = curiousQuestions(bigQuestion, goals, tutorButtons);
   const deeperGoals = goals.filter((goal) => canStillGoDeeper(goal));
   const understand = understandLines(bigQuestion, goals);
+  const focusGoal =
+    deeperGoals.find((goal) => goal.id === activeGoalId) ?? deeperGoals[0] ?? goals[0] ?? null;
+  const focusNextLevel = focusGoal ? nextOpenDepthLevel(focusGoal) : "";
+  const focusNextLabel = finishDepthLabel(focusNextLevel);
+  const focusNextSub = depthSubtitle(focusNextLevel);
 
   useEffect(() => {
     setMounted(true);
@@ -162,8 +174,27 @@ export function ComposerPills({
                 </button>
               </>
             ) : null}
-            {open === "quiz"
-              ? QUIZ_COUNTS.map((count) => (
+            {open === "quiz" ? (
+              <>
+                {focusGoal && focusNextLevel && focusNextLabel ? (
+                  <button
+                    type="button"
+                    role="menuitem"
+                    disabled={disabled}
+                    onClick={() =>
+                      fill({
+                        text: checkLevelLine(focusNextLabel, focusGoal.text),
+                        intent: "check",
+                        itemId: focusGoal.id,
+                        depth: focusNextLevel,
+                      })
+                    }
+                  >
+                    Next level check: {focusNextLabel}
+                    {focusNextSub ? ` (${focusNextSub})` : ""}
+                  </button>
+                ) : null}
+                {QUIZ_COUNTS.map((count) => (
                   <button
                     key={count}
                     type="button"
@@ -178,26 +209,32 @@ export function ComposerPills({
                   >
                     {count === 1 ? "1 question" : `${count} questions`}
                   </button>
-                ))
-              : null}
+                ))}
+              </>
+            ) : null}
             {open === "deeper"
-              ? deeperGoals.map((goal) => (
-                  <button
-                    key={goal.id}
-                    type="button"
-                    role="menuitem"
-                    disabled={disabled}
-                    onClick={() =>
-                      fill({
-                        text: `I want to get deeper on ${goal.text}`,
-                        intent: "deeper",
-                        itemId: goal.id,
-                      })
-                    }
-                  >
-                    {goal.text}
-                  </button>
-                ))
+              ? deeperGoals.map((goal) => {
+                  const next = nextOpenDepthLevel(goal) || "deeper";
+                  const nextLbl = finishDepthLabel(next) || "Deeper";
+                  return (
+                    <button
+                      key={goal.id}
+                      type="button"
+                      role="menuitem"
+                      disabled={disabled}
+                      onClick={() =>
+                        fill({
+                          text: reachLevelLine(nextLbl, goal.text),
+                          intent: "deeper",
+                          itemId: goal.id,
+                          depth: next,
+                        })
+                      }
+                    >
+                      {nextLbl} · {goal.text}
+                    </button>
+                  );
+                })
               : null}
             {open === "help"
               ? HELP_LINES.map((line) => (
