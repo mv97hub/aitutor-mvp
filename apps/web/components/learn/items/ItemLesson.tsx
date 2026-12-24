@@ -25,6 +25,7 @@ import {
   canGoDeeper,
   isPlaceholderQuestion,
   lessonThread,
+  pendingChildEcho,
   reachLevelLine,
   requestedDepthFromLine,
   type KcItemGoal,
@@ -63,6 +64,7 @@ export function ItemLesson({
   const [live, setLive] = useState(session);
   const [draft, setDraft] = useState("");
   const [pending, setPending] = useState<{ intent: string; itemId?: string; depth?: string } | null>(null);
+  const [pendingLine, setPendingLine] = useState<{ text: string; priorMatches: number } | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [askOpen, setAskOpen] = useState(false);
@@ -219,9 +221,12 @@ export function ItemLesson({
       setDraft("");
       return;
     }
+    const priorMatches = live.messages.filter((message) => message.role === "user" && message.content === cleaned).length;
     setBusy(true);
     setError("");
     setAskOpen(false);
+    setPendingLine({ text: cleaned, priorMatches });
+    setDraft("");
     if (extra.intent === "save_wonder" && live.items?.offered_wonder?.text && live.items) {
       const text = live.items.offered_wonder.text;
       const wonders = [...(live.items.wonders ?? [])];
@@ -249,9 +254,11 @@ export function ItemLesson({
       if (!response.ok) throw new Error((await response.text()).trim() || "The tutor could not answer.");
       const next = (await response.json()) as KcTutorSession;
       publish(next);
-      setDraft("");
+      setPendingLine(null);
       setPending(null);
     } catch (err: unknown) {
+      setPendingLine(null);
+      setDraft((current) => (current.trim() ? current : cleaned));
       setError(err instanceof Error ? err.message : "The tutor could not answer.");
     } finally {
       setBusy(false);
@@ -349,7 +356,8 @@ export function ItemLesson({
     void send(`I want to move on to: ${moveOn.text}`, { intent: "move_on", itemId: moveOn.id });
   }, [busy, live.id, live.revision, live.status, moveOn, onMoveOnHandled]);
 
-  const entries = lessonThread(live.messages, items?.notes ?? [], items?.last_check, items?.open_check);
+  const pendingText = pendingChildEcho(live.messages, pendingLine);
+  const entries = lessonThread(live.messages, items?.notes ?? [], items?.last_check, items?.open_check, pendingText);
   const answeredCheck = items?.open_check ? null : answeredCheckCard(items?.last_check);
   const waiting = busy && !live.needs_speech;
   const voiceOn = learnMode && !voiceSuspended;
@@ -359,7 +367,7 @@ export function ItemLesson({
     const node = lessonRef.current;
     if (!node) return;
     node.scrollTop = node.scrollHeight;
-  }, [lastMessageId, live.messages.length, waiting, items?.open_check?.id, items?.notes?.length]);
+  }, [lastMessageId, live.messages.length, waiting, pendingText, items?.open_check?.id, items?.notes?.length]);
 
   return (
     <div className="il-lesson" ref={lessonRef}>
