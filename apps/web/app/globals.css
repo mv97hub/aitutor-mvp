@@ -9714,21 +9714,69 @@ textarea.lib-comment-box:disabled,
 }
 .il-panel { padding: 0.8rem; background: var(--paper-2); }
 .il-panel li { display: grid; gap: 0.2rem; margin: 0.4rem 0; }
-.il-goals-panel { gap: 0.45rem; padding: 0.7rem 0.75rem; }
+.il-goals-panel { display: grid; gap: 0.5rem; padding: 0.7rem 0.75rem; }
 .il-goals-panel h2 { margin: 0; font-size: 1.05rem; }
 .il-goals-panel h3 { margin: 0.1rem 0 0; font-size: 0.9rem; }
-.il-goals-question { margin: 0; line-height: 1.35; }
-.il-goals-panel ul { margin: 0; padding: 0; list-style: none; display: grid; gap: 0.4rem; }
-.il-goals-panel li {
-  gap: 0.28rem;
+.il-goals-banner {
+  display: grid;
+  gap: 0.35rem;
+  padding: 0.5rem 0.65rem;
+  border-radius: 0.75rem;
+  background: #e7f3f2;
+  border: 1px solid #c5e0de;
+}
+.il-goals-question {
   margin: 0;
-  padding: 0.48rem 0.55rem;
+  font-family: var(--serif);
+  font-size: 0.98rem;
+  line-height: 1.3;
+}
+.il-goals-meta { display: flex; flex-wrap: wrap; gap: 0.35rem; align-items: center; }
+.il-goals-chip {
+  display: inline-flex;
+  align-items: center;
+  padding: 0.12rem 0.5rem;
+  border-radius: 999px;
+  background: #fff;
+  border: 1px solid #c5e0de;
+  color: #0b3d3b;
+  font-size: 0.72rem;
+  font-weight: 800;
+}
+.il-goals-panel ul.il-goal-cards { margin: 0; padding: 0; list-style: none; display: grid; gap: 0.5rem; }
+.il-goals-panel li.il-goal-card {
+  display: grid;
+  grid-template-columns: 1.65rem 1fr;
+  gap: 0.5rem;
+  margin: 0;
+  padding: 0.5rem;
   border: 1px solid var(--line);
-  border-radius: 0.6rem;
+  border-radius: 0.75rem;
   background: #fff;
 }
-.il-goals-panel li strong { line-height: 1.3; font-size: 0.92rem; }
-.il-goal-depth, .il-goal-met { color: var(--ink-soft); font-size: 0.8rem; }
+.il-goal-num {
+  width: 1.65rem;
+  height: 1.65rem;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  background: #efe4d2;
+  color: var(--ink);
+  font-weight: 800;
+  font-size: 0.78rem;
+}
+.il-goal-card.is-done .il-goal-num { background: #0f6e6b; color: #fff; }
+.il-goals-panel li.il-goal-card strong { display: block; line-height: 1.3; font-size: 0.86rem; }
+.il-goal-card .il-depth-bar { margin-top: 0.35rem; }
+.il-goal-depth { color: var(--ink-soft); font-size: 0.8rem; }
+.il-goal-met {
+  display: block;
+  margin-top: 0.25rem;
+  color: #0b3d3b;
+  font-size: 0.74rem;
+  font-weight: 700;
+}
+.il-goals-tap { margin: 0; color: var(--ink-soft); font-size: 0.74rem; }
 .il-goal-actions { display: flex; flex-wrap: wrap; gap: 0.3rem; }
 .il-depth-bar {
   display: grid;

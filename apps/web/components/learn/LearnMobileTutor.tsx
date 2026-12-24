@@ -190,7 +190,7 @@ export function LearnMobileTutor({
           )}
           {session.recipe === "item_walk" && session.items ? (
             <button type="button" className="learn-mobile-key-success" onClick={() => setSheet(true)}>
-              Key success and progress
+              Topic Goals and progress
             </button>
           ) : null}
         </>
@@ -201,7 +201,7 @@ export function LearnMobileTutor({
       )}
       {sheet && session?.recipe === "item_walk" && session.items ? (
         <div className="learn-mobile-sheet-root">
-          <button type="button" className="learn-mobile-sheet-backdrop" aria-label="Close key success" onClick={() => setSheet(false)} />
+          <button type="button" className="learn-mobile-sheet-backdrop" aria-label="Close topic goals" onClick={() => setSheet(false)} />
           <div
             id="learn-mobile-key-success-sheet"
             className="learn-mobile-sheet"
@@ -210,7 +210,7 @@ export function LearnMobileTutor({
             aria-labelledby="learn-mobile-key-success-title"
           >
             <header>
-              <h2 id="learn-mobile-key-success-title">Key success and progress</h2>
+              <h2 id="learn-mobile-key-success-title">Topic Goals and progress</h2>
               <button type="button" className="learn-btn" onClick={() => setSheet(false)}>
                 Close
               </button>
