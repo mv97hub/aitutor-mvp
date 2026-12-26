@@ -9718,6 +9718,10 @@ textarea.lib-comment-box:disabled,
 .learn-mobile-chat .il-always button {
   padding: 0.35rem 0.58rem;
   font-size: 0.86rem;
+  min-height: 44px;
+}
+.learn-mobile-chat .il-composer-menu button {
+  min-height: 44px;
 }
 .il-thread { display: grid; gap: 0.5rem; }
 .il-tutor, .il-child, .il-goal-line { margin: 0; padding: 0.6rem 0.8rem; border-radius: 0.6rem; background: var(--paper-2); }
@@ -9733,6 +9737,22 @@ textarea.lib-comment-box:disabled,
 .il-diagram-svg marker path { fill: currentColor; stroke: none; }
 .il-diagram-svg circle { fill: currentColor; stroke: none; }
 .il-diagram-svg text { fill: currentColor; font-size: 11px; font-family: inherit; }
+.il-diagram-svg.il-diagram-map { width: min(100%, 420px); overflow: hidden; }
+.il-diagram-svg.il-diagram-map .il-map-label { font-size: 11px; paint-order: stroke fill; stroke: rgb(219, 234, 254); stroke-width: 3px; stroke-linejoin: round; }
+.kc-map-preview { display: block; width: min(100%, 420px); overflow: visible; }
+.kc-map-preview .il-diagram-svg.il-diagram-map { width: 100%; max-width: 520px; }
+.il-diagram-svg .il-map-sea { fill: rgb(219, 234, 254); stroke: none; }
+.il-diagram-svg .il-map-land { fill: rgb(226, 232, 240); stroke: none; }
+.il-diagram-svg .il-map-border { fill: none; stroke: rgb(51, 65, 85); stroke-width: 0.6; }
+.il-diagram-svg .il-map-region { stroke: none; }
+.il-diagram-svg .il-map-region-german-empire { fill: rgb(191, 219, 254); }
+.il-diagram-svg .il-map-region-austria-hungary { fill: rgb(254, 215, 170); }
+.il-diagram-svg .il-map-region-serbia { fill: rgb(187, 247, 208); }
+.il-diagram-svg .il-map-route { fill: none; stroke: currentColor; stroke-width: 1.6; }
+.il-diagram-svg .il-map-route.is-hot { stroke-width: 3.2; stroke-dasharray: 0; }
+.il-diagram-svg .il-map-place { fill: currentColor; stroke: none; }
+.il-diagram-svg .il-map-place.is-hot { fill: rgb(15, 23, 42); }
+.il-diagram-svg .il-map-place-ring { fill: none; stroke: currentColor; stroke-width: 2; }
 .il-diagram figcaption { margin: 0.25rem 0 0; color: var(--ink-soft); font-size: 0.85rem; }
 .il-waiting { color: var(--ink-soft); font-style: italic; }
 .il-child { justify-self: end; }

@@ -610,6 +610,7 @@ def course_out(db: Session, goal: KcGoal) -> dict:
         "steering_mode": goal.steering_mode or "tutor_proposes",
         "outcomes": list(goal.outcomes or []),
         "done_rule": dict(goal.done_rule or {}),
+        "maps": __import__("app.course_maps", fromlist=["check_course_maps"]).check_course_maps(getattr(goal, "maps", None)),
         "components": [_detail(node, target=True, codes=codes, audience=goal.audience) for node in targets],
         "patches": [_detail(node, target=False, codes=codes, audience=goal.audience) for node in patches],
     }

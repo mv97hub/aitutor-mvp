@@ -57,6 +57,7 @@ export function ParentGoalsReview({
   rawSpec,
   editable,
   onSaved,
+  maps = [],
 }: {
   parentId: string;
   courseId: string;
@@ -65,6 +66,7 @@ export function ParentGoalsReview({
   rawSpec: unknown;
   editable: boolean;
   onSaved: (spec: Record<string, unknown>) => void;
+  maps?: { id: string; title: string }[];
 }) {
   const [spec, setSpec] = useState<KcLearningSpec>(() => specFromComponent(rawSpec, audience));
   const [problems, setProblems] = useState<string[]>([]);
@@ -138,6 +140,30 @@ export function ParentGoalsReview({
           onChange={(event) => setSpec({ ...spec, big_question: event.target.value })}
         />
       </label>
+      {maps.length ? (
+        <fieldset>
+          <legend>Stored maps for this lesson</legend>
+          {maps.map((item) => {
+            const checked = (spec.map_ids ?? []).includes(item.id);
+            return (
+              <label key={item.id}>
+                <input
+                  type="checkbox"
+                  checked={checked}
+                  disabled={!editable || busy}
+                  onChange={() =>
+                    setSpec({
+                      ...spec,
+                      map_ids: checked ? (spec.map_ids ?? []).filter((mapId) => mapId !== item.id) : [...(spec.map_ids ?? []), item.id],
+                    })
+                  }
+                />
+                {item.title || item.id}
+              </label>
+            );
+          })}
+        </fieldset>
+      ) : null}
       <label>
         <span className="parent-review-caption">Finish depth</span>
         <select

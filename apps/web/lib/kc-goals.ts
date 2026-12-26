@@ -53,6 +53,7 @@ export type KcLearningSpec = {
   outcomes: KcLearningGoal[];
   key_items: KcKeyItem[];
   material: unknown[];
+  map_ids?: string[];
   fixed_check?: KcFixedCheck;
 };
 
@@ -149,6 +150,7 @@ export function emptySpec(audience?: unknown): KcLearningSpec {
     outcomes: [],
     key_items: [],
     material: [],
+    map_ids: [],
   };
 }
 
@@ -222,6 +224,7 @@ export function specFromComponent(raw: unknown, audience?: unknown): KcLearningS
     outcomes: rows.map(asGoal),
     key_items: Array.isArray(body.key_items) ? body.key_items.map(asKeyItem) : [],
     material: Array.isArray(body.material) ? body.material : [],
+    map_ids: Array.isArray(body.map_ids) ? body.map_ids.map(String).filter(Boolean) : [],
   };
   const check = storedCheck(body.fixed_check);
   if (check) spec.fixed_check = check;
@@ -260,6 +263,7 @@ export function specForSave(spec: KcLearningSpec): Record<string, unknown> {
       }))
       .filter((item) => item.text),
     material: spec.material,
+    map_ids: spec.map_ids ?? [],
   };
   if (spec.fixed_check) payload.fixed_check = spec.fixed_check;
   return payload;

@@ -15,6 +15,7 @@ import { KcMobileFold } from "@/components/KcMobileFold";
 import { KcPipelinePanel } from "@/components/KcPipeline";
 import { KcGoalsDraft } from "@/components/KcGoalsDraft";
 import { KcGoalsEditor } from "@/components/KcGoalsEditor";
+import { KcMapsPanel } from "@/components/KcMapsPanel";
 import { KcReadyProblems } from "@/components/KcReadyProblems";
 import type { GroupedReadyProblems } from "@/lib/kc-ready-problems";
 import { KcStructureList } from "@/components/KcStructureList";
@@ -161,6 +162,11 @@ export function KcStudio({
               </a>
               <KcCourseTransfer courseId={course.id} title={course.title} audience={course.audience} curriculum={syllabus} />
             </div>
+            {course ? (
+              <KcMobileFold mobile={mobile} title="Maps" defaultOpen>
+                <KcMapsPanel course={course} savePath={`/kc/courses/${course.id}/maps`} />
+              </KcMobileFold>
+            ) : null}
             {course ? (
               <KcMobileFold mobile={mobile} title="Lesson goals draft" defaultOpen>
                 <KcGoalsDraft

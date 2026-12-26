@@ -22,6 +22,7 @@ export type KcItemGoal = {
 export type KcItemsPayload = {
   big_question: string;
   curiosity_prompts?: string[];
+  show_me?: { label: string; text: string; intent: string; free_edit?: boolean }[];
   finish_depth?: string;
   active_goal_id?: string;
   pathway?: {

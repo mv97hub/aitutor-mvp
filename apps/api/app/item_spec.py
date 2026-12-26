@@ -353,8 +353,10 @@ def _source_outcomes(body: dict) -> list:
     return []
 
 
-def store_spec(raw: object, audience: object = None) -> dict:
+def store_spec(raw: object, audience: object = None, known_map_ids: set[str] | None = None) -> dict:
     """Canonical version 2 spec for storage. Version 1 and today's shape convert on the way in."""
+    from app.course_maps import clean_map_ids
+
     body = raw if isinstance(raw, dict) else {}
     if not body:
         return {}
@@ -367,6 +369,7 @@ def store_spec(raw: object, audience: object = None) -> dict:
         "outcomes": [_clean_outcome(item) for item in _source_outcomes(body)],
         "key_items": _clean_key_items(body.get("key_items")),
         "material": _clean_material(body.get("material")),
+        "map_ids": clean_map_ids(body.get("map_ids"), known_map_ids),
     }
     if _fixed_check_present(body.get("fixed_check")):
         stored["fixed_check"] = _clean_fixed_check(body.get("fixed_check"))
@@ -395,6 +398,7 @@ def read_spec(raw: object, audience: object = None) -> dict:
             "outcomes": [],
             "key_items": [],
             "material": [],
+            "map_ids": [],
             "items": [],
         }
     outcomes = [_alias_outcome(item) for item in stored.get("outcomes") or [] if isinstance(item, dict)]
@@ -419,6 +423,7 @@ def tutor_spec(raw: object, audience: object = None) -> dict:
             "outcomes": [],
             "key_items": [],
             "material": [],
+            "map_ids": [],
             "items": [],
         }
     outcomes = [_alias_outcome(item) for item in stored.get("outcomes") or [] if isinstance(item, dict)]
@@ -717,10 +722,15 @@ def course_problem_groups(goal: object, nodes: object) -> dict:
     course: list[str] = []
     if not lessons:
         course.append("The course has no components.")
+    from app.course_maps import lesson_map_problems, map_catalog_problems
+
+    course.extend(map_catalog_problems(getattr(goal, "maps", None) if not isinstance(goal, dict) else goal.get("maps")))
+    course_maps = getattr(goal, "maps", None) if not isinstance(goal, dict) else goal.get("maps")
     for node in lessons:
         title = _node_title(node)
         spec = _node_spec(node)
         problems = list(spec_problems(spec, None, rule))
+        problems.extend(lesson_map_problems(node, store_spec(spec) if spec else spec, course_maps))
         grouped.append({"id": _node_id(node), "title": title, "problems": problems})
     return {"lessons": grouped, "course": course}
 

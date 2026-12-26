@@ -538,7 +538,9 @@ export function ItemLesson({
                 }}
                 onFocus={() => setCancelAutoSendSignal((n) => n + 1)}
                 disabled={busy}
-                placeholder={askOpen ? "What's your question?" : undefined}
+                placeholder={
+                  askOpen ? (pending?.intent === "show" ? "What should I show?" : "What's your question?") : undefined
+                }
               />
               {items ? (
                 <ComposerPills
@@ -546,6 +548,7 @@ export function ItemLesson({
                   bigQuestion={items.big_question}
                   topicTitle={live.title}
                   curiosityPrompts={items.curiosity_prompts}
+                  showMe={items.show_me}
                   goals={items.goals}
                   activeGoalId={activeGoalId}
                   nextSteps={items.open_check ? [] : nextSteps}

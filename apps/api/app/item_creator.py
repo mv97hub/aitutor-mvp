@@ -28,6 +28,7 @@ GOALS_RULES = "\n".join(
         "The big question is one the lesson answers. Write two concrete, varied curiosity hooks: short intriguing questions about specific figures, stories, mechanisms, or surprising real-world examples from this topic (at most two hooks).",
         "Do not write course outcomes. Do not write a fixed check.",
         "Use only facts you are sure of. Do not invent sources or quotations.",
+        "If the lesson asks the child to use a geographic map, propose one stored map: pick an outline from aegean, europe-1914, britain-india, ww2-theaters, pacific, mediterranean, or western-europe; name two to eight places with x and y from 0 to 100; add routes only from those places. Do not invent a freehand coastline, SVG, or image. If the lesson does not ask for a map, leave proposed_map empty and map_ids empty.",
     ]
 )
 
@@ -85,6 +86,52 @@ def goals_schema(outcome_ids: list[str] | None = None, rule: dict | None = None)
             "finish_depth": {"type": "string", "enum": ["basic", "deeper", "expert"]},
             "outcomes": {"type": "array", "items": outcome},
             "key_items": {"type": "array", "items": key_item},
+            "map_ids": {"type": "array", "items": {"type": "string"}},
+            "proposed_map": {
+                "anyOf": [
+                    {"type": "null"},
+                    _object(
+                        {
+                            "id": {"type": "string"},
+                            "title": {"type": "string"},
+                            "outline": {
+                                "type": "string",
+                                "enum": [
+                                    "aegean",
+                                    "europe-1914",
+                                    "britain-india",
+                                    "ww2-theaters",
+                                    "pacific",
+                                    "mediterranean",
+                                    "western-europe",
+                                ],
+                            },
+                            "places": {
+                                "type": "array",
+                                "items": _object(
+                                    {
+                                        "id": {"type": "string"},
+                                        "label": {"type": "string"},
+                                        "x": {"type": "number"},
+                                        "y": {"type": "number"},
+                                    }
+                                ),
+                            },
+                            "routes": {
+                                "type": "array",
+                                "items": _object(
+                                    {
+                                        "id": {"type": "string"},
+                                        "label": {"type": "string"},
+                                        "place_ids": {"type": "array", "items": {"type": "string"}},
+                                    }
+                                ),
+                            },
+                            "caption": {"type": "string"},
+                        }
+                    ),
+                ]
+            },
         }
     )
 
@@ -355,8 +402,17 @@ def _prepare_goals_draft(result: object) -> object:
     return body
 
 
-def clean_goals_result(result: object, outcomes: list[dict] | None, rule: dict, audience: object = None) -> dict:
-    spec = repair_goals_draft(store_spec(_prepare_goals_draft(result), audience=audience), rule)
+def clean_goals_result(
+    result: object,
+    outcomes: list[dict] | None,
+    rule: dict,
+    audience: object = None,
+    known_map_ids: set[str] | None = None,
+) -> dict:
+    spec = repair_goals_draft(
+        store_spec(_prepare_goals_draft(result), audience=audience, known_map_ids=known_map_ids),
+        rule,
+    )
     problems = spec_problems(spec, outcomes, rule)
     if problems and spec.get("fixed_check"):
         stripped = dict(spec)

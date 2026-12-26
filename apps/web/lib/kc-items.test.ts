@@ -250,6 +250,8 @@ test("the child screen shows topic goals and composer suggestions", () => {
   assert.match(lesson, /The tutor is thinking/);
   assert.match(lesson, /event\.key === "Enter" && !event\.shiftKey/);
   assert.match(pills, /I'm curious/);
+  assert.match(pills, /Show me/);
+  assert.match(pills, /I'll ask to see something else/);
   assert.match(pills, /Quiz me/);
   assert.doesNotMatch(pills, /Get deeper/);
   assert.match(pills, /Help/);

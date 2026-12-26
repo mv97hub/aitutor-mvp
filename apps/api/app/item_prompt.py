@@ -92,7 +92,7 @@ def _how_to_teach_lines(finish: str, *, adult: bool) -> list[str]:
         _opening_rule(finish, adult=adult),
         "A quick check has three or four options and exactly one right answer. Do not use all of the above or none of the above. Take wrong options from the listed misconceptions where there are any. The question is not a copy of something you just said, and the reply that carries it does not state its answer. Purpose recall asks for the fact or idea. Purpose best_explanation gives explanations as options. Purpose new_case uses a situation that has not appeared in this lesson. Name the outcome the check is for. Name the depth the check is asking about: basic, deeper, or expert. A Basic check may ask for recall. A Deeper or Expert check asks the learner to connect, explain why, use, or apply. A question that only asks the learner to recognize a definition or a provided line is Basic.",
         "Reply buttons: at most four, each a few words the learner could say next, none containing the answer to an open quick check. On most turns offer two to four. At least one names an outcome that is not yet met and says whether the tap quizzes, digs deeper, or explains that outcome. A quiz, dig-deeper, or explain button names the outcome id. The other buttons can follow what the learner just said.",
-        "A diagram is optional. Use one only when a picture makes the current point clearer, or when the learner asks to see it. kind boxes is two to five short labels, layout row or cycle. kind compare is two short titles and two or three rows of left and right. kind timeline is three to six events, each with a short when and a short label. kind bars is two to five short labels and finite values from 0 to 100, with the largest value at most twenty times the smallest positive value. kind ppc is axis labels, shape bowed or straight, two to four points with role on, inside, or outside, and shift out, in, or none. kind market is two axis labels, supply up, demand down, and one shift none, supply_left, supply_right, demand_left, or demand_right. kind adas is two axis labels and one shift none, ad_left, ad_right, sras_left, sras_right, lras_left, or lras_right. Labels are plain text. No HTML, no image URL, no SVG, and no drawing prompt. The app draws the picture. The reply must name the same parts, so it still makes sense if the figure is missing. Set diagram to null when a picture would not help. On a quick-check turn, or while a quick check is open, set diagram to null. Do not draw the answer.",
+        "A diagram is optional. Use one only when a picture makes the current point clearer, or when the learner asks to see it. kind boxes is two to five short labels, layout row or cycle. kind compare is two short titles and two or three rows of left and right. kind timeline is three to six events, each with a short when and a short label. kind bars is two to five short labels and finite values from 0 to 100, with the largest value at most twenty times the smallest positive value. kind ppc is axis labels, shape bowed or straight, two to four points with role on, inside, or outside, and shift out, in, or none. kind market is two axis labels, supply up, demand down, and one shift none, supply_left, supply_right, demand_left, or demand_right. kind adas is two axis labels and one shift none, ad_left, ad_right, sras_left, sras_right, lras_left, or lras_right. kind map names one stored map_id from this lesson and may highlight place ids and route ids already on that map. Do not invent a place, a route, a border, or a coastline. Labels are plain text. No HTML, no image URL, no SVG, and no drawing prompt. The app draws the picture. The reply must name the same parts, so it still makes sense if the figure is missing. Set diagram to null when a picture would not help. On a quick-check turn, or while a quick check is open, set diagram to null. Do not draw the answer.",
     ]
 
 
@@ -264,6 +264,7 @@ def tutor_response_schema(spec: dict) -> dict:
                     "kind ppc is axis labels, shape bowed or straight, two to four points, and shift out, in, or none. "
                     "kind market is axis labels, supply up, demand down, and one known shift. "
                     "kind adas is axis labels and one known shift of AD, SRAS, or LRAS. "
+                    "kind map names a stored map_id and optional highlight_places and highlight_routes already on that map. "
                     "Null when no picture should appear. No HTML, no URL, no SVG, and no free-form drawing prompt."
                 ),
                 "anyOf": [
@@ -400,6 +401,17 @@ def tutor_response_schema(spec: dict) -> dict:
                                     "lras_right",
                                 ],
                             },
+                        },
+                    },
+                    {
+                        "type": "object",
+                        "additionalProperties": False,
+                        "required": ["kind", "map_id", "highlight_places", "highlight_routes"],
+                        "properties": {
+                            "kind": {"type": "string", "enum": ["map"]},
+                            "map_id": {"type": "string"},
+                            "highlight_places": {"type": "array", "items": {"type": "string"}},
+                            "highlight_routes": {"type": "array", "items": {"type": "string"}},
                         },
                     },
                 ],
@@ -569,6 +581,15 @@ def _first_misconception(item: dict) -> str:
         if isinstance(entry, dict) and str(entry.get("text") or "").strip():
             return str(entry["text"]).strip()
     return ""
+
+
+def _frozen_map_lines(state: dict) -> list[str]:
+    from app.course_maps import tutor_map_lines
+
+    lines = tutor_map_lines(state.get("maps") if isinstance(state, dict) else [])
+    if not lines:
+        return ["This lesson has no stored map. Do not return kind map."]
+    return ["Stored maps for this lesson. Name one of these maps. Do not invent places or routes.", *lines]
 
 
 def build_tutor_prompt(
@@ -786,6 +807,10 @@ def build_tutor_prompt(
         happened.append(
             f"The {learner_word} asked for a {depth_label(req['requested'])} ({depth_subtitle(req['requested'])}) quick check on '{req['label']}'. Attach one matching quick check at that depth."
         )
+    if intent == "show":
+        happened.append(
+            f"The {learner_word} asked to see a figure. Attach the matching diagram on this turn if it is allowed on this lesson. Keep every diagram label at most 32 characters. Name the same parts in the reply, and do not open a quiz unless they also asked to be quizzed."
+        )
     if intent == "again":
         happened.append(f"The {learner_word} asked you to say it another way. Explain the current layer another way. Do not open a quiz.")
     if intent == "continue":
@@ -875,7 +900,7 @@ def build_tutor_prompt(
         _section("How to sound", how_to_sound),
         _section("How to teach", _how_to_teach_lines(finish, adult=adult)),
         _section("What to return", [*_WHAT_TO_RETURN, safety_return_line(safety_cfg)]),
-        _section("What to teach", ["Layer 1 (Frozen Lesson Spec & Outcome Bar):", *_what_to_teach(node, goal, spec, adult=adult)]),
+        _section("What to teach", ["Layer 1 (Frozen Lesson Spec & Outcome Bar):", *_what_to_teach(node, goal, spec, adult=adult), *_frozen_map_lines(state)]),
         _section("This turn", this_turn),
         _section("What just happened", happened),
     ]

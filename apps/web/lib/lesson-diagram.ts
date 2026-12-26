@@ -48,6 +48,18 @@ export type AdasDiagram = {
   shift: "none" | "ad_left" | "ad_right" | "sras_left" | "sras_right" | "lras_left" | "lras_right";
 };
 
+export type MapDiagram = {
+  kind: "map";
+  map_id: string;
+  title: string;
+  outline: string;
+  places: { id: string; label: string; x: number; y: number }[];
+  routes: { id: string; label: string; place_ids: string[] }[];
+  highlight_places: string[];
+  highlight_routes: string[];
+  caption: string;
+};
+
 export type LessonDiagram =
   | BoxesDiagram
   | CompareDiagram
@@ -55,7 +67,8 @@ export type LessonDiagram =
   | BarsDiagram
   | PpcDiagram
   | MarketDiagram
-  | AdasDiagram;
+  | AdasDiagram
+  | MapDiagram;
 
 const MAX_LABEL = 32;
 const MAX_BAR = 100;
@@ -215,6 +228,107 @@ function adas(value: Record<string, unknown>): AdasDiagram | null {
   return { kind: "adas", x_label: xLabel, y_label: yLabel, shift: shift as AdasDiagram["shift"] };
 }
 
+const MAP_OUTLINES = new Set([
+  "aegean",
+  "europe-1914",
+  "britain-india",
+  "ww2-theaters",
+  "pacific",
+  "mediterranean",
+  "western-europe",
+]);
+const MAP_ID = /^[a-z][a-z0-9-]{0,31}$/;
+
+function mapId(value: unknown): string | null {
+  if (typeof value !== "string" || !MAP_ID.test(value)) return null;
+  return value;
+}
+
+function mapCoord(value: unknown): number | null {
+  if (typeof value !== "number" || !Number.isFinite(value) || value < 0 || value > 100) return null;
+  return value;
+}
+
+function storedMap(value: Record<string, unknown>): MapDiagram | null {
+  const required = [
+    "kind",
+    "map_id",
+    "title",
+    "outline",
+    "places",
+    "routes",
+    "highlight_places",
+    "highlight_routes",
+    "caption",
+  ];
+  if (!keysAre(value, required)) return null;
+  const map_id = mapId(value.map_id);
+  const title = typeof value.title === "string" ? value.title.split(/\s+/).filter(Boolean).join(" ") : "";
+  const caption = typeof value.caption === "string" ? value.caption.split(/\s+/).filter(Boolean).join(" ") : "";
+  if (!map_id || !title || title.length > 48 || !caption || caption.length > 120) return null;
+  if (MARKUP.test(title) || MARKUP.test(caption)) return null;
+  if (typeof value.outline !== "string" || !MAP_OUTLINES.has(value.outline)) return null;
+  if (!Array.isArray(value.places) || value.places.length < 2 || value.places.length > 8) return null;
+  const places: MapDiagram["places"] = [];
+  const placeIds = new Set<string>();
+  for (const item of value.places) {
+    if (!item || typeof item !== "object" || Array.isArray(item)) return null;
+    const place = item as Record<string, unknown>;
+    if (Object.keys(place).sort().join(",") !== "id,label,x,y") return null;
+    const id = mapId(place.id);
+    const text = label(place.label);
+    const x = mapCoord(place.x);
+    const y = mapCoord(place.y);
+    if (!id || !text || x === null || y === null || placeIds.has(id)) return null;
+    placeIds.add(id);
+    places.push({ id, label: text, x, y });
+  }
+  if (!Array.isArray(value.routes) || value.routes.length > 4) return null;
+  const routes: MapDiagram["routes"] = [];
+  const routeIds = new Set<string>();
+  for (const item of value.routes) {
+    if (!item || typeof item !== "object" || Array.isArray(item)) return null;
+    const route = item as Record<string, unknown>;
+    if (Object.keys(route).sort().join(",") !== "id,label,place_ids") return null;
+    const id = mapId(route.id);
+    const text = label(route.label);
+    if (!id || !text || routeIds.has(id) || placeIds.has(id) || !Array.isArray(route.place_ids)) return null;
+    if (route.place_ids.length < 2 || route.place_ids.length > 8) return null;
+    const hops: string[] = [];
+    for (const hop of route.place_ids) {
+      const hopId = mapId(hop);
+      if (!hopId || !placeIds.has(hopId)) return null;
+      hops.push(hopId);
+    }
+    routeIds.add(id);
+    routes.push({ id, label: text, place_ids: hops });
+  }
+  if (!Array.isArray(value.highlight_places) || !Array.isArray(value.highlight_routes)) return null;
+  const highlight_places: string[] = [];
+  for (const item of value.highlight_places) {
+    const id = mapId(item);
+    if (!id || !placeIds.has(id) || highlight_places.includes(id)) return null;
+    highlight_places.push(id);
+  }
+  const highlight_routes: string[] = [];
+  for (const item of value.highlight_routes) {
+    const id = mapId(item);
+    if (!id || !routeIds.has(id) || highlight_routes.includes(id)) return null;
+    highlight_routes.push(id);
+  }
+  return {
+    kind: "map",
+    map_id,
+    title,
+    outline: value.outline,
+    places,
+    routes,
+    highlight_places,
+    highlight_routes,
+    caption,
+  };
+}
+
 export function readLessonDiagram(value: unknown): LessonDiagram | null {
   if (!value || typeof value !== "object" || Array.isArray(value)) return null;
   const diagram = value as Record<string, unknown>;
@@ -225,6 +339,7 @@ export function readLessonDiagram(value: unknown): LessonDiagram | null {
   if (diagram.kind === "ppc") return ppc(diagram);
   if (diagram.kind === "market") return market(diagram);
   if (diagram.kind === "adas") return adas(diagram);
+  if (diagram.kind === "map") return storedMap(diagram);
   return null;
 }
 
@@ -260,6 +375,17 @@ export function lessonDiagramCaption(diagram: LessonDiagram): string {
   }
   if (diagram.kind === "market") {
     return `Market of ${diagram.y_label} and ${diagram.x_label}. Supply slopes up, demand slopes down, equilibrium marked.${shiftWords(diagram.shift)}`;
+  }
+  if (diagram.kind === "map") {
+    const places = diagram.highlight_places
+      .map((id) => diagram.places.find((place) => place.id === id)?.label)
+      .filter(Boolean);
+    const routes = diagram.highlight_routes
+      .map((id) => diagram.routes.find((route) => route.id === id)?.label)
+      .filter(Boolean);
+    const bits = [...places, ...routes];
+    const highlighted = bits.length ? ` Highlighted: ${bits.join(", ")}.` : "";
+    return `${diagram.title}. ${diagram.caption}${highlighted}`;
   }
   return `AD AS of ${diagram.y_label} and ${diagram.x_label}. AD, SRAS, and LRAS.${shiftWords(diagram.shift)}`;
 }

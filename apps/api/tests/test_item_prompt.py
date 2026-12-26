@@ -104,7 +104,8 @@ def test_prompt_cache_prefix_schema_and_forbidden_words() -> None:
             for branch in schema["properties"]["diagram"]["anyOf"]
             if isinstance(branch, dict) and branch.get("type") == "object"
         }
-        assert kinds == {"boxes", "compare", "timeline", "bars", "ppc", "market", "adas"}
+        assert kinds == {"boxes", "compare", "timeline", "bars", "ppc", "market", "adas", "map"}
+        assert "kind map" in prompt
         assert "seen" in tutor_response_schema(json.loads(Path(FIXTURE).read_text()))["properties"]
     finally:
         _wipe_zz()

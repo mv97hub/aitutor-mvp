@@ -344,7 +344,7 @@ def test_migration_columns_exist_on_the_local_database() -> None:
     goal_cols = {column["name"] for column in schema.get_columns("kc_goals")}
     node_cols = {column["name"] for column in schema.get_columns("kc_nodes")}
     session_cols = {column["name"] for column in schema.get_columns("kc_sessions")}
-    assert {"lesson_format", "steering_mode", "outcomes", "done_rule"} <= goal_cols
+    assert {"lesson_format", "steering_mode", "outcomes", "done_rule", "maps"} <= goal_cols
     assert "learning_spec" in node_cols
     assert {"steering_mode", "item_state", "learner_model"} <= session_cols
     assert schema.has_table("kc_evidence")

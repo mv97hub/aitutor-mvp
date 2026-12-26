@@ -89,6 +89,7 @@ export type KcCourse = {
   steering_mode?: "free_chat_scored" | "tutor_proposes";
   outcomes?: { id: string; text: string }[];
   done_rule?: Record<string, unknown>;
+  maps?: unknown[];
   components: KcComponent[];
   patches: KcComponent[];
 };

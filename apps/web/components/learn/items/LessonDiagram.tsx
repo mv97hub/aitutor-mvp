@@ -1,5 +1,6 @@
 import { useId } from "react";
 
+import { MapCanvas } from "@/components/learn/items/MapCanvas";
 import { lessonDiagramCaption, readLessonDiagram, type LessonDiagram as Diagram } from "@/lib/lesson-diagram";
 import { adasLayout, marketLayout, ppcCurvePath, ppcEnds, ppcPoint } from "@/lib/lesson-diagram-geometry";
 
@@ -300,6 +301,18 @@ function AdasFigure({ diagram }: { diagram: Extract<Diagram, { kind: "adas" }> }
   );
 }
 
+function MapFigure({ diagram }: { diagram: Extract<Diagram, { kind: "map" }> }) {
+  return (
+    <MapCanvas
+      outline={diagram.outline}
+      places={diagram.places}
+      routes={diagram.routes}
+      highlightPlaces={diagram.highlight_places}
+      highlightRoutes={diagram.highlight_routes}
+    />
+  );
+}
+
 function Figure({ diagram }: { diagram: Diagram }) {
   if (diagram.kind === "boxes") return <BoxesFigure diagram={diagram} />;
   if (diagram.kind === "compare") return <CompareFigure diagram={diagram} />;
@@ -307,6 +320,7 @@ function Figure({ diagram }: { diagram: Diagram }) {
   if (diagram.kind === "bars") return <BarsFigure diagram={diagram} />;
   if (diagram.kind === "ppc") return <PpcFigure diagram={diagram} />;
   if (diagram.kind === "market") return <MarketFigure diagram={diagram} />;
+  if (diagram.kind === "map") return <MapFigure diagram={diagram} />;
   return <AdasFigure diagram={diagram} />;
 }
 

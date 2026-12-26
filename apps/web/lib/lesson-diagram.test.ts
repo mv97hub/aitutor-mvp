@@ -94,6 +94,23 @@ test("markup, unknown kinds, and short figures are dropped", () => {
   assert.equal(readLessonDiagram({ kind: "flow" }), null);
   assert.equal(readLessonDiagram({ kind: "graph" }), null);
   assert.equal(readLessonDiagram({ kind: "map" }), null);
+  assert.equal(
+    readLessonDiagram({
+      kind: "map",
+      map_id: "m1",
+      title: "Pre-1914 Europe",
+      outline: "europe-1914",
+      places: [
+        { id: "german-empire", label: "German Empire", x: 48, y: 38 },
+        { id: "austria-hungary", label: "Austria-Hungary", x: 56, y: 50 },
+      ],
+      routes: [],
+      highlight_places: ["austria-hungary"],
+      highlight_routes: [],
+      caption: "Pre-1914 political labels.",
+    })?.kind,
+    "map",
+  );
   assert.equal(readLessonDiagram(null), null);
 });
 
