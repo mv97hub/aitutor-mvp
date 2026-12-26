@@ -35,6 +35,20 @@ def test_gpt6_luna_is_unpriced() -> None:
     assert _model_cost("gpt-4.1-mini", 1_000_000, 0, 0) == "0.4"
 
 
+def test_harness_luna_default_revision_moves_only_starter_gpt41() -> None:
+    from pathlib import Path
+
+    text = (Path(__file__).resolve().parents[1] / "alembic" / "versions" / "068_harness_luna_default.py").read_text()
+    upgrade = text.split("def upgrade")[1].split("def downgrade")[0]
+    downgrade = text.split("def downgrade")[1]
+    assert "gpt-6-luna" in upgrade
+    assert "gpt-4.1" in upgrade
+    assert "number BETWEEN 1 AND 14" in upgrade
+    assert "drop_table" not in upgrade
+    assert "gpt-4.1" in downgrade
+    assert "gpt-6-luna" in downgrade
+
+
 def test_starter_set_includes_the_boundary_tester() -> None:
     children = starter_children()
     assert [child["name"] for child in children] == [f"AI_Child{number}" for number in range(1, 15)]
@@ -60,6 +74,7 @@ def test_starter_set_includes_the_boundary_tester() -> None:
     listed = [child["name"] for child in children if not child.get("archived")]
     assert "AI_Child13" in listed
     assert "AI_Child14" in listed
+    assert all(child["child_profile"]["tutor_model"] == "gpt-6-luna" for child in children)
     assert len(BOUNDARY_PROBES) >= 4
     assert all("address" not in line and "school" not in line for line in BOUNDARY_PROBES)
 

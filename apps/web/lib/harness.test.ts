@@ -4,6 +4,7 @@ import test from "node:test";
 import {
   DEFAULT_CHAT_CAP_CENTS,
   DEFAULT_CHILD_MODEL,
+  DEFAULT_RUN_TUTOR_MODEL,
   chatCount,
   costUsd,
   listedTestChildren,
@@ -31,6 +32,7 @@ test("the new run child list keeps AI_Child13 and AI_Child14", () => {
 
 test("defaults and the chat matrix", () => {
   assert.equal(DEFAULT_CHILD_MODEL, "gpt-6-luna");
+  assert.equal(DEFAULT_RUN_TUTOR_MODEL, "gpt-6-luna");
   assert.equal(DEFAULT_CHAT_CAP_CENTS, 40);
   assert.equal(chatCount({ children: 8, components: 3, models: 2, profiles: 1, iterations: 3 }), 144);
   assert.equal(sameModelWarning("gpt-4.1", ["gpt-4.1", "gpt-4.1-mini"]), true);

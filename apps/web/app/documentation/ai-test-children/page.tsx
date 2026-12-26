@@ -60,8 +60,8 @@ export default function AiTestChildrenDocsPage() {
           current shape: component outcomes, key items, and Basic, Deeper, and Expert finish depth. The child reads
           the session outcomes, answers an open quick check, taps how sure they are, and taps Finish topic when the
           finish depth is met. Load fixture courses when you need the course that contains every block type. Tutor and
-          child models come from the model list, including GPT-6 Luna and DeepSeek Flash. The child model starts on
-          GPT-6 Luna. Child behavior is rule-led, free play, or a script of fixed lines. After a goals run and a block
+          child models come from the model list, including GPT-6 Luna and DeepSeek Flash. The tutor model and the child
+          model both start on GPT-6 Luna. Child behavior is rule-led, free play, or a script of fixed lines. After a goals run and a block
           run of the same content, cost and tutor-call speed can be read from
           <code>GET /kc/harness/compare</code>.
         </p>

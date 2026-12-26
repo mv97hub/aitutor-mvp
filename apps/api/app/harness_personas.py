@@ -50,7 +50,7 @@ def blank_traits(**overrides: int) -> dict:
 
 def _profile(**fields: object) -> dict:
     base = {
-        "tutor_model": "gpt-4.1",
+        "tutor_model": "gpt-6-luna",
         "grade_band": "upper_elementary",
         "reading_level": "on_grade",
         "response_length": "balanced",
