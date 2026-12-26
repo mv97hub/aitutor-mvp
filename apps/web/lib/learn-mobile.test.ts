@@ -158,4 +158,7 @@ test("phone choice targets are at least 48px and the thread uses the dynamic vie
   assert.match(section, /safe-area-inset-top/);
   assert.match(section, /min-height:\s*48px/);
   assert.match(section, /\.learn-mobile-chat[\s\S]*widget-choice/);
+  assert.match(section, /\.learn-mobile-bar \{[\s\S]*flex-wrap:\s*nowrap;/);
+  assert.match(section, /\.learn-mobile-bar \{[\s\S]*overflow-x:\s*auto;/);
+  assert.match(source("components/learn/LearnMobileTutor.tsx"), /aria-label="Lesson controls"/);
 });

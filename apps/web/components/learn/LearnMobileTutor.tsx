@@ -109,7 +109,7 @@ export function LearnMobileTutor({
 
   return (
     <main className="learn-mobile-chat ds-shell">
-      <header className="learn-mobile-bar">
+      <header className="learn-mobile-bar" aria-label="Lesson controls">
         <Link href={coursePathHref || homeHref} className="learn-mobile-back">
           {coursePathHref ? "← Path" : "← Back"}
         </Link>
