@@ -30,6 +30,8 @@ export function GoalsSessionRail({
   onSelectGoal,
   onSaved,
   onReachLevel,
+  onFinish,
+  finishDisabled = false,
 }: {
   items: KcItemsPayload;
   session: KcTutorSession;
@@ -41,6 +43,8 @@ export function GoalsSessionRail({
   onSelectGoal?: (goalId: string) => void;
   onSaved: () => void;
   onReachLevel?: (request: ReachLevelRequest) => void;
+  onFinish?: () => void;
+  finishDisabled?: boolean;
 }) {
   const blockType = sessionBlockType(session);
   const [tutorLine, setTutorLine] = useState(() =>
@@ -60,6 +64,8 @@ export function GoalsSessionRail({
           selectedGoalId={selectedGoalId}
           onSelectGoal={onSelectGoal}
           onReachLevel={onReachLevel}
+          onFinish={onFinish}
+          finishDisabled={finishDisabled}
           embedded
         />
       </PanelFold>

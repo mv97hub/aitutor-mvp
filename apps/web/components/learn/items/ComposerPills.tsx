@@ -27,7 +27,7 @@ export type ComposerFill = {
   ask?: boolean;
 };
 
-type MenuId = "next" | "curious" | "quiz" | "deeper" | "help" | "understand";
+type MenuId = "next" | "curious" | "quiz" | "help" | "understand";
 
 const HELP_LINES = [
   { label: "Say it another way", intent: "again" },
@@ -54,7 +54,9 @@ export function ComposerPills({
   nextSteps = [],
   tutorButtons,
   quizOpen,
+  canFinish = false,
   onFill,
+  onFinish,
   onNextStep,
 }: {
   disabled: boolean;
@@ -66,7 +68,9 @@ export function ComposerPills({
   nextSteps?: KcNextStep[];
   tutorButtons: { intent: string; label: string }[];
   quizOpen: boolean;
+  canFinish?: boolean;
   onFill: (fill: ComposerFill) => void;
+  onFinish?: () => void;
   onNextStep?: (step: KcNextStep) => void;
 }) {
   const [open, setOpen] = useState<MenuId | null>(null);
@@ -258,8 +262,22 @@ export function ComposerPills({
                 ))}
               </>
             ) : null}
-            {open === "deeper"
-              ? deeperGoals.map((goal) => {
+            {open === "help"
+              ? HELP_LINES.map((line) => (
+                  <button
+                    key={line.intent}
+                    type="button"
+                    role="menuitem"
+                    disabled={disabled}
+                    onClick={() => fill({ text: line.label, intent: line.intent })}
+                  >
+                    {line.label}
+                  </button>
+                ))
+              : null}
+            {open === "understand" ? (
+              <>
+                {deeperGoals.map((goal) => {
                   const next = nextOpenDepthLevel(goal) || "deeper";
                   const nextLbl = finishDepthLabel(next) || "Deeper";
                   return (
@@ -280,23 +298,8 @@ export function ComposerPills({
                       {nextLbl} · {goal.text}
                     </button>
                   );
-                })
-              : null}
-            {open === "help"
-              ? HELP_LINES.map((line) => (
-                  <button
-                    key={line.intent}
-                    type="button"
-                    role="menuitem"
-                    disabled={disabled}
-                    onClick={() => fill({ text: line.label, intent: line.intent })}
-                  >
-                    {line.label}
-                  </button>
-                ))
-              : null}
-            {open === "understand"
-              ? understand.map((line) => (
+                })}
+                {understand.map((line) => (
                   <button
                     key={line}
                     type="button"
@@ -306,8 +309,9 @@ export function ComposerPills({
                   >
                     {line}
                   </button>
-                ))
-              : null}
+                ))}
+              </>
+            ) : null}
           </div>,
           document.body,
         )
@@ -317,6 +321,16 @@ export function ComposerPills({
     <div className="il-composer-pills" ref={rootRef}>
       {menu}
       <div className="il-always">
+        {canFinish ? (
+          <button
+            type="button"
+            className="il-finish il-chip-btn"
+            disabled={disabled}
+            onClick={() => onFinish?.()}
+          >
+            Finish topic
+          </button>
+        ) : null}
         {visibleNextSteps.length > 0 ? (
           <button
             type="button"
@@ -326,7 +340,7 @@ export function ComposerPills({
             aria-haspopup="menu"
             onClick={() => setOpen((current) => (current === "next" ? null : "next"))}
           >
-            Next steps
+            Progress
             <MenuCaret />
           </button>
         ) : null}
@@ -354,19 +368,6 @@ export function ComposerPills({
             <MenuCaret />
           </button>
         )}
-        {deeperGoals.length ? (
-          <button
-            type="button"
-            className={open === "deeper" ? "is-open" : undefined}
-            disabled={disabled}
-            aria-expanded={open === "deeper"}
-            aria-haspopup="menu"
-            onClick={() => setOpen((current) => (current === "deeper" ? null : "deeper"))}
-          >
-            Get deeper
-            <MenuCaret />
-          </button>
-        ) : null}
         <button
           type="button"
           className={open === "help" ? "is-open" : undefined}
@@ -403,10 +404,9 @@ function MenuCaret() {
 }
 
 function menuLabel(open: MenuId): string {
-  if (open === "next") return "Next steps";
+  if (open === "next") return "Progress";
   if (open === "curious") return "I'm curious";
   if (open === "quiz") return "Quiz me";
-  if (open === "deeper") return "Get deeper";
   if (open === "understand") return "Explain";
   return "Help";
 }

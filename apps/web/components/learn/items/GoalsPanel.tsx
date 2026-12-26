@@ -226,12 +226,16 @@ export function GoalsPanel({
   selectedGoalId,
   onSelectGoal,
   onReachLevel,
+  onFinish,
+  finishDisabled = false,
   embedded = false,
 }: {
   items: KcItemsPayload;
   selectedGoalId?: string | null;
   onSelectGoal?: (goalId: string) => void;
   onReachLevel?: (request: ReachLevelRequest) => void;
+  onFinish?: () => void;
+  finishDisabled?: boolean;
   embedded?: boolean;
 }) {
   const [legendOpen, setLegendOpen] = useState(false);
@@ -302,6 +306,16 @@ export function GoalsPanel({
         </>
       ) : null}
       <p className="il-goals-tap">Tap any level to see what it covers and jump right in.</p>
+      {items.ready_to_close && !items.finished && onFinish ? (
+        <button
+          type="button"
+          className="il-finish il-chip-btn il-goals-finish"
+          disabled={finishDisabled}
+          onClick={() => onFinish()}
+        >
+          Finish topic
+        </button>
+      ) : null}
     </section>
   );
 }
