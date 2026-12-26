@@ -1,3 +1,5 @@
+import { useId } from "react";
+
 import { MAP_OUTLINE_SHAPES, isMapOutline } from "@/lib/map-outlines";
 import { MAP_VIEW_HEIGHT, MAP_VIEW_WIDTH, placeMapLabels } from "@/lib/map-label-layout";
 
@@ -23,6 +25,7 @@ export function MapCanvas({
   const hotRoutes = new Set(highlightRoutes);
   const labels = placeMapLabels(places);
   const labelById = new Map(labels.map((label) => [label.id, label]));
+  const clipId = useId().replace(/:/g, "");
 
   return (
     <svg
@@ -30,10 +33,25 @@ export function MapCanvas({
       viewBox={`0 0 ${MAP_VIEW_WIDTH} ${MAP_VIEW_HEIGHT}`}
       aria-hidden="true"
     >
+      <defs>
+        <clipPath id={clipId}>
+          <rect x="0" y="0" width={MAP_VIEW_WIDTH} height={MAP_VIEW_HEIGHT} />
+        </clipPath>
+      </defs>
       <rect className="il-map-sea" x="0" y="0" width={MAP_VIEW_WIDTH} height={MAP_VIEW_HEIGHT} />
-      {shape?.land.map((path) => (
-        <path key={path} className="il-map-land" d={path} transform="scale(2.8 2)" />
-      ))}
+      <g clipPath={`url(#${clipId})`}>
+        {shape?.land.map((path) => (
+          <path key={path} className="il-map-land" d={path} />
+        ))}
+        {shape?.regions.flatMap((region) =>
+          region.paths.map((path) => (
+            <path key={`${region.id}-${path}`} className={`il-map-region il-map-region-${region.id}`} d={path} />
+          )),
+        )}
+        {shape?.borders.map((path) => (
+          <path key={`border-${path}`} className="il-map-border" d={path} />
+        ))}
+      </g>
       {routes.map((route) => {
         const points = route.place_ids
           .map((id) => byId.get(id))

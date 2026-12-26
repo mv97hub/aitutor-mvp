@@ -22,10 +22,10 @@ RETROFIT = {
                 "title": "Aegean trade and colonization",
                 "outline": "aegean",
                 "places": [
-                    {"id": "aegean", "label": "Aegean", "x": 42, "y": 48},
-                    {"id": "athens", "label": "Athens", "x": 38, "y": 46},
-                    {"id": "syracuse", "label": "Syracuse", "x": 28, "y": 72},
-                    {"id": "black-sea", "label": "Black Sea", "x": 78, "y": 22},
+                    {"id": "aegean", "label": "Aegean", "x": 52, "y": 59},
+                    {"id": "athens", "label": "Athens", "x": 47, "y": 63},
+                    {"id": "syracuse", "label": "Syracuse", "x": 16, "y": 69},
+                    {"id": "black-sea", "label": "Black Sea", "x": 85, "y": 27},
                 ],
                 "routes": [
                     {
@@ -51,10 +51,10 @@ RETROFIT = {
                 "title": "Pre-1914 Europe",
                 "outline": "europe-1914",
                 "places": [
-                    {"id": "german-empire", "label": "German Empire", "x": 36, "y": 42},
-                    {"id": "austria-hungary", "label": "Austria-Hungary", "x": 52, "y": 46},
-                    {"id": "south-slavs", "label": "South Slavs", "x": 44, "y": 66},
-                    {"id": "serbia", "label": "Serbia", "x": 66, "y": 72},
+                    {"id": "german-empire", "label": "German Empire", "x": 55, "y": 31},
+                    {"id": "austria-hungary", "label": "Austria-Hungary", "x": 61, "y": 47},
+                    {"id": "south-slavs", "label": "South Slavs", "x": 64, "y": 64},
+                    {"id": "serbia", "label": "Serbia", "x": 68, "y": 60},
                 ],
                 "routes": [],
                 "caption": "Pre-1914 political labels for Germany, Austria-Hungary, and South Slavs.",
@@ -73,9 +73,9 @@ RETROFIT = {
                 "title": "Britain-India connection",
                 "outline": "britain-india",
                 "places": [
-                    {"id": "britain", "label": "Britain", "x": 18, "y": 28},
-                    {"id": "india", "label": "India", "x": 78, "y": 52},
-                    {"id": "suez", "label": "Suez route", "x": 48, "y": 58},
+                    {"id": "britain", "label": "Britain", "x": 11, "y": 17},
+                    {"id": "india", "label": "India", "x": 85, "y": 67},
+                    {"id": "suez", "label": "Suez route", "x": 43, "y": 54},
                 ],
                 "routes": [
                     {
@@ -96,10 +96,10 @@ RETROFIT = {
                 "title": "War theaters",
                 "outline": "ww2-theaters",
                 "places": [
-                    {"id": "europe", "label": "Europe", "x": 28, "y": 34},
-                    {"id": "north-africa", "label": "North Africa", "x": 28, "y": 70},
-                    {"id": "soviet-union", "label": "Soviet Union", "x": 66, "y": 30},
-                    {"id": "pacific", "label": "Pacific", "x": 80, "y": 68},
+                    {"id": "europe", "label": "Europe", "x": 19, "y": 32},
+                    {"id": "north-africa", "label": "North Africa", "x": 22, "y": 49},
+                    {"id": "soviet-union", "label": "Soviet Union", "x": 33, "y": 28},
+                    {"id": "pacific", "label": "Pacific", "x": 84, "y": 62},
                 ],
                 "routes": [],
                 "caption": "Europe, North Africa, the Soviet Union, and the Pacific.",
@@ -109,12 +109,12 @@ RETROFIT = {
                 "title": "Pacific campaigns",
                 "outline": "pacific",
                 "places": [
-                    {"id": "guadalcanal", "label": "Guadalcanal", "x": 42, "y": 70},
-                    {"id": "gilberts", "label": "Gilbert Islands", "x": 48, "y": 36},
-                    {"id": "marshalls", "label": "Marshall Islands", "x": 62, "y": 30},
-                    {"id": "marianas", "label": "Marianas", "x": 70, "y": 28},
-                    {"id": "philippines", "label": "Philippines", "x": 78, "y": 58},
-                    {"id": "japan", "label": "Japan", "x": 86, "y": 22},
+                    {"id": "guadalcanal", "label": "Guadalcanal", "x": 62, "y": 90},
+                    {"id": "gilberts", "label": "Gilbert Islands", "x": 75, "y": 73},
+                    {"id": "marshalls", "label": "Marshall Islands", "x": 73, "y": 65},
+                    {"id": "marianas", "label": "Marianas", "x": 48, "y": 53},
+                    {"id": "philippines", "label": "Philippines", "x": 24, "y": 57},
+                    {"id": "japan", "label": "Japan", "x": 40, "y": 21},
                 ],
                 "routes": [
                     {
@@ -135,9 +135,9 @@ RETROFIT = {
                 "title": "North Africa and Italy",
                 "outline": "mediterranean",
                 "places": [
-                    {"id": "north-africa", "label": "North Africa", "x": 40, "y": 78},
-                    {"id": "sicily", "label": "Sicily", "x": 46, "y": 58},
-                    {"id": "italy", "label": "Italy", "x": 48, "y": 32},
+                    {"id": "north-africa", "label": "North Africa", "x": 50, "y": 79},
+                    {"id": "sicily", "label": "Sicily", "x": 52, "y": 55},
+                    {"id": "italy", "label": "Italy", "x": 48, "y": 29},
                 ],
                 "routes": [
                     {
@@ -153,9 +153,9 @@ RETROFIT = {
                 "title": "Western Allied advance",
                 "outline": "western-europe",
                 "places": [
-                    {"id": "normandy", "label": "Normandy", "x": 32, "y": 42},
-                    {"id": "paris", "label": "Paris", "x": 42, "y": 48},
-                    {"id": "germany", "label": "Germany", "x": 68, "y": 40},
+                    {"id": "normandy", "label": "Normandy", "x": 33, "y": 46},
+                    {"id": "paris", "label": "Paris", "x": 42, "y": 49},
+                    {"id": "germany", "label": "Germany", "x": 57, "y": 37},
                 ],
                 "routes": [
                     {

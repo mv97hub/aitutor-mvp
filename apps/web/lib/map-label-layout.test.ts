@@ -4,10 +4,10 @@ import test from "node:test";
 import { MAP_VIEW_HEIGHT, MAP_VIEW_WIDTH, mapLabelsOverlap, placeMapLabels } from "./map-label-layout.ts";
 
 const pre1914 = [
-  { id: "german-empire", label: "German Empire", x: 36, y: 42 },
-  { id: "austria-hungary", label: "Austria-Hungary", x: 52, y: 46 },
-  { id: "south-slavs", label: "South Slavs", x: 44, y: 66 },
-  { id: "serbia", label: "Serbia", x: 66, y: 72 },
+  { id: "german-empire", label: "German Empire", x: 55, y: 31 },
+  { id: "austria-hungary", label: "Austria-Hungary", x: 61, y: 47 },
+  { id: "south-slavs", label: "South Slavs", x: 64, y: 64 },
+  { id: "serbia", label: "Serbia", x: 68, y: 60 },
 ];
 
 test("pre-1914 place labels stay apart and inside the map", () => {

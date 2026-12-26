@@ -1,7 +1,7 @@
 /** Place map labels so they stay inside the drawing and do not cover each other. */
 
-export const MAP_VIEW_WIDTH = 280;
-export const MAP_VIEW_HEIGHT = 200;
+export const MAP_VIEW_WIDTH = 320;
+export const MAP_VIEW_HEIGHT = 220;
 
 const FONT = 11;
 const CHAR_WIDTH = 6.4;
