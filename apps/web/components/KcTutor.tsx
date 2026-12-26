@@ -8,6 +8,7 @@ import { LearnTutorAvatar } from "@/components/learn/art/KinderCharacters";
 import { type ReachLevelRequest } from "@/components/learn/items/GoalsPanel";
 import { GoalsSessionRail } from "@/components/learn/items/GoalsSessionRail";
 import { ItemLesson } from "@/components/learn/items/ItemLesson";
+import { LearnMobileLessonBar } from "@/components/learn/LearnMobileLessonBar";
 import { LearnCourseBar, LearnQuestPanel, type TutorMood } from "@/components/learn/LearnQuestPanel";
 import { TesterFeedbackDialog } from "@/components/learn/TesterFeedbackDialog";
 import { UnitGuidebookDrawer } from "@/components/learn/path/UnitGuidebookDrawer";
@@ -783,17 +784,35 @@ export function KcTutor({
             </p>
           </header>
         ) : null}
-        {learnMode && session?.recipe === "item_walk" && session.items ? (
-          <div className="il-learn-phone-goals">
-            <button
-              type="button"
-              aria-expanded={sessionOpen}
-              aria-controls="learn-session-sheet"
-              onClick={() => setSessionOpen(true)}
-            >
-              Topic Goals and progress
-            </button>
-          </div>
+        {learnMode ? (
+          <LearnMobileLessonBar
+            backHref={coursePathHref || `/learn/${studentId}/course/${courseId}`}
+            coursePathHref={coursePathHref || `/learn/${studentId}/course/${courseId}`}
+            title={session?.title || course?.title || progress?.title || "Course"}
+            outcomeLabel={
+              session?.items ? `${session.items.core_shown}/${session.items.core_total}` : null
+            }
+            goalsOpen={sessionOpen}
+            onOpenGoals={
+              session?.recipe === "item_walk" && session.items
+                ? () => {
+                    setSessionOpen(true);
+                    setPanelOpen(false);
+                    setDebugOpen(false);
+                  }
+                : undefined
+            }
+            onFeedback={() => setFeedbackOpen(true)}
+            feedbackSaved={feedbackSaved}
+            debugOpen={debugOpen}
+            showDebug
+            onDebug={() => {
+              setDebugOpen((open) => !open);
+              setPanelOpen(false);
+              setSessionOpen(false);
+            }}
+            onOpenGuidebook={activePathUnit ? () => setGuidebookOpen(true) : undefined}
+          />
         ) : null}
         {session && learnMode ? (
           <header className="ds-header learn-topic-head">
