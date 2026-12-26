@@ -24,6 +24,7 @@ import {
   answeredCheckCard,
   canGoDeeper,
   checkLevelLine,
+  effectiveActiveGoalId,
   finishDepthLabel,
   isPlaceholderQuestion,
   lessonThread,
@@ -32,6 +33,7 @@ import {
   pendingChildEcho,
   reachLevelLine,
   requestedDepthFromLine,
+  shortGoalLabel,
   shortOutcome,
   type KcItemGoal,
 } from "@/lib/kc-items";
@@ -48,6 +50,7 @@ export function ItemLesson({
   model,
   courseHref,
   onSession,
+  selectedGoalId,
   reachLevel,
   onReachLevelHandled,
   moveOn,
@@ -59,6 +62,7 @@ export function ItemLesson({
   model: string;
   courseHref: string;
   onSession: (session: KcTutorSession) => void;
+  selectedGoalId?: string | null;
   reachLevel?: ReachLevelRequest | null;
   onReachLevelHandled?: () => void;
   moveOn?: KcItemGoal | null;
@@ -307,7 +311,9 @@ export function ItemLesson({
         }
       }
     }
-    void send(spoken);
+    const explicitGoalId =
+      selectedGoalId && live.items?.goals.some((goal) => goal.id === selectedGoalId) ? selectedGoalId : undefined;
+    void send(spoken, explicitGoalId ? { itemId: explicitGoalId } : {});
   }
 
   async function finish() {
@@ -332,13 +338,22 @@ export function ItemLesson({
   function submit(event: FormEvent) {
     event.preventDefault();
     const asked = pending?.depth || requestedDepthFromLine(draft);
+    const explicitGoalId =
+      selectedGoalId && items?.goals.some((goal) => goal.id === selectedGoalId) ? selectedGoalId : undefined;
+    const fallbackItemId = pending?.intent === "wonder" ? undefined : explicitGoalId;
     void send(
       draft,
       pending
-        ? { intent: pending.intent, itemId: pending.itemId, depth: pending.depth || asked || undefined }
+        ? {
+            intent: pending.intent,
+            itemId: pending.itemId || fallbackItemId,
+            depth: pending.depth || asked || undefined,
+          }
         : asked
-          ? { intent: "deeper", depth: asked }
-          : {},
+          ? { intent: "deeper", ...(explicitGoalId ? { itemId: explicitGoalId } : {}), depth: asked }
+          : explicitGoalId
+            ? { itemId: explicitGoalId }
+            : {},
     );
   }
 
@@ -376,7 +391,8 @@ export function ItemLesson({
   const pendingText = pendingChildEcho(live.messages, pendingLine);
   const entries = lessonThread(live.messages, items?.notes ?? [], items?.last_check, items?.open_check, pendingText);
   const answeredCheck = items?.open_check ? null : answeredCheckCard(items?.last_check);
-  const nextSteps = nextStepItems(items);
+  const activeGoalId = effectiveActiveGoalId(items, selectedGoalId);
+  const nextSteps = nextStepItems(items, selectedGoalId);
   const waiting = busy && !live.needs_speech;
   const voiceOn = learnMode && !voiceSuspended;
   const lastMessageId = live.messages.at(-1)?.id ?? "";
@@ -477,23 +493,26 @@ export function ItemLesson({
               Finish topic
             </button>
             {nextSteps.length
-              ? nextSteps.map((step) => (
-                  <button
-                    key={`${step.kind}-${step.item_id}-${step.depth}`}
-                    type="button"
-                    className="il-go-deeper il-chip-btn"
-                    disabled={busy}
-                    onClick={() =>
-                      void send(step.prompt, {
-                        intent: step.intent,
-                        itemId: step.item_id,
-                        depth: step.depth,
-                      })
-                    }
-                  >
-                    {step.label}
-                  </button>
-                ))
+              ? nextSteps.map((step) => {
+                  const targetName = shortGoalLabel(items.goals, step.item_id);
+                  return (
+                    <button
+                      key={`${step.kind}-${step.item_id}-${step.depth}`}
+                      type="button"
+                      className="il-go-deeper il-chip-btn"
+                      disabled={busy}
+                      onClick={() =>
+                        void send(step.prompt, {
+                          intent: step.intent,
+                          itemId: step.item_id,
+                          depth: step.depth,
+                        })
+                      }
+                    >
+                      {targetName ? `${step.label} · ${targetName}` : step.label}
+                    </button>
+                  );
+                })
               : (items.goals ?? [])
                   .filter((goal) => canGoDeeper(goal, items.finish_depth))
                   .slice(0, 2)
@@ -561,7 +580,7 @@ export function ItemLesson({
                   topicTitle={live.title}
                   curiosityPrompts={items.curiosity_prompts}
                   goals={items.goals}
-                  activeGoalId={items.active_goal_id || items.pathway?.active_goal_id}
+                  activeGoalId={activeGoalId}
                   nextSteps={items.open_check ? [] : nextSteps}
                   tutorButtons={items.buttons}
                   quizOpen={Boolean(items.open_check)}

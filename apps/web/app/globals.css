@@ -9669,6 +9669,21 @@ textarea.lib-comment-box:disabled,
   padding: 0.45rem 0.55rem;
   text-align: left;
 }
+.il-composer-menu button.il-menu-step {
+  display: grid;
+  gap: 0.1rem;
+}
+.il-menu-step-label {
+  display: block;
+  font-weight: 600;
+  line-height: 1.25;
+}
+.il-menu-step-target {
+  display: block;
+  font-size: 0.78rem;
+  line-height: 1.25;
+  color: var(--ink-soft);
+}
 .il-composer-menu button:hover,
 .il-composer-menu button:focus-visible { background: var(--paper); }
 .il-composer-own { border-top: 1px solid var(--line) !important; border-radius: 0 !important; margin-top: 0.15rem; }
@@ -9849,6 +9864,18 @@ textarea.lib-comment-box:disabled,
   background: #e7f3f2;
   color: #0b3d3b;
 }
+.il-goals-panel li.il-goal-card.is-selectable {
+  cursor: pointer;
+  transition: border-color 120ms ease, background-color 120ms ease;
+}
+.il-goals-panel li.il-goal-card.is-selectable:hover:not(.is-active) {
+  border-color: #7ab3af;
+  background: #fafdfc;
+}
+.il-goals-panel li.il-goal-card.is-selectable:has(.il-goal-select-btn:focus-visible) {
+  outline: 2px solid #0f6e6b;
+  outline-offset: 2px;
+}
 .il-goals-panel li.il-goal-card.is-active {
   border-color: #0f6e6b;
   background: #f5fbfa;
@@ -9859,6 +9886,24 @@ textarea.lib-comment-box:disabled,
   align-items: baseline;
   justify-content: space-between;
   gap: 0.25rem 0.45rem;
+}
+.il-goal-select-btn {
+  width: 100%;
+  border: 0;
+  padding: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.il-goal-select-btn:focus-visible {
+  outline: 2px solid #0f6e6b;
+  outline-offset: 2px;
+  border-radius: 0.35rem;
+}
+.il-goals-panel li.il-goal-card.is-selectable:has(.il-goal-select-btn:focus-visible) .il-goal-select-btn:focus-visible {
+  outline: none;
 }
 .il-goal-active-tag {
   display: inline-block;

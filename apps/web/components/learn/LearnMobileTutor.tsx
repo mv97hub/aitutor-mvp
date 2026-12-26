@@ -48,6 +48,7 @@ export function LearnMobileTutor({
 }) {
   const router = useRouter();
   const [sheet, setSheet] = useState<MobileSheet>(null);
+  const [selectedGoalId, setSelectedGoalId] = useState<string | null>(null);
   const [reachLevel, setReachLevel] = useState<ReachLevelRequest | null>(null);
   const [guidebookOpen, setGuidebookOpen] = useState(false);
   const [mood] = useState<TutorMood>("ready");
@@ -70,6 +71,9 @@ export function LearnMobileTutor({
   useEffect(() => {
     setSession(initialSession);
   }, [initialSession]);
+  useEffect(() => {
+    setSelectedGoalId(null);
+  }, [session?.id]);
   useEffect(() => {
     setLiveStars(stars);
   }, [stars]);
@@ -183,7 +187,19 @@ export function LearnMobileTutor({
             session={session}
             model={model}
             courseHref={coursePathHref || learnMobileCoursePath(studentId, courseId)}
-            onSession={(next) => setSession(next)}
+            onSession={(next) => {
+              if (
+                !session ||
+                next.id !== session.id ||
+                next.revision !== session.revision ||
+                next.messages.length !== session.messages.length ||
+                next.items?.active_goal_id !== session.items?.active_goal_id
+              ) {
+                setSelectedGoalId(null);
+              }
+              setSession(next);
+            }}
+            selectedGoalId={selectedGoalId}
             reachLevel={reachLevel}
             onReachLevelHandled={() => setReachLevel(null)}
             learnMode
@@ -217,11 +233,14 @@ export function LearnMobileTutor({
               course={course}
               learner={learner}
               tutorConfig={tutor.kc_tutor_config}
+              selectedGoalId={selectedGoalId}
+              onSelectGoal={session.status === "completed" ? undefined : setSelectedGoalId}
               onSaved={() => router.refresh()}
               onReachLevel={
                 session.status === "completed"
                   ? undefined
                   : (request) => {
+                      setSelectedGoalId(request.goal.id);
                       setReachLevel(request);
                       setSheet(null);
                     }

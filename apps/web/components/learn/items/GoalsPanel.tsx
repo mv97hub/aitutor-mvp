@@ -8,6 +8,7 @@ import {
   depthHintText,
   depthReachedLabel,
   depthSubtitle,
+  effectiveActiveGoalId,
   finishDepthHint,
   finishDepthLabel,
   finishDepthMet,
@@ -79,33 +80,72 @@ function GoalRows({
   finishDepth,
   activeGoalId,
   startAt = 1,
+  onSelectGoal,
   onReachLevel,
 }: {
   goals: KcItemGoal[];
   finishDepth?: string;
   activeGoalId?: string;
   startAt?: number;
+  onSelectGoal?: (goalId: string) => void;
   onReachLevel?: (request: ReachLevelRequest) => void;
 }) {
   const [notice, setNotice] = useState("");
   const [preview, setPreview] = useState<{ goalId: string; level: DepthLevel; label: string } | null>(null);
+  const selectable = Boolean(onSelectGoal);
   return (
     <ul className="il-goal-cards">
       {goals.map((goal, index) => {
         const met = finishDepthMet(goal, finishDepth);
         const active = Boolean(activeGoalId && goal.id === activeGoalId);
         const openForGoal = preview && preview.goalId === goal.id ? preview : null;
-        const classes = ["il-goal-card", met ? "is-done" : "", active ? "is-active" : ""].filter(Boolean).join(" ");
+        const classes = [
+          "il-goal-card",
+          met ? "is-done" : "",
+          active ? "is-active" : "",
+          selectable ? "is-selectable" : "",
+        ]
+          .filter(Boolean)
+          .join(" ");
         return (
-          <li key={goal.id} className={classes}>
+          <li
+            key={goal.id}
+            className={classes}
+            onClick={
+              onSelectGoal
+                ? (event) => {
+                    const target = event.target as HTMLElement | null;
+                    if (target?.closest("button, a, input, [role='button'], .il-depth-bar, .il-depth-popover")) {
+                      return;
+                    }
+                    if (window.getSelection()?.toString().trim()) {
+                      return;
+                    }
+                    onSelectGoal(goal.id);
+                  }
+                : undefined
+            }
+          >
             <span className="il-goal-num" aria-hidden="true">
               {startAt + index}
             </span>
             <div>
-              <div className="il-goal-head">
-                <strong>{goal.text}</strong>
-                {active ? <span className="il-goal-active-tag">Working on now</span> : null}
-              </div>
+              {onSelectGoal ? (
+                <button
+                  type="button"
+                  className="il-goal-head il-goal-select-btn"
+                  aria-pressed={active}
+                  onClick={() => onSelectGoal(goal.id)}
+                >
+                  <strong>{goal.text}</strong>
+                  {active ? <span className="il-goal-active-tag">Working on now</span> : null}
+                </button>
+              ) : (
+                <div className="il-goal-head">
+                  <strong>{goal.text}</strong>
+                  {active ? <span className="il-goal-active-tag">Working on now</span> : null}
+                </div>
+              )}
               <DepthBar
                 goal={goal}
                 finishDepth={finishDepth}
@@ -183,10 +223,14 @@ function GoalRows({
 
 export function GoalsPanel({
   items,
+  selectedGoalId,
+  onSelectGoal,
   onReachLevel,
   embedded = false,
 }: {
   items: KcItemsPayload;
+  selectedGoalId?: string | null;
+  onSelectGoal?: (goalId: string) => void;
   onReachLevel?: (request: ReachLevelRequest) => void;
   embedded?: boolean;
 }) {
@@ -197,7 +241,7 @@ export function GoalsPanel({
   const hint = finishDepthHint(items.goals, items.finish_depth, items.core_shown, items.core_total);
   const done = items.core_shown || 0;
   const total = items.core_total || core.length;
-  const activeGoalId = items.active_goal_id || items.pathway?.active_goal_id || "";
+  const activeGoalId = effectiveActiveGoalId(items, selectedGoalId);
   return (
     <section className="il-panel il-goals-panel" aria-label="Topic Goals">
       {embedded ? null : <h2>Topic Goals</h2>}
@@ -241,6 +285,7 @@ export function GoalsPanel({
         goals={core}
         finishDepth={items.finish_depth}
         activeGoalId={activeGoalId}
+        onSelectGoal={onSelectGoal}
         onReachLevel={onReachLevel}
       />
       {extras.length ? (
@@ -251,6 +296,7 @@ export function GoalsPanel({
             finishDepth={items.finish_depth}
             activeGoalId={activeGoalId}
             startAt={core.length + 1}
+            onSelectGoal={onSelectGoal}
             onReachLevel={onReachLevel}
           />
         </>

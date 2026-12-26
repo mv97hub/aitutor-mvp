@@ -238,25 +238,33 @@ export function depthHintText(goal: Pick<KcItemGoal, "depth_hints">, level: Dept
   return "Spot when the simple rule breaks, catch a common mistake, or teach it clearly.";
 }
 
-export function nextStepItems(items: KcItemsPayload | undefined): KcNextStep[] {
-  if (!items || items.open_check || items.finished) return [];
-  if (Array.isArray(items.pathway?.next_steps)) {
-    return items.pathway.next_steps.slice(0, 2);
+export function effectiveActiveGoalId(
+  items: Pick<KcItemsPayload, "goals" | "active_goal_id" | "pathway"> | undefined,
+  selectedGoalId?: string | null,
+): string {
+  if (!items) return "";
+  const trimmed = (selectedGoalId ?? "").trim();
+  if (trimmed && items.goals.some((goal) => goal.id === trimmed)) {
+    return trimmed;
   }
-  const core = items.goals.filter((goal) => goal.priority !== "stretch");
-  if (!core.length) return [];
-  const finishRank = depthRank(items.finish_depth) || 1;
-  const active =
-    core.find((goal) => goal.id === items.active_goal_id && depthRank(goal.depth_shown) < finishRank) ??
-    core.find((goal) => depthRank(goal.depth_shown) < finishRank) ??
-    core.find((goal) => depthRank(goal.depth_shown) < 3);
-  if (!active) return [];
-  const next = nextOpenDepthLevel(active);
+  return items.active_goal_id || items.pathway?.active_goal_id || "";
+}
+
+function nextStepsForGoal(
+  goal: KcItemGoal,
+  finishDepth: string | undefined,
+  readyToClose: boolean | undefined,
+): KcNextStep[] {
+  const next = nextOpenDepthLevel(goal);
   if (!next) return [];
+  const finishRank = depthRank(finishDepth) || 1;
+  const isStretch = Boolean(
+    readyToClose || goal.priority === "stretch" || depthRank(goal.depth_shown) >= finishRank,
+  );
   const label = finishDepthLabel(next);
   const sub = depthSubtitle(next);
   const article = next === "expert" ? "an" : "a";
-  const coachLabel = items.ready_to_close
+  const coachLabel = isStretch
     ? `Stretch to ${label}: ${sub}`
     : next === "basic"
       ? `Start ${label}: ${sub}`
@@ -265,20 +273,50 @@ export function nextStepItems(items: KcItemsPayload | undefined): KcNextStep[] {
     {
       kind: "coach",
       label: coachLabel,
-      prompt: reachLevelLine(label, active.text),
+      prompt: reachLevelLine(label, goal.text),
       intent: "deeper",
-      item_id: active.id,
+      item_id: goal.id,
       depth: next,
     },
     {
       kind: "check",
       label: `Try ${article} ${label} check`,
-      prompt: checkLevelLine(label, active.text),
+      prompt: checkLevelLine(label, goal.text),
       intent: "check",
-      item_id: active.id,
+      item_id: goal.id,
       depth: next,
     },
   ];
+}
+
+export function nextStepItems(
+  items: KcItemsPayload | undefined,
+  selectedGoalId?: string | null,
+): KcNextStep[] {
+  if (!items || items.open_check || items.finished) return [];
+  const serverActiveId = items.active_goal_id || items.pathway?.active_goal_id || "";
+  const chosenId = effectiveActiveGoalId(items, selectedGoalId);
+  const overridden = Boolean(chosenId && chosenId !== serverActiveId);
+  if (!overridden && Array.isArray(items.pathway?.next_steps)) {
+    return items.pathway.next_steps.slice(0, 2);
+  }
+  if (overridden) {
+    const selectedGoal = items.goals.find((goal) => goal.id === chosenId);
+    if (selectedGoal) {
+      return nextStepsForGoal(selectedGoal, items.finish_depth, items.ready_to_close);
+    }
+  }
+  const core = items.goals.filter((goal) => goal.priority !== "stretch");
+  const pool = core.length ? core : items.goals;
+  if (!pool.length) return [];
+  const finishRank = depthRank(items.finish_depth) || 1;
+  const active =
+    pool.find((goal) => goal.id === chosenId && depthRank(goal.depth_shown) < finishRank) ??
+    pool.find((goal) => depthRank(goal.depth_shown) < finishRank) ??
+    pool.find((goal) => depthRank(goal.depth_shown) < 3) ??
+    items.goals.find((goal) => depthRank(goal.depth_shown) < 3);
+  if (!active) return [];
+  return nextStepsForGoal(active, items.finish_depth, items.ready_to_close);
 }
 
 export function levelIsShown(goal: { depth_shown?: string }, level: string): boolean {
@@ -317,6 +355,14 @@ export function shortOutcome(text: string): string {
   const cut = cleaned.slice(0, 42);
   const broken = cut.replace(/\s+\S*$/, "").trim();
   return `${broken || cut}…`;
+}
+
+export function shortGoalLabel(
+  goals: { id: string; text: string }[],
+  goalId: string | undefined,
+): string {
+  const text = outcomeText(goals, goalId ? [goalId] : []);
+  return text ? shortOutcome(text) : "";
 }
 
 const CURIOSITY_IMPERATIVE =

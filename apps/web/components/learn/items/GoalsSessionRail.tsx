@@ -26,6 +26,8 @@ export function GoalsSessionRail({
   course,
   learner,
   tutorConfig,
+  selectedGoalId,
+  onSelectGoal,
   onSaved,
   onReachLevel,
 }: {
@@ -35,6 +37,8 @@ export function GoalsSessionRail({
   course: KcTutorCourse | null;
   learner: Student | null;
   tutorConfig?: TutorConfigSlice | null;
+  selectedGoalId?: string | null;
+  onSelectGoal?: (goalId: string) => void;
   onSaved: () => void;
   onReachLevel?: (request: ReachLevelRequest) => void;
 }) {
@@ -51,7 +55,13 @@ export function GoalsSessionRail({
   return (
     <div className="il-fold-stack">
       <PanelFold title="Topic Goals" summary={keySuccessSummary(items)} defaultOpen>
-        <GoalsPanel items={items} onReachLevel={onReachLevel} embedded />
+        <GoalsPanel
+          items={items}
+          selectedGoalId={selectedGoalId}
+          onSelectGoal={onSelectGoal}
+          onReachLevel={onReachLevel}
+          embedded
+        />
       </PanelFold>
       <PanelFold title="Tutor" summary={tutorLine}>
         <SessionPanels
