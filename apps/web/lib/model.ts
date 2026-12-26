@@ -1,5 +1,7 @@
-/** Cheapest small chat model that can run a short tutor turn. */
-export const DEFAULT_OPENAI_MODEL = "gpt-4o-mini";
+import { GPT6_LUNA_MODEL } from "./kc-models.ts";
+
+/** Kid chat default. OPENAI_MODEL overrides this. The same OPENAI_API_KEY is used either way. */
+export const DEFAULT_OPENAI_MODEL = GPT6_LUNA_MODEL;
 
 /** OPENAI_MODEL overrides the default. The same OPENAI_API_KEY is used either way. */
 export function openaiModelName(): string {
