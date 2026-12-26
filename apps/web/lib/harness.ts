@@ -3,6 +3,7 @@
 import { GPT6_LUNA_MODEL, KC_MODELS, type KcModel } from "./kc-models.ts";
 
 export const DEFAULT_CHILD_MODEL: KcModel = GPT6_LUNA_MODEL;
+export const DEFAULT_RUN_TUTOR_MODEL: KcModel = GPT6_LUNA_MODEL;
 
 export type HarnessPersona = {
   id: string;

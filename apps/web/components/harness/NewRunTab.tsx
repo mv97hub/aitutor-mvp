@@ -5,6 +5,7 @@ import { useState } from "react";
 import {
   DEFAULT_CHAT_CAP_CENTS,
   DEFAULT_CHILD_MODEL,
+  DEFAULT_RUN_TUTOR_MODEL,
   DEFAULT_CONCURRENCY,
   DEFAULT_LUNA_TOKEN_CEILING,
   DEFAULT_STUCK_LIMIT,
@@ -56,7 +57,7 @@ export function NewRunTab({
     persona_ids: [],
     course_ids: [],
     component_ids: [],
-    tutor_models: ["gpt-4.1"],
+    tutor_models: [DEFAULT_RUN_TUTOR_MODEL],
     child_model: DEFAULT_CHILD_MODEL,
     behavior: "rule",
     tutor_profile_ids: [],
