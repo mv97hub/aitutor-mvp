@@ -162,6 +162,24 @@ test("the progress ring fills from the goals-met fraction", () => {
   assert.match(css, /\.il-ring \{[\s\S]*conic-gradient\([\s\S]*var\(--il-ring/);
 });
 
+test("mobile lesson uses one slim bar and keeps goals behind Goals", () => {
+  const bar = readFileSync(join(webRoot, "components/learn/LearnMobileLessonBar.tsx"), "utf8");
+  const tutor = readFileSync(join(webRoot, "components/KcTutor.tsx"), "utf8");
+  const css = readFileSync(join(webRoot, "app/globals.css"), "utf8");
+  assert.match(tutor, /<LearnMobileLessonBar/);
+  assert.match(bar, /Goals/);
+  assert.match(bar, /Course Path/);
+  assert.match(bar, /Feedback/);
+  assert.match(bar, /Debug/);
+  assert.match(bar, /Guidebook/);
+  assert.match(bar, /aria-label="More"/);
+  assert.match(bar, /aria-controls="learn-session-sheet"/);
+  assert.doesNotMatch(bar, /Quest map/);
+  assert.match(css, /\.learn-mobile-lesson-bar \{ display: none; \}/);
+  assert.match(css, /height: 45px;/);
+  assert.match(css, /\.speech-mic-btn span \{ overflow: visible; white-space: nowrap; \}/);
+});
+
 test("learner lesson settings, phone goals, and the course creator stay usable", () => {
   const tutor = readFileSync(join(webRoot, "components/KcTutor.tsx"), "utf8");
   const editor = readFileSync(join(webRoot, "components/KcGoalsEditor.tsx"), "utf8");
@@ -179,9 +197,13 @@ test("learner lesson settings, phone goals, and the course creator stay usable",
   assert.match(saveFn, /learnStagePath/);
   assert.equal(saveFn.includes("tutorPath") && saveFn.indexOf("learnMode") < saveFn.indexOf("tutorPath"), true);
   assert.doesNotMatch(tutor, /GoalsStrip/);
-  assert.match(tutor, /Topic Goals and progress/);
-  assert.match(css, /\.il-learn-phone-goals \{ display: none; \}/);
-  assert.doesNotMatch(css, /\.il-learn-phone-goals \.il-strip/);
+  assert.match(tutor, /LearnMobileLessonBar/);
+  assert.match(tutor, /onOpenGoals/);
+  assert.doesNotMatch(tutor, /Topic Goals and progress/);
+  assert.match(css, /\.learn-mobile-lesson-bar \{ display: none; \}/);
+  assert.match(css, /\.learn-mobile-lesson-bar \{[\s\S]*height: 45px;/);
+  assert.match(css, /\.ds-shell\.kc-screen\.learn-course \.learn-course-bar \{ display: none; \}/);
+  assert.match(css, /\.ds-shell\.kc-screen\.learn-course \.learn-topic-head \{ display: none; \}/);
   assert.match(css, /\.ds-shell\.kc-screen\.studio-shell \{[\s\S]*grid-template-rows: auto auto minmax\(0, 1fr\);/);
   assert.match(editor, /This course is ready\./);
   assert.match(editor, /router\.refresh\(\)/);
