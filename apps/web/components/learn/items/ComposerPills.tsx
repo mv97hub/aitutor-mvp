@@ -12,6 +12,8 @@ import {
   nextOpenDepthLevel,
   quizFillLine,
   reachLevelLine,
+  shortGoalLabel,
+  shortOutcome,
   understandLines,
   type KcItemGoal,
   type KcNextStep,
@@ -173,17 +175,22 @@ export function ComposerPills({
             }}
           >
             {open === "next"
-              ? visibleNextSteps.map((step) => (
-                  <button
-                    key={`${step.kind}-${step.item_id}-${step.depth}`}
-                    type="button"
-                    role="menuitem"
-                    disabled={disabled}
-                    onClick={() => pickNextStep(step)}
-                  >
-                    {step.label}
-                  </button>
-                ))
+              ? visibleNextSteps.map((step) => {
+                  const targetName = shortGoalLabel(goals, step.item_id);
+                  return (
+                    <button
+                      key={`${step.kind}-${step.item_id}-${step.depth}`}
+                      type="button"
+                      role="menuitem"
+                      className="il-menu-step"
+                      disabled={disabled}
+                      onClick={() => pickNextStep(step)}
+                    >
+                      <span className="il-menu-step-label">{step.label}</span>
+                      {targetName ? <span className="il-menu-step-target">{targetName}</span> : null}
+                    </button>
+                  );
+                })
               : null}
             {open === "curious" ? (
               <>
@@ -215,6 +222,7 @@ export function ComposerPills({
                   <button
                     type="button"
                     role="menuitem"
+                    className="il-menu-step"
                     disabled={disabled}
                     onClick={() =>
                       fill({
@@ -225,8 +233,11 @@ export function ComposerPills({
                       })
                     }
                   >
-                    Next level check: {focusNextLabel}
-                    {focusNextSub ? ` (${focusNextSub})` : ""}
+                    <span className="il-menu-step-label">
+                      Next level check: {focusNextLabel}
+                      {focusNextSub ? ` (${focusNextSub})` : ""}
+                    </span>
+                    <span className="il-menu-step-target">{shortOutcome(focusGoal.text)}</span>
                   </button>
                 ) : null}
                 {QUIZ_COUNTS.map((count) => (

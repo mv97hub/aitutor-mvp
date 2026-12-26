@@ -201,6 +201,7 @@ export function KcTutor({
   const [panelOpen, setPanelOpen] = useState(false);
   const [guidebookOpen, setGuidebookOpen] = useState(false);
   const [sessionOpen, setSessionOpen] = useState(false);
+  const [selectedGoalId, setSelectedGoalId] = useState<string | null>(null);
   const [reachLevel, setReachLevel] = useState<ReachLevelRequest | null>(null);
   const sessionRailRef = useRef<HTMLElement>(null);
   const [mood, setMood] = useState<TutorMood>("ready");
@@ -250,6 +251,7 @@ export function KcTutor({
   useEffect(() => {
     setReplyInFlight(false);
     setFeedbackSaved(false);
+    setSelectedGoalId(null);
   }, [session?.id]);
   useEffect(() => {
     if (!feedbackSaved) return;
@@ -863,7 +865,19 @@ export function KcTutor({
             session={session}
             model={activeModel}
             courseHref={coursePathHref || (learnMode ? `/learn/${studentId}/course/${courseId}` : "/learn")}
-            onSession={(next) => setSession(next)}
+            onSession={(next) => {
+              if (
+                !session ||
+                next.id !== session.id ||
+                next.revision !== session.revision ||
+                next.messages.length !== session.messages.length ||
+                next.items?.active_goal_id !== session.items?.active_goal_id
+              ) {
+                setSelectedGoalId(null);
+              }
+              setSession(next);
+            }}
+            selectedGoalId={selectedGoalId}
             reachLevel={reachLevel}
             onReachLevelHandled={() => setReachLevel(null)}
             learnMode={learnMode}
@@ -891,11 +905,14 @@ export function KcTutor({
                 course={course}
                 learner={learner}
                 tutorConfig={"kc_tutor_config" in activeTutor ? activeTutor.kc_tutor_config : undefined}
+                selectedGoalId={selectedGoalId}
+                onSelectGoal={session.status === "completed" ? undefined : setSelectedGoalId}
                 onSaved={() => router.refresh()}
                 onReachLevel={
                   session.status === "completed"
                     ? undefined
                     : (request) => {
+                        setSelectedGoalId(request.goal.id);
                         setReachLevel(request);
                         setSessionOpen(false);
                       }

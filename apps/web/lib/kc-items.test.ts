@@ -17,6 +17,7 @@ import {
   decisionButtons,
   depthBlocksReached,
   depthHintText,
+  effectiveActiveGoalId,
   levelIsShown,
   nextOpenDepthLevel,
   nextStepItems,
@@ -27,6 +28,7 @@ import {
   componentDepthLabel,
   depthReachedLabel,
   quizFillLine,
+  shortGoalLabel,
   shortOutcome,
   understandLines,
   courseHeaderCounts,
@@ -699,4 +701,136 @@ test("curiousQuestions produces concrete varied subject-matter questions without
     "Why might the sound of a dentist's drill make someone tense before anything touches them?",
   );
   assert.equal(curated[1], "Wait — is it actually true that extinction erases the learning for good?");
+});
+
+test("clicking another topic goal switches active focus and retargets suggestions with outcome names", () => {
+  const twoGoals = {
+    big_question: "How can a sound make a dog's mouth water?",
+    finish_depth: "deeper",
+    active_goal_id: "g1",
+    pathway: {
+      all_core_met: false,
+      next_stretch: "",
+      active_goal_id: "g1",
+      next_steps: [
+        {
+          kind: "coach" as const,
+          label: "Level up to Deeper: Why & Use",
+          prompt: "Help me understand why and how to use Name the four parts of classical conditioning in an example.",
+          intent: "deeper",
+          item_id: "g1",
+          depth: "deeper" as const,
+        },
+        {
+          kind: "check" as const,
+          label: "Try a Deeper check",
+          prompt: "Test me with a Deeper challenge on Name the four parts of classical conditioning in an example.",
+          intent: "check",
+          item_id: "g1",
+          depth: "deeper" as const,
+        },
+      ],
+    },
+    goals: [
+      {
+        id: "g1",
+        text: "Name the four parts of classical conditioning in an example.",
+        priority: "core",
+        status: "working",
+        depth_shown: "basic",
+        evidence: [],
+        child_view: "",
+      },
+      {
+        id: "g2",
+        text: "Explain how a signal that meant nothing comes to cause a response.",
+        priority: "core",
+        status: "not_yet",
+        depth_shown: "",
+        evidence: [],
+        child_view: "",
+      },
+      {
+        id: "g3",
+        text: "Compare extinction with spontaneous recovery.",
+        priority: "stretch",
+        status: "not_yet",
+        depth_shown: "",
+        evidence: [],
+        child_view: "",
+      },
+    ],
+    core_total: 2,
+    core_shown: 0,
+    evidence_total: 4,
+    evidence_done: 1,
+    buttons: [],
+    signals: [],
+    strength_line: "",
+    notes: [],
+    ready_to_close: false,
+    retry_goal_ids: [],
+  };
+
+  // Default focus uses server active_goal_id and keeps backend pathway steps.
+  assert.equal(effectiveActiveGoalId(twoGoals), "g1");
+  assert.equal(effectiveActiveGoalId(twoGoals, "missing"), "g1");
+  assert.equal(nextStepItems(twoGoals)[0]?.item_id, "g1");
+
+  // Client-side card selection overrides focus immediately without a round-trip.
+  assert.equal(effectiveActiveGoalId(twoGoals, "g2"), "g2");
+  const g2Steps = nextStepItems(twoGoals, "g2");
+  assert.equal(g2Steps.length, 2);
+  assert.equal(g2Steps[0]?.item_id, "g2");
+  assert.equal(g2Steps[0]?.depth, "basic");
+  assert.equal(g2Steps[0]?.label, "Start Basic: Big Picture");
+  assert.equal(g2Steps[1]?.item_id, "g2");
+  assert.equal(g2Steps[1]?.intent, "check");
+  assert.equal(g2Steps[1]?.label, "Try a Basic check");
+
+  // Selecting an optional stretch goal suggests Stretch steps for it.
+  const g3Steps = nextStepItems(twoGoals, "g3");
+  assert.equal(g3Steps.length, 2);
+  assert.equal(g3Steps[0]?.item_id, "g3");
+  assert.match(g3Steps[0]?.label ?? "", /^Stretch to Basic/);
+
+  // A selected goal already at Expert has no remaining next step.
+  const expertSelected = {
+    ...twoGoals,
+    goals: twoGoals.goals.map((goal) => (goal.id === "g2" ? { ...goal, depth_shown: "expert" } : goal)),
+  };
+  assert.deepEqual(nextStepItems(expertSelected, "g2"), []);
+
+  // Short target label resolves outcome names for Next steps, Finish bar, and Quiz me.
+  assert.equal(shortGoalLabel(twoGoals.goals, "g1"), "the four parts of classical conditioning");
+  assert.equal(shortGoalLabel(twoGoals.goals, "g2"), "how a signal that meant nothing comes to…");
+  assert.equal(shortGoalLabel(twoGoals.goals, "unknown"), "");
+
+  // Component wiring verifies clickable cards and labeled suggestions across desktop and mobile.
+  const panel = readFileSync(join(webRoot, "components/learn/items/GoalsPanel.tsx"), "utf8");
+  const rail = readFileSync(join(webRoot, "components/learn/items/GoalsSessionRail.tsx"), "utf8");
+  const lesson = readFileSync(join(webRoot, "components/learn/items/ItemLesson.tsx"), "utf8");
+  const pills = readFileSync(join(webRoot, "components/learn/items/ComposerPills.tsx"), "utf8");
+  const tutor = readFileSync(join(webRoot, "components/KcTutor.tsx"), "utf8");
+  const mobile = readFileSync(join(webRoot, "components/learn/LearnMobileTutor.tsx"), "utf8");
+  const css = readFileSync(join(webRoot, "app/globals.css"), "utf8");
+
+  assert.match(panel, /is-selectable/);
+  assert.match(panel, /il-goal-select-btn/);
+  assert.match(panel, /aria-pressed=\{active\}/);
+  assert.match(panel, /onSelectGoal/);
+  assert.match(rail, /selectedGoalId/);
+  assert.match(rail, /onSelectGoal/);
+  assert.match(lesson, /selectedGoalId/);
+  assert.match(lesson, /nextStepItems\(items, selectedGoalId\)/);
+  assert.match(lesson, /shortGoalLabel\(items\.goals, step\.item_id\)/);
+  assert.match(pills, /shortGoalLabel\(goals, step\.item_id\)/);
+  assert.match(pills, /shortOutcome\(focusGoal\.text\)/);
+  assert.match(pills, /il-menu-step-target/);
+  assert.match(tutor, /selectedGoalId/);
+  assert.match(tutor, /onSelectGoal=/);
+  assert.match(mobile, /selectedGoalId/);
+  assert.match(mobile, /onSelectGoal=/);
+  assert.match(css, /\.il-goal-card\.is-selectable/);
+  assert.match(css, /\.il-menu-step-target/);
 });
