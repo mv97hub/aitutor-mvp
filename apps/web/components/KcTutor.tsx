@@ -7,7 +7,6 @@ import { KcDebugPanel } from "@/components/KcDebugPanel";
 import { LearnTutorAvatar } from "@/components/learn/art/KinderCharacters";
 import { type ReachLevelRequest } from "@/components/learn/items/GoalsPanel";
 import { GoalsSessionRail } from "@/components/learn/items/GoalsSessionRail";
-import { GoalsStrip } from "@/components/learn/items/GoalsStrip";
 import { ItemLesson } from "@/components/learn/items/ItemLesson";
 import { LearnCourseBar, LearnQuestPanel, type TutorMood } from "@/components/learn/LearnQuestPanel";
 import { TesterFeedbackDialog } from "@/components/learn/TesterFeedbackDialog";
@@ -786,8 +785,12 @@ export function KcTutor({
         ) : null}
         {learnMode && session?.recipe === "item_walk" && session.items ? (
           <div className="il-learn-phone-goals">
-            <GoalsStrip items={session.items} />
-            <button type="button" onClick={() => setSessionOpen(true)}>
+            <button
+              type="button"
+              aria-expanded={sessionOpen}
+              aria-controls="learn-session-sheet"
+              onClick={() => setSessionOpen(true)}
+            >
               Topic Goals and progress
             </button>
           </div>
