@@ -17,7 +17,7 @@ import { TutorAvatar } from "@/components/TutorAvatar";
 import { api } from "@/lib/api";
 import type { KcDebugVariable, KcProgress, KcTutorCourse, KcTutorSession } from "@/lib/kc";
 import { courseHeaderCounts, finishDepthHint } from "@/lib/kc-items";
-import type { KcDebugTurn } from "@/lib/kc-debug";
+import { loadSessionDebug, type KcDebugTurn } from "@/lib/kc-debug";
 import {
   CHALLENGE_APPETITE_OPTIONS,
   COMMUNICATION_TONE_OPTIONS,
@@ -206,6 +206,9 @@ export function KcTutor({
   const sessionRailRef = useRef<HTMLElement>(null);
   const [mood, setMood] = useState<TutorMood>("ready");
   const [session, setSession] = useState(initialSession);
+  const [liveVariables, setLiveVariables] = useState(variables);
+  const [liveTurns, setLiveTurns] = useState(turns);
+  const debugLoad = useRef(0);
   const [liveProgress, setLiveProgress] = useState(progress);
   const [liveCourses, setLiveCourses] = useState(courses);
   const course = liveCourses.find((item) => item.id === courseId) ?? courses.find((item) => item.id === courseId) ?? null;
@@ -231,6 +234,28 @@ export function KcTutor({
   useEffect(() => {
     setLiveCourses(courses);
   }, [courses]);
+  useEffect(() => {
+    setLiveVariables(variables);
+    setLiveTurns(turns);
+  }, [initialSession?.id]);
+  useEffect(() => {
+    const sessionId = session?.id;
+    if (!sessionId) {
+      setLiveVariables(variables);
+      setLiveTurns(turns);
+      return;
+    }
+    const ticket = ++debugLoad.current;
+    void loadSessionDebug(sessionId)
+      .then((loaded) => {
+        if (ticket !== debugLoad.current) return;
+        setLiveVariables(loaded.variables);
+        setLiveTurns(loaded.turns);
+      })
+      .catch(() => {
+        /* Keep the last successful debug snapshot if this refresh fails. */
+      });
+  }, [session?.id, session?.revision, session?.messages.length, debugOpen, variables, turns]);
   useEffect(() => {
     if (!learnMode || !studentId || !courseId) return;
     let cancelled = false;
@@ -934,7 +959,7 @@ export function KcTutor({
           )}
         </aside>
       ) : null}
-      {debugOpen ? <KcDebugPanel variables={variables} turns={turns} /> : null}
+      {debugOpen ? <KcDebugPanel variables={liveVariables} turns={liveTurns} /> : null}
       {guidebookOpen && activePathUnit ? (
         <UnitGuidebookDrawer unit={activePathUnit} onClose={() => setGuidebookOpen(false)} />
       ) : null}

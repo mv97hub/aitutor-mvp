@@ -40,3 +40,11 @@ test("a stored call with no linked message keeps an empty response", () => {
   assert.equal(turns[0]?.response, "");
   assert.equal(turns[0]?.messages.length, 1);
 });
+
+test("missing prompt lists stay empty instead of throwing", () => {
+  const turns = debugTurns({
+    messages: [{ id: "a1", content: "Hello" }],
+    prompts: undefined as unknown as [],
+  });
+  assert.deepEqual(turns, []);
+});
