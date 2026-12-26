@@ -6,6 +6,7 @@ import { api, apiBase, detailFrom } from "@/lib/api";
 import type { KcPipeline } from "@/lib/kc";
 import { courseMinutes } from "@/lib/learn";
 import { ParentGoalsReview } from "@/components/parent/builder/ParentGoalsReview";
+import { KcMapsPanel } from "@/components/KcMapsPanel";
 import type { ParentBuilderCourse } from "@/lib/parent-builder";
 import { checksPassed, publishGap } from "@/lib/parent-publish";
 import { reviewChecks } from "@/lib/parent-review";
@@ -17,7 +18,7 @@ type Lesson = {
   learning_spec?: Record<string, unknown>;
 };
 
-type CourseBody = { components?: Lesson[] };
+type CourseBody = { components?: Lesson[]; maps?: { id: string; title: string }[] };
 
 export function ParentReview({
   courseId,
@@ -56,6 +57,7 @@ export function ParentReview({
   endModelWork: () => void;
 }) {
   const [lessons, setLessons] = useState<Lesson[]>([]);
+  const [maps, setMaps] = useState<{ id: string; title: string }[]>([]);
   const [checks, setChecks] = useState(() => reviewChecks(null));
   const [openId, setOpenId] = useState("");
   const [error, setError] = useState("");
@@ -77,6 +79,7 @@ export function ParentReview({
     ]);
     const rows = course.components ?? [];
     setLessons(rows);
+    setMaps(course.maps ?? []);
     setChecks(reviewChecks(pipeline.review?.checks));
     setUnitsTotal(pipeline.units_total ?? 0);
     setOpenId((current) => (current && rows.some((item) => item.id === current) ? current : rows[0]?.id ?? ""));
@@ -313,6 +316,12 @@ export function ParentReview({
         </div>
       ) : null}
 
+      <KcMapsPanel
+        course={{ id: courseId, maps }}
+        savePath={`/parents/${parentId}/courses/${courseId}/maps`}
+        onSaved={(next) => setMaps(next)}
+      />
+
       {lessons.length === 0 ? <p>The lessons appear here after they are written.</p> : null}
 
       {lessons.length > 0 ? (
@@ -345,6 +354,7 @@ export function ParentReview({
             lessonId={open.id}
             audience={audience}
             rawSpec={open.learning_spec}
+            maps={maps}
             editable={editable}
             onSaved={(spec) =>
               setLessons((current) => current.map((item) => (item.id === open.id ? { ...item, learning_spec: spec } : item)))

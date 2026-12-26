@@ -799,7 +799,24 @@ def store_lesson(db: Session, node: KcNode, result: object) -> dict:
         from app.item_spec import derive_claims, done_rule_of
 
         try:
-            spec = clean_goals_result(result, list(goal.outcomes or []), done_rule_of(goal), audience=goal.audience)
+            from app.course_maps import check_course_map, check_course_maps, known_map_ids, lesson_asks_for_map
+
+            proposed = result.get("proposed_map") if isinstance(result, dict) else None
+            checked_map = check_course_map(proposed) if proposed else None
+            catalog = check_course_maps(getattr(goal, "maps", None))
+            if checked_map is not None and checked_map["id"] not in {item["id"] for item in catalog}:
+                catalog.append(checked_map)
+                goal.maps = catalog
+            known = known_map_ids(catalog)
+            spec = clean_goals_result(
+                result,
+                list(goal.outcomes or []),
+                done_rule_of(goal),
+                audience=goal.audience,
+                known_map_ids=known,
+            )
+            if lesson_asks_for_map(node, spec) and not spec.get("map_ids") and checked_map is not None:
+                spec["map_ids"] = [checked_map["id"]]
         except ValueError as exc:
             raise _fail(422, str(exc)) from exc
         node.learning_spec = spec

@@ -1131,6 +1131,7 @@ class KcGoal(Base):
     )
     outcomes: Mapped[list] = mapped_column(JSON, nullable=False, default=list, server_default="[]")
     done_rule: Mapped[dict] = mapped_column(JSON, nullable=False, default=dict, server_default="{}")
+    maps: Mapped[list] = mapped_column(JSON, nullable=False, default=list, server_default="[]")
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), default=_utcnow, server_default=func.now(), nullable=False
     )

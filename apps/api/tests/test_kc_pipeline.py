@@ -606,6 +606,8 @@ def test_the_staged_pipeline_runs_end_to_end_and_the_creator_gets_sibling_contex
             "finish_depth",
             "outcomes",
             "key_items",
+            "map_ids",
+            "proposed_map",
         ]
 
         reset = client.delete(f"/kc/courses/{course_id}/pipeline")

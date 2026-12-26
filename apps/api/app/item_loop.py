@@ -67,6 +67,7 @@ _INTENTS = {
     "save_wonder",
     "explore_wonder",
     "move_on",
+    "show",
 }
 _BUTTON_INTENTS = {"check", "example", "deeper", "again", "wonder", "continue"}
 _NAMED_BUTTON_INTENTS = {"check", "deeper", "again"}
@@ -134,6 +135,36 @@ def session_spec(session: KcSession, node: KcNode | None, *, persist: bool = Fal
         session.item_state = stored
         flag_modified(session, "item_state")
     return spec
+
+
+def session_maps(
+    session: KcSession,
+    goal: KcGoal | None,
+    spec: dict,
+    *,
+    persist: bool = False,
+    state: dict | None = None,
+) -> list:
+    """The maps this session started with. A later course edit does not change them."""
+    from app.course_maps import freeze_lesson_maps
+
+    held = state if isinstance(state, dict) else (session.item_state if isinstance(session.item_state, dict) else {})
+    frozen = held.get("maps") if isinstance(held.get("maps"), list) else None
+    if frozen is None and isinstance(session.item_state, dict) and isinstance(session.item_state.get("maps"), list):
+        frozen = session.item_state.get("maps")
+    if frozen is not None:
+        if persist and isinstance(state, dict) and not isinstance(state.get("maps"), list):
+            state["maps"] = list(frozen)
+        return list(frozen)
+    maps = freeze_lesson_maps(getattr(goal, "maps", None) if goal is not None else [], spec.get("map_ids"))
+    if persist:
+        if isinstance(state, dict):
+            state["maps"] = maps
+        stored = dict(session.item_state or {})
+        stored["maps"] = maps
+        session.item_state = stored
+        flag_modified(session, "item_state")
+    return maps
 
 
 def new_item_state(spec: dict, overrides: dict | None = None) -> dict:
@@ -218,6 +249,9 @@ def _save(session: KcSession, state: dict) -> None:
     if "spec" not in state and isinstance(existing.get("spec"), dict):
         state = dict(state)
         state["spec"] = existing["spec"]
+    if "maps" not in state and isinstance(existing.get("maps"), list):
+        state = dict(state)
+        state["maps"] = list(existing["maps"])
     session.item_state = state
     flag_modified(session, "item_state")
 
@@ -289,7 +323,8 @@ def open_item_session(
             existing.item_state = new_item_state(spec, priority_overrides(db, student, goal, node))
             existing.steering_mode = mode
             flag_modified(existing, "item_state")
-        session_spec(existing, node, persist=True)
+        frozen_spec = session_spec(existing, node, persist=True)
+        session_maps(existing, goal, frozen_spec if isinstance(frozen_spec, dict) else {}, persist=True)
         db.flush()
         return existing
     course_run = _ensure_course_run(db, student.id, goal.id)
@@ -313,6 +348,7 @@ def open_item_session(
     )
     db.add(session)
     db.flush()
+    session_maps(session, goal, store_spec(spec), persist=True)
     del _course_or_404
     return session
 
@@ -755,6 +791,86 @@ def _pathway_out(
     }
 
 
+def _last_tutor_line(messages: list) -> str:
+    for message in reversed(messages or []):
+        role = message.get("role") if isinstance(message, dict) else getattr(message, "role", "")
+        content = message.get("content") if isinstance(message, dict) else getattr(message, "content", "")
+        if role == "assistant" and str(content or "").strip():
+            return str(content)
+    return ""
+
+
+def _show_me_suggestions(spec: dict, state: dict, node: KcNode | None, messages: list) -> list[dict]:
+    """Two to four figures this lesson can draw, then a free-edit choice."""
+    from app.course_maps import check_course_maps
+
+    suggestions: list[dict] = []
+    seen: set[str] = set()
+
+    def add(label: str, text: str) -> None:
+        folded = label.casefold()
+        if folded in seen or len(suggestions) >= 4:
+            return
+        seen.add(folded)
+        suggestions.append({"label": label, "text": text, "intent": "show"})
+
+    maps = check_course_maps(state.get("maps"))
+    last = _last_tutor_line(messages).casefold()
+    active_id = str(state.get("active_goal_id") or "")
+    outcome = ""
+    for item in spec.get("outcomes") or []:
+        if isinstance(item, dict) and (not active_id or str(item.get("id") or "") == active_id):
+            outcome = str(item.get("text") or item.get("statement") or "")
+            if active_id:
+                break
+    blob = " ".join(
+        [
+            str(spec.get("big_question") or ""),
+            outcome,
+            str(getattr(node, "title", "") or ""),
+            str(getattr(node, "description", "") or ""),
+            " ".join(str(item.get("text") if isinstance(item, dict) else item) for item in (spec.get("key_items") or [])),
+            last,
+        ]
+    ).casefold()
+
+    for stored in maps:
+        add(f"Show the {stored['title']} map", f"Show the {stored['title']} map.")
+        named = next((place for place in stored["places"] if place["label"].casefold() in last), None)
+        if named:
+            add(f"Highlight {named['label']}", f"Show the {stored['title']} map and highlight {named['label']}.")
+        elif stored["places"]:
+            place = stored["places"][0]
+            add(f"Highlight {place['label']}", f"Show the {stored['title']} map and highlight {place['label']}.")
+
+    if re.search(r"\b(timeline|order in time|in order|sequence|dated|july crisis|chronolog)\b", blob):
+        topic = "the July Crisis" if "july" in blob else (getattr(node, "title", None) or "this lesson")
+        add(f"Show a timeline of {topic}", f"Show a timeline of {topic}.")
+    if re.search(r"\b(demand and supply|money market|loanable funds|foreign exchange|money-market)\b", blob):
+        add("Show a demand and supply graph", "Show a demand and supply graph.")
+    if re.search(r"\b(production possibilities|ppc)\b", blob):
+        add("Show a production possibilities curve", "Show a production possibilities curve.")
+    if re.search(r"\b(aggregate demand|aggregate supply|ad-as|ad–as|adas)\b", blob):
+        add("Show an AD-AS graph", "Show an AD-AS graph.")
+    if re.search(r"\b(compare|contrast|difference between)\b", blob) and len(suggestions) < 4:
+        add("Show a comparison", "Show a comparison of the two sides of this idea.")
+    if re.search(r"\b(steps|quantit|percent|share)\b", blob) and len(suggestions) < 4:
+        add("Show the steps", "Show the steps in this idea.")
+
+    if len(suggestions) < 2 and re.search(r"\b(steps|sequence|order)\b", blob):
+        add("Show the steps", "Show the steps in this idea.")
+    suggestions = suggestions[:4]
+    suggestions.append(
+        {
+            "label": "I'll ask to see something else",
+            "text": "",
+            "intent": "show",
+            "free_edit": True,
+        }
+    )
+    return suggestions
+
+
 def item_session_out(db: Session, session: KcSession) -> dict:
     from app.kc import _node_or_404, _session_messages, _student_or_404, _tutor_meta_dict, resolve_active_profile
 
@@ -764,6 +880,8 @@ def item_session_out(db: Session, session: KcSession) -> dict:
     messages = _session_messages(db, session)
     spec = session_spec(session, node)
     state = _state(session)
+    goal = db.get(KcGoal, session.goal_id)
+    session_maps(session, goal, spec, persist=True, state=state)
     goals_out = []
     core_total = 0
     core_shown = 0
@@ -858,6 +976,7 @@ def item_session_out(db: Session, session: KcSession) -> dict:
     items = {
         "big_question": spec.get("big_question") or "",
         "curiosity_prompts": _curiosity_prompts(spec, state, node),
+        "show_me": _show_me_suggestions(spec, state, node, messages),
         "finish_depth": finish_depth_of(spec),
         "active_goal_id": active_goal_id,
         "pathway": pathway_out,
@@ -961,6 +1080,7 @@ def item_prompt_for(db: Session, session: KcSession, pending_answer: str = "") -
     messages = _messages(db, session)
     state = _state(session)
     spec = session_spec(session, node, persist=True, state=state)
+    session_maps(session, goal, spec, persist=True, state=state)
     opening = not any(message.role == "assistant" for message in messages)
     last_check = None
     checks = state.get("checks") if isinstance(state.get("checks"), dict) else {}
@@ -1103,6 +1223,10 @@ def steering_notes(state: dict, spec: dict, rule: dict) -> list[str]:
                 f"The learner asked for a Basic ({depth_subtitle('basic')}) quick check on '{target_label}'. "
                 "Attach a quick_check with depth='basic' covering the main idea clearly."
             )
+    if intent == "show":
+        notes.append(
+            "The learner asked to see a figure. Attach the matching diagram on this turn if it is allowed on this lesson. Keep every diagram label at most 32 characters. Name the same parts in the reply, and do not open a quiz on this turn unless the learner also asked to be quizzed."
+        )
     if intent == "move_on":
         notes.append(
             "The learner asked to move on to the next key success outcome. Teach that next outcome. Leave the outcome they left at the depth already shown. Do not open another same-layer quiz on the outcome they left."
@@ -1656,6 +1780,8 @@ def item_turn(db: Session, session: KcSession, body: dict) -> dict:
         state["last_item_ids"] = [named_item]
     node = db.get(KcNode, session.kc_id)
     spec = session_spec(session, node, persist=True, state=state)
+    goal_for_maps = db.get(KcGoal, session.goal_id)
+    session_maps(session, goal_for_maps, spec, persist=True, state=state)
     check_id = str(body.get("check_id") or "")
     choice_index = body.get("choice_index")
     answering_check = bool(check_id and check_id == state.get("open_check_id") and isinstance(choice_index, int))
@@ -2029,6 +2155,7 @@ def apply_item_decision(db: Session, session: KcSession, body: dict) -> dict:
         open_check_id=state.get("open_check_id"),
         attaching_check=bool(state.get("open_check_id")) and not open_id,
         answer=attached_answer,
+        frozen_maps=state.get("maps"),
     )
     stored = _add_message(db, session, "assistant", reply, diagram=diagram)
     _goal_lines(state, spec, changed, stored.seq)
@@ -2058,7 +2185,10 @@ def record_item_opening(db: Session, session: KcSession, content: str, item_deci
     except AiSafetyError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
     decision = item_decision if isinstance(item_decision, dict) else {}
-    diagram = None if flag != "none" or reply == SAY_THAT_AGAIN else kept_lesson_diagram(decision.get("diagram"))
+    diagram = None if flag != "none" or reply == SAY_THAT_AGAIN else kept_lesson_diagram(
+        decision.get("diagram"),
+        frozen_maps=(session.item_state or {}).get("maps") if isinstance(session.item_state, dict) else None,
+    )
     stored = _add_message(db, session, "assistant", reply, diagram=diagram)
     if flag != "none":
         record_safety_event(

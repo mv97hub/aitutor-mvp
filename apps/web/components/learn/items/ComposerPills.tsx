@@ -27,7 +27,7 @@ export type ComposerFill = {
   ask?: boolean;
 };
 
-type MenuId = "next" | "curious" | "quiz" | "help" | "understand";
+type MenuId = "next" | "curious" | "quiz" | "help" | "understand" | "show";
 
 const HELP_LINES = [
   { label: "Say it another way", intent: "again" },
@@ -49,6 +49,7 @@ export function ComposerPills({
   bigQuestion,
   topicTitle = "",
   curiosityPrompts = [],
+  showMe = [],
   goals,
   activeGoalId,
   nextSteps = [],
@@ -63,6 +64,7 @@ export function ComposerPills({
   bigQuestion: string;
   topicTitle?: string;
   curiosityPrompts?: string[];
+  showMe?: { label: string; text: string; intent: string; free_edit?: boolean }[];
   goals: KcItemGoal[];
   activeGoalId?: string;
   nextSteps?: KcNextStep[];
@@ -275,6 +277,32 @@ export function ComposerPills({
                   </button>
                 ))
               : null}
+            {open === "show" ? (
+              <>
+                {showMe
+                  .filter((item) => !item.free_edit)
+                  .map((item) => (
+                    <button
+                      key={item.label}
+                      type="button"
+                      role="menuitem"
+                      disabled={disabled}
+                      onClick={() => fill({ text: item.text, intent: "show" })}
+                    >
+                      {item.label}
+                    </button>
+                  ))}
+                <button
+                  type="button"
+                  role="menuitem"
+                  className="il-composer-own"
+                  disabled={disabled}
+                  onClick={() => fill({ text: "", intent: "show", ask: true })}
+                >
+                  I'll ask to see something else
+                </button>
+              </>
+            ) : null}
             {open === "understand" ? (
               <>
                 {deeperGoals.map((goal) => {
@@ -358,6 +386,19 @@ export function ComposerPills({
         {quizOpen ? null : (
           <button
             type="button"
+            className={open === "show" ? "is-open" : undefined}
+            disabled={disabled}
+            aria-expanded={open === "show"}
+            aria-haspopup="menu"
+            onClick={() => setOpen((current) => (current === "show" ? null : "show"))}
+          >
+            Show me
+            <MenuCaret />
+          </button>
+        )}
+        {quizOpen ? null : (
+          <button
+            type="button"
             className={open === "quiz" ? "is-open" : undefined}
             disabled={disabled || goals.length === 0}
             aria-expanded={open === "quiz"}
@@ -408,5 +449,6 @@ function menuLabel(open: MenuId): string {
   if (open === "curious") return "I'm curious";
   if (open === "quiz") return "Quiz me";
   if (open === "understand") return "Explain";
+  if (open === "show") return "Show me";
   return "Help";
 }

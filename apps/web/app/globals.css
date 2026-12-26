@@ -9718,6 +9718,10 @@ textarea.lib-comment-box:disabled,
 .learn-mobile-chat .il-always button {
   padding: 0.35rem 0.58rem;
   font-size: 0.86rem;
+  min-height: 44px;
+}
+.learn-mobile-chat .il-composer-menu button {
+  min-height: 44px;
 }
 .il-thread { display: grid; gap: 0.5rem; }
 .il-tutor, .il-child, .il-goal-line { margin: 0; padding: 0.6rem 0.8rem; border-radius: 0.6rem; background: var(--paper-2); }
@@ -9733,6 +9737,14 @@ textarea.lib-comment-box:disabled,
 .il-diagram-svg marker path { fill: currentColor; stroke: none; }
 .il-diagram-svg circle { fill: currentColor; stroke: none; }
 .il-diagram-svg text { fill: currentColor; font-size: 11px; font-family: inherit; }
+.il-diagram-svg.il-diagram-map { width: min(100%, 320px); }
+.il-diagram-svg .il-map-sea { fill: rgb(219, 234, 254); stroke: none; }
+.il-diagram-svg .il-map-land { fill: rgb(226, 232, 240); stroke: currentColor; stroke-width: 1.4; }
+.il-diagram-svg .il-map-route { fill: none; stroke: currentColor; stroke-width: 1.6; }
+.il-diagram-svg .il-map-route.is-hot { stroke-width: 3.2; stroke-dasharray: 0; }
+.il-diagram-svg .il-map-place { fill: currentColor; stroke: none; }
+.il-diagram-svg .il-map-place.is-hot { fill: rgb(15, 23, 42); }
+.il-diagram-svg .il-map-place-ring { fill: none; stroke: currentColor; stroke-width: 2; }
 .il-diagram figcaption { margin: 0.25rem 0 0; color: var(--ink-soft); font-size: 0.85rem; }
 .il-waiting { color: var(--ink-soft); font-style: italic; }
 .il-child { justify-self: end; }

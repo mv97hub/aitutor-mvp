@@ -462,6 +462,10 @@ def _apply_course_fields(db: Session, goal: KcGoal, course: dict) -> None:
         goal.done_rule = dict(course.get("done_rule") or {}) if isinstance(course.get("done_rule"), dict) else {}
     if "goal_outcomes" in course:
         goal.outcomes = clean_outcomes(course.get("goal_outcomes") or [])
+    if "maps" in course:
+        from app.course_maps import check_course_maps
+
+        goal.maps = check_course_maps(course.get("maps"))
 
 
 def _store_graph(db: Session, goal: KcGoal, units: list[dict], *, replace: bool) -> set[str]:
@@ -476,7 +480,13 @@ def _store_graph(db: Session, goal: KcGoal, units: list[dict], *, replace: bool)
         for item in unit["components"]:
             node = _write_node(db, item, by_code, on_course)
             if goal.lesson_format == "items" and isinstance(node.learning_spec, dict) and node.learning_spec:
-                node.learning_spec = store_spec(node.learning_spec, audience=goal.audience)
+                from app.course_maps import known_map_ids
+
+                node.learning_spec = store_spec(
+                    node.learning_spec,
+                    audience=goal.audience,
+                    known_map_ids=known_map_ids(getattr(goal, "maps", None)),
+                )
             on_course.add(str(node.id))
             _sync_edges(db, node)
             if str(node.id) not in ordered:
@@ -707,6 +717,7 @@ def export_course(db: Session, goal: KcGoal) -> dict:
             "lesson_format": "items",
             "done_rule": dict(goal.done_rule or {}),
             "goal_outcomes": list(goal.outcomes or []),
+            "maps": list(getattr(goal, "maps", None) or []),
         },
         "units": units,
     }

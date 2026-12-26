@@ -233,10 +233,15 @@ class ParentBuilderOut(BaseModel):
     publish_gaps: list[str] = []
     lesson_format: str = "items"
     lessons: list[ParentLessonOut] = []
+    maps: list = []
 
 
 class ParentGoalsIn(BaseModel):
     learning_spec: dict
+
+
+class ParentMapsIn(BaseModel):
+    maps: list
 
 
 class PublishIn(BaseModel):
@@ -442,6 +447,7 @@ def _builder_out(db: Session, goal: KcGoal) -> ParentBuilderOut:
         publish_gaps=publish_gaps(db, goal),
         lesson_format=goal.lesson_format or "items",
         lessons=_parent_lessons(db, goal),
+        maps=list(getattr(goal, "maps", None) or []),
     )
 
 
@@ -462,6 +468,24 @@ def _parent_lessons(db: Session, goal: KcGoal) -> list[ParentLessonOut]:
     return rows
 
 
+def save_parent_course_maps(db: Session, parent_id: uuid.UUID, course_id: uuid.UUID, body: ParentMapsIn) -> dict:
+    from app.course_maps import check_course_maps, map_catalog_problems
+
+    goal = _owned_course(db, parent_id, course_id)
+    if goal.lesson_format != "items":
+        raise HTTPException(status_code=422, detail="This course does not store maps.")
+    problems = map_catalog_problems(body.maps)
+    if problems:
+        raise HTTPException(status_code=422, detail=problems[0])
+    goal.maps = check_course_maps(body.maps)
+    if goal.published_at is not None:
+        keep_parent_course_live(db, goal)
+    else:
+        goal.ready = False
+    db.flush()
+    return {"maps": list(goal.maps or []), "ready": bool(goal.ready)}
+
+
 def save_parent_lesson_goals(
     db: Session, parent_id: uuid.UUID, course_id: uuid.UUID, node_id: uuid.UUID, body: ParentGoalsIn
 ) -> dict:
@@ -475,7 +499,13 @@ def save_parent_lesson_goals(
     node = next((item for item in load_targets(db, goal) if item.id == node_id), None)
     if node is None:
         raise HTTPException(status_code=404, detail="That lesson is not on this course.")
-    spec = store_spec(body.learning_spec, audience=goal.audience)
+    from app.course_maps import known_map_ids
+
+    spec = store_spec(
+        body.learning_spec,
+        audience=goal.audience,
+        known_map_ids=known_map_ids(getattr(goal, "maps", None)),
+    )
     outcomes = spec.get("outcomes") if isinstance(spec.get("outcomes"), list) else []
     core = sum(1 for item in outcomes if isinstance(item, dict) and item.get("priority") == "core")
     stretch = sum(1 for item in outcomes if isinstance(item, dict) and item.get("priority") == "stretch")

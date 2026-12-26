@@ -2,6 +2,7 @@ import { useId } from "react";
 
 import { lessonDiagramCaption, readLessonDiagram, type LessonDiagram as Diagram } from "@/lib/lesson-diagram";
 import { adasLayout, marketLayout, ppcCurvePath, ppcEnds, ppcPoint } from "@/lib/lesson-diagram-geometry";
+import { MAP_OUTLINE_SHAPES, isMapOutline } from "@/lib/map-outlines";
 
 function edgeGap(dx: number, dy: number, halfW: number, halfH: number): number {
   const length = Math.hypot(dx, dy) || 1;
@@ -300,6 +301,52 @@ function AdasFigure({ diagram }: { diagram: Extract<Diagram, { kind: "adas" }> }
   );
 }
 
+function MapFigure({ diagram }: { diagram: Extract<Diagram, { kind: "map" }> }) {
+  const outline = isMapOutline(diagram.outline) ? MAP_OUTLINE_SHAPES[diagram.outline] : null;
+  const width = 280;
+  const height = 200;
+  const places = new Map(diagram.places.map((place) => [place.id, place]));
+  const highlightedPlaces = new Set(diagram.highlight_places);
+  const highlightedRoutes = new Set(diagram.highlight_routes);
+  return (
+    <svg className="il-diagram-svg il-diagram-map" viewBox={`0 0 ${width} ${height}`} aria-hidden="true">
+      <rect className="il-map-sea" x="0" y="0" width={width} height={height} />
+      {outline?.land.map((path) => (
+        <path key={path} className="il-map-land" d={path} transform="scale(2.8 2)" />
+      ))}
+      {diagram.routes.map((route) => {
+        const points = route.place_ids
+          .map((id) => places.get(id))
+          .filter((place): place is NonNullable<typeof place> => Boolean(place))
+          .map((place) => `${(place.x / 100) * width},${(place.y / 100) * height}`)
+          .join(" ");
+        const on = highlightedRoutes.has(route.id);
+        return (
+          <polyline
+            key={route.id}
+            className={on ? "il-map-route is-hot" : "il-map-route"}
+            points={points}
+          />
+        );
+      })}
+      {diagram.places.map((place) => {
+        const x = (place.x / 100) * width;
+        const y = (place.y / 100) * height;
+        const on = highlightedPlaces.has(place.id);
+        return (
+          <g key={place.id}>
+            <circle className={on ? "il-map-place is-hot" : "il-map-place"} cx={x} cy={y} r={on ? 6 : 4} />
+            {on ? <circle className="il-map-place-ring" cx={x} cy={y} r="9" /> : null}
+            <text x={x} y={y - 10} textAnchor="middle">
+              {place.label}
+            </text>
+          </g>
+        );
+      })}
+    </svg>
+  );
+}
+
 function Figure({ diagram }: { diagram: Diagram }) {
   if (diagram.kind === "boxes") return <BoxesFigure diagram={diagram} />;
   if (diagram.kind === "compare") return <CompareFigure diagram={diagram} />;
@@ -307,6 +354,7 @@ function Figure({ diagram }: { diagram: Diagram }) {
   if (diagram.kind === "bars") return <BarsFigure diagram={diagram} />;
   if (diagram.kind === "ppc") return <PpcFigure diagram={diagram} />;
   if (diagram.kind === "market") return <MarketFigure diagram={diagram} />;
+  if (diagram.kind === "map") return <MapFigure diagram={diagram} />;
   return <AdasFigure diagram={diagram} />;
 }
 

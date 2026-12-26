@@ -460,6 +460,26 @@ def put_course_steering(course_id: uuid.UUID, body: SteeringIn, db: Session = De
     return course_out(db, goal)
 
 
+class MapsIn(BaseModel):
+    maps: list
+
+
+@router.put("/kc/courses/{course_id}/maps")
+def put_course_maps(course_id: uuid.UUID, body: MapsIn, db: Session = Depends(get_db)) -> dict:
+    from app.course_maps import check_course_maps, map_catalog_problems
+
+    goal = _course_or_404(db, course_id)
+    if goal.lesson_format != "items":
+        raise HTTPException(status_code=422, detail="A blocks course does not store maps.")
+    problems = map_catalog_problems(body.maps)
+    if problems:
+        raise HTTPException(status_code=422, detail=problems[0])
+    goal.maps = check_course_maps(body.maps)
+    goal.ready = False
+    db.flush()
+    return course_out(db, goal)
+
+
 @router.put("/kc/courses/{course_id}/outcomes")
 def put_course_outcomes(course_id: uuid.UUID, body: OutcomesIn, db: Session = Depends(get_db)) -> dict:
     from app.item_spec import clean_outcomes
@@ -486,7 +506,9 @@ def put_learning_spec(node_id: uuid.UUID, body: LearningSpecIn, db: Session = De
     goal, _ordered = course_of_node(db, node)
     if goal.lesson_format != "items":
         raise HTTPException(status_code=422, detail="This lesson does not use learning goals.")
-    spec = store_spec(body.learning_spec, audience=goal.audience)
+    from app.course_maps import known_map_ids
+
+    spec = store_spec(body.learning_spec, audience=goal.audience, known_map_ids=known_map_ids(getattr(goal, "maps", None)))
     node.learning_spec = spec
     from app.item_creator import mark_goals_hand_edited
 

@@ -228,7 +228,10 @@ def _adas(diagram: dict) -> dict | None:
 
 
 def check_lesson_diagram(diagram: object) -> dict | None:
-    """Return a cleaned named spec, or None when the figure must be dropped."""
+    """Return a cleaned named spec, or None when the figure must be dropped.
+
+    A tutor map request is not a named spec. Maps stay off this path.
+    """
     if diagram is None:
         return None
     if not isinstance(diagram, dict):
@@ -284,6 +287,15 @@ def diagram_texts(diagram: dict) -> list[str]:
         return texts
     if kind in {"market", "adas"}:
         return [str(diagram.get("x_label") or ""), str(diagram.get("y_label") or "")]
+    if kind == "map":
+        texts = [str(diagram.get("title") or ""), str(diagram.get("caption") or "")]
+        for place in diagram.get("places") or []:
+            if isinstance(place, dict):
+                texts.append(str(place.get("label") or ""))
+        for route in diagram.get("routes") or []:
+            if isinstance(route, dict):
+                texts.append(str(route.get("label") or ""))
+        return texts
     return []
 
 
@@ -319,8 +331,13 @@ def kept_lesson_diagram(
     open_check_id: object = None,
     attaching_check: bool = False,
     answer: str = "",
+    frozen_maps: object = None,
 ) -> dict | None:
     checked = check_lesson_diagram(diagram)
+    if checked is None and isinstance(diagram, dict) and diagram.get("kind") == "map":
+        from app.course_maps import resolve_tutor_map
+
+        checked = resolve_tutor_map(diagram, frozen_maps)
     if checked is None:
         return None
     if quiz_blocks_diagram(
@@ -337,4 +354,9 @@ def kept_lesson_diagram(
 
 def stored_lesson_diagram(raw: object) -> dict | None:
     """Re-check a stored spec on read. A later checker change can hide an old figure."""
-    return check_lesson_diagram(raw)
+    checked = check_lesson_diagram(raw)
+    if checked is not None:
+        return checked
+    from app.course_maps import check_stored_map
+
+    return check_stored_map(raw)

@@ -129,6 +129,31 @@ export function KcGoalsEditor({ course, component }: { course: KcCourse; compone
           onChange={(event) => setSpec({ ...spec, hooks: event.target.value.split("\n") })}
         />
       </label>
+      {(course.maps ?? []).length ? (
+        <fieldset>
+          <legend>Stored maps for this lesson</legend>
+          {(course.maps ?? []).map((raw) => {
+            const item = raw as { id?: string; title?: string };
+            const id = String(item.id || "");
+            const checked = (spec.map_ids ?? []).includes(id);
+            return (
+              <label key={id}>
+                <input
+                  type="checkbox"
+                  checked={checked}
+                  onChange={() =>
+                    setSpec({
+                      ...spec,
+                      map_ids: checked ? (spec.map_ids ?? []).filter((mapId) => mapId !== id) : [...(spec.map_ids ?? []), id],
+                    })
+                  }
+                />
+                {item.title || id}
+              </label>
+            );
+          })}
+        </fieldset>
+      ) : null}
       <label>
         Finish depth
         <select
