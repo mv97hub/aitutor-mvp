@@ -413,11 +413,19 @@ def test_blank_reply_safety_replay_and_dropped_checks() -> None:
         del replay_turn
 
         bad = _check("g1", "recall", "What is the bell after the pairing?", "The conditioned stimulus")
-        bad["answer_text"] = "The unconditioned stimulus"
+        bad["options"] = ["The conditioned stimulus", "Something else entirely"]
         _turn(session_id, "I will try another question now please.", "hold-4", check_id=first["items"]["open_check"]["id"], choice_index=first["items"]["open_check"]["options"].index("The conditioned stimulus"))
-        dropped = _decide(session_id, "hold-4", "The conditioned stimulus is the right idea.", {"reply": "The conditioned stimulus is the right idea.", "quick_check": bad})
+        dropped = _decide(session_id, "hold-4", "Choose the option that names the bell.", {"reply": "Choose the option that names the bell.", "quick_check": bad})
         assert "open_check" not in dropped["items"] or dropped["items"].get("open_check", {}).get("id") != "chk_2"
-        assert "The conditioned stimulus" in dropped["reply"]
+        assert "Choose the option" not in dropped["reply"]
+        assert dropped["reply"].startswith("I could not open that check. You can ask me to quiz you again.")
+        variables = client.get("/kc/tutor/variables", params={"session_id": session_id})
+        assert variables.status_code == 200, variables.text
+        rows = {row["name"]: row["value"] for row in variables.json()["variables"]}
+        assert rows["dropped_checks"] == "1"
+        assert rows["last_dropped_check_reason"] == "option_count"
+        assert rows["last_dropped_check_question"] == "What is the bell after the pairing?"
+        assert rows["last_dropped_check_recovered"] == "no"
     finally:
         _wipe_zz()
 
@@ -1871,4 +1879,108 @@ def test_curiosity_prompts_use_saved_hooks_key_items_misconceptions_and_clean_ou
         assert "about use" not in q.casefold()
         assert not q.endswith(",?")
         assert not q.casefold().endswith(" and?")
+
+
+def test_dropped_check_does_not_ask_to_choose_and_debug_keeps_the_reason() -> None:
+    _wipe_zz()
+    storm = _storm()
+    _clear_progress(storm.id)
+    course_id, node_id = _ready("zz-item-drop-reply")
+    try:
+        session_id = _open(course_id, node_id)["id"]
+        _speak(session_id)
+        first_question = "After training, what is the bell?"
+        _turn(session_id, "Quiz me with 1 question", "drop-1", intent="check", item_id="g1")
+        first = _decide(
+            session_id,
+            "drop-1",
+            "Here is a quick check.",
+            {"reply": "Here is a quick check.", "quick_check": _check("g1", "recall", first_question, "The conditioned stimulus")},
+        )
+        check = first["items"]["open_check"]
+        picked = check["options"].index("The conditioned stimulus")
+        _turn(session_id, "The conditioned stimulus", "drop-2", check_id=check["id"], choice_index=picked, sureness="pretty_sure")
+        _decide(session_id, "drop-2", "That check is marked.", {"reply": "That check is marked.", "seen": {}})
+
+        _turn(session_id, "Test me with a Basic challenge on naming the bell.", "drop-3", intent="check", item_id="g1", depth="basic")
+        preview = client.post(
+            f"/kc/tutor/sessions/{session_id}/quick-check/preview",
+            json={
+                "reply": "Choose the option that best explains the bell.",
+                "quick_check": _check("g1", "recall", first_question, "The conditioned stimulus"),
+            },
+        )
+        assert preview.status_code == 200, preview.text
+        assert preview.json()["kept"] is False
+        assert preview.json()["reason"] == "question_copied_earlier_line"
+        dropped = _decide(
+            session_id,
+            "drop-3",
+            "Choose the option that best explains the bell.",
+            {
+                "reply": "Choose the option that best explains the bell.",
+                "quick_check": _check("g1", "recall", first_question, "The conditioned stimulus"),
+            },
+        )
+        assert "open_check" not in dropped["items"]
+        assert "Choose the option" not in dropped["reply"]
+        assert dropped["reply"] == "I could not open that check. You can ask me to quiz you again."
+        rows = {row["name"]: row["value"] for row in client.get("/kc/tutor/variables", params={"session_id": session_id}).json()["variables"]}
+        assert rows["last_dropped_check_reason"] == "question_copied_earlier_line"
+        assert rows["last_dropped_check_question"] == first_question
+        assert rows["last_dropped_check_recovered"] == "no"
+
+        _turn(session_id, "Quiz me with 1 question", "drop-4", intent="check", item_id="g1")
+        recovered = client.post(
+            f"/kc/tutor/sessions/{session_id}/decision",
+            json={
+                "reply": "Here is a fresh check.",
+                "decision": "stay",
+                "turn_id": "drop-4",
+                "item_decision": {
+                    "reply": "Here is a fresh check.",
+                    "quick_check": _check("g1", "recall", "What is the conditioned stimulus in this lesson?", "The conditioned stimulus"),
+                },
+                "prior_dropped_check_reason": "question_copied_earlier_line",
+                "prior_dropped_check_question": first_question,
+            },
+        )
+        assert recovered.status_code == 200, recovered.text
+        body = recovered.json()
+        assert body["items"]["open_check"]["question"] == "What is the conditioned stimulus in this lesson?"
+        rows = {row["name"]: row["value"] for row in client.get("/kc/tutor/variables", params={"session_id": session_id}).json()["variables"]}
+        assert rows["last_dropped_check_recovered"] == "yes"
+        assert rows["last_dropped_check_question"] == first_question
+    finally:
+        _wipe_zz()
+
+
+def test_giveaway_reply_is_rewritten_and_the_card_still_opens() -> None:
+    _wipe_zz()
+    storm = _storm()
+    _clear_progress(storm.id)
+    course_id, node_id = _ready("zz-item-salvage-check")
+    try:
+        session_id = _open(course_id, node_id)["id"]
+        _speak(session_id)
+        _turn(session_id, "Quiz me with 1 question", "salvage-1", intent="check", item_id="g1")
+        decided = _decide(
+            session_id,
+            "salvage-1",
+            "The conditioned stimulus is the right idea. Choose the option that fits.",
+            {
+                "reply": "The conditioned stimulus is the right idea. Choose the option that fits.",
+                "quick_check": _check("g1", "recall", "After training, what is the bell?", "The conditioned stimulus"),
+            },
+        )
+        assert decided["items"]["open_check"]["question"] == "After training, what is the bell?"
+        assert "The conditioned stimulus" not in decided["reply"]
+        assert decided["reply"] == "Choose the option that fits best."
+        rows = {row["name"]: row["value"] for row in client.get("/kc/tutor/variables", params={"session_id": session_id}).json()["variables"]}
+        assert rows["last_dropped_check_reason"] == "reply_gave_away_answer"
+        assert rows["last_dropped_check_recovered"] == "yes"
+        assert rows["dropped_checks"] in {"0", "None", ""}
+    finally:
+        _wipe_zz()
+
 
