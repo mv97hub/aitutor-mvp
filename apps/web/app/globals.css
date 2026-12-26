@@ -9677,6 +9677,7 @@ textarea.lib-comment-box:disabled,
 }
 
 .il-lesson, .il-panel, .il-check, .il-complete { display: grid; gap: 0.6rem; align-content: start; }
+.il-lesson-scroll { display: contents; }
 .ds-stage > .il-lesson,
 .learn-mobile-chat > .il-lesson {
   flex: 1 1 0%;
@@ -9685,6 +9686,36 @@ textarea.lib-comment-box:disabled,
   overflow-y: auto;
   -webkit-overflow-scrolling: touch;
   overscroll-behavior: contain;
+}
+.learn-mobile-chat > .il-lesson {
+  display: flex;
+  flex-direction: column;
+  gap: 0;
+  overflow: hidden;
+}
+.learn-mobile-chat .il-lesson-scroll {
+  display: grid;
+  gap: 0.6rem;
+  align-content: start;
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-x: hidden;
+  overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
+  overscroll-behavior: contain;
+  padding: 12px 12px 8px;
+}
+.learn-mobile-chat .il-composer {
+  flex: none;
+  padding: 8px 12px calc(10px + env(safe-area-inset-bottom));
+  background: #fff;
+}
+.learn-mobile-chat .il-always {
+  gap: 0.3rem;
+}
+.learn-mobile-chat .il-always button {
+  padding: 0.35rem 0.58rem;
+  font-size: 0.86rem;
 }
 .il-thread { display: grid; gap: 0.5rem; }
 .il-tutor, .il-child, .il-goal-line { margin: 0; padding: 0.6rem 0.8rem; border-radius: 0.6rem; background: var(--paper-2); }

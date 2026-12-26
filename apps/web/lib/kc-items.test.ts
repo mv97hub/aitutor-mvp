@@ -243,7 +243,7 @@ test("the child screen shows topic goals and composer suggestions", () => {
   assert.doesNotMatch(lesson, /What next\? Pick one, or just type\./);
   assert.match(lesson, /<ComposerPills/);
   assert.match(lesson, /<QuickCheckCard/);
-  assert.match(lesson, /node\.scrollTop = node\.scrollHeight/);
+  assert.match(lesson, /target\.scrollTop = target\.scrollHeight/);
   assert.match(lesson, /ref=\{lessonRef\}/);
   assert.match(lesson, /goals=\{items\.goals\}/);
   assert.match(lesson, /What's your question\?/);
@@ -484,12 +484,16 @@ test("goals lesson scrolls inside the clipped lesson shell", () => {
   assert.match(rule, /min-height:\s*0/);
   assert.match(rule, /overflow-y:\s*auto/);
   assert.match(rule, /-webkit-overflow-scrolling:\s*touch/);
+  assert.match(css, /\.learn-mobile-chat > \.il-lesson \{[\s\S]*overflow:\s*hidden;/);
+  assert.match(css, /\.learn-mobile-chat \.il-lesson-scroll \{[\s\S]*overflow-y:\s*auto;/);
+  assert.match(css, /\.learn-mobile-chat \.il-composer \{[\s\S]*flex:\s*none;/);
   const tutor = readFileSync(join(webRoot, "components/KcTutor.tsx"), "utf8");
   const mobile = readFileSync(join(webRoot, "components/learn/LearnMobileTutor.tsx"), "utf8");
   const lesson = readFileSync(join(webRoot, "components/learn/items/ItemLesson.tsx"), "utf8");
   assert.match(tutor, /<ItemLesson/);
   assert.match(mobile, /<ItemLesson/);
-  assert.match(lesson, /node\.scrollTop = node\.scrollHeight/);
+  assert.match(lesson, /il-lesson-scroll/);
+  assert.match(lesson, /target\.scrollTop = target\.scrollHeight/);
 });
 
 test("depth pills carry plain subtitles, course length is labeled, 18+ is available, and speak forwards item_walk user_message", () => {

@@ -413,11 +413,15 @@ export function ItemLesson({
   useLayoutEffect(() => {
     const node = lessonRef.current;
     if (!node) return;
-    node.scrollTop = node.scrollHeight;
+    const scroller = node.querySelector<HTMLElement>(":scope > .il-lesson-scroll");
+    const target =
+      scroller && getComputedStyle(scroller).display !== "contents" ? scroller : node;
+    target.scrollTop = target.scrollHeight;
   }, [lastMessageId, live.messages.length, waiting, pendingText, items?.open_check?.id, items?.notes?.length]);
 
   return (
     <div className="il-lesson" ref={lessonRef}>
+      <div className="il-lesson-scroll">
       {speech.audioToast ? (
         <p className="banner" role="status">
           {speech.audioToast}
@@ -509,6 +513,7 @@ export function ItemLesson({
           {error}
         </p>
       ) : null}
+      </div>
       {live.status !== "completed" && !live.needs_speech ? (
         <form className="il-composer" onSubmit={submit}>
           <label>
