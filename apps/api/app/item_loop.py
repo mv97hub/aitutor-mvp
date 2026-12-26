@@ -173,6 +173,9 @@ def new_item_state(spec: dict, overrides: dict | None = None) -> dict:
         "disputed_check_id": None,
         "buttons": [],
         "dropped_checks": 0,
+        "last_dropped_check_reason": "",
+        "last_dropped_check_question": "",
+        "last_dropped_check_recovered": "",
         "last_move": "",
         "last_item_ids": [],
         "explain_streak": 0,
@@ -1219,37 +1222,52 @@ def validate_buttons(raw: object, state: dict, spec: dict, reading_level: str) -
     return kept
 
 
-def validate_quick_check(raw: object, reply: str, state: dict, spec: dict, earlier_texts: list[str]) -> dict | None:
+CHECK_COULD_NOT_OPEN = "I could not open that check. You can ask me to quiz you again."
+SAFE_CHECK_REPLY = "Choose the option that fits best."
+_ASKS_TO_CHOOSE = re.compile(
+    r"\b(?:choose|pick|select)\b.{0,48}\b(?:option|answer|choice)s?\b|\bwhich (?:option|answer|choice)\b|\bchoose one\b",
+    re.I,
+)
+
+
+def reply_asks_to_choose(reply: str) -> bool:
+    return bool(_ASKS_TO_CHOOSE.search(str(reply or "")))
+
+
+def inspect_quick_check(raw: object, reply: str, state: dict, spec: dict, earlier_texts: list[str]) -> tuple[dict | None, str]:
+    """Return a kept check, or None plus the reason a present check was refused."""
     if not isinstance(raw, dict) or not raw.get("present"):
-        return None
+        return None, ""
     if state.get("open_check_id"):
-        return None
+        return None, "check_already_open"
     question = str(raw.get("question") or "").strip()
     options = [str(option).strip() for option in (raw.get("options") or []) if str(option).strip()]
-    if not (8 <= len(question) <= 240) or len(options) not in {3, 4}:
-        return None
+    if not (8 <= len(question) <= 240):
+        return None, "question_length"
+    if len(options) not in {3, 4}:
+        return None, "option_count"
     if any(len(option) > 120 for option in options):
-        return None
+        return None, "option_length"
     if len({_norm(option) for option in options}) != len(options):
-        return None
+        return None, "duplicate_options"
     if any("all of the above" in _norm(option) or "none of the above" in _norm(option) for option in options):
-        return None
+        return None, "all_or_none_option"
     if any(_norm(question) == _norm(text) for text in earlier_texts):
-        return None
+        return None, "question_copied_earlier_line"
     try:
         correct_index = int(raw.get("correct_index"))
     except (TypeError, ValueError):
-        return None
+        return None, "correct_index"
     if not 0 <= correct_index < len(options):
-        return None
+        return None, "correct_index"
     if _norm(raw.get("answer_text")) != _norm(options[correct_index]):
-        return None
+        return None, "answer_text_mismatch"
     if _contains(reply, options[correct_index]):
-        return None
+        return None, "reply_gave_away_answer"
     goal_ids = {str(item.get("id") or "") for item in _outcomes(spec) if item.get("id")}
     item_ids = [str(item) for item in (raw.get("item_ids") or []) if str(item) in goal_ids]
     if not item_ids:
-        return None
+        return None, "unknown_outcome"
     purpose = str(raw.get("purpose") or "recall")
     if purpose not in {"recall", "best_explanation", "new_case"}:
         purpose = "recall"
@@ -1266,6 +1284,105 @@ def validate_quick_check(raw: object, reply: str, state: dict, spec: dict, earli
         "answer_text": options[correct_index],
         "why": str(raw.get("why") or ""),
         "correct_index": correct_index,
+    }, ""
+
+
+def validate_quick_check(raw: object, reply: str, state: dict, spec: dict, earlier_texts: list[str]) -> dict | None:
+    kept, _reason = inspect_quick_check(raw, reply, state, spec, earlier_texts)
+    return kept
+
+
+def _answered_depth_blocks(state: dict, valid: dict) -> str:
+    if int(state.get("quiz_left") or 0) > 0:
+        return ""
+    goal_id = str((valid.get("item_ids") or [""])[0])
+    answered = _answered_checks_for(state, goal_id)
+    last_depth = str((answered[-1].get("depth") if answered else "") or "basic")
+    if answered and answered[-1].get("correct") is True and str(valid.get("depth") or "basic") == last_depth:
+        return "same_layer_after_correct"
+    if len(answered) >= 2 and str(valid.get("depth") or "basic") == last_depth:
+        return "same_layer_after_two_checks"
+    return ""
+
+
+def consider_quick_check(
+    raw: object,
+    reply: str,
+    state: dict,
+    spec: dict,
+    earlier_texts: list[str],
+) -> tuple[dict | None, str, str, str]:
+    """Keep, salvage, or drop a present check. Returns kept, reason, question, reply."""
+    question = str(raw.get("question") or "").strip() if isinstance(raw, dict) else ""
+    kept, reason = inspect_quick_check(raw, reply, state, spec, earlier_texts)
+    spoken = reply
+    salvage_reason = ""
+    if kept is None and reason in {"answer_text_mismatch", "reply_gave_away_answer"} and isinstance(raw, dict):
+        salvage_reason = reason
+        repaired = dict(raw)
+        try:
+            options = [str(option).strip() for option in (repaired.get("options") or []) if str(option).strip()]
+            correct_index = int(repaired.get("correct_index"))
+        except (TypeError, ValueError):
+            options = []
+            correct_index = -1
+        if reason == "answer_text_mismatch" and 0 <= correct_index < len(options):
+            repaired["answer_text"] = options[correct_index]
+        trial_reply = spoken
+        kept_try, reason_try = inspect_quick_check(repaired, trial_reply, state, spec, earlier_texts)
+        if kept_try is None and reason_try == "reply_gave_away_answer":
+            trial_reply = SAFE_CHECK_REPLY
+            kept_try, reason_try = inspect_quick_check(repaired, trial_reply, state, spec, earlier_texts)
+        if kept_try is not None:
+            kept, reason, spoken = kept_try, salvage_reason, trial_reply
+        elif reason_try:
+            reason = reason_try
+    intent_now = str(state.get("last_intent") or "")
+    if kept is not None and intent_now in {"deeper", "move_on", "again", "stuck"}:
+        kept, reason = None, f"intent_{intent_now}"
+    if kept is not None:
+        blocked = _answered_depth_blocks(state, kept)
+        if blocked:
+            kept, reason = None, blocked
+    return kept, reason, question, spoken
+
+
+def earlier_check_texts(messages: list, checks: dict) -> list[str]:
+    earlier = [str(getattr(message, "content", "") or "") for message in messages if getattr(message, "role", "") == "assistant"]
+    earlier.extend(str(check.get("question") or "") for check in checks.values() if isinstance(check, dict))
+    return earlier
+
+
+def remember_dropped_check(state: dict, reason: str, question: str, *, recovered: bool) -> None:
+    state["last_dropped_check_reason"] = str(reason or "")
+    state["last_dropped_check_question"] = str(question or "")
+    state["last_dropped_check_recovered"] = "yes" if recovered else "no"
+
+
+def learner_reply_after_drop(reply: str, state: dict) -> str:
+    intent_now = str(state.get("last_intent") or "")
+    if reply_asks_to_choose(reply) or intent_now == "check" or int(state.get("quiz_left") or 0) > 0:
+        return CHECK_COULD_NOT_OPEN
+    return reply
+
+
+def preview_quick_check(db: Session, session: KcSession, reply: str, raw: object) -> dict:
+    if session.recipe != "item_walk":
+        raise HTTPException(status_code=422, detail="This session is not a goals lesson.")
+    state = _state(session)
+    node = db.get(KcNode, session.kc_id)
+    spec = session_spec(session, node, persist=False, state=state)
+    messages = _messages(db, session)
+    checks = state.get("checks") if isinstance(state.get("checks"), dict) else {}
+    present = isinstance(raw, dict) and bool(raw.get("present"))
+    kept, reason, question, spoken = consider_quick_check(raw, reply, state, spec, earlier_check_texts(messages, checks))
+    return {
+        "present": present,
+        "kept": kept is not None,
+        "reason": reason,
+        "question": question,
+        "reply": spoken if kept is not None else learner_reply_after_drop(reply, state) if present else reply,
+        "salvaged": bool(kept is not None and spoken != reply),
     }
 
 
@@ -1793,23 +1910,23 @@ def apply_item_decision(db: Session, session: KcSession, body: dict) -> dict:
         if 0 <= key < len(options):
             attached_answer = str(options[key])
     else:
-        earlier = [message.content for message in messages if message.role == "assistant"]
-        earlier.extend(str(check.get("question") or "") for check in checks.values() if isinstance(check, dict))
-        valid = validate_quick_check(decision.get("quick_check"), reply, state, spec, earlier)
-        intent_now = str(state.get("last_intent") or "")
-        if valid is not None and intent_now in {"deeper", "move_on", "again", "stuck"}:
-            valid = None
-        if valid is not None and int(state.get("quiz_left") or 0) <= 0:
-            goal_id = str((valid.get("item_ids") or [""])[0])
-            answered = _answered_checks_for(state, goal_id)
-            last_depth = str((answered[-1].get("depth") if answered else "") or "basic")
-            if answered and answered[-1].get("correct") is True and str(valid.get("depth") or "basic") == last_depth:
-                valid = None
-            elif len(answered) >= 2 and str(valid.get("depth") or "basic") == last_depth:
-                valid = None
-        if isinstance(decision.get("quick_check"), dict) and decision["quick_check"].get("present") and valid is None:
+        earlier = earlier_check_texts(messages, checks)
+        raw_check = decision.get("quick_check")
+        valid, drop_reason, rejected_question, salvaged_reply = consider_quick_check(raw_check, reply, state, spec, earlier)
+        present = isinstance(raw_check, dict) and bool(raw_check.get("present"))
+        prior_reason = str(body.get("prior_dropped_check_reason") or "").strip()
+        prior_question = str(body.get("prior_dropped_check_question") or "").strip()
+        if present and valid is None:
             state["dropped_checks"] = int(state.get("dropped_checks") or 0) + 1
+            remember_dropped_check(state, drop_reason or prior_reason, rejected_question or prior_question, recovered=False)
+            reply = learner_reply_after_drop(reply, state)
         elif valid is not None:
+            if salvaged_reply != reply:
+                reply = salvaged_reply
+            if drop_reason:
+                remember_dropped_check(state, drop_reason, rejected_question, recovered=True)
+            elif prior_reason:
+                remember_dropped_check(state, prior_reason, prior_question or rejected_question, recovered=True)
             number = len(checks) + 1
             check_id = f"chk_{number}"
             order = list(range(len(valid["options"])))
@@ -2107,6 +2224,9 @@ def item_variables(db: Session, session: KcSession) -> list[dict[str, str]]:
         _row("claims_rejected", state.get("claims_rejected"), "L2 · This turn"),
         _row("lenient_suspect", state.get("lenient_suspect"), "L2 · This turn"),
         _row("dropped_checks", state.get("dropped_checks"), "L2 · This turn"),
+        _row("last_dropped_check_reason", state.get("last_dropped_check_reason"), "L2 · This turn"),
+        _row("last_dropped_check_question", state.get("last_dropped_check_question"), "L2 · This turn"),
+        _row("last_dropped_check_recovered", state.get("last_dropped_check_recovered"), "L2 · This turn"),
         _row("voided_checks", state.get("voided_checks"), "L2 · This turn"),
         _row("disputes", state.get("disputes"), "L2 · This turn"),
     ]

@@ -345,6 +345,64 @@ export async function POST(req: Request) {
     decision = blankDecision();
   }
 
+  let priorDrop: { reason: string; question: string } | null = null;
+  const attached = itemDecision?.quick_check;
+  const presentCheck = Boolean(attached && typeof attached === "object" && (attached as { present?: unknown }).present);
+  if (goalsTurn && itemDecision && presentCheck && decision && !replyUnreadable(decision.reply)) {
+    try {
+      const preview = await api<{ kept?: boolean; reason?: string; question?: string }>(
+        `/kc/tutor/sessions/${sessionId}/quick-check/preview`,
+        {
+          method: "POST",
+          body: JSON.stringify({ reply: decision.reply, quick_check: attached }),
+        },
+      );
+      if (preview.kept === false) {
+        priorDrop = {
+          reason: typeof preview.reason === "string" ? preview.reason : "",
+          question: typeof preview.question === "string" ? preview.question : "",
+        };
+        const retryNote = [
+          "The previous quick_check was refused, so no card opened.",
+          priorDrop.reason ? `Refusal reason: ${priorDrop.reason}.` : "",
+          priorDrop.question ? `Rejected question: ${priorDrop.question}` : "",
+          "Write a new unique question that is not a copy of any earlier tutor line or earlier check.",
+          "Attach a valid quick_check with 3 or 4 distinct options, each at most 120 characters, a matching answer_text, and a real outcome id.",
+          "Do not put the correct option in the reply. Ask the learner to choose from the card.",
+        ]
+          .filter(Boolean)
+          .join(" ");
+        const retry = await generateText({
+          model: wrapLanguageModel({ model: languageModel(modelName), middleware: captureRequest }),
+          instructions: `${bundle.system_prompt}\n\n${retryNote}`,
+          prompt: childLine,
+          temperature: bundle.temperature,
+          output: Output.object({ schema: jsonSchema(bundle.response_schema) }),
+        });
+        const retryUsage = readModelUsage(retry.usage);
+        usage = {
+          input_tokens: (usage.input_tokens ?? 0) + (retryUsage.input_tokens ?? 0),
+          cached_tokens: (usage.cached_tokens ?? 0) + (retryUsage.cached_tokens ?? 0),
+          output_tokens: (usage.output_tokens ?? 0) + (retryUsage.output_tokens ?? 0),
+        };
+        const raw = retry.output && typeof retry.output === "object" ? retry.output : retry.text ? JSON.parse(retry.text) : null;
+        const recovered = raw && typeof raw === "object" && !Array.isArray(raw) ? (raw as Record<string, unknown>) : null;
+        const recoveredReply = typeof recovered?.reply === "string" ? recovered.reply : "";
+        if (recovered && !replyUnreadable(recoveredReply)) {
+          itemDecision = recovered;
+          goalsUnreadable = false;
+          decision = {
+            ...blankDecision(),
+            reply: recoveredReply,
+            safety_flag: typeof recovered.safety_flag === "string" ? recovered.safety_flag : "none",
+          };
+        }
+      }
+    } catch {
+      // Keep the first tutor object. FastAPI still drops a bad check and rewrites the reply.
+    }
+  }
+
   let session: KcTutorSession & { replayed?: boolean; loop_result?: Record<string, unknown> | null; loop_decision?: string };
   try {
     session = await api<KcTutorSession & { loop_result?: Record<string, unknown> | null; loop_decision?: string }>(
@@ -359,6 +417,12 @@ export async function POST(req: Request) {
                 safety_flag: decision.safety_flag,
                 reply_unreadable: goalsUnreadable || replyUnreadable(decision.reply),
                 item_decision: itemDecision,
+                ...(priorDrop
+                  ? {
+                      prior_dropped_check_reason: priorDrop.reason,
+                      prior_dropped_check_question: priorDrop.question,
+                    }
+                  : {}),
                 ...(turnId ? { turn_id: turnId } : {}),
               }
             : turnId

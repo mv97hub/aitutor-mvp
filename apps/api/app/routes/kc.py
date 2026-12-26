@@ -353,6 +353,8 @@ class DecisionIn(BaseModel):
     reply_unreadable: bool = False
     turn_id: str | None = None
     item_decision: dict | None = None
+    prior_dropped_check_reason: str | None = None
+    prior_dropped_check_question: str | None = None
 
 
 class SpeechIn(BaseModel):
@@ -1149,6 +1151,18 @@ def post_tutor_turn_release(session_id: uuid.UUID, body: TurnReleaseIn, db: Sess
     from app.turn_receipt import release_answer_claim
 
     return release_answer_claim(db, _session_or_404(db, session_id), body.turn_id)
+
+
+class QuickCheckPreviewIn(BaseModel):
+    reply: str = ""
+    quick_check: dict | None = None
+
+
+@router.post("/kc/tutor/sessions/{session_id}/quick-check/preview")
+def post_quick_check_preview(session_id: uuid.UUID, body: QuickCheckPreviewIn, db: Session = Depends(get_db)) -> dict:
+    from app.item_loop import preview_quick_check
+
+    return preview_quick_check(db, _session_or_404(db, session_id), body.reply, body.quick_check)
 
 
 @router.post("/kc/tutor/sessions/{session_id}/decision")
