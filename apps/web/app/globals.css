@@ -9711,7 +9711,20 @@ textarea.lib-comment-box:disabled,
 .il-options button.is-picked { border-color: #0f6e6b; background: #e7f3f2; }
 .il-learn-phone-goals { display: none; }
 @media (max-width: 860px) {
-  .il-learn-phone-goals { display: grid; gap: 0.5rem; padding: 0.6rem 0.8rem 0; }
+  .il-learn-phone-goals { display: flex; padding: 0.45rem 0.8rem 0; }
+  .il-learn-phone-goals button {
+    width: 100%;
+    min-height: 40px;
+    padding: 0.4rem 0.85rem;
+    border: 1px solid #d7cbb8;
+    border-radius: 999px;
+    background: #fff;
+    color: #142034;
+    font-weight: 650;
+    cursor: pointer;
+  }
+  .il-learn-phone-goals button:hover,
+  .il-learn-phone-goals button:focus-visible { background: var(--paper); border-color: #0f6e6b; }
 }
 .il-panel { padding: 0.8rem; background: var(--paper-2); }
 .il-panel li { display: grid; gap: 0.2rem; margin: 0.4rem 0; }
@@ -10001,7 +10014,6 @@ textarea.lib-comment-box:disabled,
 .il-finish-bar { display: grid; gap: 0.5rem; }
 .il-finish-bar p { margin: 0; }
 .il-finish-bar button, .il-skip-check { justify-self: start; }
-.il-learn-phone-goals .il-strip { max-height: 4.6rem; overflow: auto; }
 .il-chip, .il-replies button, .il-always button, .il-finish-bar button, .il-chip-btn {
   max-width: 100%;
   white-space: normal;
@@ -10016,7 +10028,6 @@ textarea.lib-comment-box:disabled,
     min-width: 0;
     max-width: 100%;
   }
-  .ds-shell.kc-screen.learn-course .il-learn-phone-goals .il-chip,
   .ds-shell.kc-screen.learn-course .il-replies button {
     overflow-wrap: anywhere;
   }

@@ -178,9 +178,10 @@ test("learner lesson settings, phone goals, and the course creator stay usable",
   assert.match(saveFn, /if \(learnMode && studentId && courseId\)/);
   assert.match(saveFn, /learnStagePath/);
   assert.equal(saveFn.includes("tutorPath") && saveFn.indexOf("learnMode") < saveFn.indexOf("tutorPath"), true);
-  assert.match(tutor, /<GoalsStrip items=\{session\.items\} \/>/);
+  assert.doesNotMatch(tutor, /GoalsStrip/);
   assert.match(tutor, /Topic Goals and progress/);
   assert.match(css, /\.il-learn-phone-goals \{ display: none; \}/);
+  assert.doesNotMatch(css, /\.il-learn-phone-goals \.il-strip/);
   assert.match(css, /\.ds-shell\.kc-screen\.studio-shell \{[\s\S]*grid-template-rows: auto auto minmax\(0, 1fr\);/);
   assert.match(editor, /This course is ready\./);
   assert.match(editor, /router\.refresh\(\)/);
@@ -329,7 +330,6 @@ test("the child screen shows topic goals and composer suggestions", () => {
   );
   assert.doesNotMatch(panel, /Medium/);
   assert.doesNotMatch(panel, /Advanced/);
-  const strip = readFileSync(join(webRoot, "components/learn/items/GoalsStrip.tsx"), "utf8");
   const mobile = readFileSync(join(webRoot, "components/learn/LearnMobileTutor.tsx"), "utf8");
   const tutor = readFileSync(join(webRoot, "components/KcTutor.tsx"), "utf8");
   assert.match(mobile, /onReachLevel/);
@@ -338,8 +338,7 @@ test("the child screen shows topic goals and composer suggestions", () => {
   assert.doesNotMatch(tutor, /onGoDeeper/);
   assert.doesNotMatch(mobile, /onMoveOn/);
   assert.doesNotMatch(tutor, /onMoveOn/);
-  assert.match(strip, /depthReachedLabel/);
-  assert.match(strip, /Topic Goals/);
+  assert.doesNotMatch(tutor, /GoalsStrip/);
   assert.match(mobile, /learn-mobile-key-success-sheet/);
   assert.match(mobile, /Topic Goals and progress/);
   assert.match(mobile, /Topic Goals/);
