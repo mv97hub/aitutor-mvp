@@ -22,19 +22,15 @@ import {
 import type { KcTutorSession } from "@/lib/kc";
 import {
   answeredCheckCard,
-  canGoDeeper,
   checkLevelLine,
   effectiveActiveGoalId,
   finishDepthLabel,
   isPlaceholderQuestion,
   lessonThread,
-  nextOpenDepthLevel,
   nextStepItems,
   pendingChildEcho,
   reachLevelLine,
   requestedDepthFromLine,
-  shortGoalLabel,
-  shortOutcome,
   type KcItemGoal,
 } from "@/lib/kc-items";
 import { lessonDiagramCaption, readLessonDiagram } from "@/lib/lesson-diagram";
@@ -55,6 +51,8 @@ export function ItemLesson({
   onReachLevelHandled,
   moveOn,
   onMoveOnHandled,
+  finishRequested = false,
+  onFinishHandled,
   learnMode = false,
   voiceSuspended = false,
 }: {
@@ -67,6 +65,8 @@ export function ItemLesson({
   onReachLevelHandled?: () => void;
   moveOn?: KcItemGoal | null;
   onMoveOnHandled?: () => void;
+  finishRequested?: boolean;
+  onFinishHandled?: () => void;
   learnMode?: boolean;
   voiceSuspended?: boolean;
 }) {
@@ -82,6 +82,7 @@ export function ItemLesson({
   const started = useRef("");
   const reachFilled = useRef("");
   const moveOnSent = useRef("");
+  const finishSent = useRef(false);
   const answerRef = useRef<HTMLTextAreaElement>(null);
   const lessonRef = useRef<HTMLDivElement>(null);
   const draftValueRef = useRef("");
@@ -388,6 +389,18 @@ export function ItemLesson({
     void send(`I want to move on to: ${moveOn.text}`, { intent: "move_on", itemId: moveOn.id });
   }, [busy, live.id, live.revision, live.status, moveOn, onMoveOnHandled]);
 
+  useEffect(() => {
+    if (!finishRequested) {
+      finishSent.current = false;
+      return;
+    }
+    if (busy || live.status === "completed" || !live.items?.ready_to_close) return;
+    if (finishSent.current) return;
+    finishSent.current = true;
+    onFinishHandled?.();
+    void finish();
+  }, [busy, finishRequested, live.items?.ready_to_close, live.status, onFinishHandled]);
+
   const pendingText = pendingChildEcho(live.messages, pendingLine);
   const entries = lessonThread(live.messages, items?.notes ?? [], items?.last_check, items?.open_check, pendingText);
   const answeredCheck = items?.open_check ? null : answeredCheckCard(items?.last_check);
@@ -488,57 +501,6 @@ export function ItemLesson({
               ? `You hit the topic goal! Finish now or stretch to ${finishDepthLabel(items.pathway.next_stretch)}.`
               : "You hit the topic goal! You can finish this topic now."}
           </p>
-          <div className="il-finish-actions">
-            <button type="button" className="il-finish il-chip-btn" disabled={busy} onClick={() => void finish()}>
-              Finish topic
-            </button>
-            {nextSteps.length
-              ? nextSteps.map((step) => {
-                  const targetName = shortGoalLabel(items.goals, step.item_id);
-                  return (
-                    <button
-                      key={`${step.kind}-${step.item_id}-${step.depth}`}
-                      type="button"
-                      className="il-go-deeper il-chip-btn"
-                      disabled={busy}
-                      onClick={() =>
-                        void send(step.prompt, {
-                          intent: step.intent,
-                          itemId: step.item_id,
-                          depth: step.depth,
-                        })
-                      }
-                    >
-                      {targetName ? `${step.label} · ${targetName}` : step.label}
-                    </button>
-                  );
-                })
-              : (items.goals ?? [])
-                  .filter((goal) => canGoDeeper(goal, items.finish_depth))
-                  .slice(0, 2)
-                  .map((goal) => {
-                    const next = nextOpenDepthLevel(goal);
-                    const nextLbl = finishDepthLabel(next);
-                    if (!next || !nextLbl) return null;
-                    return (
-                      <button
-                        key={goal.id}
-                        type="button"
-                        className="il-go-deeper il-chip-btn"
-                        disabled={busy}
-                        onClick={() =>
-                          void send(reachLevelLine(nextLbl, goal.text), {
-                            intent: "deeper",
-                            itemId: goal.id,
-                            depth: next,
-                          })
-                        }
-                      >
-                        Stretch to {nextLbl}: {shortOutcome(goal.text)}
-                      </button>
-                    );
-                  })}
-          </div>
         </div>
       ) : null}
       {items?.finished ? <TopicComplete items={items} courseHref={courseHref} /> : null}
@@ -584,7 +546,9 @@ export function ItemLesson({
                   nextSteps={items.open_check ? [] : nextSteps}
                   tutorButtons={items.buttons}
                   quizOpen={Boolean(items.open_check)}
+                  canFinish={Boolean(items.ready_to_close)}
                   onFill={fillComposer}
+                  onFinish={() => void finish()}
                   onNextStep={(step) =>
                     void send(step.prompt, {
                       intent: step.intent,

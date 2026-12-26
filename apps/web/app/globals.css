@@ -9864,6 +9864,13 @@ textarea.lib-comment-box:disabled,
   font-weight: 700;
 }
 .il-goals-tap { margin: 0; color: var(--ink-soft); font-size: 0.74rem; }
+.il-goals-finish { justify-self: start; }
+.il-always button.il-finish,
+.il-goals-finish {
+  border-color: #0f6e6b;
+  background: #e7f3f2;
+  font-weight: 700;
+}
 .il-goal-actions { display: flex; flex-wrap: wrap; gap: 0.3rem; }
 .il-depth-bar {
   display: grid;

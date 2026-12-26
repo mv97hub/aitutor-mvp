@@ -50,6 +50,7 @@ export function LearnMobileTutor({
   const [sheet, setSheet] = useState<MobileSheet>(null);
   const [selectedGoalId, setSelectedGoalId] = useState<string | null>(null);
   const [reachLevel, setReachLevel] = useState<ReachLevelRequest | null>(null);
+  const [finishRequested, setFinishRequested] = useState(false);
   const [guidebookOpen, setGuidebookOpen] = useState(false);
   const [mood] = useState<TutorMood>("ready");
   const [session, setSession] = useState(initialSession);
@@ -202,6 +203,8 @@ export function LearnMobileTutor({
             selectedGoalId={selectedGoalId}
             reachLevel={reachLevel}
             onReachLevelHandled={() => setReachLevel(null)}
+            finishRequested={finishRequested}
+            onFinishHandled={() => setFinishRequested(false)}
             learnMode
           />
         </>
@@ -242,6 +245,14 @@ export function LearnMobileTutor({
                   : (request) => {
                       setSelectedGoalId(request.goal.id);
                       setReachLevel(request);
+                      setSheet(null);
+                    }
+              }
+              onFinish={
+                session.status === "completed" || !session.items?.ready_to_close
+                  ? undefined
+                  : () => {
+                      setFinishRequested(true);
                       setSheet(null);
                     }
               }

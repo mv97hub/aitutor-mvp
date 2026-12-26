@@ -251,9 +251,17 @@ test("the child screen shows topic goals and composer suggestions", () => {
   assert.match(lesson, /event\.key === "Enter" && !event\.shiftKey/);
   assert.match(pills, /I'm curious/);
   assert.match(pills, /Quiz me/);
-  assert.match(pills, /Get deeper/);
+  assert.doesNotMatch(pills, /Get deeper/);
   assert.match(pills, /Help/);
   assert.match(pills, />\s*Explain/);
+  assert.match(pills, /Finish topic/);
+  assert.match(panel, /Finish topic/);
+  assert.match(lesson, /canFinish=\{Boolean\(items\.ready_to_close\)\}/);
+  assert.match(lesson, /finishRequested/);
+  assert.match(lesson, /You hit the topic goal!/);
+  assert.doesNotMatch(lesson, /il-finish-actions/);
+  assert.doesNotMatch(lesson, /Stretch to/);
+  assert.doesNotMatch(lesson, /Try an Expert check/);
   assert.doesNotMatch(pills, /Help me understand/);
   assert.match(pills, /▾/);
   assert.match(pills, /il-menu-caret/);
@@ -620,13 +628,14 @@ test("student depth-path UX helpers, 1-tap popover, next-step bar, and micro-leg
   assert.match(progress, /progressRingFraction/);
   assert.match(progress, /depth steps shown/);
 
-  assert.match(pills, /Next steps/);
+  assert.match(pills, /Progress/);
+  assert.doesNotMatch(pills, /Next steps/);
   assert.doesNotMatch(pills, /il-pill-next/);
   assert.doesNotMatch(readFileSync(join(webRoot, "app/globals.css"), "utf8"), /il-pill-next/);
   assert.match(pills, /visibleNextSteps\.length > 0/);
   assert.match(pills, /open === "next"/);
   assert.match(pills, /pickNextStep\(step\)/);
-  assert.match(pills, /if \(open === "next"\) return "Next steps"/);
+  assert.match(pills, /if \(open === "next"\) return "Progress"/);
   assert.match(pills, /Next level check/);
   assert.match(pills, /nextOpenDepthLevel/);
 
@@ -801,7 +810,7 @@ test("clicking another topic goal switches active focus and retargets suggestion
   };
   assert.deepEqual(nextStepItems(expertSelected, "g2"), []);
 
-  // Short target label resolves outcome names for Next steps, Finish bar, and Quiz me.
+  // Short target label resolves outcome names for Progress and Quiz me.
   assert.equal(shortGoalLabel(twoGoals.goals, "g1"), "the four parts of classical conditioning");
   assert.equal(shortGoalLabel(twoGoals.goals, "g2"), "how a signal that meant nothing comes to…");
   assert.equal(shortGoalLabel(twoGoals.goals, "unknown"), "");
@@ -821,9 +830,12 @@ test("clicking another topic goal switches active focus and retargets suggestion
   assert.match(panel, /onSelectGoal/);
   assert.match(rail, /selectedGoalId/);
   assert.match(rail, /onSelectGoal/);
+  assert.match(rail, /onFinish/);
+  assert.match(tutor, /onFinish=/);
+  assert.match(mobile, /onFinish=/);
   assert.match(lesson, /selectedGoalId/);
   assert.match(lesson, /nextStepItems\(items, selectedGoalId\)/);
-  assert.match(lesson, /shortGoalLabel\(items\.goals, step\.item_id\)/);
+  assert.doesNotMatch(lesson, /il-finish-actions/);
   assert.match(pills, /shortGoalLabel\(goals, step\.item_id\)/);
   assert.match(pills, /shortOutcome\(focusGoal\.text\)/);
   assert.match(pills, /il-menu-step-target/);

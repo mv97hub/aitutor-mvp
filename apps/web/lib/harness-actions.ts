@@ -16,9 +16,9 @@ export const HARNESS_BUTTONS = [TELL_ME_MORE_LABEL, MOVE_ON_LABEL, CONTINUE_LABE
 export const GOALS_ALWAYS_BUTTONS = [
   { label: "I'm curious", intent: "wonder" },
   { label: "Quiz me", intent: "check" },
-  { label: "Get deeper", intent: "deeper" },
   { label: "Help", intent: "again" },
   { label: "Explain", intent: "again" },
+  { label: "Progress", intent: "deeper" },
   { label: "Say it another way", intent: "again" },
   { label: "Show an example", intent: "example" },
   { label: "I'm stuck", intent: "stuck" },

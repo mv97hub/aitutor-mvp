@@ -203,6 +203,7 @@ export function KcTutor({
   const [sessionOpen, setSessionOpen] = useState(false);
   const [selectedGoalId, setSelectedGoalId] = useState<string | null>(null);
   const [reachLevel, setReachLevel] = useState<ReachLevelRequest | null>(null);
+  const [finishRequested, setFinishRequested] = useState(false);
   const sessionRailRef = useRef<HTMLElement>(null);
   const [mood, setMood] = useState<TutorMood>("ready");
   const [session, setSession] = useState(initialSession);
@@ -905,6 +906,8 @@ export function KcTutor({
             selectedGoalId={selectedGoalId}
             reachLevel={reachLevel}
             onReachLevelHandled={() => setReachLevel(null)}
+            finishRequested={finishRequested}
+            onFinishHandled={() => setFinishRequested(false)}
             learnMode={learnMode}
             voiceSuspended={feedbackOpen}
           />
@@ -939,6 +942,14 @@ export function KcTutor({
                     : (request) => {
                         setSelectedGoalId(request.goal.id);
                         setReachLevel(request);
+                        setSessionOpen(false);
+                      }
+                }
+                onFinish={
+                  session.status === "completed" || !session.items?.ready_to_close
+                    ? undefined
+                    : () => {
+                        setFinishRequested(true);
                         setSessionOpen(false);
                       }
                 }
