@@ -30,8 +30,10 @@ export function debugTurns(detail: {
   messages: { id: string; content: string }[];
   prompts: StoredPrompt[];
 }): KcDebugTurn[] {
-  const byId = new Map(detail.messages.map((message) => [message.id, message.content]));
-  return [...detail.prompts]
+  const messages = Array.isArray(detail.messages) ? detail.messages : [];
+  const prompts = Array.isArray(detail.prompts) ? detail.prompts : [];
+  const byId = new Map(messages.map((message) => [message.id, message.content]));
+  return [...prompts]
     .sort((left, right) => left.seq - right.seq)
     .map((prompt) => ({
       id: prompt.id,
@@ -57,6 +59,9 @@ export async function loadSessionDebug(sessionId: string): Promise<{
   ]);
   return {
     variables: variableBody.variables ?? [],
-    turns: debugTurns(detail),
+    turns: debugTurns({
+      messages: Array.isArray(detail.messages) ? detail.messages : [],
+      prompts: Array.isArray(detail.prompts) ? detail.prompts : [],
+    }),
   };
 }

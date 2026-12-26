@@ -31,3 +31,12 @@ test("learn debug sits immediately left of Guidebook and reuses the stored trans
   assert.equal(course.includes("variables={[]}"), false);
   assert.equal(stage.includes("variables={[]}"), false);
 });
+
+test("tutor debug reloads after each live chat turn", () => {
+  const tutor = source("components/KcTutor.tsx");
+  assert.match(tutor, /loadSessionDebug/);
+  assert.match(tutor, /session\?\.revision/);
+  assert.match(tutor, /session\?\.messages\.length/);
+  assert.match(tutor, /<KcDebugPanel variables=\{liveVariables\} turns=\{liveTurns\} \/>/);
+  assert.equal(tutor.includes("<KcDebugPanel variables={variables} turns={turns} />"), false);
+});
