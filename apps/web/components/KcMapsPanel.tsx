@@ -2,10 +2,11 @@
 
 import { useState } from "react";
 
+import { MapCanvas } from "@/components/learn/items/MapCanvas";
 import { api } from "@/lib/api";
 import { asCourseMaps, emptyCourseMap, nextMapId, outlineChoices, type CourseMap } from "@/lib/course-maps";
 import type { KcCourse } from "@/lib/kc";
-import { MAP_OUTLINE_SHAPES, isMapOutline } from "@/lib/map-outlines";
+import { isMapOutline } from "@/lib/map-outlines";
 
 export function KcMapsPanel({
   course,
@@ -58,7 +59,7 @@ export function KcMapsPanel({
       ) : null}
       {note ? <p className="ds-quiet">{note}</p> : null}
       {maps.map((item, index) => {
-        const outline = isMapOutline(item.outline) ? MAP_OUTLINE_SHAPES[item.outline] : null;
+        const outline = isMapOutline(item.outline);
         return (
           <article key={item.id} className="kc-outcome-card">
             <label>
@@ -83,20 +84,13 @@ export function KcMapsPanel({
               <input value={item.caption} onChange={(event) => update(index, { caption: event.target.value })} />
             </label>
             {outline ? (
-              <svg className="il-diagram-svg il-diagram-map" viewBox="0 0 280 200" aria-hidden="true">
-                <rect className="il-map-sea" x="0" y="0" width="280" height="200" />
-                {outline.land.map((path) => (
-                  <path key={path} className="il-map-land" d={path} transform="scale(2.8 2)" />
-                ))}
-                {item.places.map((place) => (
-                  <g key={place.id}>
-                    <circle className="il-map-place" cx={(place.x / 100) * 280} cy={(place.y / 100) * 200} r="4" />
-                    <text x={(place.x / 100) * 280} y={(place.y / 100) * 200 - 8} textAnchor="middle">
-                      {place.label || place.id}
-                    </text>
-                  </g>
-                ))}
-              </svg>
+              <div className="kc-map-preview">
+                <MapCanvas
+                  outline={item.outline}
+                  places={item.places.map((place) => ({ ...place, label: place.label || place.id }))}
+                  routes={item.routes}
+                />
+              </div>
             ) : null}
             <h3>Places</h3>
             {item.places.map((place, placeIndex) => (

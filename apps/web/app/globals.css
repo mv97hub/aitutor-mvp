@@ -9737,7 +9737,10 @@ textarea.lib-comment-box:disabled,
 .il-diagram-svg marker path { fill: currentColor; stroke: none; }
 .il-diagram-svg circle { fill: currentColor; stroke: none; }
 .il-diagram-svg text { fill: currentColor; font-size: 11px; font-family: inherit; }
-.il-diagram-svg.il-diagram-map { width: min(100%, 320px); }
+.il-diagram-svg.il-diagram-map { width: min(100%, 360px); overflow: visible; }
+.il-diagram-svg.il-diagram-map .il-map-label { font-size: 11px; paint-order: stroke fill; stroke: rgb(219, 234, 254); stroke-width: 3px; stroke-linejoin: round; }
+.kc-map-preview { display: block; width: min(100%, 420px); overflow: visible; }
+.kc-map-preview .il-diagram-svg.il-diagram-map { width: 100%; max-width: 420px; }
 .il-diagram-svg .il-map-sea { fill: rgb(219, 234, 254); stroke: none; }
 .il-diagram-svg .il-map-land { fill: rgb(226, 232, 240); stroke: currentColor; stroke-width: 1.4; }
 .il-diagram-svg .il-map-route { fill: none; stroke: currentColor; stroke-width: 1.6; }

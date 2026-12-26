@@ -80,6 +80,7 @@ export function ComposerPills({
   const [mounted, setMounted] = useState(false);
   const rootRef = useRef<HTMLDivElement>(null);
   const menuRef = useRef<HTMLDivElement>(null);
+  const liftedForMenu = useRef(false);
   const questions = curiousQuestions(bigQuestion, goals, tutorButtons, curiosityPrompts, topicTitle);
   const deeperGoals = goals.filter((goal) => canStillGoDeeper(goal));
   const understand = understandLines(bigQuestion, goals);
@@ -127,6 +128,27 @@ export function ComposerPills({
       window.removeEventListener("scroll", place, true);
     };
   }, [open]);
+
+  useLayoutEffect(() => {
+    const root = rootRef.current;
+    const lesson = root?.closest(".il-lesson");
+    const thread = lesson?.querySelector<HTMLElement>(".il-thread");
+    if (!open) {
+      liftedForMenu.current = false;
+      if (thread) thread.style.paddingBottom = "";
+      return;
+    }
+    if (!box || liftedForMenu.current || !lesson || !thread) return;
+    const menu = menuRef.current;
+    if (!menu) return;
+    const scroll = lesson.querySelector<HTMLElement>(":scope > .il-lesson-scroll");
+    const scroller =
+      scroll && getComputedStyle(scroll).display !== "contents" ? scroll : (lesson as HTMLElement);
+    const menuHeight = Math.ceil(menu.getBoundingClientRect().height) + 12;
+    thread.style.paddingBottom = `${menuHeight}px`;
+    scroller.scrollTop = scroller.scrollHeight;
+    liftedForMenu.current = true;
+  }, [open, box]);
 
   useEffect(() => {
     if (!open) return;
