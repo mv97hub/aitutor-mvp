@@ -94,6 +94,29 @@ export function progressRingFraction(items: {
   return ringFraction(Math.max(items.core_shown ?? 0, shown), total);
 }
 
+export function basicShownCount(goals: { priority?: string; depth_shown?: string }[] | undefined): number {
+  return (goals ?? []).filter((goal) => goal.priority !== "stretch" && depthRank(goal.depth_shown) > 0).length;
+}
+
+export function lessonProgressLine(items: {
+  finish_depth?: string;
+  core_shown?: number;
+  core_total?: number;
+  goals?: { priority?: string; status?: string; depth_shown?: string }[];
+}): string {
+  const coreGoals = (items.goals ?? []).filter((goal) => goal.priority !== "stretch");
+  const total = items.core_total || coreGoals.length;
+  const shownFromGoals = coreGoals.filter((goal) => goal.status === "shown" || goal.status === "shown_with_help").length;
+  const coreShown = Math.max(items.core_shown ?? 0, shownFromGoals);
+  const finish = finishDepthLabel(items.finish_depth);
+  const basicShown = basicShownCount(items.goals);
+  if (items.finish_depth && items.finish_depth !== "basic" && coreShown < total && basicShown > coreShown) {
+    return `Basic on ${basicShown} of ${total} · ${coreShown} of ${total} at ${finish || "Deeper"}`;
+  }
+  if (finish) return `${coreShown} of ${total} at ${finish}`;
+  return `${coreShown} of ${total} outcomes`;
+}
+
 export function finishDepthHint(
   goals: { priority?: string; depth_shown?: string }[],
   finishDepth: string | undefined,

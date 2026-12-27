@@ -1,6 +1,7 @@
 import {
   finishDepthLabel,
   isPlaceholderQuestion,
+  lessonProgressLine,
   type KcItemsPayload,
 } from "./kc-items.ts";
 import {
@@ -49,8 +50,7 @@ export function wonderJarSummary(items: KcItemsPayload): string {
 }
 
 export function chatProgressSummary(items: KcItemsPayload): string {
-  const { shown, total } = coreCounts(items);
-  return `${shown} of ${total} outcomes`;
+  return lessonProgressLine(items);
 }
 
 export function savedChildLevers(learner: Student | null): {

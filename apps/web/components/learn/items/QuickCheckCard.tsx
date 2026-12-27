@@ -52,7 +52,7 @@ export function QuickCheckCard({
         </p>
         {depthLabel ? (
           <span className={`il-check-depth is-${checkDepth}`}>
-            {depthLabel}
+            Can unlock {depthLabel}
             {depthSub ? ` · ${depthSub}` : ""}
           </span>
         ) : null}

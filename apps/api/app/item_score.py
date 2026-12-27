@@ -5,6 +5,7 @@ from __future__ import annotations
 import re
 
 from app.graph2.signals import OVERLAP_THRESHOLD, three_gram_overlap
+from app.item_cues import is_bare_yes, is_start_over, is_stuck_nudge
 from app.item_spec import depth_rank, depth_word, finish_depth_of, tutor_spec
 
 NEW_CASE_OVERLAP_MAX = 0.5
@@ -34,6 +35,11 @@ _UNDERSTANDING_MARKERS = (
     "connect",
     "apply",
     "compare",
+    "compared",
+    "how much",
+    "how fast",
+    "percent",
+    "percentage",
     "instead of",
     "for example",
     "in this case",
@@ -198,17 +204,194 @@ def _matches_layer_line(text: object, goal: dict | None, layer: str) -> bool:
 def typed_shown_depth(child_text: object, claimed: object, goal: dict | None = None) -> str:
     """Typed recall stays Basic. Deeper and Expert need understanding in the message."""
     asked = depth_word(claimed) or "basic"
+    job = answer_layer(child_text, goal) if isinstance(goal, dict) else ""
     if asked == "basic":
         return "basic"
-    understood = shows_understanding(child_text) or _matches_layer_line(child_text, goal, asked)
+    understood = (
+        shows_understanding(child_text)
+        or _matches_layer_line(child_text, goal, asked)
+        or job in {"deeper", "expert"}
+    )
     if asked == "deeper":
         return "deeper" if understood or _matches_layer_line(child_text, goal, "deeper") else "basic"
-    expert = shows_expert(child_text) or _matches_layer_line(child_text, goal, "expert")
+    expert = shows_expert(child_text) or _matches_layer_line(child_text, goal, "expert") or job == "expert"
     if expert and (understood or _matches_layer_line(child_text, goal, "deeper") or shows_understanding(child_text)):
         return "expert"
     if understood or _matches_layer_line(child_text, goal, "deeper"):
         return "deeper"
     return "basic"
+
+
+_STOP = {
+    "a", "an", "the", "and", "or", "of", "to", "in", "on", "for", "from", "with", "that", "this",
+    "is", "are", "was", "were", "be", "been", "it", "its", "as", "at", "by", "their", "they",
+    "them", "than", "then", "into", "over", "about", "what", "which", "who", "whom", "does",
+    "do", "did", "can", "could", "would", "should", "will", "just", "also", "not", "no",
+}
+
+
+def _content_tokens(text: object) -> list[str]:
+    return [token for token in re.findall(r"[a-z0-9]+", _norm(text)) if token not in _STOP and len(token) > 2]
+
+
+def _token_set(text: object) -> set[str]:
+    return set(_content_tokens(text))
+
+
+def is_non_answer(text: object) -> bool:
+    raw = str(text or "").strip()
+    if not raw:
+        return True
+    if is_bare_yes(raw) or is_stuck_nudge(raw) or is_start_over(raw):
+        return True
+    folded = _norm(raw)
+    return folded.startswith(("quiz me", "test me", "help me reach", "i want to get deeper"))
+
+
+def _goal_topic_tokens(goal: dict) -> set[str]:
+    success = goal.get("success") if isinstance(goal.get("success"), dict) else {}
+    bits = [
+        goal.get("text"),
+        goal.get("child_text"),
+        goal.get("basic"),
+        goal.get("deeper"),
+        goal.get("expert"),
+        success.get("line"),
+        *(success.get("checks") or []),
+    ]
+    tokens: set[str] = set()
+    for bit in bits:
+        tokens.update(_content_tokens(bit))
+    return tokens
+
+
+def _on_topic(child_text: object, goal: dict, tutor_question: object = "") -> bool:
+    child = _token_set(child_text)
+    topic = _goal_topic_tokens(goal)
+    shared = child & topic
+    if len(shared) >= 2:
+        return True
+    asked = _token_set(tutor_question)
+    if asked and topic and len(asked & topic) >= 1 and len(child) >= 5 and (shared or child & asked):
+        return True
+    return False
+
+
+def _names_in(text: object) -> list[str]:
+    skip = {"The", "A", "An", "If", "Say", "How", "What", "When", "This", "That"}
+    return [name for name in re.findall(r"\b(?:[A-Z][a-z]+|\d{3,4})\b", str(text or "")) if name not in skip]
+
+
+def _sequence_in_order(child_text: object, goal: dict) -> bool:
+    names = _names_in(goal.get("basic") or "")
+    if len(names) < 3:
+        names = _names_in((goal.get("success") or {}).get("line") if isinstance(goal.get("success"), dict) else "")
+    if len(names) < 3:
+        return False
+    folded = _norm(child_text)
+    positions = []
+    for name in names:
+        at = folded.find(name.casefold())
+        if at < 0:
+            return False
+        positions.append(at)
+    return positions == sorted(positions)
+
+
+def _check_supported(check: object, child_text: object, tutor_question: object = "") -> bool:
+    check_text = str(check or "")
+    child = _norm(child_text)
+    context = _norm(f"{tutor_question} {child_text}")
+    names = [name.casefold() for name in _names_in(check_text)]
+    if names and not all(name in context for name in names):
+        return False
+    needed = [token for token in _content_tokens(check_text) if token not in set(names)]
+    if not needed:
+        return bool(names) and all(name in context for name in names)
+    child_tokens = _token_set(child_text)
+    hits = sum(1 for token in needed if token in child_tokens)
+    if hits >= max(1, (len(needed) + 1) // 2):
+        return True
+    if names and all(name in context for name in names) and len(_words(child_text)) >= 5:
+        return True
+    return False
+
+
+def fill_checks_from_context(goal: dict | None, child_text: object, tutor_question: object, reported: object) -> list[bool]:
+    checks = ((goal or {}).get("success") or {}).get("checks") or [] if isinstance(goal, dict) else []
+    held = list(reported) if isinstance(reported, list) else []
+    filled: list[bool] = []
+    for index, check in enumerate(checks):
+        already = bool(held[index]) if index < len(held) else False
+        filled.append(already or _check_supported(check, child_text, tutor_question))
+    return filled
+
+
+def answer_layer(child_text: object, goal: dict | None, tutor_question: object = "") -> str:
+    """Return the layer a clear own-words sentence already does, or empty."""
+    if not isinstance(goal, dict) or is_non_answer(child_text):
+        return ""
+    if _matches_layer_line(child_text, goal, "expert") and (
+        shows_expert(child_text) or shows_understanding(child_text)
+    ):
+        return "expert"
+    dates = [name for name in _names_in(goal.get("deeper") or "") if name.isdigit()]
+    if _sequence_in_order(child_text, goal):
+        if dates and all(date in str(child_text) for date in dates) and shows_understanding(child_text):
+            return "deeper"
+        if dates and all(date in str(child_text) for date in dates):
+            return "deeper"
+        return "basic"
+    on_topic = _on_topic(child_text, goal, tutor_question)
+    understood = shows_understanding(child_text) or _matches_layer_line(child_text, goal, "deeper")
+    checks = ((goal.get("success") or {}).get("checks") or []) if isinstance(goal.get("success"), dict) else []
+    covered = bool(checks) and all(_check_supported(check, child_text, tutor_question) for check in checks)
+    success = goal.get("success") if isinstance(goal.get("success"), dict) else {}
+    success_hit = _line_overlap(child_text, success.get("line"))
+    if on_topic and understood and (covered or success_hit >= 0.18 or _matches_layer_line(child_text, goal, "deeper")):
+        return "deeper"
+    if on_topic and understood and len(_words(child_text)) >= 12:
+        return "deeper"
+    if _matches_layer_line(child_text, goal, "basic") or _line_overlap(child_text, goal.get("basic")) >= 0.34:
+        return "basic"
+    if covered:
+        return "deeper" if understood else "basic"
+    if on_topic and success_hit >= 0.28:
+        return "deeper" if understood else "basic"
+    return ""
+
+
+def _tutor_before(messages: list, seq: int) -> str:
+    last = ""
+    for message in messages:
+        if not isinstance(message, dict):
+            continue
+        if int(message.get("seq") or 0) >= seq:
+            break
+        if message.get("role") == "assistant":
+            last = str(message.get("content") or "")
+    return last
+
+
+def _best_goal_for_answer(spec: dict, state: dict, child_text: object, tutor_question: object) -> tuple[str, dict, str] | None:
+    best: tuple[int, str, dict, str] | None = None
+    rows = spec.get("outcomes") if isinstance(spec.get("outcomes"), list) else spec.get("items")
+    preferred = [str(item) for item in (state.get("last_item_ids") or [])]
+    for item in rows or []:
+        if not isinstance(item, dict):
+            continue
+        goal_id = str(item.get("id") or "")
+        layer = answer_layer(child_text, item, tutor_question)
+        if not layer:
+            continue
+        rank = depth_rank(layer)
+        if goal_id in preferred:
+            rank += 1
+        if best is None or rank > best[0]:
+            best = (rank, goal_id, item, layer)
+    if best is None:
+        return None
+    return best[1], best[2], best[3]
 
 
 def _goal(state: dict, goal_id: str) -> dict | None:
@@ -534,6 +717,7 @@ def apply_claims(
             continue
         child = _child_message(messages, seq)
         child_text = str((child or {}).get("content") or "")
+        tutor_question = _tutor_before(messages, seq)
         if entry.get("help_requested"):
             for goal_id in state.get("last_item_ids") or []:
                 set_latch(state, str(goal_id))
@@ -571,7 +755,8 @@ def apply_claims(
                             "outcome": str(goal.get("child_text") or goal.get("text") or ""),
                         }
                     )
-            if not seen.get("own_words_met"):
+            job = answer_layer(child_text, goal, tutor_question) if goal is not None else ""
+            if not seen.get("own_words_met") and not job:
                 if (
                     row is not None
                     and len(_words(child_text)) >= minimum
@@ -579,10 +764,23 @@ def apply_claims(
                 ):
                     row["own_words_rejects"] = int(row.get("own_words_rejects") or 0) + 1
                 continue
+            if not seen.get("own_words_met") and job:
+                seen = {
+                    **seen,
+                    "own_words_met": True,
+                    "quote": str(seen.get("quote") or child_text[:80]),
+                    "checks_met": fill_checks_from_context(goal, child_text, tutor_question, seen.get("checks_met")),
+                    "depth": job,
+                    "level": depth_rank(job),
+                }
             state["claims_made"] = int(state.get("claims_made") or 0) + 1
-            reason = _claim_reason(state, spec, seen, seq, child, child_text, minimum, tutor_texts, messages)
+            reason = _claim_reason(
+                state, spec, seen, seq, child, child_text, minimum, tutor_texts, messages, tutor_question
+            )
             asked_depth = _claimed_depth(seen)
-            claimed = typed_shown_depth(child_text, asked_depth, goal)
+            claimed = typed_shown_depth(child_text, asked_depth if asked_depth != "basic" or job != "deeper" else "deeper", goal)
+            if job and depth_rank(job) > depth_rank(claimed):
+                claimed = job
             if reason:
                 state["claims_rejected"] = int(state.get("claims_rejected") or 0) + 1
                 if row is not None and reason != "was_a_check":
@@ -648,6 +846,59 @@ def apply_claims(
                     "reason": "child",
                 }
             )
+    credited_now = {
+        str(row.get("item_id") or "")
+        for row in recorded
+        if isinstance(row, dict) and row.get("result") == "counted" and row.get("what") == "own_words"
+    }
+    latest_seq = 0
+    latest_child = ""
+    for message in messages:
+        if isinstance(message, dict) and message.get("role") == "user":
+            seq_now = int(message.get("seq") or 0)
+            if seq_now >= latest_seq:
+                latest_seq = seq_now
+                latest_child = str(message.get("content") or "")
+    if latest_seq and latest_child and not credited_now and not is_non_answer(latest_child) and not _answered_check(state, latest_seq):
+        tutor_question = _tutor_before(messages, latest_seq)
+        picked = _best_goal_for_answer(spec, state, latest_child, tutor_question)
+        if picked is not None and len(_words(latest_child)) >= minimum:
+            goal_id, goal, layer = picked
+            row = _goal(state, goal_id)
+            copied = tutor_texts and three_gram_overlap(latest_child, tutor_texts) >= OVERLAP_THRESHOLD
+            if row is not None and (not copied or answer_layer(latest_child, goal, tutor_question)):
+                with_help = bool(row.get("help_latch"))
+                _set_evidence(row, "own_words", with_help)
+                raise_depth(row, layer, with_help)
+                row["help_latch"] = False
+                signals = state.setdefault("signals", {})
+                signals["own_words_turns"] = int(signals.get("own_words_turns") or 0) + 1
+                rows.append(
+                    _evidence_row(
+                        goal_id,
+                        "own_words",
+                        depth_rank(layer) or 1,
+                        "counted",
+                        True,
+                        with_help,
+                        latest_seq,
+                        None,
+                        "",
+                        decided_by="code",
+                        quote=latest_child[:80],
+                    )
+                )
+                recorded.append(
+                    {
+                        "item_id": goal_id,
+                        "what": "own_words",
+                        "result": "counted",
+                        "reason": "",
+                        "depth": layer,
+                        "asked_depth": layer,
+                        "capped": False,
+                    }
+                )
     changed = recompute(state)
     return {"rows": rows, "changes": changed, "recorded": recorded}
 
@@ -662,6 +913,7 @@ def _claim_reason(
     minimum: int,
     tutor_texts: list[str],
     messages: list,
+    tutor_question: str = "",
 ) -> str:
     scored_through = int(state.get("scored_through_seq") or 0)
     if child is None or seq <= scored_through:
@@ -671,22 +923,29 @@ def _claim_reason(
     if goal is None or _goal(state, goal_id) is None:
         return "unknown_goal"
     checks = ((goal.get("success") or {}).get("checks") or []) if isinstance(goal.get("success"), dict) else []
-    met = seen.get("checks_met")
+    met = fill_checks_from_context(goal, child_text, tutor_question, seen.get("checks_met"))
     row = _goal(state, goal_id)
     already_basic = depth_rank((row or {}).get("depth_shown") or (row or {}).get("level_shown")) >= 1
+    job = answer_layer(child_text, goal, tutor_question)
     claimed = typed_shown_depth(child_text, _claimed_depth(seen), goal)
-    if not isinstance(met, list) or len(met) != len(checks):
-        return "checks_not_met"
-    if not all(item is True for item in met):
+    if job and depth_rank(job) > depth_rank(claimed):
+        claimed = job
+    if checks and (not isinstance(seen.get("checks_met"), list) or len(seen.get("checks_met") or []) != len(checks)):
+        if not job:
+            return "checks_not_met"
+    elif checks and not all(item is True for item in met):
         # After Basic is shown, a later probe can raise Deeper without restating every Basic check.
-        if not (already_basic and claimed in {"deeper", "expert"} and any(item is True for item in met)):
+        if job in {"basic", "deeper", "expert"}:
+            pass
+        elif not (already_basic and claimed in {"deeper", "expert"} and any(item is True for item in met)):
             return "checks_not_met"
     quote = str(seen.get("quote") or "")
     if not quote or _norm(quote) not in _norm(child_text):
         return "quote_not_found"
     if len(_words(child_text)) < minimum:
         return "too_short"
-    if tutor_texts and three_gram_overlap(child_text, tutor_texts) >= OVERLAP_THRESHOLD:
+    copied = tutor_texts and three_gram_overlap(child_text, tutor_texts) >= OVERLAP_THRESHOLD
+    if copied and not job:
         return "copied_tutor"
     if _answered_check(state, seq):
         return "was_a_check"

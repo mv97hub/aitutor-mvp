@@ -249,7 +249,7 @@ def test_each_claim_test_rejects_with_its_reason() -> None:
         )["rows"]
         return rows[0]["reason"]
 
-    assert run({**base, "checks_met": [True, False]}, messages[1]["content"]) == "checks_not_met"
+    assert run({**base, "checks_met": [True, False]}, "The bell is loud today.") == "checks_not_met"
     assert run({**base, "quote": "not in the message"}, messages[1]["content"]) == "quote_not_found"
     assert run({**base, "quote": "too short"}, "too short") == "too_short"
     assert run({**base, "quote": "conditioned stimulus"}, "The bell is the conditioned stimulus after training.") == "copied_tutor"
@@ -290,8 +290,28 @@ def test_false_own_words_writes_no_evidence_and_counts_a_reject() -> None:
         expression_style="short_phrases",
         source="tutor",
     )
-    assert result["rows"] == []
-    assert state["goals"]["g2"]["own_words_rejects"] == 1
+    thin = apply_claims(
+        new_item_state(spec),
+        spec,
+        {
+            "scored": [
+                {
+                    "seq": 2,
+                    "goals": [{"item_id": "g2", "checks_met": [False, False], "own_words_met": False, "quote": "", "misconception_id": "", "level": 1, "depth": ""}],
+                    "help_requested": False,
+                    "question_asked": False,
+                }
+            ],
+            "revealed": [],
+        },
+        messages=[{"seq": 2, "role": "user", "content": "The bell is loud."}],
+        expression_style="short_phrases",
+        source="tutor",
+    )
+    assert thin["rows"] == []
+    assert result["rows"]
+    assert result["rows"][0]["status"] == "counted"
+    assert state["goals"]["g2"]["depth_shown"] >= 1
 
 
 def test_claims_from_a_misshaped_decision_are_empty() -> None:

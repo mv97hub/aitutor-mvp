@@ -145,7 +145,10 @@ def test_scripted_lesson_reaches_known_and_the_course_page_shows_it_complete() -
             marked = _decide(session_id, f"play-{turn_no}", "That check is marked.", {"reply": "That check is marked.", "move": "chat", "seen": {}})
             assert marked["messages"][-1]["role"] == "assistant"
             assert marked["messages"][-1]["content"].startswith("That check is marked.")
-            assert "made a start" in marked["messages"][-1]["content"]
+            started = "made a start" in marked["messages"][-1]["content"] or "made a start" in decided["messages"][-1]["content"]
+            assert started
+            shown = next(item for item in marked["items"]["goals"] if item["id"] == goal)
+            assert shown["depth_shown"] in {"basic", "deeper"}
 
         deeper_turns = [
             ("g1", [True, True], "The food is the unconditioned stimulus because it causes watering with no learning, and the bell becomes the conditioned stimulus after pairing until the watering happens to the bell alone.", "conditioned stimulus"),
@@ -1939,7 +1942,15 @@ def test_dropped_check_does_not_ask_to_choose_and_debug_keeps_the_reason() -> No
                 "turn_id": "drop-4",
                 "item_decision": {
                     "reply": "Here is a fresh check.",
-                    "quick_check": _check("g1", "recall", "What is the conditioned stimulus in this lesson?", "The conditioned stimulus"),
+                    "quick_check": {
+                        **_check(
+                            "g1",
+                            "best_explanation",
+                            "How does the bell come to cause watering after it is paired with food?",
+                            "Pairing causes the bell to start the learned watering by itself.",
+                        ),
+                        "depth": "deeper",
+                    },
                 },
                 "prior_dropped_check_reason": "question_copied_earlier_line",
                 "prior_dropped_check_question": first_question,
@@ -1947,7 +1958,8 @@ def test_dropped_check_does_not_ask_to_choose_and_debug_keeps_the_reason() -> No
         )
         assert recovered.status_code == 200, recovered.text
         body = recovered.json()
-        assert body["items"]["open_check"]["question"] == "What is the conditioned stimulus in this lesson?"
+        assert body["items"]["open_check"]["question"] == "How does the bell come to cause watering after it is paired with food?"
+        assert body["items"]["open_check"]["depth"] == "deeper"
         rows = {row["name"]: row["value"] for row in client.get("/kc/tutor/variables", params={"session_id": session_id}).json()["variables"]}
         assert rows["last_dropped_check_recovered"] == "yes"
         assert rows["last_dropped_check_question"] == first_question

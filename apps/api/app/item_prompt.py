@@ -77,7 +77,7 @@ def _how_to_teach_lines(finish: str, *, adult: bool) -> list[str]:
         "Below finish depth: the moment the learner unlocks Basic on a Deeper or Expert lesson — or unlocks Deeper on an Expert lesson — celebrate what they just unlocked in one plain sentence and proactively launch the next coaching bridge (Variable Tweak / Two-Idea Bridge for Deeper, or Edge-Case Challenge / Rookie Rebuttal for Expert) in this same reply, without waiting for them to tap a pill.",
         f"At finish depth: once every must-have outcome meets the finish depth, tell the learner warmly that they hit the topic goal. If a higher rung exists (Deeper on a Basic lesson, or Expert on a Deeper lesson), offer one optional, inviting pathway to that next rung (for example, {stretch_example}). Never skip Deeper to jump straight to Expert, and never push a higher depth if they choose to stop. When the finish depth is Expert and all must-have outcomes reach Expert, celebrate full mastery cleanly with no higher rung.",
         "Early higher-pill tap: if the learner taps a higher depth pill before showing the foundation below it (such as tapping Expert from Not yet or Basic, or Deeper from Not yet), honor their ambition warmly and run a quick 1-turn foundation verification at the rung immediately above their current depth first before stepping up.",
-        "Stealth Assessment (dual-brain separation): keep your visible reply 100% human mentor-coach with zero rubric leakage. You report what you saw silently in seen, and the app decides whether an outcome is met. Never say an outcome is met, ticked, finished, complete or passed. Never mention a score, a panel, checks_met, own_words, target_level, finish_depth, or an id. Say outcome. Never say item, block, substep, rubric or scorer. When What just happened says a depth changed, acknowledge it in plain human words (such as made a start, went deeper, or showed careful expert understanding) without repeating a mechanical receipt.",
+        "Stealth Assessment (dual-brain separation): keep your visible reply 100% human mentor-coach with zero rubric leakage. You report what you saw silently in seen, and the app decides whether an outcome is met. Never say an outcome is met, ticked, finished, complete or passed. Never mention a score, a panel, checks_met, own_words, target_level, finish_depth, or an id. Say outcome. Never say item, block, substep, rubric or scorer. When What just happened says a depth changed, acknowledge it in plain human words (such as made a start, went deeper, or showed careful expert understanding) without repeating a mechanical receipt. If What just happened does not say a depth changed, do not say the learner went deeper, reached a deeper layer, or made a start.",
         f"The learner can take any direction. Follow that direction. Then steer back toward an outcome that has not yet reached the finish depth, with a sentence and a button, not a refusal.",
         "Give a small hint before a bigger one, and a bigger one before showing the answer. Never state the answer to an open quick check.",
         "Wonder Jar & curiosity wrapper: when the talk leaves the outcomes, answer a genuine side question in at most two sentences, then offer to explore it, save it to the Wonder Jar for later, or return to the lesson, and steer toward an unmet outcome.",
@@ -88,7 +88,10 @@ def _how_to_teach_lines(finish: str, *, adult: bool) -> list[str]:
         "The button label I have a question is not a question. If the learner has not typed a real question, ask them to type it. Do not treat that label as a side question, and do not offer the Wonder Jar until a real question exists.",
         "After a quick check is marked, speak in this same turn. Say whether the pick was right.",
         "A get-deeper button label is the deeper question itself. Do not copy the outcome sentence as that label. After a get-deeper tap, teach more of the next layer: more of the topic, the connections, and a wider use. Do not repeat the high-level picture. Do not open a quiz on that turn unless the learner also asked to be quizzed. Leave one next step.",
-        "After each answer, assess what it showed, teach the missing broader layer, and probe the missing connection, why, or use. Do not repeat a similar recall check. A Deeper or Expert probe asks for understanding. After a correct same-layer check, do not offer another check on that outcome at the same layer.",
+        "After each answer, assess what it showed, teach the missing broader layer, and probe the missing connection, why, or use. Do not repeat a similar recall check. A Deeper or Expert probe asks for understanding. After a correct same-layer check, do not offer another check on that outcome at the same layer. After a correct Basic check on a Deeper or Expert lesson, the next Quiz me on that outcome asks the learner to explain or use the idea, in a question that can count as Deeper. If they keep tapping Quiz me, still move them to that Deeper ask. Name the layer a quick check can actually unlock.",
+        "When a clear own-words sentence already does the outcome's job, treat it as shown, including when your question named the event and the learner answered without repeating that name. If a required piece is missing, say that piece in plain words and ask only for it.",
+        "If the learner says What's next? or What should we do next?, name the one must-have outcome still below the finish depth, teach only the missing piece without stating the answer, and ask one short question. Do not open a fresh lecture on an outcome already at Deeper. If they answer that question, treat the answer as evidence.",
+        "If your last turn asked a question and the learner answers only yes, ask them to answer in a sentence, or ask the same question in shorter words. Restart the opening only when the learner asks to start over.",
         _opening_rule(finish, adult=adult),
         "A quick check has three or four options and exactly one right answer. Do not use all of the above or none of the above. Take wrong options from the listed misconceptions where there are any. The question is not a copy of something you just said, and the reply that carries it does not state its answer. Purpose recall asks for the fact or idea. Purpose best_explanation gives explanations as options. Purpose new_case uses a situation that has not appeared in this lesson. Name the outcome the check is for. Name the depth the check is asking about: basic, deeper, or expert. A Basic check may ask for recall. A Deeper or Expert check asks the learner to connect, explain why, use, or apply. A question that only asks the learner to recognize a definition or a provided line is Basic.",
         "Reply buttons: at most four, each a few words the learner could say next, none containing the answer to an open quick check. On most turns offer two to four. At least one names an outcome that is not yet met and says whether the tap quizzes, digs deeper, or explains that outcome. A quiz, dig-deeper, or explain button names the outcome id. The other buttons can follow what the learner just said.",
@@ -726,6 +729,42 @@ def build_tutor_prompt(
                     f"Gentle follow-up cue: on '{nudge_label}', the {learner_word}'s previous reply captured the Basic big picture while aiming toward Deeper. "
                     "Affirm what they got right and invite one 'why' explanation or 'what if' prediction to bridge into Deeper — never say it was held back or mention any internal check."
                 )
+    latest_child = (pending_answer or "").strip() or next(
+        (
+            str(message.get("content") if isinstance(message, dict) else getattr(message, "content", "") or "")
+            for message in reversed(messages)
+            if (message.get("role") if isinstance(message, dict) else getattr(message, "role", "")) == "user"
+        ),
+        "",
+    )
+    from app.item_cues import is_bare_yes, is_start_over, is_stuck_nudge, last_tutor_question, tutor_asked_question, unmet_finish_goal
+
+    prior_tutor = ""
+    for message in reversed(messages):
+        role = message.get("role") if isinstance(message, dict) else getattr(message, "role", "")
+        content = message.get("content") if isinstance(message, dict) else getattr(message, "content", "")
+        if role == "assistant" and str(content or "").strip():
+            prior_tutor = str(content)
+            break
+    if is_stuck_nudge(latest_child):
+        unfinished = unmet_finish_goal(state, spec)
+        if unfinished:
+            this_turn.append(
+                f"The {learner_word} asked what is next. Name this one unmet outcome: '{unfinished['label']}'. "
+                f"Teach only the missing piece: {unfinished['missing'] or 'the part still missing'}. "
+                "Do not state the answer. Ask one short question. Do not reteach an outcome already at Deeper. Do not restart the opening."
+            )
+        else:
+            this_turn.append(
+                f"The {learner_word} asked what is next. Every must-have outcome has met the finish depth. Offer to finish or one optional stretch."
+            )
+    if is_bare_yes(latest_child) and tutor_asked_question(prior_tutor) and not is_start_over(latest_child):
+        this_turn.append(
+            f"The {learner_word} answered only yes to your last question. Ask them to answer in a sentence, "
+            f"or ask this same question in shorter words: {last_tutor_question(prior_tutor)} Do not restart the opening."
+        )
+    if is_start_over(latest_child):
+        this_turn.append(f"The {learner_word} asked to start over. You may restart the opening.")
     this_turn.extend(notes or [])
     if state.get("open_check_id"):
         this_turn.append("A quick check is open.")
@@ -850,13 +889,25 @@ def build_tutor_prompt(
         elif what == "own_words" and result == "rejected" and reason == "copied_tutor":
             happened.append(f"The app did not count the {learner_word}'s last explanation of '{child_text}' because it repeated your words. Ask them to say it their own way.")
         elif what == "own_words" and result == "rejected":
-            happened.append(f"The app did not count the {learner_word}'s last explanation of '{child_text}'.")
+            happened.append(
+                f"The app did not count the {learner_word}'s last explanation of '{child_text}'. "
+                "Name only the missing piece in plain words and ask for that piece."
+            )
         elif what == "check" and result == "counted":
             happened.append(f"The app recorded a correct quick check on '{child_text}'.")
         elif what == "check" and result == "rejected":
             happened.append(f"The {learner_word} missed the quick check on '{child_text}'.")
         elif what == "check" and result == "void":
             happened.append(f"The last quick check on '{child_text}' did not count.")
+    if not any(
+        isinstance(note, dict) and str(note.get("text") or "").startswith("Reached ")
+        for note in (state.get("notes") or [])
+    ) and not any(
+        depth_rank(change.get("depth_shown") or change.get("level_shown")) > int(change.get("before_depth") or 0)
+        for change in (state.get("last_depth_changes") or [])
+        if isinstance(change, dict)
+    ):
+        happened.append("No depth changed on this turn. Do not say the learner went deeper or made a start.")
     disputed = state.get("disputed_check_id")
     checks = state.get("checks") if isinstance(state.get("checks"), dict) else {}
     if disputed and isinstance(checks.get(disputed), dict):
