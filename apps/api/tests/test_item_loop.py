@@ -1967,6 +1967,90 @@ def test_dropped_check_does_not_ask_to_choose_and_debug_keeps_the_reason() -> No
         _wipe_zz()
 
 
+def test_repeated_own_words_write_after_a_best_explanation_check_is_already_done() -> None:
+    """A Deeper why-card stores own_words on the turn. The decision must not 409 on that key."""
+    _wipe_zz()
+    storm = _storm()
+    _clear_progress(storm.id)
+    course_id, node_id = _ready("zz-item-own-words-once")
+    try:
+        session_id = _open(course_id, node_id)["id"]
+        _speak(session_id)
+        _turn(session_id, "Quiz me with 1 question", "once-1", intent="check", item_id="g2")
+        opened = _decide(
+            session_id,
+            "once-1",
+            "Here is a why check.",
+            {
+                "reply": "Here is a why check.",
+                "quick_check": {
+                    **_check(
+                        "g2",
+                        "best_explanation",
+                        "How does repeated pairing make the bell cause the response by itself?",
+                        "The pairing is repeated until the bell predicts food.",
+                    ),
+                    "depth": "deeper",
+                },
+            },
+        )
+        check = opened["items"]["open_check"]
+        answer = "The pairing is repeated until the bell predicts food."
+        picked = check["options"].index(answer)
+        marked = _turn(
+            session_id,
+            answer,
+            "once-2",
+            check_id=check["id"],
+            choice_index=picked,
+            sureness="pretty_sure",
+        )
+        child_seq = next(message["seq"] for message in reversed(marked["messages"]) if message["role"] == "user")
+        decision_body = {
+            "reply": "That check is marked.",
+            "decision": "stay",
+            "turn_id": "once-2",
+            "item_decision": {
+                "reply": "That check is marked.",
+                "seen": {
+                    "goals": [
+                        {
+                            "item_id": "g2",
+                            "checks_met": [True, True],
+                            "own_words_met": True,
+                            "quote": "pairing is repeated",
+                            "misconception_id": "",
+                            "level": 2,
+                            "depth": "deeper",
+                        }
+                    ]
+                },
+            },
+        }
+        decided = client.post(f"/kc/tutor/sessions/{session_id}/decision", json=decision_body)
+        assert decided.status_code == 200, decided.text
+        replayed = client.post(f"/kc/tutor/sessions/{session_id}/decision", json=decision_body)
+        assert replayed.status_code == 200, replayed.text
+        db = SessionLocal()
+        try:
+            rows = list(
+                db.scalars(
+                    select(KcEvidence).where(
+                        KcEvidence.session_id == uuid.UUID(session_id),
+                        KcEvidence.item_id == "g2",
+                        KcEvidence.kind == "own_words",
+                        KcEvidence.message_seq == child_seq,
+                    )
+                )
+            )
+            assert len(rows) == 1
+            assert rows[0].status == "counted"
+        finally:
+            db.close()
+    finally:
+        _wipe_zz()
+
+
 def test_giveaway_reply_is_rewritten_and_the_card_still_opens() -> None:
     _wipe_zz()
     storm = _storm()
