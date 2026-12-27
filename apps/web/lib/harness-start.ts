@@ -8,6 +8,7 @@ import { POST as finishTopic } from "@/app/api/kc/tutor/finish/route";
 import { POST as speak } from "@/app/api/kc/tutor/speak/route";
 import { api } from "@/lib/api";
 import { beginBackgroundRun, clampConcurrency, finishBackgroundRun, launchBackgroundRun } from "@/lib/harness-background";
+import { runningRunIds } from "@/lib/harness-resume";
 import type { ClaimedChat } from "@/lib/harness-runner";
 import { serverTransport } from "@/lib/harness-transport";
 
@@ -38,5 +39,17 @@ export async function startStoredRun(id: string): Promise<Response> {
     finishBackgroundRun(id, signal);
     const message = error instanceof Error ? error.message : "Could not start the run.";
     return new Response(message, { status: 502 });
+  }
+}
+
+/** After a restart or spin-down, a run can stay marked running with no worker in this process. */
+export async function resumeRunningHarnessRuns(): Promise<void> {
+  try {
+    const runs = await api<unknown>("/kc/harness/runs");
+    for (const id of runningRunIds(runs)) {
+      await startStoredRun(id);
+    }
+  } catch {
+    // The API may still be waking. The Runs tab starts the run again when it loads.
   }
 }

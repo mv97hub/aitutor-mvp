@@ -440,13 +440,26 @@ async function writeWithRetry<T>(write: () => Promise<T>): Promise<T> {
   }
 }
 
+async function loadClaimedSession(transport: HarnessTransport, sessionId: string): Promise<SessionSnap> {
+  let lastError: unknown;
+  for (let attempt = 0; attempt < 4; attempt += 1) {
+    try {
+      return await transport.session(sessionId);
+    } catch (error) {
+      lastError = error;
+      await pause(50 * (attempt + 1));
+    }
+  }
+  throw lastError instanceof Error ? lastError : new Error("Could not load the claimed session.");
+}
+
 export async function playChat(
   chat: ClaimedChat,
   transport: HarnessTransport,
   signal?: { aborted: boolean },
   onLive?: (line: LiveLine) => void,
 ): Promise<"done" | "paused"> {
-  let session = await transport.session(chat.session_id);
+  let session = await loadClaimedSession(transport, chat.session_id);
   const seen = new Set<string>();
   emitNew(seen, session, chat.id, onLive);
   let inner: InnerState = { ...EMPTY_INNER, ...chat.last_inner_state };

@@ -139,6 +139,8 @@ def post_trim_all(db: Session = Depends(get_db)) -> dict:
 @router.post("/kc/harness/runs/{run_id}/claim")
 def post_claim(run_id: uuid.UUID, db: Session = Depends(get_db)) -> dict:
     claimed = claim_chat(db, run_id)
+    # Commit before the response so the next session read cannot 404 a chat that was just claimed.
+    db.commit()
     return {"chat": claimed}
 
 
