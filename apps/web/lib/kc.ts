@@ -90,6 +90,8 @@ export type KcCourse = {
   outcomes?: { id: string; text: string }[];
   done_rule?: Record<string, unknown>;
   maps?: unknown[];
+  map_outlines?: unknown[];
+  pending_map_outline?: unknown;
   components: KcComponent[];
   patches: KcComponent[];
 };
@@ -615,6 +617,7 @@ export type KcChatDetail = {
   course: { id: string; code: string; title: string };
   component: { id: string; code: string; title: string; kc_type: string | null };
   messages: { id: string; role: "user" | "assistant"; content: string; seq: number; created_at: string; diagram?: unknown }[];
+  map_outlines?: unknown[];
   tester_notes?: TesterNote[];
   prompts: {
     id: string;
@@ -716,6 +719,7 @@ export type KcTutorSession = {
   avatar_url?: string | null;
   redirect: { id: string; code: string; title: string } | null;
   messages: { id: string; role: "user" | "assistant"; content: string; seq: number; step?: number; diagram?: unknown }[];
+  map_outlines?: unknown[];
 };
 
 export const AUDIENCES = ["6-8", "9-11", "12-14", "15-17", "18+"] as const;

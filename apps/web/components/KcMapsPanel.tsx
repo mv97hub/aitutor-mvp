@@ -1,29 +1,71 @@
 "use client";
 
-import { useState } from "react";
+import { useMemo, useState } from "react";
 
 import { MapCanvas } from "@/components/learn/items/MapCanvas";
 import { api } from "@/lib/api";
-import { asCourseMaps, emptyCourseMap, nextMapId, outlineChoices, type CourseMap } from "@/lib/course-maps";
+import {
+  asCourseOutlines,
+  asPendingMapOutline,
+  outlineShape,
+  type CourseOutline,
+  type PendingMapOutline,
+} from "@/lib/course-outlines";
+import { asCourseMaps, emptyCourseMap, knownOutline, nextMapId, outlineChoices, type CourseMap } from "@/lib/course-maps";
 import type { KcCourse } from "@/lib/kc";
 import { isMapOutline } from "@/lib/map-outlines";
+
+type CourseMaps = Pick<KcCourse, "id" | "maps" | "map_outlines" | "pending_map_outline">;
 
 export function KcMapsPanel({
   course,
   savePath,
+  previewPath,
+  acceptPath,
+  discardPath,
   onSaved,
 }: {
-  course: Pick<KcCourse, "id" | "maps">;
+  course: CourseMaps;
   savePath: string;
+  previewPath?: string;
+  acceptPath?: string;
+  discardPath?: string;
   onSaved?: (maps: CourseMap[]) => void;
 }) {
+  const cropPreviewPath = previewPath ?? `/kc/courses/${course.id}/map-outlines/preview`;
+  const cropAcceptPath = acceptPath ?? `/kc/courses/${course.id}/map-outlines/accept`;
+  const cropDiscardPath = discardPath ?? `/kc/courses/${course.id}/map-outlines/discard`;
   const [maps, setMaps] = useState<CourseMap[]>(() => asCourseMaps(course.maps));
+  const [crops, setCrops] = useState<CourseOutline[]>(() => asCourseOutlines(course.map_outlines));
+  const [pending, setPending] = useState<PendingMapOutline | null>(() => asPendingMapOutline(course.pending_map_outline));
+  const [region, setRegion] = useState("");
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const [note, setNote] = useState("");
+  const choices = useMemo(() => outlineChoices(crops), [crops]);
 
   function update(index: number, patch: Partial<CourseMap>) {
     setMaps((current) => current.map((item, itemIndex) => (itemIndex === index ? { ...item, ...patch } : item)));
+  }
+
+  function takeCourse(saved: {
+    maps?: unknown;
+    map_outlines?: unknown;
+    pending_map_outline?: unknown;
+    status?: string;
+    catalog_id?: string;
+    message?: string;
+  }) {
+    if (saved.maps) {
+      const next = asCourseMaps(saved.maps);
+      setMaps(next);
+      onSaved?.(next);
+    }
+    setCrops(asCourseOutlines(saved.map_outlines));
+    setPending(asPendingMapOutline(saved.pending_map_outline));
+    if (saved.status === "catalog" && saved.catalog_id) {
+      setNote(`That region is the catalog outline ${saved.catalog_id}. Pick it on a map.`);
+    }
   }
 
   async function save() {
@@ -46,11 +88,75 @@ export function KcMapsPanel({
     }
   }
 
+  async function previewCrop(name = region) {
+    setBusy(true);
+    setError("");
+    setNote("");
+    try {
+      const saved = await api<{
+        maps?: CourseMap[];
+        map_outlines?: unknown;
+        pending_map_outline?: unknown;
+        status?: string;
+        catalog_id?: string;
+        message?: string;
+      }>(cropPreviewPath, {
+        method: "POST",
+        body: JSON.stringify({ region: name }),
+      });
+      takeCourse(saved);
+      if (saved.status === "pending") setNote("Natural Earth crop ready. Accept it to store the outline on this course.");
+      if (saved.status === "ambiguous") setNote(saved.message || "Pick one of the matching regions.");
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "The crop preview failed.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function acceptCrop() {
+    setBusy(true);
+    setError("");
+    setNote("");
+    try {
+      const saved = await api<{ maps?: CourseMap[]; map_outlines?: unknown; pending_map_outline?: unknown }>(cropAcceptPath, {
+        method: "POST",
+        body: JSON.stringify({}),
+      });
+      takeCourse(saved);
+      setNote("Crop outline stored on this course. Add a map and place labels on it.");
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "The crop was not accepted.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function discardCrop() {
+    setBusy(true);
+    setError("");
+    setNote("");
+    try {
+      const saved = await api<{ map_outlines?: unknown; pending_map_outline?: unknown }>(cropDiscardPath, {
+        method: "POST",
+        body: JSON.stringify({}),
+      });
+      takeCourse(saved);
+      setNote("Crop discarded.");
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "The crop was not discarded.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
   return (
     <section className="kc-maps-panel" aria-label="Course maps">
       <h2>Maps</h2>
       <p className="ds-quiet">
-        Author a schematic map on a known outline. Lessons reuse a stored map. The tutor cannot invent a coastline.
+        Author a schematic map on a known outline. If none of the seven catalog outlines fit, name the region in words.
+        The app crops Natural Earth land and borders, shows a preview, and waits for you to accept. The model does not
+        draw the coastline.
       </p>
       {error ? (
         <div className="banner" role="alert">
@@ -58,8 +164,64 @@ export function KcMapsPanel({
         </div>
       ) : null}
       {note ? <p className="ds-quiet">{note}</p> : null}
+      <div className="kc-map-crop">
+        <label>
+          Region
+          <input
+            aria-label="Region name"
+            value={region}
+            placeholder="East Asia, Japan, Silk Road"
+            onChange={(event) => setRegion(event.target.value)}
+          />
+        </label>
+        <button type="button" className="button" disabled={busy || !region.trim()} onClick={() => void previewCrop()}>
+          Preview crop
+        </button>
+      </div>
+      {pending?.status === "ambiguous" ? (
+        <div className="kc-map-crop-pending" aria-label="Region choices">
+          <p>{pending.message}</p>
+          {pending.candidates.map((candidate) => (
+            <button
+              key={candidate.id}
+              type="button"
+              className="ghost"
+              disabled={busy}
+              onClick={() => {
+                setRegion(candidate.region);
+                void previewCrop(candidate.region);
+              }}
+            >
+              {candidate.label}
+            </button>
+          ))}
+          <button type="button" className="ghost" disabled={busy} onClick={() => void discardCrop()}>
+            Discard
+          </button>
+        </div>
+      ) : null}
+      {pending?.status === "pending" ? (
+        <div className="kc-map-crop-pending" aria-label="Crop preview">
+          <h3>Crop preview: {pending.outline.label}</h3>
+          <p className="ds-quiet">Natural Earth land and borders. Accept to store this outline on the course.</p>
+          <div className="kc-map-preview">
+            <MapCanvas outline={pending.outline.id} places={[]} cropOutlines={[pending.outline]} />
+          </div>
+          <button type="button" className="button" disabled={busy} onClick={() => void acceptCrop()}>
+            Accept crop
+          </button>
+          <button type="button" className="ghost" disabled={busy} onClick={() => void discardCrop()}>
+            Discard
+          </button>
+        </div>
+      ) : null}
+      {crops.length ? (
+        <p className="ds-quiet">Accepted crops: {crops.map((item) => item.label).join(", ")}</p>
+      ) : null}
       {maps.map((item, index) => {
-        const outline = isMapOutline(item.outline);
+        const catalog = isMapOutline(item.outline);
+        const crop = outlineShape(item.outline, crops);
+        const outline = catalog || Boolean(crop) || knownOutline(item.outline, crops);
         return (
           <article key={item.id} className="kc-outcome-card">
             <label>
@@ -70,9 +232,9 @@ export function KcMapsPanel({
               Outline
               <select
                 value={item.outline}
-                onChange={(event) => update(index, { outline: event.target.value as CourseMap["outline"] })}
+                onChange={(event) => update(index, { outline: event.target.value })}
               >
-                {outlineChoices().map((choice) => (
+                {choices.map((choice) => (
                   <option key={choice.id} value={choice.id}>
                     {choice.label}
                   </option>
@@ -89,6 +251,7 @@ export function KcMapsPanel({
                   outline={item.outline}
                   places={item.places.map((place) => ({ ...place, label: place.label || place.id }))}
                   routes={item.routes}
+                  cropOutlines={crops}
                 />
               </div>
             ) : null}
@@ -203,7 +366,17 @@ export function KcMapsPanel({
           </article>
         );
       })}
-      <button type="button" className="button" onClick={() => setMaps((current) => [...current, emptyCourseMap(nextMapId(current))])}>
+      <button
+        type="button"
+        className="button"
+        onClick={() =>
+          setMaps((current) => {
+            const next = emptyCourseMap(nextMapId(current));
+            if (crops[0]) next.outline = crops[0].id;
+            return [...current, next];
+          })
+        }
+      >
         Add a map
       </button>
       <button type="button" className="button" disabled={busy} onClick={() => void save()}>

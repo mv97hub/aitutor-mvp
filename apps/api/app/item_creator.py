@@ -28,7 +28,7 @@ GOALS_RULES = "\n".join(
         "The big question is one the lesson answers. Write two concrete, varied curiosity hooks: short intriguing questions about specific figures, stories, mechanisms, or surprising real-world examples from this topic (at most two hooks).",
         "Do not write course outcomes. Do not write a fixed check.",
         "Use only facts you are sure of. Do not invent sources or quotations.",
-        "If the lesson asks the child to use a geographic map, propose one stored map: pick an outline from aegean, europe-1914, britain-india, ww2-theaters, pacific, mediterranean, or western-europe; name two to eight places with x and y from 0 to 100; add routes only from those places. Do not invent a freehand coastline, SVG, or image. If the lesson does not ask for a map, leave proposed_map empty and map_ids empty.",
+        "If the lesson asks the child to use a geographic map, propose one stored map: pick an outline from aegean, europe-1914, britain-india, ww2-theaters, pacific, mediterranean, or western-europe, or from an accepted crop outline id already on the course; name two to eight places with x and y from 0 to 100; add routes only from those places. If none of those outlines fit, leave proposed_map empty and map_ids empty, and set proposed_region to a short region name in words, such as East Asia or Japan. Do not invent a freehand coastline, SVG, image, or coastline path data. If the lesson does not ask for a map, leave proposed_map empty, proposed_region empty, and map_ids empty.",
     ]
 )
 
@@ -87,6 +87,7 @@ def goals_schema(outcome_ids: list[str] | None = None, rule: dict | None = None)
             "outcomes": {"type": "array", "items": outcome},
             "key_items": {"type": "array", "items": key_item},
             "map_ids": {"type": "array", "items": {"type": "string"}},
+            "proposed_region": {"anyOf": [{"type": "null"}, {"type": "string"}]},
             "proposed_map": {
                 "anyOf": [
                     {"type": "null"},
@@ -94,18 +95,7 @@ def goals_schema(outcome_ids: list[str] | None = None, rule: dict | None = None)
                         {
                             "id": {"type": "string"},
                             "title": {"type": "string"},
-                            "outline": {
-                                "type": "string",
-                                "enum": [
-                                    "aegean",
-                                    "europe-1914",
-                                    "britain-india",
-                                    "ww2-theaters",
-                                    "pacific",
-                                    "mediterranean",
-                                    "western-europe",
-                                ],
-                            },
+                            "outline": {"type": "string"},
                             "places": {
                                 "type": "array",
                                 "items": _object(
@@ -178,6 +168,20 @@ def goals_bundle(
         lines.append(
             "Leads to: "
             + ", ".join(f"{item.get('code')} ({item.get('title')})" for item in leads_to if isinstance(item, dict))
+        )
+    outlines = course.get("map_outlines") if isinstance(course.get("map_outlines"), list) else []
+    if outlines:
+        lines.append("Accepted crop outlines on this course. You may propose a map on one of these ids:")
+        for item in outlines:
+            if isinstance(item, dict):
+                lines.append(f"- {item.get('id')}: {item.get('label') or item.get('region') or ''}".rstrip(": "))
+    pending = course.get("pending_map_outline")
+    if isinstance(pending, dict) and pending.get("status") == "pending":
+        outline = pending.get("outline") if isinstance(pending.get("outline"), dict) else {}
+        lines.append(
+            "A Natural Earth crop is waiting for the creator to accept: "
+            f"{outline.get('label') or pending.get('label') or 'region'}. "
+            "Do not place labels on it yet. Leave proposed_map empty."
         )
     if siblings:
         lines.append("Other lessons:")

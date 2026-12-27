@@ -800,13 +800,20 @@ def store_lesson(db: Session, node: KcNode, result: object) -> dict:
 
         try:
             from app.course_maps import check_course_map, check_course_maps, known_map_ids, lesson_asks_for_map
+            from app.course_outlines import accepted_outline_ids, apply_proposed_region
+            from sqlalchemy.orm.attributes import flag_modified
 
+            extra = accepted_outline_ids(goal)
             proposed = result.get("proposed_map") if isinstance(result, dict) else None
-            checked_map = check_course_map(proposed) if proposed else None
-            catalog = check_course_maps(getattr(goal, "maps", None))
+            checked_map = check_course_map(proposed, extra) if proposed else None
+            catalog = check_course_maps(getattr(goal, "maps", None), extra)
             if checked_map is not None and checked_map["id"] not in {item["id"] for item in catalog}:
                 catalog.append(checked_map)
                 goal.maps = catalog
+                flag_modified(goal, "maps")
+            proposed_region = result.get("proposed_region") if isinstance(result, dict) else None
+            if checked_map is None and proposed_region:
+                apply_proposed_region(goal, proposed_region)
             known = known_map_ids(catalog)
             spec = clean_goals_result(
                 result,

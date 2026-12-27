@@ -464,20 +464,56 @@ class MapsIn(BaseModel):
     maps: list
 
 
+class RegionIn(BaseModel):
+    region: str = ""
+
+
 @router.put("/kc/courses/{course_id}/maps")
 def put_course_maps(course_id: uuid.UUID, body: MapsIn, db: Session = Depends(get_db)) -> dict:
     from app.course_maps import check_course_maps, map_catalog_problems
+    from app.course_outlines import accepted_outline_ids
 
     goal = _course_or_404(db, course_id)
     if goal.lesson_format != "items":
         raise HTTPException(status_code=422, detail="A blocks course does not store maps.")
-    problems = map_catalog_problems(body.maps)
+    extra = accepted_outline_ids(goal)
+    problems = map_catalog_problems(body.maps, extra)
     if problems:
         raise HTTPException(status_code=422, detail=problems[0])
-    goal.maps = check_course_maps(body.maps)
+    goal.maps = check_course_maps(body.maps, extra)
     goal.ready = False
     db.flush()
     return course_out(db, goal)
+
+
+@router.post("/kc/courses/{course_id}/map-outlines/preview")
+def preview_course_outline(course_id: uuid.UUID, body: RegionIn, db: Session = Depends(get_db)) -> dict:
+    from app.course_outlines import request_course_outline
+
+    goal = _course_or_404(db, course_id)
+    payload = request_course_outline(goal, body.region)
+    db.flush()
+    return {**course_out(db, goal), **payload}
+
+
+@router.post("/kc/courses/{course_id}/map-outlines/accept")
+def accept_course_map_outline(course_id: uuid.UUID, db: Session = Depends(get_db)) -> dict:
+    from app.course_outlines import accept_course_outline
+
+    goal = _course_or_404(db, course_id)
+    payload = accept_course_outline(goal)
+    db.flush()
+    return {**course_out(db, goal), **payload}
+
+
+@router.post("/kc/courses/{course_id}/map-outlines/discard")
+def discard_course_map_outline(course_id: uuid.UUID, db: Session = Depends(get_db)) -> dict:
+    from app.course_outlines import discard_course_outline
+
+    goal = _course_or_404(db, course_id)
+    payload = discard_course_outline(goal)
+    db.flush()
+    return {**course_out(db, goal), **payload}
 
 
 @router.put("/kc/courses/{course_id}/outcomes")

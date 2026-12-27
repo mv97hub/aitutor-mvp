@@ -34,6 +34,7 @@ import {
   type KcItemGoal,
 } from "@/lib/kc-items";
 import { lessonDiagramCaption, readLessonDiagram } from "@/lib/lesson-diagram";
+import { asCourseOutlines } from "@/lib/course-outlines";
 import { spokenChoiceIndex } from "@/lib/spoken-choice";
 
 function listenText(content: string, diagram: unknown): string {
@@ -457,7 +458,9 @@ export function ItemLesson({
                 />
               ) : null}
               <p>{entry.content}</p>
-              {entry.role === "assistant" ? <LessonDiagram diagram={entry.diagram} /> : null}
+              {entry.role === "assistant" ? (
+                <LessonDiagram diagram={entry.diagram} cropOutlines={asCourseOutlines(live.map_outlines)} />
+              ) : null}
             </div>
           ) : null,
         )}

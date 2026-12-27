@@ -9741,6 +9741,8 @@ textarea.lib-comment-box:disabled,
 .il-diagram-svg.il-diagram-map .il-map-label { font-size: 11px; paint-order: stroke fill; stroke: rgb(219, 234, 254); stroke-width: 3px; stroke-linejoin: round; }
 .kc-map-preview { display: block; width: min(100%, 420px); overflow: visible; }
 .kc-map-preview .il-diagram-svg.il-diagram-map { width: 100%; max-width: 520px; }
+.kc-map-crop, .kc-map-crop-pending { display: grid; gap: 8px; margin: 12px 0; }
+.kc-map-crop { grid-template-columns: minmax(0, 1fr) auto; align-items: end; }
 .il-diagram-svg .il-map-sea { fill: rgb(219, 234, 254); stroke: none; }
 .il-diagram-svg .il-map-land { fill: rgb(226, 232, 240); stroke: none; }
 .il-diagram-svg .il-map-border { fill: none; stroke: rgb(51, 65, 85); stroke-width: 0.6; }

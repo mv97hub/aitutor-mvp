@@ -611,6 +611,12 @@ def course_out(db: Session, goal: KcGoal) -> dict:
         "outcomes": list(goal.outcomes or []),
         "done_rule": dict(goal.done_rule or {}),
         "maps": __import__("app.course_maps", fromlist=["check_course_maps"]).check_course_maps(getattr(goal, "maps", None)),
+        "map_outlines": __import__("app.map_crop", fromlist=["check_course_outlines"]).check_course_outlines(
+            getattr(goal, "map_outlines", None)
+        ),
+        "pending_map_outline": __import__("app.map_crop", fromlist=["check_pending_outline"]).check_pending_outline(
+            getattr(goal, "pending_map_outline", None)
+        ),
         "components": [_detail(node, target=True, codes=codes, audience=goal.audience) for node in targets],
         "patches": [_detail(node, target=False, codes=codes, audience=goal.audience) for node in patches],
     }
@@ -5601,6 +5607,7 @@ def kc_chat_detail(db: Session, session_id: uuid.UUID) -> dict:
             "kc_type": node.kc_type if node is not None else None,
         },
         "messages": [_chat_message_out(message) for message in session.messages],
+        "map_outlines": __import__("app.item_loop", fromlist=["session_map_outlines"]).session_map_outlines(session),
         "prompts": [kc_prompt_out(row) for row in session.prompts],
         "token_usage": session_token_usage(db, session.id),
         "tester_notes": tester_notes_for_session(db, session),
@@ -6323,6 +6330,12 @@ def creator_prompt_for(
                 "title": goal.title,
                 "audience": goal.audience,
                 "brief": goal.brief or "",
+                "map_outlines": __import__("app.map_crop", fromlist=["check_course_outlines"]).check_course_outlines(
+                    getattr(goal, "map_outlines", None)
+                ),
+                "pending_map_outline": __import__("app.map_crop", fromlist=["check_pending_outline"]).check_pending_outline(
+                    getattr(goal, "pending_map_outline", None)
+                ),
             },
             node={
                 "title": node.title,

@@ -19,6 +19,7 @@ OUTLINES = (
     "western-europe",
 )
 OUTLINE_SET = frozenset(OUTLINES)
+_CROP_ID = re.compile(r"^crop-[a-z0-9-]{1,26}$")
 _MAP_KEYS = frozenset({"id", "title", "outline", "places", "routes", "caption"})
 _PLACE_KEYS = frozenset({"id", "label", "x", "y"})
 _ROUTE_KEYS = frozenset({"id", "label", "place_ids"})
@@ -72,7 +73,16 @@ def _coord(value: object) -> float | None:
     return round(number, 2)
 
 
-def check_course_map(raw: object) -> dict | None:
+def outline_allowed(outline: object, extra: set[str] | None = None) -> bool:
+    text = _trim(outline)
+    if text in OUTLINE_SET:
+        return True
+    if extra is not None:
+        return text in extra
+    return bool(_CROP_ID.match(text))
+
+
+def check_course_map(raw: object, extra_outlines: set[str] | None = None) -> dict | None:
     """Return one cleaned stored map, or None when it must be dropped."""
     if not isinstance(raw, dict) or set(raw) != _MAP_KEYS:
         return None
@@ -80,7 +90,7 @@ def check_course_map(raw: object) -> dict | None:
     title = _plain(raw.get("title"), _MAX_TITLE)
     outline = _trim(raw.get("outline"))
     caption = _plain(raw.get("caption"), _MAX_CAPTION)
-    if map_id is None or title is None or caption is None or outline not in OUTLINE_SET:
+    if map_id is None or title is None or caption is None or not outline_allowed(outline, extra_outlines):
         return None
     places_raw = raw.get("places")
     if not isinstance(places_raw, list) or not 2 <= len(places_raw) <= 8:
@@ -131,14 +141,14 @@ def check_course_map(raw: object) -> dict | None:
     }
 
 
-def check_course_maps(raw: object) -> list[dict]:
+def check_course_maps(raw: object, extra_outlines: set[str] | None = None) -> list[dict]:
     """Keep only maps that pass the checker. Duplicate ids keep the first."""
     if not isinstance(raw, list):
         return []
     kept: list[dict] = []
     seen: set[str] = set()
     for item in raw:
-        checked = check_course_map(item)
+        checked = check_course_map(item, extra_outlines)
         if checked is None or checked["id"] in seen:
             continue
         seen.add(checked["id"])
@@ -146,7 +156,7 @@ def check_course_maps(raw: object) -> list[dict]:
     return kept
 
 
-def map_catalog_problems(raw: object) -> list[str]:
+def map_catalog_problems(raw: object, extra_outlines: set[str] | None = None) -> list[str]:
     if raw in (None, []):
         return []
     if not isinstance(raw, list):
@@ -154,7 +164,7 @@ def map_catalog_problems(raw: object) -> list[str]:
     problems: list[str] = []
     seen: set[str] = set()
     for index, item in enumerate(raw, start=1):
-        checked = check_course_map(item)
+        checked = check_course_map(item, extra_outlines)
         if checked is None:
             problems.append(f"Map {index} does not pass the map checker.")
             continue

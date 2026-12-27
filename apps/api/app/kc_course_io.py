@@ -462,10 +462,15 @@ def _apply_course_fields(db: Session, goal: KcGoal, course: dict) -> None:
         goal.done_rule = dict(course.get("done_rule") or {}) if isinstance(course.get("done_rule"), dict) else {}
     if "goal_outcomes" in course:
         goal.outcomes = clean_outcomes(course.get("goal_outcomes") or [])
+    if "map_outlines" in course:
+        from app.map_crop import check_course_outlines
+
+        goal.map_outlines = check_course_outlines(course.get("map_outlines"))
     if "maps" in course:
         from app.course_maps import check_course_maps
+        from app.map_crop import outline_ids
 
-        goal.maps = check_course_maps(course.get("maps"))
+        goal.maps = check_course_maps(course.get("maps"), outline_ids(getattr(goal, "map_outlines", None)))
 
 
 def _store_graph(db: Session, goal: KcGoal, units: list[dict], *, replace: bool) -> set[str]:
@@ -718,6 +723,7 @@ def export_course(db: Session, goal: KcGoal) -> dict:
             "done_rule": dict(goal.done_rule or {}),
             "goal_outcomes": list(goal.outcomes or []),
             "maps": list(getattr(goal, "maps", None) or []),
+            "map_outlines": list(getattr(goal, "map_outlines", None) or []),
         },
         "units": units,
     }

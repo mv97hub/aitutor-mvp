@@ -267,7 +267,9 @@ function storedMap(value: Record<string, unknown>): MapDiagram | null {
   const caption = typeof value.caption === "string" ? value.caption.split(/\s+/).filter(Boolean).join(" ") : "";
   if (!map_id || !title || title.length > 48 || !caption || caption.length > 120) return null;
   if (MARKUP.test(title) || MARKUP.test(caption)) return null;
-  if (typeof value.outline !== "string" || !MAP_OUTLINES.has(value.outline)) return null;
+  if (typeof value.outline !== "string" || (!MAP_OUTLINES.has(value.outline) && !/^crop-[a-z0-9-]{1,26}$/.test(value.outline))) {
+    return null;
+  }
   if (!Array.isArray(value.places) || value.places.length < 2 || value.places.length > 8) return null;
   const places: MapDiagram["places"] = [];
   const placeIds = new Set<string>();

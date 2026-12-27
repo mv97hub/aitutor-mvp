@@ -49,6 +49,9 @@ from app.parent_courses import (
     read_request_prompt,
     save_parent_builder,
     save_parent_course_maps,
+    preview_parent_course_outline,
+    accept_parent_course_outline,
+    discard_parent_course_outline,
     save_parent_lesson_goals,
     similar_published_courses,
     store_read_request,
@@ -189,6 +192,38 @@ def put_parent_course_maps(
     db: Session = Depends(get_db),
 ) -> dict:
     return save_parent_course_maps(db, parent_id, course_id, body)
+
+
+class ParentRegionIn(BaseModel):
+    region: str = ""
+
+
+@router.post("/parents/{parent_id}/courses/{course_id}/map-outlines/preview")
+def post_parent_outline_preview(
+    parent_id: uuid.UUID,
+    course_id: uuid.UUID,
+    body: ParentRegionIn,
+    db: Session = Depends(get_db),
+) -> dict:
+    return preview_parent_course_outline(db, parent_id, course_id, body.region)
+
+
+@router.post("/parents/{parent_id}/courses/{course_id}/map-outlines/accept")
+def post_parent_outline_accept(
+    parent_id: uuid.UUID,
+    course_id: uuid.UUID,
+    db: Session = Depends(get_db),
+) -> dict:
+    return accept_parent_course_outline(db, parent_id, course_id)
+
+
+@router.post("/parents/{parent_id}/courses/{course_id}/map-outlines/discard")
+def post_parent_outline_discard(
+    parent_id: uuid.UUID,
+    course_id: uuid.UUID,
+    db: Session = Depends(get_db),
+) -> dict:
+    return discard_parent_course_outline(db, parent_id, course_id)
 
 
 @router.put("/parents/{parent_id}/courses/{course_id}/lessons/{node_id}/goals")

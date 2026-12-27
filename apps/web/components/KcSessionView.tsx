@@ -4,6 +4,7 @@ import { useEffect, useState, type ReactNode } from "react";
 
 import { LessonDiagram } from "@/components/learn/items/LessonDiagram";
 import type { KcChatDetail, KcTokenTurn, KcTokenUsage } from "@/lib/kc";
+import { asCourseOutlines } from "@/lib/course-outlines";
 import { promptsOnTranscript } from "@/lib/kc-chat-prompts";
 import {
   placeTesterNotes,
@@ -19,6 +20,7 @@ export type ChatViewData = Pick<
   KcChatDetail,
   "id" | "status" | "step_label" | "score" | "created_at" | "updated_at" | "messages"
 > & {
+  map_outlines?: unknown[];
   tutor_model?: string;
   student: { display_name: string; tutor_model?: string };
   course: { title: string };
@@ -395,7 +397,9 @@ export function SessionView({
                   <strong>{message.role === "user" ? session.student.display_name : "Tutor"}</strong>
                   <span className="quiet">{when(message.created_at)}</span>
                   <p style={{ margin: "6px 0 0", whiteSpace: "pre-wrap" }}>{message.content}</p>
-                  {message.role === "assistant" ? <LessonDiagram diagram={message.diagram} /> : null}
+                  {message.role === "assistant" ? (
+                    <LessonDiagram diagram={message.diagram} cropOutlines={asCourseOutlines(session.map_outlines)} />
+                  ) : null}
                   {(usageByMessage.get(message.id) ?? []).map((turn) => (
                     <p key={turn.id} className="quiet">
                       {tokenSummary(turn)}

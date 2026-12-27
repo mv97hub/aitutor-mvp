@@ -112,6 +112,23 @@ test("markup, unknown kinds, and short figures are dropped", () => {
     "map",
   );
   assert.equal(readLessonDiagram(null), null);
+  assert.equal(
+    readLessonDiagram({
+      kind: "map",
+      map_id: "m2",
+      title: "Japan",
+      outline: "crop-japan",
+      places: [
+        { id: "tokyo", label: "Tokyo", x: 62, y: 58 },
+        { id: "kyoto", label: "Kyoto", x: 48, y: 62 },
+      ],
+      routes: [],
+      highlight_places: [],
+      highlight_routes: [],
+      caption: "Japan from Natural Earth.",
+    })?.outline,
+    "crop-japan",
+  );
 });
 
 test("a bad spec of each new kind is dropped", () => {
