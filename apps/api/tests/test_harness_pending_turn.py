@@ -238,3 +238,36 @@ def test_saved_child_usage_and_dispatch_state_survive_restart_at_cap(already_dis
             assert "Child tokens: 1000000 in, 0 out" in download_chat(db, chat_id)
             harness._refresh_chat_cost(db, chat)
             assert chat.cost_usd == "0.15"
+
+
+def test_one_chat_save_conflict_does_not_pause_sibling_chats():
+    with SessionLocal() as db:
+        code = uuid.uuid4().hex
+        student = Student(slug=code, display_name="Test learner", is_test=True)
+        goal, node = KcGoal(code=code, title="Test course"), KcNode(code=code, title="Test component")
+        run = HarnessRun(status="running")
+        db.add_all([student, goal, node, run])
+        db.flush()
+        session = KcSession(student_id=student.id, goal_id=goal.id, kc_id=node.id, revision=3)
+        db.add(session)
+        db.flush()
+        chat = HarnessChat(run_id=run.id, session_id=session.id, status="running", claim_generation=1)
+        sibling = HarnessChat(run_id=run.id, status="running")
+        db.add_all([chat, sibling])
+        db.flush()
+        submitted = {
+            "seq": 1, "turn_id": str(uuid.uuid4()), "revision": 3, "child_text": "yes",
+            "intent": "continue", "session_before": {"substep": "summary_check"}, "child_tokens": {},
+        }
+        assert prepare_harness_turn(db, chat.id, {"seq": 1, "claim_generation": 1, "submission": submitted})["submission"] == submitted
+        final = {
+            **submitted,
+            "claim_generation": 1,
+            "session_after": {
+                "delivery_status": "unknown",
+                "error": "That save conflicted with another update. Try again.",
+            },
+        }
+        assert record_turn(db, chat.id, final)["pending"]
+        assert chat.status == "paused" and chat.turn_count == 0
+        assert sibling.status == "running" and run.status == "running"

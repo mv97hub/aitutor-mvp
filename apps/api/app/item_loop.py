@@ -1620,7 +1620,20 @@ def claims_from_tutor(item_decision: object, child_seq: int, reply_seq: int) -> 
 
 
 def _insert_evidence(db: Session, session: KcSession, rows: list[dict]) -> None:
+    """Write evidence once per unique key. A repeated own-words row is already done."""
+    held = {
+        (item_id, kind, message_seq)
+        for item_id, kind, message_seq in db.execute(
+            select(KcEvidence.item_id, KcEvidence.kind, KcEvidence.message_seq).where(
+                KcEvidence.session_id == session.id
+            )
+        )
+    }
     for row in rows:
+        key = (str(row["item_id"]), str(row["kind"]), int(row["message_seq"]))
+        if key in held:
+            continue
+        held.add(key)
         db.add(
             KcEvidence(
                 session_id=session.id,

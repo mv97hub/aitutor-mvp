@@ -1339,14 +1339,11 @@ def record_turn(db: Session, chat_id: uuid.UUID, body: dict) -> dict:
             # A timed-out request may still commit. Keep the move across Resume even if
             # no receipt was visible when this transaction inspected the tutor session.
             run = _run_or_404(db, chat.run_id)
-            if _dispatch_budget_stop(db, chat, run):
-                # Only this uncertain chat pauses. Other eligible chats can continue.
-                chat.status = "paused"
-                chat.updated_at = _now()
-                db.flush()
-                _settle_inactive_run(db, run)
-            else:
-                pause_run(db, chat.run_id)
+            # One chat's failed save stays on that chat. Sibling chats keep running.
+            chat.status = "paused"
+            chat.updated_at = _now()
+            db.flush()
+            _settle_inactive_run(db, run)
             db.flush()
             return {"turn": body["seq"], "stop": "awaiting_retry", "pending": True}
         if not committed:
