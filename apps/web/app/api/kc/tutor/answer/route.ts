@@ -4,6 +4,7 @@ import { api, ApiError } from "@/lib/api";
 import { judgeModelForCall } from "@/lib/graph2";
 import type { KcTutorSession } from "@/lib/kc";
 import { languageModel } from "@/lib/language-model";
+import { modelCallSignal } from "@/lib/model-timeout";
 import { isKcModel, kcModel, missingKeyMessage, modelForCall } from "@/lib/kc-models";
 import { readModelUsage, type ModelUsageCounts } from "@/lib/model-usage";
 import { requestForCall, type ModelCall } from "@/lib/stored-prompt";
@@ -153,6 +154,7 @@ async function runPostCloseJudge(sessionId: string, tutorModel: string): Promise
       prompt: promptBundle.user_prompt,
       temperature: typeof promptBundle.temperature === "number" ? promptBundle.temperature : 0,
       output: Output.object({ schema: jsonSchema(promptBundle.response_schema) }),
+      abortSignal: modelCallSignal(),
     });
     const parsed =
       result.output && typeof result.output === "object"
@@ -299,6 +301,7 @@ export async function POST(req: Request) {
       prompt: childLine,
       temperature: bundle.temperature,
       output: Output.object({ schema: jsonSchema(bundle.response_schema) }),
+      abortSignal: modelCallSignal(),
     });
     usage = readModelUsage(result.usage);
     if (goalsTurn) {
@@ -378,6 +381,7 @@ export async function POST(req: Request) {
           prompt: childLine,
           temperature: bundle.temperature,
           output: Output.object({ schema: jsonSchema(bundle.response_schema) }),
+          abortSignal: modelCallSignal(),
         });
         const retryUsage = readModelUsage(retry.usage);
         usage = {

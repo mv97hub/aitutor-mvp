@@ -8064,6 +8064,89 @@ button.progress-card {
   background: #f8fafc;
 }
 
+.harness-runs-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1.15fr) minmax(280px, 0.85fr);
+  gap: 16px;
+  align-items: start;
+}
+
+.harness-runs-main {
+  display: grid;
+  gap: 12px;
+  min-width: 0;
+}
+
+.harness-live-panel {
+  position: sticky;
+  top: 12px;
+  display: flex;
+  flex-direction: column;
+  height: calc(100vh - 220px);
+  max-height: calc(100vh - 220px);
+  overflow: hidden;
+}
+
+.harness-live-scroll {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+}
+
+.harness-run-pick {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+  text-decoration: underline;
+}
+
+.harness-table tr.is-selected td {
+  background: #eef3f8;
+}
+
+.harness-chat-list {
+  display: grid;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.harness-chat-list button {
+  display: block;
+  width: 100%;
+  text-align: left;
+  padding: 8px 10px;
+  border: 1px solid #d2dce6;
+  border-radius: 8px;
+  background: #fff;
+  cursor: pointer;
+}
+
+.harness-chat-list button.is-active {
+  border-color: #8aa0b8;
+  background: #e8eef5;
+}
+
+@media (max-width: 860px) {
+  .harness-runs-layout {
+    grid-template-columns: 1fr;
+  }
+
+  .harness-live-panel {
+    position: static;
+    max-height: none;
+    overflow: visible;
+  }
+
+  .harness-live-scroll {
+    overflow: visible;
+  }
+}
+
 .harness-empty {
   padding: 16px;
   border: 1px solid #d2dce6;

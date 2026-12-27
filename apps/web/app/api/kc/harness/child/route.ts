@@ -4,6 +4,7 @@ import { childPrompt } from "@/lib/harness-policy";
 import type { Intent, Traits, SimulationRole, VisibleLesson } from "@/lib/harness-policy";
 import { isKcModel, missingKeyMessage, modelForCall } from "@/lib/kc-models";
 import { languageModel } from "@/lib/language-model";
+import { modelCallSignal } from "@/lib/model-timeout";
 import { readModelUsage } from "@/lib/model-usage";
 
 export const runtime = "nodejs";
@@ -53,6 +54,7 @@ export async function POST(req: Request) {
       model: languageModel(modelName),
       prompt,
       temperature: 0.9,
+      abortSignal: modelCallSignal(),
     });
     const usage = readModelUsage(result.usage);
     const text = result.text.trim().slice(0, 2000);

@@ -964,3 +964,25 @@ test("a goals lesson taps Finish topic when the finish depth is met", async () =
   assert.equal(await playChat(chat(), transport), "done");
   assert.deepEqual(finished, ["completed"]);
 });
+
+test("a claimed session that is not readable yet is loaded again", async () => {
+  let reads = 0;
+  const transport: HarnessTransport = {
+    prepareTurn: async (_id, _gen, prepared) => prepared,
+    dispatchTurn: async () => "send",
+    runStatus: async () => ({ status: "completed" }),
+    session: async () => {
+      reads += 1;
+      if (reads === 1) throw new Error("That session is not open.");
+      return session({ status: "completed" });
+    },
+    speak: async () => session(),
+    answer: async () => session(),
+    answerKey: async () => ({}),
+    childText: async () => ({ text: "ok", input_tokens: 0, output_tokens: 0, model: "gpt-4.1-mini" }),
+    recordTurn: async () => ({ stop: "", cost_usd: "0", luna_tokens: 0 }),
+    finish: async () => undefined,
+  };
+  assert.equal(await playChat(chat(), transport), "done");
+  assert.equal(reads, 2);
+});
