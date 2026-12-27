@@ -801,7 +801,7 @@ def _last_tutor_line(messages: list) -> str:
 
 
 def _show_me_suggestions(spec: dict, state: dict, node: KcNode | None, messages: list) -> list[dict]:
-    """Two to four figures this lesson can draw, then a free-edit choice."""
+    """Zero to four figures this lesson can draw, then a free-edit choice."""
     from app.course_maps import check_course_maps
 
     suggestions: list[dict] = []
@@ -857,8 +857,6 @@ def _show_me_suggestions(spec: dict, state: dict, node: KcNode | None, messages:
     if re.search(r"\b(steps|quantit|percent|share)\b", blob) and len(suggestions) < 4:
         add("Show the steps", "Show the steps in this idea.")
 
-    if len(suggestions) < 2 and re.search(r"\b(steps|sequence|order)\b", blob):
-        add("Show the steps", "Show the steps in this idea.")
     suggestions = suggestions[:4]
     suggestions.append(
         {

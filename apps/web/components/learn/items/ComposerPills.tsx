@@ -303,6 +303,7 @@ export function ComposerPills({
               <>
                 {showMe
                   .filter((item) => !item.free_edit)
+                  .slice(0, 4)
                   .map((item) => (
                     <button
                       key={item.label}
