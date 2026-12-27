@@ -81,15 +81,41 @@ def unmet_finish_goal(state: dict, spec: dict) -> dict | None:
         row = goals.get(goal_id) if isinstance(goals.get(goal_id), dict) else {}
         shown = depth_rank(row.get("depth_shown") or row.get("level_shown"))
         if shown < finish:
-            success = item.get("success") if isinstance(item.get("success"), dict) else {}
-            missing = str(success.get("line") or item.get("deeper") or item.get("basic") or "").strip()
             return {
                 "id": goal_id,
                 "label": str(item.get("text") or item.get("child_text") or "this outcome"),
+                "child_text": str(item.get("child_text") or item.get("text") or "this outcome"),
                 "shown": shown,
-                "missing": missing,
+                "missing": missing_piece_hint(shown),
             }
     return None
+
+
+def missing_piece_hint(shown: int) -> str:
+    """Name the gap still open, without stating the answer."""
+    if shown <= 0:
+        return "the basic picture of this goal"
+    if shown == 1:
+        return "why this happens, or how you would use it"
+    return "the limit of this idea"
+
+
+def stuck_nudge_question(unfinished: dict) -> str:
+    shown = int(unfinished.get("shown") or 0)
+    task = str(unfinished.get("child_text") or unfinished.get("label") or "this goal").rstrip(".!?")
+    if shown <= 0:
+        asked = task[0].lower() + task[1:] if task else "what this goal asks"
+        return f"In one sentence, {asked}?"
+    if shown == 1:
+        return "Why does that happen?"
+    return "When would that stop working?"
+
+
+def stuck_nudge_reply(unfinished: dict) -> str:
+    """Name the unfinished goal, hint at the gap, and ask one short question."""
+    label = str(unfinished.get("label") or "this outcome").rstrip(".!?")
+    hint = str(unfinished.get("missing") or missing_piece_hint(int(unfinished.get("shown") or 0)))
+    return f"One goal is still open: {label}. The missing piece is {hint}. {stuck_nudge_question(unfinished)}"
 
 
 def deeper_ask_line(goal: dict | None) -> str:

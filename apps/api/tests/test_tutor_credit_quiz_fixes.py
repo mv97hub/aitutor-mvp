@@ -4,7 +4,7 @@ import json
 
 from fastapi.testclient import TestClient
 
-from app.item_cues import is_bare_yes, is_start_over, is_stuck_nudge
+from app.item_cues import is_bare_yes, is_start_over, is_stuck_nudge, stuck_nudge_reply
 from app.item_loop import honest_depth_reply, new_item_state, rewrite_child_cue_reply
 from app.item_score import answer_layer, apply_claims, check_shown_depth
 from app.main import app
@@ -192,7 +192,15 @@ def test_stuck_nudges_and_a_bare_yes_steer_the_prompt() -> None:
             "Let's start the leaders again. Which choice changed the war more?",
             {"reply": "Let's start the leaders again. Which choice changed the war more?", "seen": {}},
         )
-        assert "still open" in decided["reply"].casefold() or "missing piece" in decided["reply"].casefold()
+        reply = decided["reply"]
+        assert "still open" in reply.casefold()
+        assert "missing piece" in reply.casefold()
+        assert reply.count("?") == 1
+        assert "explain or use this" not in reply.casefold()
+        goal = next(item for item in decided["items"]["goals"] if item["depth_shown"] not in {"deeper", "expert"})
+        success_line = str(((goal.get("depth_hints") or {}).get("basic") or "")).strip()
+        if success_line:
+            assert success_line.rstrip(".") not in reply
 
         _turn(session_id, "The bell means food now.", "n-2")
         _decide(
@@ -236,3 +244,50 @@ def test_false_deeper_praise_is_removed_when_depth_did_not_change() -> None:
         [],
     )
     assert "sentence" in rewritten.casefold()
+
+
+def test_whats_next_names_the_gap_without_stating_the_answer() -> None:
+    reply = stuck_nudge_reply(
+        {
+            "label": "Predict what happens when the signal keeps coming but the real thing never follows.",
+            "child_text": "Predict what happens when the signal keeps coming but the real thing never follows.",
+            "shown": 1,
+            "missing": "why this happens, or how you would use it",
+        }
+    )
+    assert "still open" in reply.casefold()
+    assert "missing piece" in reply.casefold()
+    assert reply.count("?") == 1
+    assert "weakens" not in reply.casefold()
+    assert "spontaneous recovery" not in reply.casefold()
+    assert "explain or use this" not in reply.casefold()
+    rewritten = rewrite_child_cue_reply(
+        "The conditioned response weakens and can briefly return after a rest. Say that back.",
+        "What's next?",
+        [{"role": "assistant", "content": "What happens if the bell keeps ringing?"}],
+        {
+            "goals": {
+                "g3": {"depth_shown": 1, "level_shown": 1, "priority": "core"},
+            },
+            "finish_depth": "deeper",
+            "last_recorded": [],
+        },
+        {
+            "finish_depth": "deeper",
+            "outcomes": [
+                {
+                    "id": "g3",
+                    "text": "Predict what happens when the signal keeps coming but the real thing never follows.",
+                    "child_text": "Predict what happens when the signal keeps coming but the real thing never follows.",
+                    "priority": "core",
+                    "success": {
+                        "line": "The conditioned response weakens (extinction) and can briefly return after a rest (spontaneous recovery)."
+                    },
+                }
+            ],
+        },
+        [],
+    )
+    assert "weakens" not in rewritten.casefold()
+    assert "still open" in rewritten.casefold()
+    assert rewritten.count("?") == 1

@@ -22,6 +22,7 @@ from app.item_cues import (
     last_tutor_question,
     missing_piece_line,
     shorter_question,
+    stuck_nudge_reply,
     tutor_asked_question,
     unmet_finish_goal,
 )
@@ -1762,13 +1763,7 @@ def rewrite_child_cue_reply(
         unfinished = unmet_finish_goal(state, spec)
         if unfinished is None:
             return reply
-        label = unfinished["label"].rstrip(".!?")
-        missing = unfinished["missing"] or missing_piece_line(None)
-        if label.casefold() not in _norm(reply) or "what does" in _norm(reply) and unfinished["shown"] >= 2:
-            ask = deeper_ask_line({"text": label, "deeper": missing, "child_text": label})
-            return f"One goal is still open: {label}. The missing piece is {missing} {ask}"
-        if "?" not in reply:
-            return f"{reply.rstrip()} {deeper_ask_line({'text': label, 'deeper': missing})}"
+        return stuck_nudge_reply(unfinished)
     recorded = [entry for entry in (state.get("last_recorded") or []) if isinstance(entry, dict)]
     missed = next((entry for entry in recorded if entry.get("what") == "own_words" and entry.get("result") == "rejected"), None)
     if missed and "?" not in reply:
