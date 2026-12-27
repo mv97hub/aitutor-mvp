@@ -1,4 +1,4 @@
-import { finishDepthHint, progressRingFraction, type KcItemsPayload } from "@/lib/kc-items";
+import { finishDepthHint, lessonProgressLine, progressRingFraction, type KcItemsPayload } from "@/lib/kc-items";
 
 export function ProgressCard({ items, embedded = false }: { items: KcItemsPayload; embedded?: boolean }) {
   const shown = items.goals.filter((goal) => goal.priority !== "stretch" && (goal.status === "shown" || goal.status === "shown_with_help")).length;
@@ -10,9 +10,7 @@ export function ProgressCard({ items, embedded = false }: { items: KcItemsPayloa
   return (
     <section className="il-panel" aria-label="How this chat is going">
       {embedded ? null : <h2>How this chat is going</h2>}
-      <p>
-        {coreShown} of {total} outcomes
-      </p>
+      <p>{lessonProgressLine(items)}</p>
       {showDepthSteps ? (
         <p className="il-depth-steps">
           {items.evidence_done} of {items.evidence_total} depth steps shown

@@ -14,6 +14,7 @@ import {
 import { SoundToggleButton } from "@/components/learn/art/SoundToggleButton";
 import { MemoryWarmupCard } from "@/components/learn/MemoryWarmupCard";
 import type { KcProgress, KcTutorSession } from "@/lib/kc";
+import { lessonProgressLine } from "@/lib/kc-items";
 import { canSelectTopic, crownTierForUnit, firstUnfinishedTopic, learnerTopicStatus, patchCardsForProgress, topicStars } from "@/lib/learn";
 import { playTap } from "@/lib/learn-sound";
 import type { TutorProfile } from "@/lib/types";
@@ -264,7 +265,7 @@ export function LearnQuestPanel({
                   </small>
                   {active && session?.items ? (
                     <small>
-                      {session.items.core_shown} of {session.items.core_total} outcomes
+                      {lessonProgressLine(session.items)}
                     </small>
                   ) : null}
                 </span>

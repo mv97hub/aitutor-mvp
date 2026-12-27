@@ -62,7 +62,20 @@ test("closed accordion rows keep a one-line summary", () => {
     ),
     "1 saved question",
   );
-  assert.equal(chatProgressSummary(items()), "1 of 3 outcomes");
+  assert.equal(chatProgressSummary(items()), "1 of 3 at Deeper");
+  assert.equal(
+    chatProgressSummary(
+      items({
+        core_shown: 0,
+        goals: [
+          { id: "g1", text: "Name the four parts.", priority: "core", status: "working", depth_shown: "basic", evidence: [], child_view: "" },
+          { id: "g2", text: "Explain pairing.", priority: "core", status: "not_yet", depth_shown: "", evidence: [], child_view: "" },
+          { id: "g3", text: "Predict extinction.", priority: "core", status: "not_yet", depth_shown: "", evidence: [], child_view: "" },
+        ],
+      }),
+    ),
+    "Basic on 1 of 3 · 0 of 3 at Deeper",
+  );
   assert.equal(
     tutorSummary({
       overlay: {},

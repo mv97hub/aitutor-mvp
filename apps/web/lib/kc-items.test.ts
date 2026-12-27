@@ -35,6 +35,7 @@ import {
   finishDepthHint,
   finishDepthLabel,
   finishDepthMet,
+  lessonProgressLine,
   goalStateLabel,
   isPlaceholderQuestion,
   lessonThread,
@@ -69,6 +70,19 @@ test("goal helpers label states and place goal lines after their message", () =>
   assert.equal(finishDepthLabel("basic"), "Basic");
   assert.equal(finishDepthMet({ depth_shown: "basic" }, "basic"), true);
   assert.equal(finishDepthMet({ depth_shown: "basic" }, "deeper"), false);
+  assert.equal(
+    lessonProgressLine({
+      finish_depth: "deeper",
+      core_shown: 0,
+      core_total: 3,
+      goals: [
+        { priority: "core", status: "working", depth_shown: "basic" },
+        { priority: "core", status: "not_yet", depth_shown: "" },
+        { priority: "core", status: "not_yet", depth_shown: "" },
+      ],
+    }),
+    "Basic on 1 of 3 · 0 of 3 at Deeper",
+  );
   assert.equal(canGoDeeper({ depth_shown: "basic" }, "deeper"), true);
   assert.equal(canGoDeeper({ depth_shown: "basic" }, "basic"), true);
   assert.equal(canGoDeeper({ depth_shown: "expert" }, "basic"), false);
@@ -147,6 +161,7 @@ test("an answered quick check stays on the card with the pick and the mark", () 
   assert.match(lesson, /answeredCheckCard\(items\?\.last_check\)/);
   assert.match(lesson, /lessonThread\(/);
   assert.match(card, /Right · Counts toward/);
+  assert.match(card, /Can unlock/);
   assert.match(card, /"Right\."/);
   assert.match(card, /"Wrong\."/);
   assert.match(card, /il-check-depth/);

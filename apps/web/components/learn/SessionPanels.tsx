@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from "react";
 
 import { api } from "@/lib/api";
 import type { KcProgress, KcTutorCourse, KcTutorSession } from "@/lib/kc";
+import { lessonProgressLine } from "@/lib/kc-items";
 import {
   CHALLENGES,
   CHECKINS,
@@ -185,7 +186,7 @@ export function SessionPanels({
           </span>
           {session?.items ? (
             <span>
-              {session.items.core_shown} of {session.items.core_total}
+              {lessonProgressLine(session.items)}
               <small>Outcomes</small>
             </span>
           ) : null}

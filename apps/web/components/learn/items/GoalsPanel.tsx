@@ -11,6 +11,7 @@ import {
   depthSubtitle,
   effectiveActiveGoalId,
   finishDepthHint,
+  lessonProgressLine,
   finishDepthLabel,
   finishDepthMet,
   levelIsShown,
@@ -368,8 +369,7 @@ export function GoalsPanel({
   const extras = items.goals.filter((goal) => goal.priority === "stretch");
   const finish = finishDepthLabel(items.finish_depth);
   const hint = finishDepthHint(items.goals, items.finish_depth, items.core_shown, items.core_total);
-  const done = items.core_shown || 0;
-  const total = items.core_total || core.length;
+  const progressLine = lessonProgressLine(items);
   const activeGoalId = effectiveActiveGoalId(items, selectedGoalId);
   return (
     <section className="il-panel il-goals-panel" aria-label="Topic Goals">
@@ -379,7 +379,7 @@ export function GoalsPanel({
         <div className="il-goals-meta">
           {finish ? <span className="il-goals-chip">Finish depth · {finish}</span> : null}
           <span className="il-goals-chip">
-            {done} of {total} done
+            {progressLine}
           </span>
           <button
             ref={helpButtonRef}

@@ -14,6 +14,17 @@ from sqlalchemy.orm.attributes import flag_modified
 from app.ai_safety import AiSafetyError, normalize_safety_flag, read_ai_safety, record_safety_event
 from app.item_prompt import build_tutor_prompt, pathway_summary
 from app.lesson_diagram import kept_lesson_diagram, stored_lesson_diagram
+from app.item_cues import (
+    deeper_ask_line,
+    is_bare_yes,
+    is_start_over,
+    is_stuck_nudge,
+    last_tutor_question,
+    missing_piece_line,
+    shorter_question,
+    tutor_asked_question,
+    unmet_finish_goal,
+)
 from app.item_score import apply_claims, check_shown_depth, is_new_case, mark_check, recompute, set_latch, verdict, void_check
 from app.item_spec import (
     BUILT_STEERING_MODES,
@@ -1083,7 +1094,15 @@ def item_session_out(db: Session, session: KcSession) -> dict:
         **_tutor_meta_dict(profile),
         "items": items,
         "completion_pct": 100 if session.status == "completed" else (round(100 * core_shown / core_total) if core_total else 0),
-        "stage_completion_pct": 100 if session.status == "completed" else (round(100 * core_shown / core_total) if core_total else 0),
+        "stage_completion_pct": (
+            100
+            if session.status == "completed"
+            else (
+                round(100 * evidence_done / evidence_total)
+                if evidence_total
+                else (round(100 * core_shown / core_total) if core_total else 0)
+            )
+        ),
     }
 
 
@@ -1439,14 +1458,21 @@ def validate_quick_check(raw: object, reply: str, state: dict, spec: dict, earli
 
 
 def _answered_depth_blocks(state: dict, valid: dict) -> str:
-    if int(state.get("quiz_left") or 0) > 0:
-        return ""
     goal_id = str((valid.get("item_ids") or [""])[0])
     answered = _answered_checks_for(state, goal_id)
     last_depth = str((answered[-1].get("depth") if answered else "") or "basic")
-    if answered and answered[-1].get("correct") is True and str(valid.get("depth") or "basic") == last_depth:
+    row = ((state.get("goals") or {}).get(goal_id) or {}) if isinstance(state.get("goals"), dict) else {}
+    shown = depth_rank(row.get("depth_shown") or row.get("level_shown"))
+    finish = depth_rank(state.get("finish_depth") or row.get("finish_depth")) or 1
+    valid_depth = str(valid.get("depth") or "basic")
+    intent_now = str(state.get("last_intent") or "")
+    if intent_now == "check" and shown >= 1 and shown < finish and depth_rank(valid_depth) <= shown:
+        return "layer_already_shown"
+    if int(state.get("quiz_left") or 0) > 0 and depth_rank(valid_depth) > shown:
+        return ""
+    if answered and answered[-1].get("correct") is True and valid_depth == last_depth:
         return "same_layer_after_correct"
-    if len(answered) >= 2 and str(valid.get("depth") or "basic") == last_depth:
+    if len(answered) >= 2 and valid_depth == last_depth:
         return "same_layer_after_two_checks"
     return ""
 
@@ -1505,8 +1531,16 @@ def remember_dropped_check(state: dict, reason: str, question: str, *, recovered
     state["last_dropped_check_recovered"] = "yes" if recovered else "no"
 
 
-def learner_reply_after_drop(reply: str, state: dict) -> str:
+def learner_reply_after_drop(reply: str, state: dict, spec: dict | None = None) -> str:
     intent_now = str(state.get("last_intent") or "")
+    reason = str(state.get("last_dropped_check_reason") or "")
+    if reason in {"layer_already_shown", "same_layer_after_correct"} and isinstance(spec, dict):
+        goal_id = str((state.get("last_item_ids") or [""])[0] or "")
+        goal = next((item for item in _outcomes(spec) if str(item.get("id") or "") == goal_id), None)
+        if goal is None:
+            unfinished = unmet_finish_goal(state, spec)
+            goal = next((item for item in _outcomes(spec) if unfinished and str(item.get("id") or "") == unfinished["id"]), None)
+        return deeper_ask_line(goal)
     if reply_asks_to_choose(reply) or intent_now == "check" or int(state.get("quiz_left") or 0) > 0:
         return CHECK_COULD_NOT_OPEN
     return reply
@@ -1527,7 +1561,7 @@ def preview_quick_check(db: Session, session: KcSession, reply: str, raw: object
         "kept": kept is not None,
         "reason": reason,
         "question": question,
-        "reply": spoken if kept is not None else learner_reply_after_drop(reply, state) if present else reply,
+        "reply": spoken if kept is not None else learner_reply_after_drop(reply, state, spec) if present else reply,
         "salvaged": bool(kept is not None and spoken != reply),
     }
 
@@ -1684,6 +1718,66 @@ def dismiss_open_check(state: dict) -> None:
     state["open_check_id"] = None
 
 
+_DEPTH_PRAISE = re.compile(
+    r"[^.!?]*(?:went deeper|deeper layer|deeper picture|deeper move|that's the deeper|that is the deeper)[^.!?]*[.!?]?",
+    re.I,
+)
+
+
+def honest_depth_reply(reply: str, changed: list[dict]) -> str:
+    rose = any(depth_rank(change.get("depth_shown") or change.get("level_shown")) > int(change.get("before_depth") or 0) for change in changed)
+    if rose:
+        return reply
+    cleaned = _DEPTH_PRAISE.sub("", str(reply or "")).strip()
+    cleaned = re.sub(r"\s{2,}", " ", cleaned)
+    return cleaned or str(reply or "")
+
+
+def rewrite_child_cue_reply(
+    reply: str,
+    child_text: str,
+    messages: list,
+    state: dict,
+    spec: dict,
+    changed: list[dict],
+) -> str:
+    prior_tutor = ""
+    for message in reversed(messages or []):
+        role = message.get("role") if isinstance(message, dict) else getattr(message, "role", "")
+        content = message.get("content") if isinstance(message, dict) else getattr(message, "content", "")
+        if role == "assistant" and str(content or "").strip():
+            prior_tutor = str(content)
+            break
+    if is_start_over(child_text):
+        return reply
+    if is_bare_yes(child_text) and tutor_asked_question(prior_tutor):
+        folded = _norm(reply)
+        if any(token in folded for token in ("let's begin", "lets begin", "today we learn", "today's topic", "here's what success")):
+            question = shorter_question(prior_tutor)
+            return f"Please answer in a sentence. {question}"
+        if "?" not in reply:
+            return f"Tell me in a sentence. {shorter_question(prior_tutor)}"
+        return reply
+    if is_stuck_nudge(child_text):
+        unfinished = unmet_finish_goal(state, spec)
+        if unfinished is None:
+            return reply
+        label = unfinished["label"].rstrip(".!?")
+        missing = unfinished["missing"] or missing_piece_line(None)
+        if label.casefold() not in _norm(reply) or "what does" in _norm(reply) and unfinished["shown"] >= 2:
+            ask = deeper_ask_line({"text": label, "deeper": missing, "child_text": label})
+            return f"One goal is still open: {label}. The missing piece is {missing} {ask}"
+        if "?" not in reply:
+            return f"{reply.rstrip()} {deeper_ask_line({'text': label, 'deeper': missing})}"
+    recorded = [entry for entry in (state.get("last_recorded") or []) if isinstance(entry, dict)]
+    missed = next((entry for entry in recorded if entry.get("what") == "own_words" and entry.get("result") == "rejected"), None)
+    if missed and "?" not in reply:
+        goal = next((item for item in _outcomes(spec) if str(item.get("id") or "") == str(missed.get("item_id") or "")), None)
+        piece = missing_piece_line(goal, child_text)
+        return f"{reply.rstrip()} One piece is still missing: {piece} Can you add that in a sentence?"
+    return reply
+
+
 def depth_change_sentence(changed: list[dict], spec: dict) -> str:
     texts = {str(item.get("id") or ""): _sentence(item) for item in _outcomes(spec)}
     lines: list[str] = []
@@ -1795,6 +1889,25 @@ def item_turn(db: Session, session: KcSession, body: dict) -> dict:
         requested = _requested_depth_from_text(answer)
     if requested and not intent:
         intent = "check" if _CHECK_LEVEL.search(answer) else "deeper"
+    spec_now = session_spec(session, db.get(KcNode, session.kc_id), persist=False, state=state)
+    if intent == "check" and not requested:
+        named = str(body.get("item_id") or "") or str((state.get("last_item_ids") or [""])[0] or "")
+        goals_now = state.get("goals") if isinstance(state.get("goals"), dict) else {}
+        row_now = goals_now.get(named) if named and isinstance(goals_now.get(named), dict) else None
+        if row_now is None:
+            finish_rank = depth_rank(finish_depth_of(spec_now))
+            for goal_id, held in goals_now.items():
+                if isinstance(held, dict) and str(held.get("priority") or "core") != "stretch":
+                    if depth_rank(held.get("depth_shown") or held.get("level_shown")) < finish_rank:
+                        named = str(goal_id)
+                        row_now = held
+                        break
+        shown_now = depth_rank((row_now or {}).get("depth_shown") or (row_now or {}).get("level_shown"))
+        finish_rank = depth_rank(finish_depth_of(spec_now))
+        if shown_now >= 1 and shown_now < finish_rank:
+            requested = depth_word(shown_now + 1) or "deeper"
+            if named:
+                state["last_item_ids"] = [named]
     state["last_intent"] = intent
     state["last_requested_depth"] = requested
     named_item = str(body.get("item_id") or "")
@@ -2067,7 +2180,7 @@ def apply_item_decision(db: Session, session: KcSession, body: dict) -> dict:
         if present and valid is None:
             state["dropped_checks"] = int(state.get("dropped_checks") or 0) + 1
             remember_dropped_check(state, drop_reason or prior_reason, rejected_question or prior_question, recovered=False)
-            reply = learner_reply_after_drop(reply, state)
+            reply = learner_reply_after_drop(reply, state, spec)
         elif valid is not None:
             if salvaged_reply != reply:
                 reply = salvaged_reply
@@ -2168,6 +2281,8 @@ def apply_item_decision(db: Session, session: KcSession, body: dict) -> dict:
     spoken = depth_change_sentence(changed, spec)
     if spoken and spoken.casefold() not in reply.casefold():
         reply = f"{reply} {spoken}".strip()
+    reply = honest_depth_reply(reply, changed)
+    reply = rewrite_child_cue_reply(reply, child_text, messages, state, spec, changed)
     if last_intent in {"example", "again"} or move in {"worked_example", "explanation"}:
         state["last_example"] = reply[:240]
     diagram = kept_lesson_diagram(

@@ -13,6 +13,7 @@ import { LearnQuestPanel, type TutorMood } from "@/components/learn/LearnQuestPa
 import { UnitGuidebookDrawer } from "@/components/learn/path/UnitGuidebookDrawer";
 import { SessionPanels } from "@/components/learn/SessionPanels";
 import type { KcProgress, KcTutorCourse, KcTutorSession } from "@/lib/kc";
+import { lessonProgressLine } from "@/lib/kc-items";
 import { STAR_TOOLTIP, stageBarPercent } from "@/lib/learn";
 import { learnMobileCoursePath, learnMobileHome } from "@/lib/learn-mobile";
 import type { Student, TutorProfile } from "@/lib/types";
@@ -165,7 +166,7 @@ export function LearnMobileTutor({
         <>
           <div className="dfa-mobile-stage-progress">
             <span>
-              {session.items ? `${session.items.core_shown} of ${session.items.core_total} outcomes` : "Topic Goals"}
+              {session.items ? lessonProgressLine(session.items) : "Topic Goals"}
             </span>
             <span
               className="learn-step-bar"
