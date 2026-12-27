@@ -622,8 +622,15 @@ test("student depth-path UX helpers, 1-tap popover, next-step bar, and micro-leg
   assert.match(panel, /Coach me through it/);
   assert.match(panel, /Test me with a challenge/);
   assert.match(panel, /il-legend-toggle/);
-  assert.match(panel, /il-depth-legend/);
+  assert.match(panel, /il-levels-help/);
   assert.match(panel, /How levels work/);
+  assert.match(panel, /Each Topic Goal has three levels/);
+  assert.match(panel, /Basic · Big Picture/);
+  assert.match(panel, /Deeper · Why & Use/);
+  assert.match(panel, /Expert · Limits & Teach/);
+  assert.match(panel, /Coach me through it, or Test me with a challenge/);
+  assert.match(panel, /createPortal/);
+  assert.doesNotMatch(panel, /il-depth-legend/);
   assert.match(panel, /quick check/i);
 
   assert.doesNotMatch(lesson, /il-next-steps/);

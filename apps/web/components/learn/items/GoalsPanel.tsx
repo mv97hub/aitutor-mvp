@@ -1,6 +1,7 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 
 import {
   DEPTH_LEVELS,
@@ -221,6 +222,124 @@ function GoalRows({
   );
 }
 
+function finishDepthHelpLine(finish: string): string {
+  if (finish === "Expert") {
+    return "This topic counts a goal when it reaches Expert.";
+  }
+  if (finish) {
+    return `This topic counts a goal when it reaches the finish depth. Here that is ${finish}. Going on to Expert is optional.`;
+  }
+  return "This topic counts a goal when it reaches the finish depth. Going on to Expert is optional.";
+}
+
+function LevelsHelpDialog({
+  finish,
+  onClose,
+}: {
+  finish: string;
+  onClose: () => void;
+}) {
+  const titleId = useId();
+  const closeRef = useRef<HTMLButtonElement>(null);
+
+  useEffect(() => {
+    closeRef.current?.focus();
+    function onKey(event: KeyboardEvent) {
+      if (event.key !== "Escape") return;
+      event.preventDefault();
+      event.stopPropagation();
+      onClose();
+    }
+    window.addEventListener("keydown", onKey, true);
+    return () => window.removeEventListener("keydown", onKey, true);
+  }, [onClose]);
+
+  return createPortal(
+    <div className="il-levels-help-backdrop" role="presentation" onMouseDown={onClose}>
+      <div
+        className="il-levels-help"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby={titleId}
+        onMouseDown={(event) => event.stopPropagation()}
+      >
+        <header className="il-levels-help-head">
+          <div>
+            <h2 id={titleId}>How levels work</h2>
+            <p>Each Topic Goal has three levels. A filled level is complete.</p>
+          </div>
+          <button ref={closeRef} type="button" className="il-levels-help-close" onClick={onClose}>
+            Close
+          </button>
+        </header>
+        <div className="il-levels-help-body">
+          <div className="il-levels-help-path" aria-hidden="true">
+            <div className="il-levels-help-rung is-basic">
+              <strong>Basic</strong>
+              <span>Big Picture</span>
+            </div>
+            <span className="il-levels-help-arrow">→</span>
+            <div className="il-levels-help-rung is-deeper">
+              <strong>Deeper</strong>
+              <span>Why & Use</span>
+            </div>
+            <span className="il-levels-help-arrow">→</span>
+            <div className="il-levels-help-rung is-expert">
+              <strong>Expert</strong>
+              <span>Limits & Teach</span>
+            </div>
+          </div>
+          <article className="il-levels-help-level">
+            <h3>Basic · Big Picture</h3>
+            <p>
+              <strong>Complete means</strong> you can name the main idea and its key parts.
+            </p>
+            <p>
+              <strong>To get there</strong> say the main idea in your own words, or pass a Basic quick check. A yes or
+              no, a guess, or repeating the tutor does not count.
+            </p>
+          </article>
+          <article className="il-levels-help-level">
+            <h3>Deeper · Why & Use</h3>
+            <p>
+              <strong>Complete means</strong> you can explain why it works or use it in a new situation.
+            </p>
+            <p>
+              <strong>To get there</strong> say why, predict what happens, or try a new case, then send your answer. A
+              recall question stays at Basic, even if you get it right.
+            </p>
+          </article>
+          <article className="il-levels-help-level">
+            <h3>Expert · Limits & Teach</h3>
+            <p>
+              <strong>Complete means</strong> you can handle the hard edges of the idea.
+            </p>
+            <p>
+              <strong>To get there</strong> spot when the simple rule breaks, catch a common mistake, or teach the idea
+              clearly.
+            </p>
+          </article>
+          <div className="il-levels-help-progress">
+            <h3>How to move up</h3>
+            <ol>
+              <li>Tap a level that is not done yet. It shows what that level covers.</li>
+              <li>Choose Coach me through it, or Test me with a challenge.</li>
+              <li>Start with Basic, then Deeper, then Expert. If you tap a later level, the tutor first checks the level just below.</li>
+              <li>{finishDepthHelpLine(finish)}</li>
+            </ol>
+          </div>
+        </div>
+        <footer className="il-levels-help-foot">
+          <button type="button" className="il-levels-help-close" onClick={onClose}>
+            Close
+          </button>
+        </footer>
+      </div>
+    </div>,
+    document.body,
+  );
+}
+
 export function GoalsPanel({
   items,
   selectedGoalId,
@@ -238,7 +357,13 @@ export function GoalsPanel({
   finishDisabled?: boolean;
   embedded?: boolean;
 }) {
-  const [legendOpen, setLegendOpen] = useState(false);
+  const [helpOpen, setHelpOpen] = useState(false);
+  const helpButtonRef = useRef<HTMLButtonElement>(null);
+
+  function closeHelp() {
+    setHelpOpen(false);
+    helpButtonRef.current?.focus();
+  }
   const core = items.goals.filter((goal) => goal.priority !== "stretch");
   const extras = items.goals.filter((goal) => goal.priority === "stretch");
   const finish = finishDepthLabel(items.finish_depth);
@@ -257,32 +382,19 @@ export function GoalsPanel({
             {done} of {total} done
           </span>
           <button
+            ref={helpButtonRef}
             type="button"
-            className={legendOpen ? "il-legend-toggle is-open" : "il-legend-toggle"}
+            className={helpOpen ? "il-legend-toggle is-open" : "il-legend-toggle"}
             aria-label="How levels work"
-            aria-expanded={legendOpen}
+            aria-haspopup="dialog"
+            aria-expanded={helpOpen}
             title="How levels work"
-            onClick={() => setLegendOpen((open) => !open)}
+            onClick={() => setHelpOpen(true)}
           >
             ?
           </button>
         </div>
-        {legendOpen ? (
-          <div className="il-depth-legend" role="note" aria-label="How levels work">
-            <ul>
-              <li>
-                <strong>Basic (Big Picture):</strong> Share the main idea in your own words or pass a quick check.
-              </li>
-              <li>
-                <strong>Deeper (Why &amp; Use):</strong> Explain why it works or apply it to a new situation.
-              </li>
-              <li>
-                <strong>Expert (Limits &amp; Teach):</strong> Spot when a rule breaks, catch a common mistake, or teach it clearly.
-              </li>
-            </ul>
-            <p>Explain ideas in chat or answer scenario quick checks to level up — tap any level to jump in.</p>
-          </div>
-        ) : null}
+        {helpOpen ? <LevelsHelpDialog finish={finish} onClose={closeHelp} /> : null}
         {hint ? <p className="il-finish-depth">{hint}</p> : null}
       </div>
       <GoalRows
