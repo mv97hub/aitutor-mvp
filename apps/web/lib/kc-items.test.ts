@@ -252,6 +252,8 @@ test("the child screen shows topic goals and composer suggestions", () => {
   assert.match(pills, /I'm curious/);
   assert.match(pills, /Show me/);
   assert.match(pills, /I'll ask to see something else/);
+  assert.match(pills, /filter\(\(item\) => !item\.free_edit\)/);
+  assert.match(pills, /\.slice\(0, 4\)/);
   assert.match(pills, /Quiz me/);
   assert.doesNotMatch(pills, /Get deeper/);
   assert.match(pills, /Help/);
