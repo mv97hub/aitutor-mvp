@@ -18,7 +18,12 @@ type Lesson = {
   learning_spec?: Record<string, unknown>;
 };
 
-type CourseBody = { components?: Lesson[]; maps?: { id: string; title: string }[] };
+type CourseBody = {
+  components?: Lesson[];
+  maps?: { id: string; title: string }[];
+  map_outlines?: unknown[];
+  pending_map_outline?: unknown;
+};
 
 export function ParentReview({
   courseId,
@@ -58,6 +63,8 @@ export function ParentReview({
 }) {
   const [lessons, setLessons] = useState<Lesson[]>([]);
   const [maps, setMaps] = useState<{ id: string; title: string }[]>([]);
+  const [mapOutlines, setMapOutlines] = useState<unknown[]>([]);
+  const [pendingMapOutline, setPendingMapOutline] = useState<unknown>(null);
   const [checks, setChecks] = useState(() => reviewChecks(null));
   const [openId, setOpenId] = useState("");
   const [error, setError] = useState("");
@@ -80,6 +87,8 @@ export function ParentReview({
     const rows = course.components ?? [];
     setLessons(rows);
     setMaps(course.maps ?? []);
+    setMapOutlines(course.map_outlines ?? []);
+    setPendingMapOutline(course.pending_map_outline ?? null);
     setChecks(reviewChecks(pipeline.review?.checks));
     setUnitsTotal(pipeline.units_total ?? 0);
     setOpenId((current) => (current && rows.some((item) => item.id === current) ? current : rows[0]?.id ?? ""));
@@ -317,8 +326,11 @@ export function ParentReview({
       ) : null}
 
       <KcMapsPanel
-        course={{ id: courseId, maps }}
+        course={{ id: courseId, maps, map_outlines: mapOutlines, pending_map_outline: pendingMapOutline }}
         savePath={`/parents/${parentId}/courses/${courseId}/maps`}
+        previewPath={`/parents/${parentId}/courses/${courseId}/map-outlines/preview`}
+        acceptPath={`/parents/${parentId}/courses/${courseId}/map-outlines/accept`}
+        discardPath={`/parents/${parentId}/courses/${courseId}/map-outlines/discard`}
         onSaved={(next) => setMaps(next)}
       />
 

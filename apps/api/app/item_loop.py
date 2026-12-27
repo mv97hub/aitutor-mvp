@@ -147,6 +147,7 @@ def session_maps(
 ) -> list:
     """The maps this session started with. A later course edit does not change them."""
     from app.course_maps import freeze_lesson_maps
+    from app.map_crop import freeze_lesson_outlines
 
     held = state if isinstance(state, dict) else (session.item_state if isinstance(session.item_state, dict) else {})
     frozen = held.get("maps") if isinstance(held.get("maps"), list) else None
@@ -155,16 +156,35 @@ def session_maps(
     if frozen is not None:
         if persist and isinstance(state, dict) and not isinstance(state.get("maps"), list):
             state["maps"] = list(frozen)
+        held_outlines = held.get("map_outlines") if isinstance(held.get("map_outlines"), list) else None
+        if held_outlines is None and isinstance(session.item_state, dict) and isinstance(session.item_state.get("map_outlines"), list):
+            held_outlines = session.item_state.get("map_outlines")
+        if persist and isinstance(state, dict) and held_outlines is not None and not isinstance(state.get("map_outlines"), list):
+            state["map_outlines"] = list(held_outlines)
         return list(frozen)
     maps = freeze_lesson_maps(getattr(goal, "maps", None) if goal is not None else [], spec.get("map_ids"))
+    outlines = freeze_lesson_outlines(getattr(goal, "map_outlines", None) if goal is not None else [], maps)
     if persist:
         if isinstance(state, dict):
             state["maps"] = maps
+            state["map_outlines"] = outlines
         stored = dict(session.item_state or {})
         stored["maps"] = maps
+        stored["map_outlines"] = outlines
         session.item_state = stored
         flag_modified(session, "item_state")
     return maps
+
+
+def session_map_outlines(session: KcSession, state: dict | None = None) -> list:
+    """Crop outlines frozen with this session's maps."""
+    from app.map_crop import check_course_outlines
+
+    held = state if isinstance(state, dict) else (session.item_state if isinstance(session.item_state, dict) else {})
+    raw = held.get("map_outlines") if isinstance(held.get("map_outlines"), list) else None
+    if raw is None and isinstance(session.item_state, dict):
+        raw = session.item_state.get("map_outlines")
+    return check_course_outlines(raw)
 
 
 def new_item_state(spec: dict, overrides: dict | None = None) -> dict:
@@ -252,6 +272,9 @@ def _save(session: KcSession, state: dict) -> None:
     if "maps" not in state and isinstance(existing.get("maps"), list):
         state = dict(state)
         state["maps"] = list(existing["maps"])
+    if "map_outlines" not in state and isinstance(existing.get("map_outlines"), list):
+        state = dict(state)
+        state["map_outlines"] = list(existing["map_outlines"])
     session.item_state = state
     flag_modified(session, "item_state")
 
@@ -1056,6 +1079,7 @@ def item_session_out(db: Session, session: KcSession) -> dict:
         if redirect is None
         else {"id": str(redirect.id), "code": redirect.code, "title": redirect.title},
         "messages": [_message_out(message) for message in messages],
+        "map_outlines": session_map_outlines(session, state),
         **_tutor_meta_dict(profile),
         "items": items,
         "completion_pct": 100 if session.status == "completed" else (round(100 * core_shown / core_total) if core_total else 0),

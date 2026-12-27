@@ -723,9 +723,11 @@ def course_problem_groups(goal: object, nodes: object) -> dict:
     if not lessons:
         course.append("The course has no components.")
     from app.course_maps import lesson_map_problems, map_catalog_problems
+    from app.map_crop import outline_ids
 
-    course.extend(map_catalog_problems(getattr(goal, "maps", None) if not isinstance(goal, dict) else goal.get("maps")))
     course_maps = getattr(goal, "maps", None) if not isinstance(goal, dict) else goal.get("maps")
+    course_outlines = getattr(goal, "map_outlines", None) if not isinstance(goal, dict) else goal.get("map_outlines")
+    course.extend(map_catalog_problems(course_maps, outline_ids(course_outlines)))
     for node in lessons:
         title = _node_title(node)
         spec = _node_spec(node)

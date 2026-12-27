@@ -2,9 +2,15 @@ import { useId } from "react";
 
 import { MAP_OUTLINE_SHAPES, isMapOutline } from "@/lib/map-outlines";
 import { MAP_VIEW_HEIGHT, MAP_VIEW_WIDTH, placeMapLabels } from "@/lib/map-label-layout";
+import { outlineShape, type CourseOutline } from "@/lib/course-outlines";
 
 export type MapCanvasPlace = { id: string; label: string; x: number; y: number };
 export type MapCanvasRoute = { id: string; label: string; place_ids: string[] };
+export type MapCanvasShape = {
+  land: string[];
+  borders: string[];
+  regions: { id: string; paths: string[] }[];
+};
 
 export function MapCanvas({
   outline,
@@ -12,14 +18,19 @@ export function MapCanvas({
   routes = [],
   highlightPlaces = [],
   highlightRoutes = [],
+  cropOutlines = [],
+  shape: givenShape = null,
 }: {
   outline: string;
   places: MapCanvasPlace[];
   routes?: MapCanvasRoute[];
   highlightPlaces?: string[];
   highlightRoutes?: string[];
+  cropOutlines?: CourseOutline[];
+  shape?: MapCanvasShape | null;
 }) {
-  const shape = isMapOutline(outline) ? MAP_OUTLINE_SHAPES[outline] : null;
+  const shape = givenShape
+    ?? (isMapOutline(outline) ? MAP_OUTLINE_SHAPES[outline] : outlineShape(outline, cropOutlines));
   const byId = new Map(places.map((place) => [place.id, place]));
   const hotPlaces = new Set(highlightPlaces);
   const hotRoutes = new Set(highlightRoutes);

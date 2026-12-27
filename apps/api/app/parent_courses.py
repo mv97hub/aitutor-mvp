@@ -234,6 +234,8 @@ class ParentBuilderOut(BaseModel):
     lesson_format: str = "items"
     lessons: list[ParentLessonOut] = []
     maps: list = []
+    map_outlines: list = []
+    pending_map_outline: dict | None = None
 
 
 class ParentGoalsIn(BaseModel):
@@ -448,6 +450,12 @@ def _builder_out(db: Session, goal: KcGoal) -> ParentBuilderOut:
         lesson_format=goal.lesson_format or "items",
         lessons=_parent_lessons(db, goal),
         maps=list(getattr(goal, "maps", None) or []),
+        map_outlines=__import__("app.map_crop", fromlist=["check_course_outlines"]).check_course_outlines(
+            getattr(goal, "map_outlines", None)
+        ),
+        pending_map_outline=__import__("app.map_crop", fromlist=["check_pending_outline"]).check_pending_outline(
+            getattr(goal, "pending_map_outline", None)
+        ),
     )
 
 
@@ -470,20 +478,53 @@ def _parent_lessons(db: Session, goal: KcGoal) -> list[ParentLessonOut]:
 
 def save_parent_course_maps(db: Session, parent_id: uuid.UUID, course_id: uuid.UUID, body: ParentMapsIn) -> dict:
     from app.course_maps import check_course_maps, map_catalog_problems
+    from app.course_outlines import accepted_outline_ids, course_outline_payload
 
     goal = _owned_course(db, parent_id, course_id)
     if goal.lesson_format != "items":
         raise HTTPException(status_code=422, detail="This course does not store maps.")
-    problems = map_catalog_problems(body.maps)
+    extra = accepted_outline_ids(goal)
+    problems = map_catalog_problems(body.maps, extra)
     if problems:
         raise HTTPException(status_code=422, detail=problems[0])
-    goal.maps = check_course_maps(body.maps)
+    goal.maps = check_course_maps(body.maps, extra)
     if goal.published_at is not None:
         keep_parent_course_live(db, goal)
     else:
         goal.ready = False
     db.flush()
-    return {"maps": list(goal.maps or []), "ready": bool(goal.ready)}
+    return {"maps": list(goal.maps or []), "ready": bool(goal.ready), **course_outline_payload(goal)}
+
+
+def preview_parent_course_outline(db: Session, parent_id: uuid.UUID, course_id: uuid.UUID, region: object) -> dict:
+    from app.course_outlines import request_course_outline
+
+    goal = _owned_course(db, parent_id, course_id)
+    payload = request_course_outline(goal, region)
+    if goal.published_at is None:
+        goal.ready = False
+    db.flush()
+    return payload
+
+
+def accept_parent_course_outline(db: Session, parent_id: uuid.UUID, course_id: uuid.UUID) -> dict:
+    from app.course_outlines import accept_course_outline
+
+    goal = _owned_course(db, parent_id, course_id)
+    payload = accept_course_outline(goal)
+    if goal.published_at is not None:
+        keep_parent_course_live(db, goal)
+    db.flush()
+    return payload
+
+
+def discard_parent_course_outline(db: Session, parent_id: uuid.UUID, course_id: uuid.UUID) -> dict:
+    from app.course_outlines import discard_course_outline
+
+    goal = _owned_course(db, parent_id, course_id)
+    payload = discard_course_outline(goal)
+    db.flush()
+    return payload
 
 
 def save_parent_lesson_goals(

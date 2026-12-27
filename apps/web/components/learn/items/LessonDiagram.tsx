@@ -2,6 +2,7 @@ import { useId } from "react";
 
 import { MapCanvas } from "@/components/learn/items/MapCanvas";
 import { lessonDiagramCaption, readLessonDiagram, type LessonDiagram as Diagram } from "@/lib/lesson-diagram";
+import type { CourseOutline } from "@/lib/course-outlines";
 import { adasLayout, marketLayout, ppcCurvePath, ppcEnds, ppcPoint } from "@/lib/lesson-diagram-geometry";
 
 function edgeGap(dx: number, dy: number, halfW: number, halfH: number): number {
@@ -301,7 +302,13 @@ function AdasFigure({ diagram }: { diagram: Extract<Diagram, { kind: "adas" }> }
   );
 }
 
-function MapFigure({ diagram }: { diagram: Extract<Diagram, { kind: "map" }> }) {
+function MapFigure({
+  diagram,
+  cropOutlines,
+}: {
+  diagram: Extract<Diagram, { kind: "map" }>;
+  cropOutlines: CourseOutline[];
+}) {
   return (
     <MapCanvas
       outline={diagram.outline}
@@ -309,28 +316,29 @@ function MapFigure({ diagram }: { diagram: Extract<Diagram, { kind: "map" }> }) 
       routes={diagram.routes}
       highlightPlaces={diagram.highlight_places}
       highlightRoutes={diagram.highlight_routes}
+      cropOutlines={cropOutlines}
     />
   );
 }
 
-function Figure({ diagram }: { diagram: Diagram }) {
+function Figure({ diagram, cropOutlines }: { diagram: Diagram; cropOutlines: CourseOutline[] }) {
   if (diagram.kind === "boxes") return <BoxesFigure diagram={diagram} />;
   if (diagram.kind === "compare") return <CompareFigure diagram={diagram} />;
   if (diagram.kind === "timeline") return <TimelineFigure diagram={diagram} />;
   if (diagram.kind === "bars") return <BarsFigure diagram={diagram} />;
   if (diagram.kind === "ppc") return <PpcFigure diagram={diagram} />;
   if (diagram.kind === "market") return <MarketFigure diagram={diagram} />;
-  if (diagram.kind === "map") return <MapFigure diagram={diagram} />;
+  if (diagram.kind === "map") return <MapFigure diagram={diagram} cropOutlines={cropOutlines} />;
   return <AdasFigure diagram={diagram} />;
 }
 
-export function LessonDiagram({ diagram }: { diagram: unknown }) {
+export function LessonDiagram({ diagram, cropOutlines = [] }: { diagram: unknown; cropOutlines?: CourseOutline[] }) {
   const checked = readLessonDiagram(diagram);
   if (!checked) return null;
   const caption = lessonDiagramCaption(checked);
   return (
     <figure className="il-diagram" role="img" aria-label={caption}>
-      <Figure diagram={checked} />
+      <Figure diagram={checked} cropOutlines={cropOutlines} />
       <figcaption>{caption}</figcaption>
     </figure>
   );

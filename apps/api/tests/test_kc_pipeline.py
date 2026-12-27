@@ -607,6 +607,7 @@ def test_the_staged_pipeline_runs_end_to_end_and_the_creator_gets_sibling_contex
             "outcomes",
             "key_items",
             "map_ids",
+            "proposed_region",
             "proposed_map",
         ]
 

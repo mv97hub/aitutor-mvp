@@ -1,11 +1,12 @@
 import { MAP_OUTLINES, type MapOutlineId } from "./map-outlines.ts";
+import { isCropOutlineId, type CourseOutline } from "./course-outlines.ts";
 
 export type CourseMapPlace = { id: string; label: string; x: number; y: number };
 export type CourseMapRoute = { id: string; label: string; place_ids: string[] };
 export type CourseMap = {
   id: string;
   title: string;
-  outline: MapOutlineId;
+  outline: MapOutlineId | string;
   places: CourseMapPlace[];
   routes: CourseMapRoute[];
   caption: string;
@@ -39,6 +40,15 @@ export function asCourseMaps(raw: unknown): CourseMap[] {
   return raw.filter((item): item is CourseMap => Boolean(item) && typeof item === "object") as CourseMap[];
 }
 
-export function outlineChoices(): { id: MapOutlineId; label: string }[] {
-  return MAP_OUTLINES.map((id) => ({ id, label: id }));
+export function outlineChoices(crops: CourseOutline[] = []): { id: string; label: string }[] {
+  return [
+    ...MAP_OUTLINES.map((id) => ({ id, label: id })),
+    ...crops.map((item) => ({ id: item.id, label: item.label })),
+  ];
+}
+
+export function knownOutline(value: unknown, crops: CourseOutline[] = []): boolean {
+  if (typeof value !== "string") return false;
+  if ((MAP_OUTLINES as readonly string[]).includes(value)) return true;
+  return isCropOutlineId(value) && crops.some((item) => item.id === value);
 }
