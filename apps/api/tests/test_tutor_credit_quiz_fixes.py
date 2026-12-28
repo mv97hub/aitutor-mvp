@@ -164,7 +164,7 @@ def test_quiz_me_after_basic_asks_for_deeper() -> None:
             },
         )
         assert "open_check" not in blocked["items"] or blocked["items"].get("open_check") in (None, {})
-        assert "own words" in blocked["reply"].casefold() or "explain" in blocked["reply"].casefold()
+        assert "own words" in blocked["reply"].casefold() or "explain" in blocked["reply"].casefold() or "sentence" in blocked["reply"].casefold()
     finally:
         _wipe_zz()
 

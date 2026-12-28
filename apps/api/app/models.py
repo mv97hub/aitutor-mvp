@@ -1795,7 +1795,7 @@ class HarnessRun(Base):
     __tablename__ = "harness_runs"
     __table_args__ = (
         CheckConstraint(
-            "status IN ('queued', 'running', 'paused', 'completed', 'cancelled')",
+            "status IN ('queued', 'running', 'paused', 'stalled', 'completed', 'cancelled')",
             name="ck_harness_runs_status",
         ),
     )

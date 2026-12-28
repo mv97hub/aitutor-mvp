@@ -90,8 +90,69 @@ MAX_LUNA_TOKENS = 2**31 - 1  # The largest value the chat's PostgreSQL INTEGER c
 _UNGRADED_STEPS = {"explain", "explain_topic", "summary_check"}
 
 
+LOOP_STALE_SECONDS = 180
+
+
 def _now() -> datetime:
     return datetime.now(timezone.utc)
+
+
+def _heartbeat_at(run: HarnessRun) -> datetime | None:
+    raw = _as_dict(run.totals).get("loop_heartbeat_at")
+    if not raw:
+        return run.updated_at
+    if isinstance(raw, datetime):
+        return raw if raw.tzinfo else raw.replace(tzinfo=timezone.utc)
+    try:
+        parsed = datetime.fromisoformat(str(raw).replace("Z", "+00:00"))
+    except ValueError:
+        return run.updated_at
+    return parsed if parsed.tzinfo else parsed.replace(tzinfo=timezone.utc)
+
+
+def mark_stale_run(db: Session, run: HarnessRun) -> HarnessRun:
+    """A stored running status is not progress after the lesson loop stops."""
+    if run.status != "running":
+        return run
+    beat = _heartbeat_at(run)
+    if beat is None:
+        return run
+    age = (_now() - beat).total_seconds()
+    if age < LOOP_STALE_SECONDS:
+        return run
+    active = db.scalar(select(func.count()).select_from(HarnessChat).where(
+        HarnessChat.run_id == run.id, HarnessChat.status.in_(("queued", "running"))
+    ))
+    if not active:
+        return run
+    run.status = "stalled"
+    run.updated_at = _now()
+    db.flush()
+    return run
+
+
+def heartbeat_run(db: Session, run_id: uuid.UUID) -> dict:
+    run = _run_or_404(db, run_id)
+    if run.status == "running":
+        totals = _as_dict(run.totals)
+        totals["loop_heartbeat_at"] = _now().isoformat()
+        run.totals = totals
+        run.updated_at = _now()
+        db.flush()
+    return run_out(db, run)
+
+
+def stall_run(db: Session, run_id: uuid.UUID) -> dict:
+    run = _run_or_404(db, run_id)
+    if run.status == "running":
+        active = db.scalar(select(func.count()).select_from(HarnessChat).where(
+            HarnessChat.run_id == run.id, HarnessChat.status.in_(("queued", "running"))
+        ))
+        if active:
+            run.status = "stalled"
+            run.updated_at = _now()
+            db.flush()
+    return run_out(db, run)
 
 
 def _as_dict(value: object) -> dict:
@@ -472,6 +533,7 @@ def _run_cap_reached(db: Session, run: HarnessRun, totals: dict | None = None) -
 
 
 def run_out(db: Session, run: HarnessRun) -> dict:
+    mark_stale_run(db, run)
     chats = db.scalars(select(HarnessChat).where(HarnessChat.run_id == run.id).order_by(HarnessChat.created_at)).all()
     totals = _cost_totals(chats, run.totals or {})
     return {
@@ -588,18 +650,29 @@ def replaced_session_id(previous: object, new: object) -> object | None:
 
 def resume_run(db: Session, run_id: uuid.UUID) -> dict:
     run = _run_or_404(db, run_id)
-    if run.status in {"paused", "queued", "running"}:
+    if run.status in {"paused", "queued", "running", "stalled"}:
         run.status = "running"
+        totals = _as_dict(run.totals)
+        totals["loop_heartbeat_at"] = _now().isoformat()
+        run.totals = totals
         run.updated_at = _now()
         running = db.scalars(
             select(HarnessChat).where(HarnessChat.run_id == run.id, HarnessChat.status.in_(("running", "paused")))
         ).all()
-        for chat in running:
+        stalled = db.scalars(
+            select(HarnessChat).where(
+                HarnessChat.run_id == run.id, HarnessChat.status == "failed", HarnessChat.ended_how == "stalled"
+            )
+        ).all()
+        for chat in [*running, *stalled]:
             # Queue the chat so the open tab can continue it. Do not clear session_id.
             # claim_chat keeps that session and does not call open_session again.
             # A second claim only bumps claim_generation, which stops the old loop.
             chat.status = "queued"
+            if chat.ended_how == "stalled":
+                chat.ended_how = ""
             chat.updated_at = _now()
+        db.flush()
     return run_out(db, run)
 
 
@@ -660,7 +733,7 @@ def _settings_copy(
 
 def claim_chat(db: Session, run_id: uuid.UUID) -> dict | None:
     run = _run_or_404(db, run_id)
-    if run.status in {"paused", "cancelled", "completed"}:
+    if run.status in {"paused", "cancelled", "completed", "stalled"}:
         return None
     if run.status == "queued":
         run.status = "running"
@@ -1141,7 +1214,10 @@ def _refresh_totals(db: Session, run: HarnessRun) -> None:
     # reads committed sibling costs even if an earlier query cached their objects.
     db.flush()
     stored = db.scalar(select(HarnessRun.totals).where(HarnessRun.id == run.id).with_for_update())
+    heartbeat = _as_dict(stored).get("loop_heartbeat_at") or _as_dict(run.totals).get("loop_heartbeat_at")
     run.totals = {**_cost_totals(_cost_rows(db, run), stored or {}), "cost_precision": "exact_usd"}
+    if heartbeat:
+        run.totals["loop_heartbeat_at"] = heartbeat
     run.updated_at = _now()
 
 
@@ -1412,6 +1488,12 @@ def record_turn(db: Session, chat_id: uuid.UUID, body: dict) -> dict:
         stuck_answers=int(chat.stuck_answers or 0),
         intent=turn.intent,
     )
+    if reason == "stuck":
+        from app.harness_checks import stuck_question_ready
+
+        if not stuck_question_ready(after.get("tutor_reply")):
+            reason = ""
+            pending = max(1, pending)
     chat.pending_nudges = pending
     chat.stuck_answers = answers
     if run is not None and reason in {"", "stuck"}:
@@ -1477,7 +1559,7 @@ def _finish(db: Session, chat: HarnessChat, reason: str) -> None:
     chat.ended_how = reason
     chat.pending_nudges = 0
     chat.stuck_answers = 0
-    chat.status = "failed" if reason == "route_error" else "completed"
+    chat.status = "failed" if reason in {"route_error", "stalled"} else "completed"
     chat.updated_at = _now()
     if reason in {"scenario_not_reached", "cap", "luna_ceiling", "turn_limit", "stuck", "quit", "safety", "cancelled", "run_cap"}:
         _close_session(db, chat)
@@ -1515,10 +1597,12 @@ def finish_chat(db: Session, chat_id: uuid.UUID, reason: str, claim_generation: 
     chat = _locked_chat(db, chat_id)
     if claim_generation is not None:
         _check_turn_owner(chat, {"claim_generation": claim_generation})
-    if chat.pending_turn:
-        raise HTTPException(status_code=409, detail="Recover the pending submission before closing the chat.")
-    allowed = {"scenario_not_reached", "completed", "quit", "turn_limit", "stuck", "cap", "luna_ceiling", "route_error", "safety", "cancelled", "run_cap"}
+    allowed = {"scenario_not_reached", "completed", "quit", "turn_limit", "stuck", "stalled", "cap", "luna_ceiling", "route_error", "safety", "cancelled", "run_cap"}
     chosen = reason if reason in allowed else "completed"
+    if chat.pending_turn and chosen != "stalled":
+        raise HTTPException(status_code=409, detail="Recover the pending submission before closing the chat.")
+    if chosen == "stalled":
+        chat.pending_turn = None
     _refresh_chat_cost(db, chat)
     _finish(db, chat, chosen)
     db.flush()

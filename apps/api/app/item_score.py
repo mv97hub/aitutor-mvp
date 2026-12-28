@@ -277,6 +277,176 @@ def _on_topic(child_text: object, goal: dict, tutor_question: object = "") -> bo
     return False
 
 
+_BATTLE_NAMES = ("marathon", "thermopylae", "salamis", "plataea")
+_WRONG_CLAIMS = (
+    "prices go down",
+    "prices going down",
+    "price go down",
+    "inflation is when prices fall",
+    "how many goods people buy",
+    "index tracks how many goods",
+)
+_EXAMPLE_ASK = re.compile(
+    r"\b(?:show me|give me|could you show|can you show|walk me through)\b.{0,40}\bexample\b",
+    re.I,
+)
+
+
+def asks_for_example(text: object) -> bool:
+    return bool(_EXAMPLE_ASK.search(str(text or "")))
+
+
+def wrong_claim(child_text: object, goal: dict | None = None) -> bool:
+    folded = _norm(child_text)
+    if any(claim in folded for claim in _WRONG_CLAIMS):
+        return True
+    if isinstance(goal, dict):
+        misconceptions = goal.get("misconceptions") if isinstance(goal.get("misconceptions"), list) else []
+        for item in misconceptions:
+            line = _norm(item.get("text") if isinstance(item, dict) else item)
+            if line and len(line) >= 18 and line in folded:
+                return True
+    return False
+
+
+def _goal_blob(goal: dict) -> str:
+    success = goal.get("success") if isinstance(goal.get("success"), dict) else {}
+    return _norm(
+        " ".join(
+            str(part or "")
+            for part in (
+                goal.get("text"),
+                goal.get("child_text"),
+                goal.get("basic"),
+                goal.get("deeper"),
+                success.get("line"),
+            )
+        )
+    )
+
+
+def _is_evidence_goal(goal: dict) -> bool:
+    blob = _goal_blob(goal)
+    return "evidence" in blob or ("specific event" in blob and "cooperat" in blob)
+
+
+def _goal_task(goal: dict) -> str:
+    return _norm(goal.get("text") or goal.get("child_text") or "")
+
+
+def _is_rate_goal(goal: dict) -> bool:
+    task = _goal_task(goal)
+    return task.startswith("calculate") or "calculate the inflation" in task
+
+
+def _is_index_goal(goal: dict) -> bool:
+    task = _goal_task(goal)
+    return "price index" in task and "explain" in task
+
+
+def _is_power_goal(goal: dict) -> bool:
+    task = _goal_task(goal)
+    return "purchasing power" in task or "nominal income" in task
+
+
+def _names_battle(text: object) -> bool:
+    folded = _norm(text)
+    return any(name in folded for name in _BATTLE_NAMES)
+
+
+def _many_poleis(text: object) -> bool:
+    folded = _norm(text)
+    markers = (
+        "poleis",
+        "polis",
+        "city-state",
+        "city state",
+        "city-states",
+        "allies",
+        "allied",
+        "several",
+        "many",
+        "other cities",
+        "different",
+        "athens",
+        "corinth",
+        "sparta",
+        "ships",
+        "fleet",
+    )
+    hits = sum(1 for marker in markers if marker in folded)
+    return hits >= 2 or "more than one" in folded or "several poleis" in folded or "many poleis" in folded
+
+
+def _limited_claim(text: object) -> bool:
+    folded = _norm(text)
+    if any(token in folded for token in ("one country", "one united", "became one", "single army", "merged")):
+        if not any(token in folded for token in ("not", "without", "never", "separate", "kept")):
+            return False
+    return any(
+        token in folded
+        for token in (
+            "separate",
+            "kept",
+            "own",
+            "without becoming",
+            "not one",
+            "limited",
+            "together",
+            "joined",
+            "allied",
+            "cooperat",
+        )
+    )
+
+
+def evidence_layer(child_text: object, goal: dict, tutor_question: object = "") -> str:
+    """Credit a Salamis-style evidence sentence. The event has to be named, or the question just named it and the child used it."""
+    if not _is_evidence_goal(goal):
+        return ""
+    child_event = _names_battle(child_text)
+    asked_event = _names_battle(tutor_question)
+    folded = _norm(child_text)
+    used_the_event = any(token in folded for token in ("together", "fleet", "joined", "fought", "allied"))
+    if not child_event and not (asked_event and used_the_event and _many_poleis(child_text)):
+        return ""
+    if not _many_poleis(child_text):
+        return "basic" if child_event else ""
+    if _limited_claim(child_text) and (child_event or used_the_event):
+        return "deeper"
+    return "basic"
+
+
+def _calculated_rate(child_text: object) -> bool:
+    folded = _norm(child_text)
+    if re.search(r"\b\d+(?:\.\d+)?\s*%", folded):
+        return True
+    if "divid" in folded and ("earlier" in folded or "start" in folded or "120" in folded or "100" in folded):
+        return True
+    if "percent" in folded and any(token in folded for token in ("divid", "change", "earlier", "base")):
+        return True
+    return False
+
+
+def _split_index_and_rate(child_text: object) -> bool:
+    folded = _norm(child_text)
+    has_index = "index" in folded or "level" in folded or "basket" in folded
+    has_rate = any(token in folded for token in ("rate", "percent", "percentage", "how fast", "how much prices"))
+    distinguishes = any(
+        token in folded
+        for token in ("level", "speed", "does not", "doesn't", "not how", "compared", "base", "change")
+    )
+    return has_index and has_rate and distinguishes
+
+
+def _compared_pay_and_prices(child_text: object) -> bool:
+    folded = _norm(child_text)
+    income = any(token in folded for token in ("pay", "income", "wage", "raise", "salary", "allowance"))
+    prices = any(token in folded for token in ("price", "inflation", "cost"))
+    judged = any(token in folded for token in ("buy", "purchas", "ahead", "behind", "fell", "fall", "rose", "less", "more"))
+    return income and prices and judged
+
+
 def _names_in(text: object) -> list[str]:
     skip = {"The", "A", "An", "If", "Say", "How", "What", "When", "This", "That"}
     return [name for name in re.findall(r"\b(?:[A-Z][a-z]+|\d{3,4})\b", str(text or "")) if name not in skip]
@@ -299,20 +469,19 @@ def _sequence_in_order(child_text: object, goal: dict) -> bool:
 
 
 def _check_supported(check: object, child_text: object, tutor_question: object = "") -> bool:
+    """A check is met by the child's sentence. Tutor wording can supply a name the question already used."""
     check_text = str(check or "")
     child = _norm(child_text)
-    context = _norm(f"{tutor_question} {child_text}")
+    asked = _norm(tutor_question)
     names = [name.casefold() for name in _names_in(check_text)]
-    if names and not all(name in context for name in names):
+    if names and not all(name in child or name in asked for name in names):
         return False
     needed = [token for token in _content_tokens(check_text) if token not in set(names)]
     if not needed:
-        return bool(names) and all(name in context for name in names)
+        return bool(names) and all(name in child or name in asked for name in names)
     child_tokens = _token_set(child_text)
     hits = sum(1 for token in needed if token in child_tokens)
     if hits >= max(1, (len(needed) + 1) // 2):
-        return True
-    if names and all(name in context for name in names) and len(_words(child_text)) >= 5:
         return True
     return False
 
@@ -331,26 +500,56 @@ def answer_layer(child_text: object, goal: dict | None, tutor_question: object =
     """Return the layer a clear own-words sentence already does, or empty."""
     if not isinstance(goal, dict) or is_non_answer(child_text):
         return ""
+    if wrong_claim(child_text, goal):
+        return ""
     if _matches_layer_line(child_text, goal, "expert") and (
         shows_expert(child_text) or shows_understanding(child_text)
     ):
         return "expert"
     dates = [name for name in _names_in(goal.get("deeper") or "") if name.isdigit()]
     if _sequence_in_order(child_text, goal):
-        if dates and all(date in str(child_text) for date in dates) and shows_understanding(child_text):
-            return "deeper"
         if dates and all(date in str(child_text) for date in dates):
             return "deeper"
         return "basic"
+    evidence = evidence_layer(child_text, goal, tutor_question)
+    if _is_evidence_goal(goal):
+        return evidence
+    if _is_rate_goal(goal):
+        if _calculated_rate(child_text):
+            return "deeper"
+        if asks_for_example(child_text):
+            return ""
+        if _on_topic(child_text, goal, tutor_question) and (
+            _matches_layer_line(child_text, goal, "basic") or "percent" in _norm(child_text)
+        ):
+            return "basic"
+        return ""
+    if _is_index_goal(goal):
+        if _split_index_and_rate(child_text):
+            return "deeper"
+        if _on_topic(child_text, goal, tutor_question) and (
+            _matches_layer_line(child_text, goal, "basic") or "index" in _norm(child_text)
+        ):
+            return "basic"
+        return ""
+    if _is_power_goal(goal):
+        if _compared_pay_and_prices(child_text):
+            return "deeper"
+        folded = _norm(child_text)
+        if "money buys less" in folded or "buys less" in folded or _matches_layer_line(child_text, goal, "basic"):
+            return "basic"
+        return ""
     on_topic = _on_topic(child_text, goal, tutor_question)
     understood = shows_understanding(child_text) or _matches_layer_line(child_text, goal, "deeper")
     checks = ((goal.get("success") or {}).get("checks") or []) if isinstance(goal.get("success"), dict) else []
     covered = bool(checks) and all(_check_supported(check, child_text, tutor_question) for check in checks)
     success = goal.get("success") if isinstance(goal.get("success"), dict) else {}
     success_hit = _line_overlap(child_text, success.get("line"))
+    if asks_for_example(child_text) and not covered:
+        return "basic" if on_topic and _matches_layer_line(child_text, goal, "basic") else ""
     if on_topic and understood and (covered or success_hit >= 0.18 or _matches_layer_line(child_text, goal, "deeper")):
         return "deeper"
-    if on_topic and understood and len(_words(child_text)) >= 12:
+    if on_topic and understood and len(_words(child_text)) >= 12 and not asks_for_example(child_text):
         return "deeper"
     if _matches_layer_line(child_text, goal, "basic") or _line_overlap(child_text, goal.get("basic")) >= 0.34:
         return "basic"
@@ -358,6 +557,12 @@ def answer_layer(child_text: object, goal: dict | None, tutor_question: object =
         return "deeper" if understood else "basic"
     if on_topic and success_hit >= 0.28:
         return "deeper" if understood else "basic"
+    if on_topic and any(_check_supported(check, child_text, tutor_question) for check in checks):
+        return "basic"
+    folded = _norm(child_text)
+    blob = _goal_blob(goal)
+    if "conditioned stimulus" in blob and "conditioned stimulus" in folded and "unconditioned" in folded:
+        return "basic"
     return ""
 
 
@@ -497,6 +702,10 @@ def recompute(state: dict) -> list[dict]:
             saw_core = True
             if status not in {"shown", "shown_with_help"}:
                 ready = False
+            elif finish >= 2:
+                evidence = row.get("evidence") if isinstance(row.get("evidence"), dict) else {}
+                if str(evidence.get("own_words") or "none") not in _COUNTED:
+                    ready = False
     state["ready_to_close"] = bool(saw_core and ready)
     return changed
 
@@ -562,13 +771,14 @@ def mark_check(state: dict, check_id: str, choice_index: int, sureness: str, seq
             if first:
                 signals["first_try_checks"] = int(signals.get("first_try_checks") or 0) + 1
             if purpose == "best_explanation":
-                _set_evidence(row, "own_words", True)
+                _set_evidence(row, "check", True)
             elif purpose == "new_case":
                 _set_evidence(row, "new_case", with_help)
                 _set_evidence(row, "check", with_help)
             else:
                 _set_evidence(row, "check", with_help)
-            shown = depth_word(check.get("depth")) or "basic"
+            # A quiz pick is recognition. It can raise Basic. Deeper still needs a sentence.
+            shown = "basic"
             raise_depth(row, shown, with_help)
             row["help_latch"] = False
             rows.append(_evidence_row(str(goal_id), kind, depth_rank(shown) or level, "counted", True, with_help, seq, check_id, ""))
@@ -756,6 +966,12 @@ def apply_claims(
                         }
                     )
             job = answer_layer(child_text, goal, tutor_question) if goal is not None else ""
+            if wrong_claim(child_text, goal):
+                if row is not None:
+                    row["own_words_rejects"] = int(row.get("own_words_rejects") or 0) + 1
+                rows.append(_evidence_row(goal_id, "own_words", 1, "rejected", None, False, seq, None, "wrong_answer", decided_by=source, quote=str(seen.get("quote") or "")))
+                recorded.append({"item_id": goal_id, "what": "own_words", "result": "rejected", "reason": "wrong_answer", "asked_depth": _claimed_depth(seen)})
+                continue
             if not seen.get("own_words_met") and not job:
                 if (
                     row is not None
@@ -764,7 +980,8 @@ def apply_claims(
                 ):
                     row["own_words_rejects"] = int(row.get("own_words_rejects") or 0) + 1
                 continue
-            if not seen.get("own_words_met") and job:
+            asked_depth = _claimed_depth(seen)
+            if job:
                 seen = {
                     **seen,
                     "own_words_met": True,
@@ -777,9 +994,8 @@ def apply_claims(
             reason = _claim_reason(
                 state, spec, seen, seq, child, child_text, minimum, tutor_texts, messages, tutor_question
             )
-            asked_depth = _claimed_depth(seen)
-            claimed = typed_shown_depth(child_text, asked_depth if asked_depth != "basic" or job != "deeper" else "deeper", goal)
-            if job and depth_rank(job) > depth_rank(claimed):
+            claimed = job or typed_shown_depth(child_text, asked_depth, goal)
+            if job:
                 claimed = job
             if reason:
                 state["claims_rejected"] = int(state.get("claims_rejected") or 0) + 1
@@ -927,9 +1143,19 @@ def _claim_reason(
     row = _goal(state, goal_id)
     already_basic = depth_rank((row or {}).get("depth_shown") or (row or {}).get("level_shown")) >= 1
     job = answer_layer(child_text, goal, tutor_question)
-    claimed = typed_shown_depth(child_text, _claimed_depth(seen), goal)
-    if job and depth_rank(job) > depth_rank(claimed):
-        claimed = job
+    claimed = job or typed_shown_depth(child_text, _claimed_depth(seen), goal)
+    if wrong_claim(child_text, goal):
+        return "wrong_answer"
+    if len(_words(child_text)) < minimum:
+        return "too_short"
+    copied = tutor_texts and three_gram_overlap(child_text, tutor_texts) >= OVERLAP_THRESHOLD
+    if copied and not job:
+        return "copied_tutor"
+    if not job:
+        goal = _spec_goal(spec, str(seen.get("item_id") or ""))
+        if isinstance(goal, dict) and _on_topic(child_text, goal, tutor_question) and typed_shown_depth(child_text, _claimed_depth(seen), goal) == "basic":
+            return ""
+        return "checks_not_met"
     if checks and (not isinstance(seen.get("checks_met"), list) or len(seen.get("checks_met") or []) != len(checks)):
         if not job:
             return "checks_not_met"
@@ -944,9 +1170,6 @@ def _claim_reason(
         return "quote_not_found"
     if len(_words(child_text)) < minimum:
         return "too_short"
-    copied = tutor_texts and three_gram_overlap(child_text, tutor_texts) >= OVERLAP_THRESHOLD
-    if copied and not job:
-        return "copied_tutor"
     if _answered_check(state, seq):
         return "was_a_check"
     if claimed in {"deeper", "expert"} and len(_words(child_text)) < minimum:

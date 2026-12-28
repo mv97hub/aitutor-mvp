@@ -95,6 +95,29 @@ def stuck_after_turn(
     return "", STUCK_NUDGE_COUNT, 0
 
 
+def stuck_question_ready(tutor_reply: object) -> bool:
+    """A stuck close waits until What's next asked the missing piece in plain words."""
+    text = str(tutor_reply or "").casefold()
+    if "why does that happen?" in text:
+        return False
+    if "still open" not in text or "?" not in text:
+        return False
+    return any(
+        token in text
+        for token in (
+            "what year",
+            "which invasion",
+            "in what order",
+            "which battle",
+            "inflation rate",
+            "price index",
+            "purchasing power",
+            "in one sentence",
+            "missing piece of",
+        )
+    )
+
+
 WRONG_INTENTS = {
     "answer_wrong",
     "careless_slip",

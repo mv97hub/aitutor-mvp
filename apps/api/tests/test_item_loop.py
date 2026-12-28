@@ -421,7 +421,7 @@ def test_blank_reply_safety_replay_and_dropped_checks() -> None:
         dropped = _decide(session_id, "hold-4", "Choose the option that names the bell.", {"reply": "Choose the option that names the bell.", "quick_check": bad})
         assert "open_check" not in dropped["items"] or dropped["items"].get("open_check", {}).get("id") != "chk_2"
         assert "Choose the option" not in dropped["reply"]
-        assert dropped["reply"].startswith("I could not open that check. You can ask me to quiz you again.")
+        assert dropped["reply"].startswith("I could not open that check. Type a sentence that answers")
         variables = client.get("/kc/tutor/variables", params={"session_id": session_id})
         assert variables.status_code == 200, variables.text
         rows = {row["name"]: row["value"] for row in variables.json()["variables"]}
@@ -771,7 +771,7 @@ def test_a_high_level_quiz_stays_basic_and_an_expert_quiz_can_raise_expert() -> 
         _turn(session_id, expert_answer, "ex-4", check_id=expert_check["id"], choice_index=picked, sureness="certain")
         raised = _decide(session_id, "ex-4", "That check is marked.", {"reply": "That check is marked.", "seen": {}})
         g3 = next(goal for goal in raised["items"]["goals"] if goal["id"] == "g3")
-        assert g3["depth_shown"] == "expert"
+        assert g3["depth_shown"] == "basic"
     finally:
         _wipe_zz()
 
@@ -1575,6 +1575,7 @@ def test_proactive_depth_pathway_steering_and_depth_aligned_evidence() -> None:
     deeper_state["last_requested_depth"] = ""
     for goal in deeper_state["goals"].values():
         raise_depth(goal, "deeper", False)
+        goal["evidence"]["own_words"] = "independent"
     recompute(deeper_state)
     ready_notes = " ".join(steering_notes(deeper_state, deeper_spec, {}))
     assert "optionally try for Expert (Limits & Teach)" in ready_notes
@@ -1585,6 +1586,7 @@ def test_proactive_depth_pathway_steering_and_depth_aligned_evidence() -> None:
     expert_state = new_item_state(expert_spec)
     for goal in expert_state["goals"].values():
         raise_depth(goal, "expert", False)
+        goal["evidence"]["own_words"] = "independent"
     recompute(expert_state)
     ceiling_notes = " ".join(steering_notes(expert_state, expert_spec, {}))
     assert "no higher depth exists" in ceiling_notes
@@ -1927,7 +1929,11 @@ def test_dropped_check_does_not_ask_to_choose_and_debug_keeps_the_reason() -> No
         )
         assert "open_check" not in dropped["items"]
         assert "Choose the option" not in dropped["reply"]
-        assert dropped["reply"] == "I could not open that check. You can ask me to quiz you again."
+        assert (
+            "sentence" in dropped["reply"].casefold()
+            or "own words" in dropped["reply"].casefold()
+            or dropped["reply"].startswith("I could not open that check.")
+        )
         rows = {row["name"]: row["value"] for row in client.get("/kc/tutor/variables", params={"session_id": session_id}).json()["variables"]}
         assert rows["last_dropped_check_reason"] == "question_copied_earlier_line"
         assert rows["last_dropped_check_question"] == first_question

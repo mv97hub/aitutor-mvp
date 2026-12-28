@@ -86,35 +86,68 @@ def unmet_finish_goal(state: dict, spec: dict) -> dict | None:
                 "label": str(item.get("text") or item.get("child_text") or "this outcome"),
                 "child_text": str(item.get("child_text") or item.get("text") or "this outcome"),
                 "shown": shown,
-                "missing": missing_piece_hint(shown),
+                "missing": missing_piece_hint(shown, item),
+                "goal": item,
             }
     return None
 
 
-def missing_piece_hint(shown: int) -> str:
+def _goal_task(goal: dict | None) -> str:
+    body = goal if isinstance(goal, dict) else {}
+    return _fold(body.get("text") or body.get("child_text") or body.get("label") or "")
+
+
+def missing_piece_hint(shown: int, goal: dict | None = None) -> str:
     """Name the gap still open, without stating the answer."""
+    task = _goal_task(goal)
+    if "sequence" in task or "marathon" in task:
+        if shown <= 0:
+            return "the order of the four battles"
+        return "the dates, or which invasion Marathon belongs to"
+    if "evidence" in task:
+        return "which battle you would use, and what more than one polis did there"
+    if task.startswith("calculate") or "inflation rate" in task and "calculate" in task:
+        return "the percent change from the earlier index"
+    if "price index" in task:
+        return "what the index tells you, and what the rate tells you"
+    if "purchasing power" in task or "nominal income" in task:
+        return "how pay changed compared with prices"
     if shown <= 0:
         return "the basic picture of this goal"
     if shown == 1:
-        return "why this happens, or how you would use it"
+        return "the missing piece of this goal, in one sentence you can answer"
     return "the limit of this idea"
 
 
 def stuck_nudge_question(unfinished: dict) -> str:
     shown = int(unfinished.get("shown") or 0)
-    task = str(unfinished.get("child_text") or unfinished.get("label") or "this goal").rstrip(".!?")
+    goal = unfinished.get("goal") if isinstance(unfinished.get("goal"), dict) else unfinished
+    task = _goal_task(goal) or _fold(unfinished.get("child_text") or unfinished.get("label") or "this goal")
+    if "sequence" in task or "marathon" in task:
+        if shown <= 0:
+            return "In what order did Marathon, Thermopylae, Salamis, and Plataea happen?"
+        return "What year was Marathon, and which invasion does Marathon belong to?"
+    if "evidence" in task:
+        return "Which battle would you use, and what did more than one polis do together there?"
+    if task.startswith("calculate") or ("inflation rate" in task and "calculate" in task):
+        return "If the index goes from 120 to 126, how do you find the inflation rate?"
+    if "price index" in task:
+        return "What does the index tell you, and what does the inflation rate tell you?"
+    if "purchasing power" in task or "nominal income" in task:
+        return "If pay rises 3% and prices rise 5%, what happens to purchasing power?"
+    label = str(unfinished.get("child_text") or unfinished.get("label") or "this goal").rstrip(".!?")
+    asked = label[0].lower() + label[1:] if label else "what this goal asks"
     if shown <= 0:
-        asked = task[0].lower() + task[1:] if task else "what this goal asks"
         return f"In one sentence, {asked}?"
     if shown == 1:
-        return "Why does that happen?"
+        return f"In one sentence, what is the missing piece of {asked}?"
     return "When would that stop working?"
 
 
 def stuck_nudge_reply(unfinished: dict) -> str:
     """Name the unfinished goal, hint at the gap, and ask one short question."""
     label = str(unfinished.get("label") or "this outcome").rstrip(".!?")
-    hint = str(unfinished.get("missing") or missing_piece_hint(int(unfinished.get("shown") or 0)))
+    hint = str(unfinished.get("missing") or missing_piece_hint(int(unfinished.get("shown") or 0), unfinished.get("goal")))
     return f"One goal is still open: {label}. The missing piece is {hint}. {stuck_nudge_question(unfinished)}"
 
 
@@ -125,6 +158,31 @@ def deeper_ask_line(goal: dict | None) -> str:
     if deeper:
         return f"In your own words, explain or use this: {deeper}"
     return f"In your own words, explain why {label} works, or use it in a new case."
+
+
+def own_words_needed_line(goal: dict | None) -> str:
+    """After the own-words ask, a second Quiz me tap asks for a sentence."""
+    question = stuck_nudge_question(
+        {
+            "shown": 1,
+            "label": str((goal or {}).get("text") or (goal or {}).get("child_text") or "this goal"),
+            "child_text": str((goal or {}).get("child_text") or (goal or {}).get("text") or "this goal"),
+            "goal": goal or {},
+        }
+    )
+    return f"I need a sentence from you, not another quiz tap. {question}"
+
+
+def check_could_not_open_line(goal: dict | None = None) -> str:
+    question = stuck_nudge_question(
+        {
+            "shown": 1,
+            "label": str((goal or {}).get("text") or "this goal"),
+            "child_text": str((goal or {}).get("child_text") or (goal or {}).get("text") or "this goal"),
+            "goal": goal or {},
+        }
+    )
+    return f"I could not open that check. Type a sentence that answers this: {question}"
 
 
 def missing_piece_line(goal: dict | None, child_text: object = "") -> str:

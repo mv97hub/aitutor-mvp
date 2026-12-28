@@ -206,6 +206,7 @@ export function RunsTab({
     <section className="harness-panel">
       <h2>Runs</h2>
       {rows.length > 0 ? <p className="help">{runStatusLine(rows)}</p> : null}
+      {detail?.status === "stalled" ? <p className="help">The lesson loop stopped. Start continues the queued chats.</p> : null}
       {error ? <p className="banner">{error}</p> : null}
       <div className="harness-runs-layout">
         <div className="harness-runs-main">
