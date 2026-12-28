@@ -148,6 +148,8 @@ export type HarnessTransport = {
   recordTurn: (chatId: string, body: Record<string, unknown>) => Promise<TurnRecord>;
   finish: (chatId: string, reason: string, generation?: number) => Promise<void>;
   finishTopic?: (sessionId: string, revision: number) => Promise<SessionSnap>;
+  heartbeat?: () => Promise<void>;
+  stallRun?: () => Promise<void>;
 };
 
 function lastTutorMessage(session: SessionSnap) {
@@ -475,7 +477,7 @@ export async function playChat(
   const generation = typeof chat.claim_generation === "number" ? chat.claim_generation : undefined;
   while (!signal?.aborted) {
     const run = await transport.runStatus();
-    if (run.status === "paused" || run.status === "cancelled") return "paused";
+    if (run.status === "paused" || run.status === "cancelled" || run.status === "stalled") return "paused";
     if (run.status === "completed") return "done";
     if (!claimStillOwns(run, chat.id, generation)) return "paused";
     const budgetStop = run.run_cap_reached ? "run_cap" : run.chat_rows?.find((row) => row.id === chat.id)?.chat_budget_stop;
@@ -619,8 +621,11 @@ export async function playChat(
       await transport.finish(chat.id, "turn_limit", generation);
       return "done";
     }
-    // Only a committed harness turn advances the simulator or selects another child action.
-    if (!afterSession) throw new Error("The tutor response still needs recovery.");
+    // A claimed chat with no tutor reply is stalled so the other chats can continue.
+    if (!afterSession) {
+      await transport.finish(chat.id, "stalled", generation);
+      return "done";
+    }
     inner = nextInner;
     previousPlace = place;
     turn = pending.seq;
@@ -667,7 +672,8 @@ export async function driveRun(
           await pause(CLAIM_RETRY_MS);
           continue;
         }
-        if (run.status === "paused" || run.status === "cancelled" || run.status === "completed") return "done";
+        if (run.status === "paused" || run.status === "cancelled" || run.status === "completed" || run.status === "stalled") return "done";
+        if (transport.heartbeat) await transport.heartbeat().catch(() => undefined);
         let chat: ClaimedChat | null;
         try {
           chat = await claim();
@@ -677,7 +683,11 @@ export async function driveRun(
           continue;
         }
         if (!chat) return "done";
-        await playChat(chat, transport, signal, onLive);
+        try {
+          await playChat(chat, transport, signal, onLive);
+        } catch {
+          await transport.finish(chat.id, "stalled", chat.claim_generation).catch(() => undefined);
+        }
       }
       return "done";
     } catch {
@@ -708,4 +718,10 @@ export async function driveRun(
     for (let slot = 0; slot < slots; slot += 1) start();
     if (running === 0) close();
   });
+  try {
+    const run = await transport.runStatus();
+    if (run.status === "running" && transport.stallRun) await transport.stallRun();
+  } catch {
+    // The next GET marks a silent running status as stalled.
+  }
 }

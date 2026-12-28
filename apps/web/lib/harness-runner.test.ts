@@ -965,6 +965,20 @@ test("a goals lesson taps Finish topic when the finish depth is met", async () =
   assert.deepEqual(finished, ["completed"]);
 });
 
+test("a claimed chat with no tutor reply is stalled so later chats can continue", async () => {
+  const finished: string[] = [];
+  const transport = retryTestTransport();
+  transport.answer = async () => {
+    throw new Error("no response");
+  };
+  transport.recordTurn = async () => ({ stop: "", cost_usd: null, luna_tokens: 0 });
+  transport.finish = async (_id, reason) => {
+    finished.push(reason);
+  };
+  assert.equal(await playChat(chat(), transport), "done");
+  assert.deepEqual(finished, ["stalled"]);
+});
+
 test("a claimed session that is not readable yet is loaded again", async () => {
   let reads = 0;
   const transport: HarnessTransport = {

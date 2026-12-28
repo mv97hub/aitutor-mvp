@@ -10,6 +10,8 @@ from sqlalchemy.orm import Session
 
 from app.database import get_db
 from app.harness import (
+    heartbeat_run,
+    stall_run,
     add_starter_set,
     answer_key,
     cancel_run,
@@ -109,6 +111,16 @@ def post_pause(run_id: uuid.UUID, db: Session = Depends(get_db)) -> dict:
 @router.post("/kc/harness/runs/{run_id}/resume")
 def post_resume(run_id: uuid.UUID, db: Session = Depends(get_db)) -> dict:
     return resume_run(db, run_id)
+
+
+@router.post("/kc/harness/runs/{run_id}/heartbeat")
+def post_heartbeat(run_id: uuid.UUID, db: Session = Depends(get_db)) -> dict:
+    return heartbeat_run(db, run_id)
+
+
+@router.post("/kc/harness/runs/{run_id}/stall")
+def post_stall(run_id: uuid.UUID, db: Session = Depends(get_db)) -> dict:
+    return stall_run(db, run_id)
 
 
 @router.post("/kc/harness/runs/{run_id}/cancel")

@@ -227,8 +227,35 @@ test("a dropped worker is replaced and the run still fills the requested concurr
     }),
     want,
   );
-  assert.equal(drops, 2); // Both attempts failed, so a replacement worker was needed.
+  assert.equal(drops, 2); // The failed chat is stalled, and the same worker continues.
   assert.equal(queue.length, 0);
   assert.equal(peak, want);
   assert.equal(played.length, want);
+});
+
+test("a stalled chat does not stop the queued chats", async () => {
+  const finished: string[] = [];
+  const played: string[] = [];
+  const queue = ["chat-a", "chat-b"].map((id) => chat(id));
+  await driveRun(
+    "run-stall-continue",
+    async () => queue.shift() ?? null,
+    {
+      ...flightTransport(async (id) => {
+        played.push(id);
+      }),
+      session: async () => session(),
+      recordTurn: async (id) => {
+        if (id === "chat-a") throw new Error("The tutor response still needs recovery.");
+        played.push(id);
+        return { stop: "completed", cost_usd: "0", luna_tokens: 0 };
+      },
+      finish: async (id, reason) => {
+        finished.push(`${id}:${reason}`);
+      },
+    },
+    1,
+  );
+  assert.deepEqual(played, ["chat-b"]);
+  assert.equal(finished.includes("chat-a:stalled"), true);
 });

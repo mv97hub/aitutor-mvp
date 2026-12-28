@@ -87,6 +87,12 @@ export function serverTransport(runId: string, routes: TransportRoutes, io?: Tra
   }
   return {
     runStatus: io?.runStatus ?? (() => api<RunStatus>(`/kc/harness/runs/${runId}`)),
+    heartbeat: async () => {
+      await api(`/kc/harness/runs/${runId}/heartbeat`, { method: "POST" });
+    },
+    stallRun: async () => {
+      await api(`/kc/harness/runs/${runId}/stall`, { method: "POST" });
+    },
     session,
     speak: async (sessionId, model) => {
       const prior = await session(sessionId);

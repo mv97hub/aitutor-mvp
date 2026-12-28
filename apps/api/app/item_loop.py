@@ -15,12 +15,14 @@ from app.ai_safety import AiSafetyError, normalize_safety_flag, read_ai_safety, 
 from app.item_prompt import build_tutor_prompt, pathway_summary
 from app.lesson_diagram import kept_lesson_diagram, stored_lesson_diagram
 from app.item_cues import (
+    check_could_not_open_line,
     deeper_ask_line,
     is_bare_yes,
     is_start_over,
     is_stuck_nudge,
     last_tutor_question,
     missing_piece_line,
+    own_words_needed_line,
     shorter_question,
     stuck_nudge_reply,
     tutor_asked_question,
@@ -1257,8 +1259,9 @@ def steering_notes(state: dict, spec: dict, rule: dict) -> list[str]:
             )
         elif requested == "deeper":
             notes.append(
-                f"The learner asked for a Deeper ({depth_subtitle('deeper')}) quick check on '{target_label}'. "
-                "Attach a quick_check with depth='deeper' and purpose='new_case' or 'best_explanation' that asks why, how, or to predict/apply a new case — never a bare definition or recall question."
+                f"The learner asked for a Deeper ({depth_subtitle('deeper')}) explanation on '{target_label}'. "
+                "Ask them to explain or use the idea in their own words. Do not attach another recognition quiz. "
+                "If they tap Quiz me again, say a sentence is needed, or open a different check on another unfinished outcome."
             )
         else:
             notes.append(
@@ -1388,7 +1391,7 @@ def validate_buttons(raw: object, state: dict, spec: dict, reading_level: str) -
     return kept
 
 
-CHECK_COULD_NOT_OPEN = "I could not open that check. You can ask me to quiz you again."
+CHECK_COULD_NOT_OPEN = "I could not open that check. Type a sentence that answers the question."
 SAFE_CHECK_REPLY = "Choose the option that fits best."
 _ASKS_TO_CHOOSE = re.compile(
     r"\b(?:choose|pick|select)\b.{0,48}\b(?:option|answer|choice)s?\b|\bwhich (?:option|answer|choice)\b|\bchoose one\b",
@@ -1532,18 +1535,31 @@ def remember_dropped_check(state: dict, reason: str, question: str, *, recovered
     state["last_dropped_check_recovered"] = "yes" if recovered else "no"
 
 
+def _goal_for_reply(state: dict, spec: dict | None) -> dict | None:
+    if not isinstance(spec, dict):
+        return None
+    goal_id = str((state.get("last_item_ids") or [""])[0] or "")
+    goal = next((item for item in _outcomes(spec) if str(item.get("id") or "") == goal_id), None)
+    if goal is None:
+        unfinished = unmet_finish_goal(state, spec)
+        goal = next((item for item in _outcomes(spec) if unfinished and str(item.get("id") or "") == unfinished["id"]), None)
+    return goal if isinstance(goal, dict) else None
+
+
 def learner_reply_after_drop(reply: str, state: dict, spec: dict | None = None) -> str:
     intent_now = str(state.get("last_intent") or "")
     reason = str(state.get("last_dropped_check_reason") or "")
-    if reason in {"layer_already_shown", "same_layer_after_correct"} and isinstance(spec, dict):
-        goal_id = str((state.get("last_item_ids") or [""])[0] or "")
-        goal = next((item for item in _outcomes(spec) if str(item.get("id") or "") == goal_id), None)
-        if goal is None:
-            unfinished = unmet_finish_goal(state, spec)
-            goal = next((item for item in _outcomes(spec) if unfinished and str(item.get("id") or "") == unfinished["id"]), None)
+    goal = _goal_for_reply(state, spec)
+    if reason in {"layer_already_shown", "same_layer_after_correct", "awaiting_own_words"} and isinstance(spec, dict):
+        asked = str(state.get("own_words_asked_for") or "")
+        goal_id = str((goal or {}).get("id") or "")
+        if asked and asked == goal_id:
+            return own_words_needed_line(goal)
+        if goal_id:
+            state["own_words_asked_for"] = goal_id
         return deeper_ask_line(goal)
     if reply_asks_to_choose(reply) or intent_now == "check" or int(state.get("quiz_left") or 0) > 0:
-        return CHECK_COULD_NOT_OPEN
+        return check_could_not_open_line(goal) if goal else CHECK_COULD_NOT_OPEN
     return reply
 
 
@@ -1747,6 +1763,17 @@ def honest_depth_reply(reply: str, changed: list[dict]) -> str:
     return cleaned or str(reply or "")
 
 
+def is_non_answer_quiz(text: object) -> bool:
+    folded = str(text or "").strip().casefold()
+    return folded.startswith(("quiz me", "test me"))
+
+
+def stuck_nudge_question_safe(unfinished: dict) -> str:
+    from app.item_cues import stuck_nudge_question
+
+    return stuck_nudge_question(unfinished)
+
+
 def rewrite_child_cue_reply(
     reply: str,
     child_text: str,
@@ -1776,7 +1803,32 @@ def rewrite_child_cue_reply(
         unfinished = unmet_finish_goal(state, spec)
         if unfinished is None:
             return reply
+        state["stuck_question_asked"] = stuck_nudge_reply(unfinished)
         return stuck_nudge_reply(unfinished)
+    if str(state.get("last_intent") or "") == "check" and is_non_answer_quiz(child_text):
+        goal = _goal_for_reply(state, spec)
+        asked = str(state.get("own_words_asked_for") or "")
+        goal_id = str((goal or {}).get("id") or "")
+        shown = 0
+        if goal_id:
+            row = ((state.get("goals") or {}).get(goal_id) or {}) if isinstance(state.get("goals"), dict) else {}
+            shown = depth_rank(row.get("depth_shown") or row.get("level_shown"))
+        finish = depth_rank(state.get("finish_depth")) or 1
+        if shown >= 1 and shown < finish:
+            prior = prior_tutor.casefold()
+            already_asked = bool(asked and asked == goal_id and ("own words" in prior or "sentence" in prior))
+            if already_asked:
+                return own_words_needed_line(goal)
+            if goal_id:
+                state["own_words_asked_for"] = goal_id
+            if "own words" not in reply.casefold():
+                return deeper_ask_line(goal)
+    recorded_checks = [entry for entry in (state.get("last_recorded") or []) if isinstance(entry, dict) and entry.get("what") == "check" and entry.get("result") == "counted"]
+    finish = depth_rank(state.get("finish_depth")) or 1
+    if recorded_checks and finish >= 2:
+        unfinished = unmet_finish_goal(state, spec)
+        if unfinished is not None and "sentence" not in reply.casefold():
+            return f"{reply.rstrip()} Say that idea in a sentence. {stuck_nudge_question_safe(unfinished)}"
     recorded = [entry for entry in (state.get("last_recorded") or []) if isinstance(entry, dict)]
     missed = next((entry for entry in recorded if entry.get("what") == "own_words" and entry.get("result") == "rejected"), None)
     if missed and "?" not in reply:
@@ -1916,6 +1968,7 @@ def item_turn(db: Session, session: KcSession, body: dict) -> dict:
             requested = depth_word(shown_now + 1) or "deeper"
             if named:
                 state["last_item_ids"] = [named]
+            state["awaiting_own_words"] = named or True
     state["last_intent"] = intent
     state["last_requested_depth"] = requested
     named_item = str(body.get("item_id") or "")
@@ -2290,6 +2343,9 @@ def apply_item_decision(db: Session, session: KcSession, body: dict) -> dict:
     if spoken and spoken.casefold() not in reply.casefold():
         reply = f"{reply} {spoken}".strip()
     reply = honest_depth_reply(reply, changed)
+    if any(isinstance(entry, dict) and entry.get("what") == "own_words" and entry.get("result") == "counted" for entry in (state.get("last_recorded") or [])):
+        state.pop("awaiting_own_words", None)
+        state.pop("own_words_asked_for", None)
     reply = rewrite_child_cue_reply(reply, child_text, messages, state, spec, changed)
     if last_intent in {"example", "again"} or move in {"worked_example", "explanation"}:
         state["last_example"] = reply[:240]

@@ -165,7 +165,7 @@ def test_a_quiz_raises_deeper_only_when_it_shows_understanding() -> None:
     state["open_check_id"] = "chk_deep"
     mark_check(state, "chk_deep", 0, "pretty_sure", 9)
     recompute(state)
-    assert state["goals"]["g2"]["depth_shown"] == 2
+    assert state["goals"]["g2"]["depth_shown"] == 1
     child = "The pairing is repeated until the bell predicts food, so the signal itself starts to cause the response."
     quiz_state = new_item_state(spec)
     quiz_state["checks"]["chk_1"] = {"item_ids": ["g2"], "answered_seq": 2, "purpose": "recall"}
