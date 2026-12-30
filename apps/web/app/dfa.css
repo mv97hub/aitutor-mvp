@@ -1306,15 +1306,13 @@ body:has(.learn-shell, .learn-course, .learn-mobile-chat, .dfa-path-shell) {
 }
 
 /* ==========================================================================
-   Active Lesson Stage Studio (KcLesson, Stimulus Cards, Tap-to-Cite, Rung-4)
+   Learner course chrome
    ========================================================================== */
 
 .learn-course .learn-course-bar,
 .learn-course .learn-companion,
 .learn-course .learn-discovered,
-.learn-course .learn-session-card,
 .learn-course .session-card,
-.learn-course .learn-topic-banner,
 .learn-course .learn-warmup-card {
   background: #ffffff;
   border: 1.5px solid #dce5ee;
@@ -1412,13 +1410,6 @@ body:has(.learn-shell, .learn-course, .learn-mobile-chat, .dfa-path-shell) {
   border-color: #2f9d62;
 }
 
-.learn-course .bubble.assistant.learn-tutor-bubble,
-.learn-mobile-chat .bubble.assistant.learn-tutor-bubble {
-  background: #ffffff;
-  border: 1.5px solid #dce5ee !important;
-  box-shadow: 0 6px 18px rgba(11, 21, 48, 0.045);
-}
-
 .learn-course .bubble.user,
 .learn-mobile-chat .bubble.user {
   background: #edf3ff;
@@ -1433,22 +1424,6 @@ body:has(.learn-shell, .learn-course, .learn-mobile-chat, .dfa-path-shell) {
   box-shadow: 0 3px 0 #174ba8;
 }
 
-.learn-course .kc-step-divider span,
-.learn-mobile-chat .kc-step-divider span {
-  background: #edf3ff;
-  border: 1px solid #dce5ee;
-  color: #142034;
-}
-
-.dfa-stage-card {
-  background: #ffffff;
-  border: 1.5px solid #dce5ee;
-  border-radius: 20px;
-  padding: 18px 20px;
-  margin-bottom: 14px;
-  box-shadow: 0 10px 26px rgba(11, 21, 48, 0.06);
-}
-
 .dfa-stage-card-head {
   display: flex;
   align-items: center;
@@ -1458,193 +1433,8 @@ body:has(.learn-shell, .learn-course, .learn-mobile-chat, .dfa-path-shell) {
   margin-bottom: 12px;
 }
 
-.dfa-rung-badge {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  font-size: 0.75rem;
-  font-weight: 800;
-  text-transform: uppercase;
-  letter-spacing: 0.06em;
-  padding: 5px 12px;
-  border-radius: 999px;
-  background: #edf3ff;
-  color: #142034;
-  border: 1px solid #c6d4e3;
-}
-
-/* Rung-4 Deep Thinking — Deep Navy + Cobalt + Gold (replaces random purple!) */
-.dfa-rung-badge.is-rung-4 {
-  background: #142034;
-  color: #ffffff;
-  border: 1px solid #0b1530;
-}
-
-.dfa-rung4-card {
-  border-left: 5px solid #2367d8;
-  background: linear-gradient(180deg, #ffffff 0%, #fbfdff 100%);
-}
-
-.dfa-rung4-prompt {
-  font-weight: 600;
-  line-height: 1.55;
-  color: #0b1530;
-}
-
-.dfa-case-split-grid {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
-  gap: 12px;
-  margin: 10px 0;
-}
-
-.dfa-case-box {
-  background: #f5f8fc;
-  border: 1.5px solid #dce5ee;
-  border-radius: 14px;
-  padding: 14px 16px;
-}
-
-/* Split Passage Reader & Tap-to-Cite */
-.dfa-passage-reader {
-  background: #fbfdff;
-  border: 1.5px solid #dce5ee;
-  border-radius: 18px;
-  padding: 16px 18px;
-  margin-bottom: 12px;
-}
-
-.dfa-passage-title-row {
-  display: inline-flex;
-  align-items: center;
-  gap: 10px;
-}
-
-.dfa-passage-title-row .eyebrow {
-  display: block;
-  margin: 0;
-  color: #2367d8;
-}
-
-.dfa-passage-body {
-  max-height: 230px;
-  overflow-y: auto;
-  padding-right: 6px;
-  line-height: 1.68;
-  color: #142034;
-}
-
-.dfa-passage-para {
-  margin: 0 0 10px;
-}
-
-.dfa-para-num {
-  color: #5d6c81;
-  font-weight: 700;
-  margin-right: 4px;
-}
-
-.dfa-passage-sentence {
-  cursor: pointer;
-  border-radius: 6px;
-  padding: 2px 4px;
-  box-decoration-break: clone;
-  -webkit-box-decoration-break: clone;
-  transition: background-color 120ms ease;
-}
-
-.dfa-passage-sentence:hover {
-  background: #edf3ff;
-}
-
-.dfa-passage-sentence.is-cited {
-  background: #fef9e7;
-  color: #0b1530;
-  font-weight: 700;
-  box-shadow: inset 0 -2.5px 0 #f4bf12;
-}
-
-.dfa-cite-confirm {
-  margin-top: 12px;
-  padding: 12px 16px;
-  background: #fef9e7;
-  border: 1.5px solid #f4bf12;
-  border-radius: 16px;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  flex-wrap: wrap;
-}
-
-.dfa-cite-confirm p {
-  margin: 0;
-  flex: 1 1 260px;
-  font-style: italic;
-  color: #142034;
-}
-
-/* Concept Pills & Sentence Starters */
-.dfa-concept-pills {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-  margin: 8px 0;
-}
-
-.dfa-concept-pill {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  background: #f5f8fc;
-  border: 1.5px solid #dce5ee;
-  color: #2b3b52;
-  border-radius: 999px;
-  padding: 5px 12px;
-  font-size: 0.84rem;
-  font-weight: 600;
-  transition: background-color 160ms ease, border-color 160ms ease, transform 160ms ease;
-}
-
-.dfa-concept-pill.is-covered {
-  background: #ecf8f1;
-  border-color: #2f9d62;
-  color: #1e7346;
-  font-weight: 800;
-  animation: dfaPillPop 260ms cubic-bezier(0.22, 1.4, 0.36, 1);
-}
-
-.dfa-starter-row {
-  margin-top: 12px;
-}
-
-.dfa-starter-chips {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-  margin-top: 6px;
-}
-
-.dfa-starter-chip {
-  background: #f5f8fc;
-  border: 1.5px dashed rgba(35, 103, 216, 0.45);
-  color: #2367d8;
-  border-radius: 999px;
-  padding: 6px 13px;
-  font-size: 0.84rem;
-  font-weight: 700;
-  cursor: pointer;
-  transition: background-color 130ms ease, border-style 130ms ease, transform 100ms ease;
-}
-
-.dfa-starter-chip:hover:not(:disabled) {
-  background: #edf3ff;
-  border-style: solid;
-  transform: translateY(-1px);
-}
-
 /* ==========================================================================
-   Check Feedback Sheet, Guidebook, Trophy, Jump & Celebration Modals
+   Feedback sheet, guidebook, and trophy
    ========================================================================== */
 
 .dfa-feedback-sheet {
@@ -1659,54 +1449,6 @@ body:has(.learn-shell, .learn-course, .learn-mobile-chat, .dfa-path-shell) {
   color: #142034;
 }
 
-.dfa-check-sheet {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 14px;
-  flex-wrap: wrap;
-  border-radius: 18px;
-  padding: 12px 16px;
-  margin: 8px 12px;
-  border: 2px solid #dce5ee;
-  box-shadow: 0 12px 28px rgba(11, 21, 48, 0.12);
-  animation: dfaSheetRise 200ms cubic-bezier(0.22, 1.35, 0.36, 1);
-}
-
-.dfa-check-sheet-lead {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-}
-
-.dfa-check-sheet.tone-gold {
-  background: #ecf8f1;
-  border-color: #2f9d62;
-}
-
-.dfa-check-sheet.tone-teal {
-  background: #edf3ff;
-  border-color: #2367d8;
-}
-
-.dfa-check-sheet.tone-amber {
-  background: #fef9e7;
-  border-color: #f4bf12;
-}
-
-.dfa-check-sheet-copy p {
-  margin: 2px 0 0;
-  font-size: 0.9rem;
-  color: #2b3b52;
-}
-
-.dfa-check-sheet-actions {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  flex-wrap: wrap;
-}
-
 .dfa-dialog-title-with-mascot {
   display: flex;
   align-items: center;
@@ -1714,8 +1456,7 @@ body:has(.learn-shell, .learn-course, .learn-mobile-chat, .dfa-path-shell) {
 }
 
 .dfa-guidebook-drawer,
-.dfa-trophy-drawer,
-.dfa-celebration-modal {
+.dfa-trophy-drawer {
   position: relative;
   max-width: 680px;
   width: min(94vw, 680px);
@@ -1763,31 +1504,6 @@ body:has(.learn-shell, .learn-course, .learn-mobile-chat, .dfa-path-shell) {
   gap: 8px;
   flex-wrap: wrap;
   margin: 14px 0;
-}
-
-.dfa-celebrate-beat {
-  display: grid;
-  gap: 14px;
-}
-
-.dfa-celebrate-habits {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
-  gap: 10px;
-}
-
-.dfa-chest-maturing-note {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  background: #fef9e7;
-  border: 1.5px solid rgba(244, 191, 18, 0.6);
-  border-radius: 16px;
-  padding: 10px 14px;
-}
-
-.dfa-chest-maturing-note p {
-  margin: 0;
 }
 
 /* ==========================================================================
@@ -1979,6 +1695,7 @@ body:has(.learn-shell, .learn-course, .learn-mobile-chat, .dfa-path-shell) {
    ========================================================================== */
 
 @media (max-width: 960px) {
+
   .dfa-path-topbar,
   .dfa-home-topbar {
     flex-wrap: wrap;
@@ -2004,6 +1721,7 @@ body:has(.learn-shell, .learn-course, .learn-mobile-chat, .dfa-path-shell) {
 }
 
 @media (max-width: 720px) {
+
   .dfa-path-shell,
   .dfa-home-shell {
     width: min(100% - 20px, 100%) !important;
@@ -2074,18 +1792,17 @@ body:has(.learn-shell, .learn-course, .learn-mobile-chat, .dfa-path-shell) {
    ========================================================================== */
 
 @media (prefers-reduced-motion: reduce) {
+
   .dfa-frontier-callout,
-  .dfa-stone-btn.is-pulsing,
-  .dfa-stone-btn.crown-gold_independent::after,
-  .dfa-mascot-body,
-  .dfa-mascot-eyes,
-  .dfa-mascot-think-arc,
-  .dfa-mascot-sparkles,
-  .dfa-icon-flame,
-  .dfa-icon-chest,
-  .dfa-concept-pill.is-covered,
-  .dfa-check-sheet,
-  .dfa-companion-bubble {
+.dfa-stone-btn.is-pulsing,
+.dfa-stone-btn.crown-gold_independent::after,
+.dfa-mascot-body,
+.dfa-mascot-eyes,
+.dfa-mascot-think-arc,
+.dfa-mascot-sparkles,
+.dfa-icon-flame,
+.dfa-icon-chest,
+.dfa-companion-bubble {
     animation: none !important;
   }
 
@@ -2093,3 +1810,4 @@ body:has(.learn-shell, .learn-course, .learn-mobile-chat, .dfa-path-shell) {
     display: none !important;
   }
 }
+
