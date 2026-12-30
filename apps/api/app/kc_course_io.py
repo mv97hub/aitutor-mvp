@@ -1,8 +1,7 @@
-"""Import and export one KC course, including every component's blocks.
+"""Import and export one goals course.
 
 The file is KcCourseExportV1. A unit-sized file can merge into a course.
-Nothing is written until import, and block data is limited to the fields
-in the block catalog.
+Nothing is written until import. Each lesson needs a learning_spec.
 """
 
 from __future__ import annotations
@@ -12,8 +11,8 @@ from typing import Any
 
 from sqlalchemy.orm import Session
 
-from app.block_catalog import BLOCK_AUTHORING_RULES, BLOCK_FIELDS
-from app.item_spec import LESSON_FORMATS, clean_outcomes, store_spec
+from app.block_catalog import BLOCK_FIELDS
+from app.item_spec import clean_outcomes, store_spec
 from app.mastery import claim_ids_of, parse_mastery_spec
 from app.kc_blocks import clean_passage_ela_data
 from app.kc_pipeline import passage_ela_generation_lines
@@ -22,7 +21,6 @@ from app.kc import (
     _clean_rubric,
     _nodes_by_code,
     _now,
-    _public_blocks,
     _stored_spec,
     _sync_edges,
     clear_course_components,
@@ -199,18 +197,16 @@ def _clean_component(raw: object, statements: list[dict[str, str]]) -> dict:
         "prerequisite_codes": _string_list(raw.get("prerequisite_codes"), f"{title} prerequisites"),
         "encompasses_codes": _string_list(raw.get("encompasses_codes"), f"{title} encompasses"),
         "mastery_spec": parse_mastery_spec(raw.get("mastery_spec")),
-        "blocks": normalize_blocks(raw.get("blocks")),
+        "blocks": [],
         **_learning_spec_field(raw),
     }
 
 
 def _learning_spec_field(raw: dict) -> dict:
-    """Keep a missing or empty spec empty, so an old file still imports as before."""
-    if "learning_spec" not in raw:
-        return {}
+    """A goals course file stores a learning spec on each lesson."""
     spec = raw.get("learning_spec")
     if not isinstance(spec, dict) or spec == {}:
-        return {"learning_spec": {}}
+        raise ValueError("Each lesson needs a learning_spec.")
     return {"learning_spec": store_spec(spec)}
 
 
@@ -266,10 +262,8 @@ def preview_document(raw: object) -> dict:
     components = 0
     blocks = 0
     for unit in parsed["units"]:
-        unit_blocks = sum(len(item["blocks"]) for item in unit["components"])
-        units.append({"title": unit["title"], "components": len(unit["components"]), "blocks": unit_blocks})
+        units.append({"title": unit["title"], "components": len(unit["components"]), "blocks": 0})
         components += len(unit["components"])
-        blocks += unit_blocks
     course = parsed["course"] or {}
     standards = _course_standards(parsed["course"])
     return {
@@ -402,7 +396,7 @@ def _write_node(db: Session, item: dict, by_code: dict[str, KcNode], on_course: 
         node.learning_spec = item["learning_spec"] if isinstance(item.get("learning_spec"), dict) else {}
     elif not isinstance(getattr(node, "learning_spec", None), dict):
         node.learning_spec = {}
-    node.blocks = item["blocks"]
+    node.blocks = []
     node.updated_at = _now()
     return node
 
@@ -455,8 +449,8 @@ def _apply_course_fields(db: Session, goal: KcGoal, course: dict) -> None:
         goal.standards = clean_statements(course.get("standards") or [])
     if "lesson_format" in course:
         lesson_format = _text(course.get("lesson_format")) or "items"
-        if lesson_format not in LESSON_FORMATS:
-            raise ValueError("Lesson format is blocks or items.")
+        if lesson_format != "items":
+            raise ValueError("Lesson format is items.")
         goal.lesson_format = "items"
     if "done_rule" in course:
         goal.done_rule = dict(course.get("done_rule") or {}) if isinstance(course.get("done_rule"), dict) else {}
@@ -484,7 +478,7 @@ def _store_graph(db: Session, goal: KcGoal, units: list[dict], *, replace: bool)
     for unit in units:
         for item in unit["components"]:
             node = _write_node(db, item, by_code, on_course)
-            if goal.lesson_format == "items" and isinstance(node.learning_spec, dict) and node.learning_spec:
+            if isinstance(node.learning_spec, dict) and node.learning_spec:
                 from app.course_maps import known_map_ids
 
                 node.learning_spec = store_spec(
@@ -542,8 +536,8 @@ def import_new_course(db: Session, raw: object) -> KcGoal:
     if _text(course.get("subject")):
         intake = {**intake, "subject": _text(course.get("subject"))}
     lesson_format = _text(course.get("lesson_format")) or "items"
-    if lesson_format not in LESSON_FORMATS:
-        raise ValueError("Lesson format is blocks or items.")
+    if lesson_format != "items":
+        raise ValueError("Lesson format is items.")
     goal = create_course(
         db,
         title=_text(course.get("title")),
@@ -559,10 +553,7 @@ def import_new_course(db: Session, raw: object) -> KcGoal:
     statements = read_statements(goal.standards)
     _store_graph(db, goal, parsed["units"], replace=True)
     _store_draft(goal, parsed["units"], _outcomes(course, None), statements)
-    from app.block_to_goals import convert_block_course
-
-    goal.lesson_format = lesson_format if lesson_format == "blocks" else "items"
-    convert_block_course(db, goal)
+    goal.lesson_format = "items"
     db.flush()
     return goal
 
@@ -645,9 +636,6 @@ def import_into_course(db: Session, goal: KcGoal, raw: object, mode: str) -> KcG
         _reject_unknown_standards(parsed["units"], statements)
         _store_graph(db, goal, parsed["units"], replace=True)
         _store_draft(goal, parsed["units"], _outcomes(parsed["course"], None), statements)
-        from app.block_to_goals import convert_block_course
-
-        convert_block_course(db, goal)
         db.flush()
         return goal
     if parsed["course"]:
@@ -664,9 +652,6 @@ def import_into_course(db: Session, goal: KcGoal, raw: object, mode: str) -> KcG
     existing_codes = _store_graph(db, goal, parsed["units"], replace=False)
     if not _edits_ungrouped_components(goal, parsed, existing_codes):
         _merge_blueprint(goal, parsed["units"], _outcomes(parsed["course"], goal), statements)
-    from app.block_to_goals import convert_block_course
-
-    convert_block_course(db, goal)
     db.flush()
     return goal
 
@@ -750,7 +735,6 @@ def _export_component(item: dict, node: KcNode | None, description: str, audienc
         "learning_spec": store_spec(getattr(node, "learning_spec", None) or {}, audience=audience) if node is not None else (
             store_spec(item.get("learning_spec"), audience=audience) if isinstance(item.get("learning_spec"), dict) else {}
         ),
-        "blocks": _public_blocks(node),
     }
 
 

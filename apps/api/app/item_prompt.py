@@ -470,9 +470,6 @@ def _what_to_teach(node: KcNode, goal: KcGoal, spec: dict, *, adult: bool = Fals
     for material in spec.get("material") or []:
         if isinstance(material, dict):
             lines.append(f"Authored material: {material.get('type')}.")
-    moves = [str(item) for item in (goal.allowed_block_types or []) if str(item).strip()]
-    if moves:
-        lines.append("Allowed moves: " + ", ".join(moves) + ".")
     return lines
 
 

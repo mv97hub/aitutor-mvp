@@ -171,7 +171,6 @@ export function NewRunTab({
               />
               {course.title}
               {course.lesson_format === "items" ? " (goals)" : ""}
-              {course.code === "harness-every-block" ? " (every block type)" : ""}
             </label>
           ))}
           {components.map((component) => (

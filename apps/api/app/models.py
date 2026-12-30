@@ -16,7 +16,6 @@ from sqlalchemy import (
     LargeBinary,
     String,
     Text,
-    TypeDecorator,
     UniqueConstraint,
     func,
     text,
@@ -360,10 +359,6 @@ ALL_BLOCK_TYPES = (
     "explanation",
     "passage_ela",
 )
-
-
-def default_allowed_block_types() -> list[str]:
-    return list(ALL_BLOCK_TYPES)
 
 
 def default_kc_tutor_config() -> dict:
@@ -959,34 +954,6 @@ class StudioSettings(Base):
     model: Mapped[str] = mapped_column(String(64), nullable=False, default="gpt-6-luna")
 
 
-def without_legacy_blocks(value: object) -> list:
-    """Drop the retired type blob so it cannot appear as a block."""
-    if not isinstance(value, list):
-        return []
-    return [
-        item
-        for item in value
-        if not (isinstance(item, dict) and str(item.get("type") or "") == "_legacy")
-    ]
-
-
-class BlockList(TypeDecorator):
-    """JSON block list. A retired `_legacy` blob is removed on read and on write."""
-
-    impl = JSON
-    cache_ok = True
-
-    def process_bind_param(self, value, dialect):
-        if value is None:
-            return []
-        return without_legacy_blocks(value)
-
-    def process_result_value(self, value, dialect):
-        if value is None:
-            return []
-        return without_legacy_blocks(value)
-
-
 class KcNode(Base):
     """One knowledge component. The kid chat and the course catalog do not read this table."""
 
@@ -998,7 +965,7 @@ class KcNode(Base):
     description: Mapped[str] = mapped_column(Text, nullable=False, default="", server_default="")
     outline: Mapped[str] = mapped_column(Text, nullable=False, default="", server_default="")
     topics: Mapped[list] = mapped_column(JSON, nullable=False, default=list, server_default="[]")
-    blocks: Mapped[list] = mapped_column(BlockList, nullable=False, default=list, server_default="[]")
+    blocks: Mapped[list] = mapped_column(JSON, nullable=False, default=list, server_default="[]")
     mastery_spec: Mapped[dict] = mapped_column(JSON, nullable=False, default=dict, server_default="{}")
     learning_spec: Mapped[dict] = mapped_column(JSON, nullable=False, default=dict, server_default="{}")
     core_truth: Mapped[str] = mapped_column(Text, nullable=False, default="")
@@ -1087,7 +1054,7 @@ class KcGoal(Base):
             name="ck_kc_goals_upvotes_non_negative",
         ),
         CheckConstraint(
-            "lesson_format IN ('blocks', 'items')",
+            "lesson_format IN ('items')",
             name="ck_kc_goals_lesson_format",
         ),
         CheckConstraint(
@@ -1104,9 +1071,6 @@ class KcGoal(Base):
     kind: Mapped[str] = mapped_column(String(16), nullable=False, default="mastery")
     minutes: Mapped[int | None] = mapped_column(Integer)
     target_kc_ids: Mapped[list] = mapped_column(JSON, nullable=False, default=list)
-    allowed_block_types: Mapped[list] = mapped_column(
-        JSON, nullable=False, default=default_allowed_block_types, server_default="[]"
-    )
     intake: Mapped[dict] = mapped_column(JSON, nullable=False, default=dict, server_default="{}")
     brief: Mapped[str] = mapped_column(Text, nullable=False, default="", server_default="")
     blueprint: Mapped[dict] = mapped_column(JSON, nullable=False, default=dict, server_default="{}")
@@ -1215,7 +1179,7 @@ class KcSession(Base):
         nullable=True,
         default=None,
     )
-    recipe: Mapped[str] = mapped_column(String(40), nullable=False, default="block_walk", server_default="block_walk")
+    recipe: Mapped[str] = mapped_column(String(40), nullable=False, default="item_walk", server_default="item_walk")
     step: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
     active_block_id: Mapped[str | None] = mapped_column(String(80))
     active_block_state: Mapped[dict] = mapped_column(JSON, nullable=False, default=dict, server_default="{}")
@@ -1326,57 +1290,6 @@ class KcCourseRating(Base):
     updated_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), default=_utcnow, onupdate=_utcnow, server_default=func.now(), nullable=False
     )
-
-
-class KcVisit(Base):
-    """One block visit inside a session."""
-
-    __tablename__ = "kc_visits"
-    __table_args__ = (
-        CheckConstraint("status IN ('open', 'finished')", name="ck_kc_visits_status"),
-    )
-
-    id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=uuid.uuid4)
-    session_id: Mapped[uuid.UUID] = mapped_column(
-        ForeignKey("kc_sessions.id", ondelete="CASCADE"), nullable=False, index=True
-    )
-    course_run_id: Mapped[uuid.UUID | None] = mapped_column(
-        ForeignKey("kc_course_runs.id", ondelete="SET NULL"), nullable=True
-    )
-    block_id: Mapped[str] = mapped_column(String(80), nullable=False)
-    block_index: Mapped[int] = mapped_column(Integer, nullable=False, default=0, server_default="0")
-    status: Mapped[str] = mapped_column(String(16), nullable=False, default="open", server_default="open")
-    created_at: Mapped[datetime] = mapped_column(
-        DateTime(timezone=True), default=_utcnow, server_default=func.now(), nullable=False
-    )
-
-
-class KcRequirement(Base):
-    """One requirement observation inside a visit."""
-
-    __tablename__ = "kc_requirements"
-    __table_args__ = (
-        CheckConstraint("role IN ('assessed', 'participation')", name="ck_kc_requirements_role"),
-        CheckConstraint(
-            "observation IN ('open', 'insufficient', 'assisted', 'independent', 'participated')",
-            name="ck_kc_requirements_observation",
-        ),
-    )
-
-    id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=uuid.uuid4)
-    visit_id: Mapped[uuid.UUID] = mapped_column(
-        ForeignKey("kc_visits.id", ondelete="CASCADE"), nullable=False, index=True
-    )
-    session_id: Mapped[uuid.UUID] = mapped_column(
-        ForeignKey("kc_sessions.id", ondelete="CASCADE"), nullable=False, index=True
-    )
-    requirement_key: Mapped[str] = mapped_column(String(80), nullable=False)
-    label: Mapped[str] = mapped_column(String(160), nullable=False, default="", server_default="")
-    role: Mapped[str] = mapped_column(String(16), nullable=False)
-    observation: Mapped[str] = mapped_column(String(16), nullable=False, default="open", server_default="open")
-    attempts: Mapped[int] = mapped_column(Integer, nullable=False, default=0, server_default="0")
-    gave_up: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False, server_default="false")
-    ordinal: Mapped[int] = mapped_column(Integer, nullable=False, default=0, server_default="0")
 
 
 class KcTurnReceipt(Base):

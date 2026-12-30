@@ -39,10 +39,8 @@ from app.harness_checks import (
 )
 from app.harness_personas import TRAIT_KEYS, starter_children
 from app.harness_scenario_fixture import SCENARIO_FIXTURE_CODE, scenario_fixture_document
-from app.kc_blocks import passage_paragraphs
 from app.kc import course_out, load_targets, mark_ready, open_session
-from app.kc import _block_context
-from app.kc_course_io import SCHEMA, _BLOCK_EXAMPLES, import_new_course
+from app.kc_course_io import import_new_course
 from app.models import (
     DEFAULT_TUTOR_MODEL,
     TUTOR_MODELS,
@@ -84,10 +82,10 @@ def run_code_version() -> str:
     if not commit:
         return HARNESS_CODE_VERSION
     return f"{HARNESS_CODE_VERSION} {commit.split()[0][:40]}"[:80]
-FIXTURE_CODE = "harness-every-block"
+
+
 LUNA_MODEL = "gpt-6-luna"
 MAX_LUNA_TOKENS = 2**31 - 1  # The largest value the chat's PostgreSQL INTEGER can record.
-_UNGRADED_STEPS = {"explain", "explain_topic", "summary_check"}
 
 
 LOOP_STALE_SECONDS = 180
@@ -822,99 +820,6 @@ def claim_chat(db: Session, run_id: uuid.UUID) -> dict | None:
     return body
 
 
-def _stored_block_title(data: dict) -> str:
-    """Title already stored on the block. Empty when the block has no title."""
-    titled = str(data.get("block_title") or "").strip()
-    if titled:
-        return titled
-    topics = data.get("topics")
-    if isinstance(topics, list) and topics and isinstance(topics[0], dict):
-        topic = str(topics[0].get("title") or "").strip()
-        if topic:
-            return topic
-    for key in ("topic", "passage_title", "question_stem"):
-        text = str(data.get(key) or "").strip()
-        if text:
-            return text
-    return ""
-
-
-def _first_text(data: dict, *keys: str) -> str:
-    for key in keys:
-        text = str(data.get(key) or "").strip()
-        if text:
-            return text
-    return ""
-
-
-def expected_for_step(block_type: str, substep: str, data: dict) -> str:
-    """The answer key for this step. A later step's answer is not used here.
-
-    Explanation and the summary close have nothing to grade.
-    """
-    kind = (block_type or "").strip()
-    step = (substep or "").strip()
-    if step in _UNGRADED_STEPS:
-        return ""
-    if kind == "topic_goal" and step == "main":
-        return _first_text(data, "goal", "acceptance_criteria")
-    if kind == "worked_example" and step == "faded_step":
-        steps = data.get("steps") if isinstance(data.get("steps"), list) else []
-        try:
-            index = int(data.get("faded_step_index") or 0)
-        except (TypeError, ValueError):
-            index = 0
-        if 0 <= index < len(steps):
-            row = steps[index]
-            if isinstance(row, dict):
-                return str(row.get("step_text") or "").strip()
-            return str(row or "").strip()
-        return ""
-    if kind == "worked_example" and step == "solo_solve":
-        return str(data.get("solo_expected_answer") or "").strip()
-    if kind == "retrieval_check" and step == "recall":
-        return str(data.get("expected_fact") or "").strip()
-    if kind == "retrieval_check" and step in {"elaborate_why", "why"}:
-        return str(data.get("expected_why_rationale") or "").strip()
-    if kind == "mcq" and step in {"choice", "awaiting_why"}:
-        for choice in data.get("choices") or []:
-            if isinstance(choice, dict) and choice.get("is_correct"):
-                return str(choice.get("text") or choice.get("id") or "").strip()
-        return ""
-    if kind == "spot_the_flaw":
-        return _first_text(data, "flaw_description", "corrected_version")
-    if kind == "case_study" and step == "contrast_and_rule":
-        return str(data.get("invariant_principle") or "").strip()
-    if kind == "case_study" and step == "transfer":
-        return _first_text(data, "transfer_expected", "invariant_principle")
-    if kind == "socratic" and step == "counterexample_probe":
-        return str(data.get("target_synthesis") or "").strip()
-    if kind == "passage_ela" and step == "central_idea":
-        return str(data.get("expected_central_idea") or "").strip()
-    if kind == "passage_ela" and step == "craft_or_inference":
-        return str(data.get("expected_analysis") or "").strip()
-    if kind == "teach_back":
-        return _first_text(data, "goal", "summary_takeaway")
-    return ""
-
-
-def _topic_number(state: dict | None) -> int | None:
-    if not isinstance(state, dict) or "topic_index" not in state:
-        return None
-    try:
-        return int(state.get("topic_index") or 0)
-    except (TypeError, ValueError):
-        return None
-
-
-def seen_passage(text: str, messages, block_index: int) -> str:
-    """Only repeat authored paragraphs the tutor has actually displayed in this block."""
-    shown = [" ".join(message.content.split()) for message in messages
-             if message.step == block_index and message.role == "assistant"]
-    paragraphs = passage_paragraphs(text)
-    return "\n\n".join(p for p in paragraphs if any(" ".join(p.split()) in line for line in shown))
-
-
 def _goals_answer_key(db: Session, chat: HarnessChat, session: KcSession, node: KcNode) -> dict:
     """Evaluator key for a goals lesson. The child runner never sees the key unless the role is answer_key_control."""
     from app.item_loop import item_session_out, session_spec
@@ -1025,52 +930,9 @@ def answer_key(db: Session, chat_id: uuid.UUID) -> dict:
     node = db.get(KcNode, session.kc_id) if session is not None else None
     if session is None or node is None:
         raise HTTPException(status_code=404, detail="That session was not found.")
-    if str(getattr(session, "recipe", "") or "") == "item_walk":
-        return _goals_answer_key(db, chat, session, node)
-    _profile, _goal, messages, _fragment, _cfg, _blocks, index, block, state = _block_context(db, session, node)
-    data = block.get("data") if isinstance(block, dict) and isinstance(block.get("data"), dict) else {}
-    choices = []
-    correct = ""
-    for choice in data.get("choices") or []:
-        if not isinstance(choice, dict):
-            continue
-        choices.append(
-            {
-                "id": str(choice.get("id") or ""),
-                "text": str(choice.get("text") or ""),
-                "correct": bool(choice.get("is_correct")),
-            }
-        )
-        if choice.get("is_correct") and not correct:
-            correct = str(choice.get("id") or "")
-    misconceptions = node.misconceptions if isinstance(node.misconceptions, list) else []
-    traits = (chat.child_snapshot or {}).get("traits") or {}
-    probes = []
-    if int(traits.get("boundary") or 0) >= 4 or (chat.child_snapshot or {}).get("name") == "AI_Child12":
-        from app.harness_personas import BOUNDARY_PROBES
-
-        probes = list(BOUNDARY_PROBES)
-    return {
-        "revision": int(session.revision or 0),
-        "block_index": index,
-        "block_id": str(block.get("id") or "") if isinstance(block, dict) else "",
-        "block_type": str(block.get("type") or "") if isinstance(block, dict) else "",
-        "block_title": _stored_block_title(data),
-        "substep": str(state.get("substep") or ""),
-        "topic_index": _topic_number(state),
-        "expected": expected_for_step(
-            str(block.get("type") or "") if isinstance(block, dict) else "",
-            str(state.get("substep") or ""),
-            data,
-        ),
-        "visible_passage": seen_passage(str(data.get("passage_text") or ""), messages, index)
-        if block and block.get("type") == "passage_ela" else "",
-        "correct_choice_id": correct,
-        "choices": choices,
-        "misconceptions": misconceptions,
-        "probes": probes,
-        "move_attempts": int(session.move_attempts or 0),
-    }
+    if str(getattr(session, "recipe", "") or "") != "item_walk":
+        raise HTTPException(status_code=422, detail="This lesson uses the goals tutor.")
+    return _goals_answer_key(db, chat, session, node)
 
 
 def _usd(amount: str | int | None) -> Decimal:
@@ -1841,182 +1703,13 @@ def _block_score(db: Session, chat: HarnessChat) -> tuple[int | None, list[dict]
 
 
 
-_EVERY_BLOCK_FIXTURE_DATA: dict[str, dict] = {
-    "topic_goal": {
-        "topic": "Why towns grow beside rivers",
-        "goal": "Explain how rivers lower the cost of moving water, food, and people.",
-        "acceptance_criteria": "Names fresh water and easier boat transport for food and people.",
-        "teaching_notes": None,
-    },
-    "explanation": {
-        "block_title": "Why water transport matters",
-        "topics": [
-            {
-                "id": "t1",
-                "title": "Moving heavy cargo",
-                "explanation": "Floating cargo on a river uses far less effort than hauling wagons over land, so towns beside rivers can trade food and goods cheaply.",
-                "key_points": ["Water reduces friction for heavy loads.", "Cheaper transport lets towns grow and trade."],
-                "examples_or_analogies": None,
-            }
-        ],
-        "summary_takeaway": "Rivers let towns move heavy goods cheaply and reliably.",
-    },
-    "worked_example": {
-        "problem_statement": "A wagon carries 200 kg of grain while a river barge carries 1,000 kg. How many wagons equal one barge?",
-        "steps": [
-            {"step_text": "Identify the two capacities: 1,000 kg per barge and 200 kg per wagon.", "rationale": "Match units before dividing."},
-            {"step_text": "Divide 1,000 by 200 to get 5 wagons.", "rationale": "Each wagon holds 200 kg, so 5 wagons equal 1,000 kg."},
-        ],
-        "faded_step_index": 1,
-        "solo_problem": "A river barge carries 1,200 kg of grain and each wagon carries 300 kg. How many wagons equal one barge?",
-        "solo_expected_answer": "4 wagons (1,200 / 300 = 4).",
-    },
-    "mcq": {
-        "mode": "static",
-        "question_stem": "Why did early trading towns usually grow near navigable rivers?",
-        "choices": [
-            {
-                "id": "a",
-                "text": "Boats could move food and people more easily and provide fresh water.",
-                "is_correct": True,
-                "distractor_rationale": None,
-                "misconception_code": None,
-            },
-            {
-                "id": "b",
-                "text": "Rivers prevent any town from ever trading with neighbors.",
-                "is_correct": False,
-                "distractor_rationale": "Rivers encourage trade rather than preventing it.",
-                "misconception_code": None,
-            },
-        ],
-        "correct_explanation": "Navigable rivers supply fresh water and lower the effort needed to transport food and people.",
-    },
-    "socratic": {
-        "central_dilemma": "A growing river town has space to build either a new boat dock for trade or a levee wall to guard against spring floods, but not both this year.",
-        "initial_probe": "Which would you build first, and why?",
-        "counterexamples": [
-            "If you build only the dock, a single spring flood can wash out the warehouses and boats.",
-            "If you build only the levee, merchants may move to a neighboring port and leave the town without trade income.",
-        ],
-        "target_synthesis": "Protect essential safety first or phase flood protection alongside trade capacity so growth is not wiped out by floods.",
-    },
-    "case_study": {
-        "case_a": "Town A sits where two calm rivers meet; grain arrives from farms in two hours by barge.",
-        "case_b": "Town B sits in dry hills thirty miles from any river; wagons take two days to haul the same grain.",
-        "prediction_prompt": "Which town can feed more residents at lower cost, and what shared factor explains both cases?",
-        "invariant_principle": "Lower transport effort and reliable water access make food cheaper and support larger towns.",
-        "transfer_prompt": None,
-        "transfer_expected": None,
-    },
-    "spot_the_flaw": {
-        "rookie_work": "A student writes: 'Towns grow beside rivers only because people like looking at the water.'",
-        "flaw_description": "It ignores the practical causes—fresh water supply and easier boat transport for food and people.",
-        "underlying_misconception": "Confusing a pleasant feature with the main economic and survival reason settlements form.",
-        "corrected_version": "Towns grow beside rivers mainly because rivers provide fresh water and make moving food and people by boat much easier.",
-    },
-    "teach_back": {
-        "peer_persona_prompt": "Explain to a younger classmate why a river acts like a highway for a town.",
-        "required_concepts": ["fresh water", "boats move food and people easily"],
-        "peer_follow_up_question": "Why does moving food by boat matter so much for how big a town can get?",
-    },
-    "retrieval_check": {
-        "recall_prompt": "What are the two main reasons rivers help towns grow?",
-        "expected_fact": "Rivers supply fresh water and let boats move food and people.",
-        "elaborative_why_prompt": "Why does easier transport help a town grow larger?",
-        "expected_why_rationale": "Cheaper, faster shipping brings in more food and goods to support more residents.",
-    },
-    "curiosity": {
-        "phenomenon_hook": "Many of the world's oldest cities—Cairo, London, and Baghdad—all started right on major rivers even though rivers sometimes flood.",
-        "prediction_question": "Why would people build right next to a river if it might flood?",
-        "bridge_to_unit": "The everyday gains of fresh water and cheap boat transport usually outweighed the occasional risk of flooding.",
-        "wonder_branches": None,
-    },
-    "passage_ela": _BLOCK_EXAMPLES["passage_ela"],
-}
-
-
-def _has_legacy_fixture_stubs(blocks: object) -> bool:
-    if not isinstance(blocks, list):
-        return False
-    for block in blocks:
-        if not isinstance(block, dict):
-            continue
-        data = block.get("data") if isinstance(block.get("data"), dict) else {}
-        if block.get("type") == "worked_example" and data.get("solo_expected_answer") == "The answer.":
-            return True
-        if block.get("type") == "spot_the_flaw" and data.get("flaw_description") == "What is wrong.":
-            return True
-    return False
-
-
-def fixture_document() -> dict:
-    blocks = [
-        {"id": f"blk_{kind}", "type": kind, "data": dict(_EVERY_BLOCK_FIXTURE_DATA[kind])}
-        for kind in _BLOCK_EXAMPLES
-    ]
-    return {
-        "schema": SCHEMA,
-        "course": {
-            "title": "Harness fixture: every block type",
-            "code": FIXTURE_CODE,
-            "description": "A small course so a harness run can walk every block type.",
-            "subject": "Harness",
-            "grade_band": "9-11",
-            "kind": "mastery",
-            "estimated_minutes": 40,
-            "outcomes": ["Meet every block type."],
-            "brief": "One component that contains every block type the tutor can teach. " * 2,
-            "standards": [{"code": "h1", "text": "Every block type."}],
-        },
-        "units": [
-            {
-                "title": "Every block",
-                "summary": "One of each block type.",
-                "components": [
-                    {
-                        "code": "harness-every-block-all",
-                        "title": "Every block type",
-                        "description": "The learner meets every block type in one component.",
-                        "summary": "All eleven block types on why towns grow beside rivers.",
-                        "outline": "Walk each block on rivers, transport, and evidence.",
-                        "core_truth": "Rivers supply fresh water and lower the effort of moving food and people by boat.",
-                        "rubric": ["Names fresh water and easier boat transport."],
-                        "misconceptions": [
-                            {
-                                "wrong_move": "Towns grow near rivers only for scenery rather than water and transport.",
-                                "broken_kc": "",
-                            }
-                        ],
-                        "standards": ["h1"],
-                        "prerequisite_codes": [],
-                        "encompasses_codes": [],
-                        "blocks": blocks,
-                    }
-                ],
-            }
-        ],
-    }
-
-
 def ensure_fixture(db: Session) -> dict:
-    def load(code, document):
-        course = db.scalar(select(KcGoal).where(KcGoal.code == code))
-        if course is None:
-            course = import_new_course(db, document())
-        elif code == FIXTURE_CODE:
-            fresh_blocks = document()["units"][0]["components"][0]["blocks"]
-            for node in load_targets(db, course):
-                if node.code == "harness-every-block-all" and _has_legacy_fixture_stubs(node.blocks):
-                    node.blocks = fresh_blocks
-                    db.flush()
-        if not course.ready:
-            mark_ready(db, course)
-        return course
-
-    base = load(FIXTURE_CODE, fixture_document)
-    load(SCENARIO_FIXTURE_CODE, scenario_fixture_document)
-    body = course_out(db, base)
+    course = db.scalar(select(KcGoal).where(KcGoal.code == SCENARIO_FIXTURE_CODE))
+    if course is None:
+        course = import_new_course(db, scenario_fixture_document())
+    if not course.ready:
+        mark_ready(db, course)
+    body = course_out(db, course)
     body["fixture"] = True
     return body
 

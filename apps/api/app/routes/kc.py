@@ -15,7 +15,6 @@ from app.kc import (
     _course_or_404,
     _node_or_404,
     _student_or_404,
-    accept_model_turn,
     add_component,
     append_kc_model_prompt,
     apply_component,
@@ -132,7 +131,6 @@ class CourseIn(BaseModel):
     kind: str = "mastery"
     minutes: int | None = None
     code: str | None = None
-    allowed_block_types: list[str] | None = None
     intake: dict | None = None
     lesson_format: str = "items"
 
@@ -143,14 +141,12 @@ class CoursePatch(BaseModel):
     audience: str | None = None
     kind: str | None = None
     minutes: int | None = None
-    allowed_block_types: list[str] | None = None
     intake: dict | None = None
 
 
 class DraftIn(BaseModel):
     message: str = ""
     model: str = ""
-    allowed_block_types: list[str] | None = None
 
 
 class StagePromptIn(BaseModel):
@@ -214,7 +210,6 @@ class ModelTurnIn(BaseModel):
     message: str
     discussion: str = ""
     draft: dict
-    allowed_block_types: list[str] | None = None
 
 
 class PushCourseIn(BaseModel):
@@ -387,7 +382,6 @@ def post_course(body: CourseIn, db: Session = Depends(get_db)) -> dict:
         kind=body.kind,
         minutes=body.minutes,
         code=body.code,
-        allowed_block_types=body.allowed_block_types,
         intake=body.intake,
         lesson_format=body.lesson_format,
     )
@@ -791,20 +785,12 @@ def post_creator_prompt(node_id: uuid.UUID, body: DraftIn, db: Session = Depends
         _node_or_404(db, node_id),
         body.message,
         body.model,
-        body.allowed_block_types,
     )
 
 
 @router.post("/kc/nodes/{node_id}/model-turn")
 def post_model_turn(node_id: uuid.UUID, body: ModelTurnIn, db: Session = Depends(get_db)) -> dict:
-    return accept_model_turn(
-        db,
-        _node_or_404(db, node_id),
-        body.message,
-        body.discussion,
-        body.draft,
-        body.allowed_block_types,
-    )
+    raise HTTPException(status_code=422, detail="This lesson uses learning goals.")
 
 
 class LessonIn(BaseModel):

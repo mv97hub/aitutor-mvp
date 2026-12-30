@@ -231,7 +231,6 @@ export type ParentBuilderCourse = {
   audience: string;
   kind: string;
   minutes: number | null;
-  allowed_block_types: string[];
   intake: Record<string, unknown>;
   step: string;
   model: string;
@@ -255,6 +254,6 @@ export type ParentBuilderCourse = {
   show_maker: boolean;
   maker_name: string;
   publish_gaps: string[];
-  lesson_format?: "blocks" | "items";
+  lesson_format?: "items";
   lessons?: { id: string; title: string; learning_spec?: Record<string, unknown> }[];
 };

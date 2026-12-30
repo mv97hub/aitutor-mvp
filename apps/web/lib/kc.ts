@@ -81,11 +81,10 @@ export type KcCourse = {
   kind: "mastery" | "time_boxed" | "curiosity";
   minutes: number | null;
   ready: boolean;
-  allowed_block_types?: KcBlockType[];
   intake: KcIntake;
   brief: string;
   history: string;
-  lesson_format?: "blocks" | "items";
+  lesson_format?: "items";
   steering_mode?: "free_chat_scored" | "tutor_proposes";
   outcomes?: { id: string; text: string }[];
   done_rule?: Record<string, unknown>;
