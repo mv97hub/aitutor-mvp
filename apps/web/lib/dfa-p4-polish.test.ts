@@ -83,14 +83,9 @@ test("Mobile Winding Path hub, dedicated mobile stage route, CheckFeedbackSheet 
     path.join(root, "app/learn-mobile/[studentId]/course/[courseId]/stage/[kcId]/page.tsx"),
     "utf8",
   );
-  const kcLesson = fs.readFileSync(path.join(root, "components/learn/KcLesson.tsx"), "utf8");
-  const celebration = fs.readFileSync(
-    path.join(root, "components/learn/celebrate/StageCelebrationModal.tsx"),
-    "utf8",
-  );
+  const itemLesson = fs.readFileSync(path.join(root, "components/learn/items/ItemLesson.tsx"), "utf8");
 
   assert.ok(mobileCoursePage.includes("CoursePathHub"));
   assert.ok(mobileStagePage.includes("fast_open: true"));
-  assert.ok(kcLesson.includes("CheckFeedbackSheet"));
-  assert.ok(celebration.includes("habits"));
+  assert.ok(itemLesson.includes("ComposerPills"));
 });

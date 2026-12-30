@@ -1,6 +1,6 @@
 /**
  * What a test child can do on this turn.
- * The labels match the buttons in KcLesson. Typing stays off while a choice card is showing.
+ * The labels match the live goals lesson. Typing stays off while a choice card is showing.
  */
 
 import { committedButtons } from "./committed-actions.ts";

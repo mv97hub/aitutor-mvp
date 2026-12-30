@@ -130,22 +130,15 @@ test("the phone routes redirect to a session and desktop /learn stays on KcTutor
   assert.match(source("lib/menu-pages.ts"), /href: "\/learn-mobile"/);
 });
 
-test("explanation chips send the visible label and stay centered", () => {
-  const lesson = source("components/learn/KcLesson.tsx");
-  const start = lesson.indexOf('className="kc-explain-chips"');
-  const chips = lesson.slice(start, lesson.indexOf("showComposer", start));
-  assert.match(
-    chips,
-    /sendAnswer\("Tell me more"\)\}>\s*Tell me more\s*<\/button>[\s\S]*sendAnswer\("Got it - move on"\)\}>\s*Got it - move on\s*<\/button>/,
-  );
-  assert.equal(chips.includes("Can you elaborate with an example?"), false);
-  assert.equal(chips.includes("Got it — ready for the next topic!"), false);
-  assert.match(chips, /sendAnswer\("No final questions — let's continue!"\)/);
-  const css = source("app/globals.css");
-  const rule = css.match(/\.kc-explain-chips \{[^}]+\}/)?.[0] ?? "";
-  assert.match(rule, /display:\s*flex/);
-  assert.match(rule, /justify-content:\s*center/);
-  assert.match(rule, /gap:\s*8px/);
+test("the live goals lesson uses composer pills instead of leftover block chips", () => {
+  const lesson = source("components/learn/items/ItemLesson.tsx");
+  const pills = source("components/learn/items/ComposerPills.tsx");
+  assert.match(lesson, /ComposerPills/);
+  assert.match(pills, /I'm curious/);
+  assert.match(pills, /Quiz me/);
+  assert.equal(lesson.includes("Tell me more"), false);
+  assert.equal(lesson.includes("Got it - move on"), false);
+  assert.equal(lesson.includes("kc-explain-chips"), false);
 });
 
 test("phone choice targets are at least 48px and the thread uses the dynamic viewport", () => {
