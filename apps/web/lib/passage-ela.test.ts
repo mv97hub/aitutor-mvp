@@ -8,7 +8,6 @@ import {
   PASSAGE_ELA_REREAD_OPTIONS,
   PASSAGE_ELA_SCAFFOLD_OPTIONS,
 } from "./kc-layer-fields.ts";
-import { FIELD_OPTIONS } from "./kc-prompt-tester.ts";
 import { BLOCK_CONFIG_FIELDS, DEFAULT_KC_TUTOR_CONFIG } from "./kc-tutor-config.ts";
 
 test("passage_ela is selectable with its fields and guidance settings", () => {
@@ -42,9 +41,5 @@ test("passage_ela is selectable with its fields and guidance settings", () => {
   assert.equal(PASSAGE_ELA_SCAFFOLD_OPTIONS.length, 3);
   assert.deepEqual(PASSAGE_ELA_REREAD_OPTIONS.map(([id]) => id), ["free_reprint"]);
 
-  const substeps = FIELD_OPTIONS.Substep.map(([id]) => id);
-  assert.ok(substeps.includes("central_idea"));
-  assert.ok(substeps.includes("cite_evidence"));
-  assert.ok(substeps.includes("craft_or_inference"));
   assert.equal(Object.keys(DEFAULT_KC_TUTOR_CONFIG.blocks).length, 11);
 });

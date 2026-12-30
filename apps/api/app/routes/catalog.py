@@ -5,7 +5,6 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.database import get_db
-from app.engine.defaults import profile_for_age
 from app.flow import apply_student_profile, unique_student_slug
 from app.models import (
     KcSession,
@@ -16,7 +15,6 @@ from app.models import (
 )
 from app.present import student_out
 from app.schemas import (
-    ProfileDefaults,
     StudentCreate,
     StudentOut,
     StudentPatch,
@@ -85,27 +83,6 @@ def _apply_child_profile_updates(student: Student, body, provided: set[str], *, 
         student.reading_level = str(body.child_profile["reading_level"]).strip()
     if "interests" not in provided and "child_profile" in provided and isinstance(body.child_profile, dict) and "interests" in body.child_profile:
         student.interests = _clean_list(str(body.child_profile.get("interests") or ""))
-
-
-@router.get("/profile-defaults", response_model=ProfileDefaults)
-def profile_defaults(age: int) -> ProfileDefaults:
-    if age < 4 or age > 120:
-        raise HTTPException(status_code=422, detail="Age must be from 4 to 120")
-    profile = profile_for_age(age)
-    return ProfileDefaults(
-        age_band=profile.age_band,
-        reading_level=profile.reading_level,
-        modality=profile.modality,
-        interests=[],
-        tutor_persona=profile.persona,
-        tutor_lexicon=profile.lexicon,
-        tutor_metaphors=profile.metaphors,
-        tutor_sidekick=profile.sidekick,
-        tutor_socratic_strictness=profile.socratic_strictness,
-        tutor_struggle_window=profile.struggle_window,
-        tutor_anti_spoiler=profile.anti_spoiler,
-        tutor_pacing=profile.pacing,
-    )
 
 
 @router.get("/students", response_model=list[StudentOut])

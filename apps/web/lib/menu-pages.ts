@@ -55,7 +55,6 @@ export const menuSections: readonly MenuSection[] = [
     title: "Testing pages",
     links: [
       { href: "/kc-tutor", label: "KC Tutor" },
-      { href: "/kc-prompt-tester", label: "KC Prompt Tester" },
       { href: "/kc-test-children", label: "AI Test Children" },
       { href: "/kc-progress", label: "Detailed Progress" },
     ],

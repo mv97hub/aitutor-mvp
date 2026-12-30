@@ -11,7 +11,6 @@ const previousDestinations = [
   ["/kc-studio-mobile", "Mobile course creator"],
   ["/manage-kc-courses", "Manage KC courses"],
   ["/kc-tutor", "KC Tutor"],
-  ["/kc-prompt-tester", "KC Prompt Tester"],
   ["/kc-progress", "Detailed Progress"],
   ["/documentation", "Documentation"],
   ["/learn-mobile", "Mobile child"],
@@ -60,17 +59,12 @@ test("menu sections keep every destination under the five headers", () => {
   ]);
   assert.deepEqual(byTitle["Testing pages"], [
     ["KC Tutor", "/kc-tutor"],
-    ["KC Prompt Tester", "/kc-prompt-tester"],
     ["AI Test Children", "/kc-test-children"],
     ["Detailed Progress", "/kc-progress"],
   ]);
   assert.equal(
-    byTitle["Testing pages"].findIndex((link) => link[0] === "KC Prompt Tester"),
-    byTitle["Testing pages"].findIndex((link) => link[0] === "KC Tutor") + 1,
-  );
-  assert.equal(
     byTitle["Testing pages"].findIndex((link) => link[0] === "AI Test Children"),
-    byTitle["Testing pages"].findIndex((link) => link[0] === "KC Prompt Tester") + 1,
+    byTitle["Testing pages"].findIndex((link) => link[0] === "KC Tutor") + 1,
   );
 });
 

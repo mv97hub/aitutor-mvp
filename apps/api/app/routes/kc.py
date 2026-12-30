@@ -101,7 +101,6 @@ from app.kc_course_io import (
     import_new_course,
     preview_document,
 )
-from app.kc_prompt_tester import PromptTesterIn, preview_kc_prompt
 from app.kc_placement import (
     answer_placement_probe,
     answer_unit_jump_probe,
@@ -1288,15 +1287,6 @@ def post_course_summary(session_id: uuid.UUID, body: CourseSummaryIn, db: Sessio
     return store_course_summary(db, student, goal, body.child, body.parent)
 
 
-@router.get("/kc/students/{student_id}/courses/{course_id}/wonders")
-def get_wonders(student_id: uuid.UUID, course_id: uuid.UUID, db: Session = Depends(get_db)) -> list[dict]:
-    from app.item_wonder import list_wonders
-
-    _student_or_404(db, student_id)
-    _course_or_404(db, course_id)
-    return list_wonders(db, student_id, course_id)
-
-
 class WonderIn(BaseModel):
     text: str
     source: str = "child"
@@ -1363,12 +1353,6 @@ def get_tester_notes(
     return list_tester_notes(
         db, student_id=student_id, course_id=course_id, include_test=include_test
     )
-
-
-@router.post("/kc/prompt-tester")
-def post_prompt_tester(body: PromptTesterIn) -> dict:
-    """Build the tutor prompt from the form. Does not write a session or change a course."""
-    return preview_kc_prompt(body)
 
 
 @router.post("/kc/sessions/{session_id}/model-prompts", response_model=ModelPromptOut)

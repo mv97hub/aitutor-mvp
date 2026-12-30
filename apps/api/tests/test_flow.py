@@ -71,9 +71,6 @@ def test_create_student_keeps_layer_2_apart_from_tutor_settings() -> None:
     try:
         blank = client.post("/students", json={"display_name": "   ", "age": 10})
         assert blank.status_code == 422
-        defaults = client.get("/profile-defaults", params={"age": 16}).json()
-        assert "Moderator" in defaults["tutor_persona"]
-        assert defaults["reading_level"] == "high-school"
         named = client.post("/students", json={"display_name": "Grace Hopper", "age": 10})
         assert named.status_code == 200
         assert named.json()["reading_level"] == "middle-grade"
