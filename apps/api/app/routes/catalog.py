@@ -1,44 +1,22 @@
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, HTTPException
-from sqlalchemy import func, select
-from sqlalchemy.orm import Session, selectinload
+from sqlalchemy import select
+from sqlalchemy.orm import Session
 
-from app.course_io import (
-    CourseFileError,
-    copy_studio_into_catalog,
-    export_course,
-    normalize_criterion,
-    normalize_goal,
-    replace_course,
-)
 from app.database import get_db
 from app.engine.defaults import profile_for_age
-from app.flow import apply_student_profile, now, unique_course_code, unique_student_slug
+from app.flow import apply_student_profile, unique_student_slug
 from app.models import (
-    AGE_BANDS,
-    Course,
     KcSession,
-    Quest,
-    Session as TutorSession,
     Student,
     effective_child_profile,
     grade_band_for_age,
     normalize_child_profile,
 )
-from app.present import course_summary, course_tree, quest_detail, quest_list_item, student_out
-from app.queries import load_course, load_quest, quest_in_use
+from app.present import student_out
 from app.schemas import (
-    BeatWrite,
-    CourseCreate,
-    CoursePatch,
-    CourseSummary,
-    CourseTree,
-    StudioImportIn,
     ProfileDefaults,
-    QuestDetail,
-    QuestListItem,
-    QuestPatch,
     StudentCreate,
     StudentOut,
     StudentPatch,
@@ -257,169 +235,3 @@ def put_student_tutor_profile(
     _assign_student_tutor_profile(db, student, body.tutor_profile_id)
     db.flush()
     return student_out(student)
-
-
-@router.get("/courses", response_model=list[CourseSummary])
-def list_courses(audience: str | None = None, db: Session = Depends(get_db)) -> list[CourseSummary]:
-    if audience is not None and audience not in AGE_BANDS:
-        raise HTTPException(status_code=422, detail="audience must be 6-8, 9-11, 12-14, 15-17, or 18+")
-    stmt = (
-        select(Course)
-        .where(Course.in_catalog.is_(True))
-        .options(selectinload(Course.quests))
-        .order_by(Course.title)
-    )
-    if audience is not None:
-        stmt = stmt.where(Course.audience == audience)
-    return [course_summary(course) for course in db.scalars(stmt).all()]
-
-
-@router.post("/courses", response_model=CourseTree)
-def create_course(body: CourseCreate, db: Session = Depends(get_db)) -> CourseTree:
-    code = (body.code or unique_course_code(db, body.title)).strip()
-    if db.scalar(select(Course.id).where(Course.code == code)):
-        raise HTTPException(status_code=409, detail="That course code is already used.")
-    course = Course(
-        code=code,
-        title=body.title.strip(),
-        description=(body.description or "").strip(),
-        audience=body.audience,
-        quest_count=body.quest_count,
-        goals_per_quest=body.goals_per_quest,
-        quiz_minutes=body.quiz_minutes,
-        updated_at=now(),
-    )
-    db.add(course)
-    db.flush()
-    return course_tree(load_course(db, course.id))
-
-
-@router.post("/courses/import", response_model=CourseTree)
-def import_course(payload: dict, db: Session = Depends(get_db)) -> CourseTree:
-    try:
-        course = replace_course(db, payload)
-    except CourseFileError as exc:
-        raise HTTPException(status_code=422, detail=f"{exc.field}: {exc.message}") from exc
-    course.updated_at = now()
-    db.flush()
-    return course_tree(load_course(db, course.id))
-
-
-@router.get("/courses/{course_id}", response_model=CourseTree)
-def get_course(course_id: UUID, db: Session = Depends(get_db)) -> CourseTree:
-    return course_tree(load_course(db, course_id))
-
-
-@router.get("/courses/{course_id}/export")
-def export_course_route(course_id: UUID, db: Session = Depends(get_db)) -> dict:
-    return export_course(load_course(db, course_id))
-
-
-@router.post("/courses/import-studio", response_model=CourseTree)
-def import_studio_course(body: StudioImportIn, db: Session = Depends(get_db)) -> CourseTree:
-    try:
-        course = copy_studio_into_catalog(db, body.studio_course_id)
-    except CourseFileError as exc:
-        status = 404 if exc.field == "studio_course_id" else 422
-        raise HTTPException(status_code=status, detail=f"{exc.field}: {exc.message}") from exc
-    return course_tree(load_course(db, course.id))
-
-
-@router.post("/courses/{course_id}/remove", status_code=204)
-def remove_course(course_id: UUID, db: Session = Depends(get_db)) -> None:
-    """Drop the course from the kid catalog. Sessions and messages stay."""
-    course = db.get(Course, course_id)
-    if course is None:
-        raise HTTPException(status_code=404, detail="Course not found")
-    course.in_catalog = False
-    course.updated_at = now()
-
-
-@router.get("/courses/{course_id}/quests", response_model=list[QuestListItem])
-def list_course_quests(course_id: UUID, db: Session = Depends(get_db)) -> list[QuestListItem]:
-    course = load_course(db, course_id)
-    return [
-        quest_list_item(quest)
-        for quest in sorted(course.quests, key=lambda item: item.position)
-    ]
-
-
-@router.patch("/courses/{course_id}", response_model=CourseTree)
-def patch_course(course_id: UUID, body: CoursePatch, db: Session = Depends(get_db)) -> CourseTree:
-    course = load_course(db, course_id)
-    code = body.code.strip()
-    clash = db.scalar(select(Course.id).where(Course.code == code, Course.id != course.id))
-    if clash is not None:
-        raise HTTPException(status_code=409, detail="That course code is already used.")
-    course.code = code
-    course.title = body.title.strip()
-    course.description = body.description.strip()
-    course.audience = body.audience
-    course.quest_count = body.quest_count
-    course.goals_per_quest = body.goals_per_quest
-    course.quiz_minutes = body.quiz_minutes
-    course.updated_at = now()
-    db.flush()
-    return course_tree(course)
-
-
-@router.delete("/courses/{course_id}", status_code=204)
-def delete_course(course_id: UUID, db: Session = Depends(get_db)) -> None:
-    course = load_course(db, course_id)
-    quest_ids = [quest.id for quest in course.quests]
-    if quest_ids:
-        in_use = db.scalar(
-            select(func.count()).select_from(TutorSession).where(TutorSession.quest_id.in_(quest_ids))
-        )
-        if in_use:
-            raise HTTPException(status_code=409, detail="This course has classes, so it cannot be deleted.")
-    db.delete(course)
-
-
-@router.get("/quests/{quest_id}", response_model=QuestDetail)
-def get_quest(quest_id: UUID, db: Session = Depends(get_db)) -> QuestDetail:
-    return quest_detail(load_quest(db, quest_id))
-
-
-@router.patch("/quests/{quest_id}", response_model=QuestDetail)
-def patch_quest(quest_id: UUID, body: QuestPatch, db: Session = Depends(get_db)) -> QuestDetail:
-    quest = load_quest(db, quest_id)
-    code = body.code.strip()
-    clash = db.scalar(select(Quest.id).where(Quest.code == code, Quest.id != quest.id))
-    if clash is not None:
-        raise HTTPException(status_code=409, detail="That quest code is already used.")
-    tags = _clean_list(body.competency_tags)
-    if len(tags) > 2:
-        raise HTTPException(status_code=422, detail="competency_tags: needs one or two tags")
-    try:
-        goal = normalize_goal(body.learning_goal, "learning_goal")
-        criterion = normalize_criterion(body.success_criterion, "success_criterion")
-    except CourseFileError as exc:
-        raise HTTPException(status_code=422, detail=f"{exc.field}: {exc.message}") from exc
-    quest.code = code
-    quest.title = body.title.strip()
-    if goal or criterion:
-        from app.models import QuestGoal
-
-        if not quest.goals:
-            quest.goals.append(QuestGoal(position=1, learning_goal=goal, success_criterion=criterion or goal))
-        else:
-            first = sorted(quest.goals, key=lambda item: item.position)[0]
-            first.learning_goal = goal or first.learning_goal
-            first.success_criterion = criterion or first.success_criterion
-    quest.course.updated_at = now()
-    db.flush()
-    return quest_detail(quest)
-
-
-@router.delete("/quests/{quest_id}", status_code=204)
-def delete_quest(quest_id: UUID, db: Session = Depends(get_db)) -> None:
-    quest = load_quest(db, quest_id)
-    if quest_in_use(db, quest.id):
-        raise HTTPException(status_code=409, detail="This quest has classes, so it cannot be deleted.")
-    db.delete(quest)
-
-
-@router.put("/quests/{quest_id}/beats", response_model=QuestDetail)
-def put_beats(quest_id: UUID, body: BeatWrite, db: Session = Depends(get_db)) -> QuestDetail:
-    raise HTTPException(status_code=422, detail="A move is not part of this course.")

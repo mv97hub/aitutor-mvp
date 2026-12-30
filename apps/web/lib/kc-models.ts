@@ -30,15 +30,6 @@ export type KcModel = (typeof KC_MODELS)[number];
 
 export const DEFAULT_KC_MODEL: KcModel = GPT6_LUNA_MODEL;
 
-/** CreateCourse menu. It is shorter than KC_MODELS and still includes GPT-6 Luna. */
-export const STUDIO_MODELS = [
-  "gpt-4o-mini",
-  "gpt-4o",
-  "gpt-4.1-mini",
-  GPT6_LUNA_MODEL,
-  DEEPSEEK_FLASH_MODEL,
-] as const;
-
 const MODEL_LABELS: Readonly<Record<string, string>> = {
   [GPT6_LUNA_MODEL]: GPT6_LUNA_LABEL,
 };

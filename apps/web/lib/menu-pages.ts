@@ -60,18 +60,6 @@ export const menuSections: readonly MenuSection[] = [
       { href: "/kc-progress", label: "Detailed Progress" },
     ],
   },
-  {
-    id: "deprecated",
-    title: "Deprecated Pages",
-    links: [
-      { href: "/admin/lessons", label: "Lesson Desk" },
-      { href: "/", label: "Home" },
-      { href: "/create-course", label: "Create course" },
-      { href: "/manage-courses", label: "Manage courses" },
-      { href: "/viewchats", label: "View chats" },
-      { href: "/viewkcchats", label: "View KC chats" },
-    ],
-  },
 ];
 
 export function menuSectionsFor(studentId?: string | null): readonly MenuSection[] {

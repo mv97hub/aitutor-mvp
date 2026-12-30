@@ -23,8 +23,8 @@ export function AdminFrame({
           </div>
           {sidebar}
           <div className="ds-foot">
-            <Link className="ds-settings" href="/">
-              Kid session
+            <Link className="ds-settings" href="/learn">
+              Child portal
             </Link>
           </div>
         </aside>

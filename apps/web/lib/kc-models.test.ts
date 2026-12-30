@@ -8,7 +8,6 @@ import {
   GPT6_LUNA_MODEL,
   KC_MODELS,
   KC_MODEL_OPTIONS,
-  STUDIO_MODELS,
   LEGACY_DEEPSEEK_FLASH_MODEL,
   MISSING_OPENAI_KEY,
   MISSING_OPENROUTER_KEY,
@@ -32,7 +31,6 @@ test("the KC menu keeps the CreateCourse models and adds a capable default and a
   assert.equal(KC_MODEL_OPTIONS.find(([id]) => id === GPT6_LUNA_MODEL)?.[1], GPT6_LUNA_LABEL);
   assert.equal(kcModelLabel(GPT6_LUNA_MODEL), GPT6_LUNA_LABEL);
   assert.equal(kcModelLabel("gpt-4.1"), "gpt-4.1");
-  assert.equal(STUDIO_MODELS.includes(GPT6_LUNA_MODEL), true);
   assert.equal(kcModel("gpt-6.1-sol"), "gpt-6.1-sol");
   assert.equal(kcModel(GPT6_LUNA_MODEL), GPT6_LUNA_MODEL);
   assert.equal(kcModel(DEEPSEEK_FLASH_MODEL), DEEPSEEK_FLASH_MODEL);
