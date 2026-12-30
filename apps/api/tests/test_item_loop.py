@@ -12,7 +12,7 @@ from app.main import app
 from app.models import KcEvidence, KcGoal, KcSession, KcTurnReceipt
 from app.parents import session_star_unit
 from tests.test_item_creator import FIXTURE, OUTCOMES, _push, with_depth_lines
-from tests.test_kc import _clear_progress, _storm, _wipe_zz
+from tests.goals_helpers import _clear_progress, _storm, _wipe_zz
 
 client = TestClient(app)
 

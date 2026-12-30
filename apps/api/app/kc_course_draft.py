@@ -60,6 +60,7 @@ from app.models import KcNode
 from app.models import KcGoal
 
 STAGES = ("brief", "blueprint", "unit", "review")
+PARENT_BUILD_KEY = "parent_build"
 
 
 def _course(goal: KcGoal) -> dict:

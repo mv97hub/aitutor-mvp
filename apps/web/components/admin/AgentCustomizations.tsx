@@ -344,7 +344,7 @@ export function AgentCustomizations() {
         ...current,
         stay_on_course: key === "stay_on_course" ? value !== "exploratory" : current.stay_on_course,
         misconception_policy:
-          key === "misconception_policy" ? value : current.misconception_policy,
+          key === "misconception_policy" ? String(value) : current.misconception_policy,
         kc_tutor_config: {
           ...cfg,
           overarching: { ...cfg.overarching, [key]: value },
@@ -367,7 +367,7 @@ export function AgentCustomizations() {
         humor_and_wit: RESEARCH_DEFAULT_VOICE.humor_and_wit,
         sidekick: RESEARCH_DEFAULT_VOICE.sidekick,
         stay_on_course: true,
-        misconception_policy: freshConfig.overarching.misconception_policy,
+        misconception_policy: String(freshConfig.overarching.misconception_policy),
         kc_tutor_config: freshConfig,
       };
     });

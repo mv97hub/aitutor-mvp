@@ -9,10 +9,9 @@ from app.item_creator import clean_goals_result, goals_bundle, goals_schema, rep
 from app.item_spec import done_rule_of, spec_problems
 from app.kc_pipeline import blueprint_bundle
 from app.main import app
-from tests.test_kc import _wipe_zz
+from tests.goals_helpers import _wipe_zz
 from tests.test_kc_pipeline import _course
 from tests.test_parent_courses import _lesson_draft
-from tests.blocks_course import make_blocks_course
 
 client = TestClient(app)
 FIXTURE = Path(__file__).resolve().parent / "fixtures" / "items_classical_conditioning.json"
@@ -228,26 +227,16 @@ def convert_ready() -> dict:
     return spec
 
 
-def test_blueprint_prompt_stays_the_same_for_blocks_and_skips_course_outcomes_for_goals() -> None:
-    before = blueprint_bundle(course=_course(), brief="A brief about triangles.", model="gpt-4.1")
-    blocks = blueprint_bundle(
-        course={**_course(), "lesson_format": "blocks"},
-        brief="A brief about triangles.",
-        model="gpt-4.1",
-    )
+def test_blueprint_prompt_skips_course_outcomes_for_goals() -> None:
     goals = blueprint_bundle(
         course={**_course(), "lesson_format": "items"},
         brief="A brief about triangles.",
         model="gpt-4.1",
     )
-    assert blocks["user_prompt"] == before["user_prompt"] == "Plan the course blueprint."
-    assert blocks["system_prompt"] == before["system_prompt"]
     assert goals["user_prompt"] == "Plan the course blueprint."
     assert "course outcomes" not in goals["user_prompt"].lower()
     assert "Do not return course outcomes" in goals["system_prompt"]
     assert "outcomes" not in goals["schema"]["required"]
-    assert blocks["schema"]["required"] == ["units"]
-    assert blocks["system_prompt"] == goals["system_prompt"]
     from app.kc_pipeline import assemble_blueprint
     from tests.test_kc_pipeline import _model_blueprint, _slug
 
@@ -268,7 +257,7 @@ def _push(course_id: str, code: str, title: str) -> str:
     return pushed.json()["components"][0]["id"]
 
 
-def test_store_lesson_on_a_goals_course_and_a_blocks_course() -> None:
+def test_store_lesson_on_a_goals_course() -> None:
     _wipe_zz()
     goals = client.post(
         "/kc/courses",
@@ -276,8 +265,6 @@ def test_store_lesson_on_a_goals_course_and_a_blocks_course() -> None:
     )
     assert goals.status_code == 200, goals.text
     goals_id = goals.json()["id"]
-    blocks = make_blocks_course(code="zz-blocks-lesson", title="ZZ blocks lesson", audience="12-14", kind="mastery")
-    assert blocks.status_code == 200, blocks.text
     try:
         saved_outcomes = client.put(f"/kc/courses/{goals_id}/outcomes", json={"outcomes": OUTCOMES})
         assert saved_outcomes.status_code == 200, saved_outcomes.text
@@ -300,7 +287,6 @@ def test_store_lesson_on_a_goals_course_and_a_blocks_course() -> None:
         assert detail["learning_spec"]["outcomes"][0]["id"] == "g1"
         assert 1 <= len(detail["learning_spec"]["outcomes"][0]["success"]["checks"]) <= 3
         assert 1 <= len(detail["learning_spec"]["outcomes"][1]["success"]["checks"]) <= 3
-        assert detail["blocks"] == []
         from app.database import SessionLocal
         from app.models import KcNode
         from uuid import UUID
@@ -312,14 +298,6 @@ def test_store_lesson_on_a_goals_course_and_a_blocks_course() -> None:
             assert [claim["id"] for claim in node.mastery_spec["claims"]] == ["g1", "g2", "g3"]
         finally:
             db.close()
-
-        block_node = _push(blocks.json()["id"], "zz-blocks-lesson-1", "The river")
-        clean = client.post(f"/kc/nodes/{block_node}/lesson", json={"result": _spec()})
-        assert clean.status_code == 200, clean.text
-        assert clean.json()["written"] is True
-        block_detail = client.get(f"/kc/nodes/{block_node}").json()
-        assert block_detail["blocks"] == []
-        assert block_detail["learning_spec"]["outcomes"]
     finally:
         _wipe_zz()
 

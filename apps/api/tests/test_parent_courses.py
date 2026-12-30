@@ -13,7 +13,7 @@ from app.models import KcGoal, KcNode, Parent, Student
 from app.parent_courses import CHILD_STARTED, LIVE_COURSE, NOT_OWNER, NOT_OWNER_OPEN, WAS_PUBLISHED
 from app.seed import seed
 from app.studio import DELETE_PASSWORD
-from tests.blocks_course import make_blocks_course
+from tests.goals_helpers import make_goals_course
 
 client = TestClient(app)
 GOALS_FIXTURE = Path(__file__).resolve().parent / "fixtures" / "items_classical_conditioning.json"
@@ -73,10 +73,10 @@ def _draft(parent_id: str, title: str | None = None, **extra: object) -> dict:
 
 
 def _block_draft(parent_id: str, title: str | None = None) -> dict:
-    """An existing blocks course owned by this parent. New parent courses use learning goals."""
-    created = make_blocks_course(
+    """A goals course owned by this parent, used where a missing lesson id should 404."""
+    created = make_goals_course(
         title=title or f"ZZ parent block {uuid.uuid4().hex[:6]}",
-        description="A saved blocks course.",
+        description="A saved goals course.",
         audience="9-11",
         kind="mastery",
     )
@@ -296,7 +296,7 @@ def test_delete_is_refused_for_a_course_the_parent_did_not_make() -> None:
     ids: list[str] = []
     try:
         theirs = _draft(other_id)["id"]
-        admin_made = make_blocks_course(title=f"ZZ admin course {uuid.uuid4().hex[:6]}", audience="9-11", kind="mastery")
+        admin_made = make_goals_course(title=f"ZZ admin course {uuid.uuid4().hex[:6]}", audience="9-11", kind="mastery")
         assert admin_made.status_code == 200, admin_made.text
         ids = [theirs, admin_made.json()["id"]]
 
@@ -423,7 +423,6 @@ def _shell(course_id: str, **extra: object) -> dict:
             "source_text": "",
             "align_syllabus": False,
         },
-        "allowed_block_types": ["explanation", "mcq", "topic_goal"],
     }
     body.update(extra)
     return body
@@ -891,7 +890,7 @@ def test_one_lesson_stores_and_a_placeholder_fails_the_final_check() -> None:
         assert ready.status_code == 200, ready.text
         assert ready.json()["final_check"] is True
         assert ready.json()["lessons_done"] == 1
-        assert client.get(f"/kc/nodes/{node_id}").json()["blocks"] == []
+        assert client.get(f"/kc/nodes/{node_id}").json()["learning_spec"]["outcomes"]
 
         incomplete = dict(_goals_spec())
         incomplete["outcomes"] = []
@@ -961,7 +960,6 @@ def test_a_hand_added_activity_is_tagged_and_capped_at_eight() -> None:
         assert added.json()["problems"] == []
         opened = client.get(f"/kc/nodes/{node_id}")
         assert opened.status_code == 200, opened.text
-        assert opened.json()["blocks"] == []
         assert opened.json()["learning_spec"]["outcomes"]
 
         too_many = dict(_goals_spec())
@@ -977,7 +975,6 @@ def test_a_hand_added_activity_is_tagged_and_capped_at_eight() -> None:
         )
         assert capped.status_code == 422, capped.text
         kept = client.get(f"/kc/nodes/{node_id}")
-        assert kept.json()["blocks"] == []
         assert kept.json()["learning_spec"]["outcomes"]
 
         blocked = client.put(
@@ -1056,7 +1053,6 @@ def test_a_refine_keeps_two_questions_and_undo_restores_the_lesson() -> None:
         assert asked.status_code == 422, asked.text
         applied = client.post(f"/kc/nodes/{river}/refine", json={"blocks": []})
         assert applied.status_code == 422, applied.text
-        assert client.get(f"/kc/nodes/{river}").json()["blocks"] == []
         assert client.get(f"/kc/nodes/{river}").json()["learning_spec"]["outcomes"]
     finally:
         _drop_courses(course_id)

@@ -1,7 +1,7 @@
 """Deterministic speech policy, 5 seed-pinned Qwen voice presets, spoiler-safe ASR hints & Tier-2 TTS cache.
 
 Standing invariants:
-- NEVER imports `blind_evaluator`, `kc_prompt`, or `kc_loop` (epistemic spoiler quarantine).
+- NEVER imports `blind_evaluator` or the tutor prompt and loop modules (epistemic spoiler quarantine).
 - Zero child audio bytes ever pass through or persist in this module.
 - `tts_audio_cache` stores ONLY child-PII-free shared static curriculum TTS clips (<= 512 KB, bounded LRU).
 """

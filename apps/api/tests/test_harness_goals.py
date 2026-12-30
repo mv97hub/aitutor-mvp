@@ -8,7 +8,7 @@ from app.harness_checks import automatic_checks
 from app.harness_compare import compare_runs, lesson_shape, summarize_run
 from app.models import HarnessChat, HarnessRun, HarnessTurn, KcSession
 from tests.test_item_loop import _ready, _speak
-from tests.test_kc import _wipe_zz
+from tests.goals_helpers import _wipe_zz
 
 
 def test_goals_lesson_leak_words_are_caught() -> None:

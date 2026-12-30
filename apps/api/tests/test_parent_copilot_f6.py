@@ -31,6 +31,7 @@ from app.models import (
 )
 from app.parent_copilot import format_parent_locks_note
 from app.tutor_profile import DEFAULT_PROFILE
+from tests.goals_helpers import goals_spec
 
 
 def _seed_parent_and_child(*, is_test: bool = False, display_name: str = "Maya Patel"):
@@ -52,7 +53,8 @@ def _seed_parent_and_child(*, is_test: bool = False, display_name: str = "Maya P
         name=f"Tutor {tag}",
         description="Shared tutor preset",
         persona=str(DEFAULT_PROFILE["persona"]),
-        lexicon=str(DEFAULT_PROFILE["lexicon"]),
+        vocabulary_register=str(DEFAULT_PROFILE["vocabulary_register"]),
+        interest_weaving=str(DEFAULT_PROFILE["interest_weaving"]),
         metaphors=str(DEFAULT_PROFILE["metaphors"]),
         sidekick=str(DEFAULT_PROFILE["sidekick"]),
     )
@@ -61,7 +63,8 @@ def _seed_parent_and_child(*, is_test: bool = False, display_name: str = "Maya P
         title="War Guilt Clause",
         description="Article 231 placed responsibility on Germany.",
         core_truth="Article 231 made Germany legally responsible for starting WWI.",
-        blocks=[{"id": "b1", "type": "topic_goal", "data": {"topic": "War Guilt", "goal": "Explain Article 231"}}],
+        blocks=[],
+        learning_spec=goals_spec(),
         mastery_spec={},
     )
     node2 = KcNode(
@@ -69,7 +72,8 @@ def _seed_parent_and_child(*, is_test: bool = False, display_name: str = "Maya P
         title="League of Nations",
         description="International peace organization.",
         core_truth="The League lacked its own army to enforce decisions.",
-        blocks=[{"id": "b2", "type": "topic_goal", "data": {"topic": "League", "goal": "Explain its limits"}}],
+        blocks=[],
+        learning_spec=goals_spec(),
         mastery_spec={},
     )
     db.add_all([student, parent, other_parent, tutor, node1, node2])
@@ -121,8 +125,8 @@ def test_component_close_auto_persists_digest_for_real_child_and_skips_harness()
             kc_id=node1.id,
             status="completed",
             verdict="known",
+            recipe="item_walk",
             reveals=0,
-            block_results=[{"block_id": "b1", "outcome": "passed", "verdict": "known"}],
         )
         db.add(session)
         db.flush()
@@ -153,6 +157,7 @@ def test_component_close_auto_persists_digest_for_real_child_and_skips_harness()
             kc_id=h_node.id,
             status="completed",
             verdict="known",
+            recipe="item_walk",
         )
         db.add(h_session)
         db.flush()
@@ -176,6 +181,7 @@ def test_parent_interventions_write_only_course_state_freeze_active_sessions_and
             kc_id=ids["node1_id"],
             tutor_profile_id=ids["tutor_id"],
             status="in_progress",
+            recipe="item_walk",
             frozen_tutor_note="Original frozen note.",
         )
         db.add(open_session)

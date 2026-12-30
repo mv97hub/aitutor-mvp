@@ -135,9 +135,11 @@ test("the create call requires the runner inputs and names the optional fields",
   assert.equal("job" in recommended && recommended.job.concurrency, 4);
   assert.equal("job" in recommended && recommended.job.tutorModel, "~deepseek/deepseek-flash-latest");
   assert.equal("job" in recommended && recommended.job.childModel, "gpt-6-luna");
-  const chosen = parseAgentJob(request({ tutor_model: "deepseek/deepseek-flash-latest", child_model: "gpt-4.1-mini" }));
+  const chosen = parseAgentJob(request({ tutor_model: "~deepseek/deepseek-flash-latest", child_model: "gpt-4.1-mini" }));
   assert.equal("job" in chosen && chosen.job.tutorModel, "~deepseek/deepseek-flash-latest");
   assert.equal("job" in chosen && chosen.job.childModel, "gpt-4.1-mini");
+  const legacy = parseAgentJob(request({ tutor_model: "deepseek/deepseek-flash-latest" }));
+  assert.equal("detail" in legacy && legacy.detail, "tutor_model must be one of the tutor models.");
   const judge = parseAgentJob(request({ judge_model: "gpt-6.1-sol" }));
   assert.equal("detail" in judge && judge.detail, "judge_model is not a field on this call.");
   const tooMany = parseAgentJob(request({ concurrency: 9 }));

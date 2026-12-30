@@ -7,10 +7,12 @@ import pytest
 from fastapi.testclient import TestClient
 
 from app.database import SessionLocal
-from app.kc_course_io import SCHEMA, external_course_prompt, normalize_blocks
+from app.kc_course_io import SCHEMA, external_course_prompt
+from tests.goals_helpers import goals_spec
 from app.main import app
 from app.models import KcGoal
-from tests.test_kc_pipeline import OUTCOME, _wipe_zz
+from tests.goals_helpers import _wipe_zz
+from tests.test_kc_pipeline import OUTCOME
 
 client = TestClient(app)
 
@@ -47,13 +49,7 @@ def _file(code: str = "zz-macro") -> dict:
                         "standards": ["s1"],
                         "prerequisite_codes": [],
                         "encompasses_codes": [],
-                        "blocks": [
-                            {
-                                "id": "blk_1",
-                                "type": "topic_goal",
-                                "data": {"topic": "Scarcity", "goal": "Define it", "extra": "drop me"},
-                            }
-                        ],
+                        "learning_spec": goals_spec(),
                     },
                     {
                         "code": "zz-supply",
@@ -62,36 +58,12 @@ def _file(code: str = "zz-macro") -> dict:
                         "summary": "The supply curve.",
                         "standards": ["s2"],
                         "prerequisite_codes": ["zz-scarcity"],
-                        "blocks": [
-                            {
-                                "id": "blk_2",
-                                "type": "mcq",
-                                "data": {
-                                    "mode": "static",
-                                    "question_stem": "Which way does supply slope?",
-                                    "choices": [
-                                        {"id": "a", "text": "Up", "is_correct": True},
-                                        {"id": "b", "text": "Down", "is_correct": False},
-                                    ],
-                                },
-                            }
-                        ],
+                        "learning_spec": goals_spec(),
                     },
                 ],
             }
         ],
     }
-
-
-def test_blocks_keep_catalog_fields_and_reject_unknown_types() -> None:
-    cleaned = normalize_blocks([{"type": "topic_goal", "data": {"topic": "A", "goal": "B", "nope": 1}}])
-    assert cleaned[0]["data"] == {"topic": "A", "goal": "B"}
-    try:
-        normalize_blocks([{"type": "quiz", "data": {}}])
-    except ValueError as exc:
-        assert "unknown type" in str(exc)
-    else:
-        raise AssertionError("unknown block type was accepted")
 
 
 def test_import_export_round_trip_merge_and_the_external_prompt() -> None:
@@ -104,8 +76,6 @@ def test_import_export_round_trip_merge_and_the_external_prompt() -> None:
         assert nodes["zz-supply"]["prerequisite_codes"] == ["zz-scarcity"]
         assert nodes["zz-scarcity"]["standards"] == ["s1"]
         assert nodes["zz-scarcity"]["core_truth"] == "Resources are limited."
-        assert nodes["zz-scarcity"]["blocks"] == []
-        assert nodes["zz-supply"]["blocks"] == []
         assert nodes["zz-scarcity"]["learning_spec"]["outcomes"]
         exported = client.get(f"/kc/courses/{course_id}/export").json()
         assert exported["schema"] == SCHEMA
@@ -113,7 +83,7 @@ def test_import_export_round_trip_merge_and_the_external_prompt() -> None:
         assert exported["course"]["grade_band"] == "15-17"
         assert exported["course"]["standards"][0]["code"] == "s1"
         assert exported["units"][0]["components"][1]["prerequisite_codes"] == ["zz-scarcity"]
-        assert exported["units"][0]["components"][0]["blocks"] == []
+        assert exported["units"][0]["components"][0]["learning_spec"]["outcomes"]
         assert exported["course"]["lesson_format"] == "items"
 
         unit_file = {
@@ -127,7 +97,7 @@ def test_import_export_round_trip_merge_and_the_external_prompt() -> None:
                         "description": "The learner can name a fiscal tool. Spending is one tool. A mix-up is calling a tax cut monetary policy.",
                         "standards": ["s1"],
                         "prerequisite_codes": ["zz-supply"],
-                        "blocks": [],
+                        "learning_spec": goals_spec(),
                     }
                 ],
             }
@@ -156,10 +126,10 @@ def test_import_export_round_trip_merge_and_the_external_prompt() -> None:
 
         rejected = client.post(
             f"/kc/courses/{course_id}/import",
-            json={"document": {"units": [{"title": "Bad", "components": [{"title": "Bad", "blocks": [{"type": "quiz", "data": {}}]}]}]}, "mode": "merge"},
+            json={"document": {"units": [{"title": "Bad", "components": [{"title": "Bad"}]}]}, "mode": "merge"},
         )
         assert rejected.status_code == 422
-        assert "unknown type" in rejected.json()["detail"]
+        assert "learning_spec" in rejected.json()["detail"]
 
         prompt = client.post(
             "/kc/courses/external-prompt",

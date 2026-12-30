@@ -29,8 +29,8 @@ from app.models import (
 )
 from app.run_completion import backfill_completed_runs
 from app.seed import seed
-from tests.blocks_course import make_blocks_course
-from tests.test_kc import _finish_goals_known, _store_goals
+from tests.goals_helpers import make_goals_course
+from tests.goals_helpers import finish_goals_known as _finish_goals_known, store_goals as _store_goals
 
 client = TestClient(app)
 
@@ -42,7 +42,7 @@ def _parent() -> str:
 
 
 def _ready_course(code: str, title: str) -> tuple[str, str]:
-    created = make_blocks_course(code=code, title=title, description="One lesson.", audience="9-11", kind="mastery")
+    created = make_goals_course(code=code, title=title, description="One lesson.", audience="9-11", kind="mastery")
     assert created.status_code == 200, created.text
     course_id = created.json()["id"]
     pushed = client.post(

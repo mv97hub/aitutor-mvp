@@ -219,7 +219,11 @@ def _seed_two_unit_all_blocks_course(db) -> tuple[Student, KcGoal, list[KcNode]]
     )
 
     nodes = [n1, n2, n2b, n3, n4]
+    from tests.goals_helpers import goals_spec
+    spec = goals_spec()
     for node in nodes:
+        node.learning_spec = spec
+        node.blocks = []
         db.add(node)
     db.flush()
 
@@ -267,15 +271,15 @@ def _seed_two_unit_all_blocks_course(db) -> tuple[Student, KcGoal, list[KcNode]]
         student_id=student.id,
         goal_id=goal.id,
         kc_id=n2.id,
-        recipe="block_walk",
+        recipe="item_walk",
         step=2,
         status="completed",
         scoring_version=2,
         verdict="fragile",
         reveals=1,
         block_results=[
-            {"id": "b_we", "block_id": "b_we", "block_type": "worked_example", "outcome": "revealed", "verdict": "fragile", "revealed": True, "attempts": 3},
-            {"id": "b_ret", "block_id": "b_ret", "block_type": "retrieval_check", "outcome": "passed", "verdict": "known", "attempts": 1},
+            {"id": "g1", "verdict": "fragile", "outcome": "passed", "with_help": True, "attempts": 3},
+            {"id": "g2", "verdict": "known", "outcome": "passed", "passed_on_first_try": True, "attempts": 1},
         ],
     )
     db.add(sess2)

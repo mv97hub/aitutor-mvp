@@ -7,7 +7,6 @@ from app.item_spec import (
     DEFAULT_STEERING_MODE,
     STEERING_MODES,
     clean_spec,
-    convert_spec,
     course_problems,
     depth_from_verb,
     derive_claims,
@@ -64,26 +63,25 @@ def _fill_depth_lines(spec: dict) -> dict:
 
 
 def _ready_spec() -> dict:
-    spec = convert_spec(_fixture())
+    spec = store_spec(_fixture())
     spec["key_items"] = list(KEY_ITEMS)
     return _fill_depth_lines(spec)
 
 
-def test_the_classical_conditioning_fixture_converts_to_outcomes() -> None:
-    converted = convert_spec(_fixture())
-    assert converted["version"] == 2
-    assert "items" not in converted
-    assert converted["key_items"] == []
-    assert [item["id"] for item in converted["outcomes"]] == ["g1", "g2", "g3"]
-    assert converted["outcomes"][0]["text"] == "Name the four parts of classical conditioning in an example."
-    assert "statement" not in converted["outcomes"][0]
-    assert "child_text" not in converted["outcomes"][0]
-    assert "outcome_ids" not in converted["outcomes"][0]
-    assert converted["outcomes"][0]["success"]["line"]
-    assert converted["fixed_check"]["item_id"] == "g1"
+def test_the_classical_conditioning_fixture_stores_outcomes() -> None:
+    stored = store_spec(_fixture())
+    assert stored["version"] == 2
+    assert "items" not in stored
+    assert stored["key_items"] == []
+    assert [item["id"] for item in stored["outcomes"]] == ["g1", "g2", "g3"]
+    assert stored["outcomes"][0]["text"] == "Name the four parts of classical conditioning in an example."
+    assert "statement" not in stored["outcomes"][0]
+    assert "child_text" not in stored["outcomes"][0]
+    assert stored["outcomes"][0]["success"]["line"]
+    assert stored["fixed_check"]["item_id"] == "g1"
 
 
-def test_a_version_1_lesson_converts_child_text_or_the_statement() -> None:
+def test_a_version_1_lesson_does_not_restore_aliases() -> None:
     lesson = {
         "version": 1,
         "big_question": "How does rain form in the sky?",
@@ -99,36 +97,16 @@ def test_a_version_1_lesson_converts_child_text_or_the_statement() -> None:
                 "success": {"line": "Ice, liquid and vapour are named.", "checks": ["Names all three states."]},
                 "skills": ["evidence"],
                 "misconceptions": [],
-                "outcome_ids": ["o1"],
-            },
-            {
-                "id": "g2",
-                "statement": "Explain how a puddle dries on a sunny day.",
-                "child_text": "",
-                "kind": "cause",
-                "target_level": 2,
-                "priority": "core",
-                "success": {"line": "The puddle evaporates into water vapour.", "checks": ["Says the water evaporates."]},
-                "skills": ["causes"],
-                "misconceptions": [],
-                "outcome_ids": ["o1"],
-            },
+            }
         ],
         "material": [],
-        "fixed_check": {
-            "question": "What happens to a puddle on a sunny day?",
-            "options": ["It evaporates", "It freezes", "It turns into rock"],
-            "answer_index": 0,
-            "item_id": "g1",
-        },
     }
-    converted = convert_spec(lesson)
-    assert converted["outcomes"][0]["text"] == "Name the three states of water."
-    assert converted["outcomes"][1]["text"] == "Explain how a puddle dries on a sunny day."
-    assert converted["key_items"] == []
+    stored = store_spec(lesson)
+    assert stored["version"] == 2
+    assert stored["outcomes"] == []
     runtime = clean_spec(lesson)
-    assert runtime["items"][0]["child_text"] == "Name the three states of water."
-    assert runtime["outcomes"][1]["text"] == "Explain how a puddle dries on a sunny day."
+    assert runtime["outcomes"] == []
+    assert "items" not in runtime
 
 
 def test_a_ready_lesson_needs_no_course_outcomes_and_no_fixed_check() -> None:
@@ -152,7 +130,7 @@ def test_a_ready_lesson_needs_no_course_outcomes_and_no_fixed_check() -> None:
     assert steering_mode_of(None) == "tutor_proposes"
 
 
-def test_the_converted_fixture_is_ready_once_key_items_are_added() -> None:
+def test_the_fixture_is_ready_once_key_items_are_added() -> None:
     assert spec_problems(_ready_spec(), [], RULE) == []
 
 
@@ -191,7 +169,7 @@ def test_an_outcome_with_no_success_check_is_a_problem() -> None:
 
 
 def test_missing_key_items_are_a_problem() -> None:
-    spec = convert_spec(_fixture())
+    spec = store_spec(_fixture())
     problems = spec_problems(spec, [], RULE)
     assert any("three to seven key items" in item for item in problems)
 
@@ -277,19 +255,19 @@ def test_depth_comes_from_the_verb_when_the_draft_omits_it() -> None:
 
 
 def test_clean_spec_trims_and_drops_unknown_keys() -> None:
-    cleaned = clean_spec({"version": 1, "big_question": "  How can a sound make a dog's mouth water?  ", "extra": 1})
-    stored = store_spec({"version": 1, "big_question": "  How can a sound make a dog's mouth water?  ", "extra": 1})
+    cleaned = clean_spec({"version": 2, "big_question": "  How can a sound make a dog's mouth water?  ", "extra": 1})
+    stored = store_spec({"version": 2, "big_question": "  How can a sound make a dog's mouth water?  ", "extra": 1})
     assert "extra" not in cleaned
     assert "extra" not in stored
     assert cleaned["big_question"] == "How can a sound make a dog's mouth water?"
     assert cleaned["outcomes"] == []
-    assert cleaned["items"] == []
+    assert "items" not in cleaned
     assert stored["version"] == 2
 
 
 def _current_lesson() -> dict:
     """Today's version 2 lesson: outcomes with a grading line, string key items."""
-    spec = convert_spec(_fixture())
+    spec = store_spec(_fixture())
     spec["key_items"] = list(KEY_ITEMS)
     for item in spec["outcomes"]:
         item.pop("basic", None)
@@ -299,17 +277,17 @@ def _current_lesson() -> dict:
     return spec
 
 
-def test_a_current_lesson_converts_depth_lines_and_object_key_items() -> None:
+def test_a_current_lesson_fills_depth_lines_and_object_key_items() -> None:
     current = _current_lesson()
     assert current["key_items"] == KEY_ITEMS
     assert "basic" not in current["outcomes"][0]
-    converted = convert_spec(current, audience="12-14")
-    assert converted["finish_depth"] == "deeper"
-    first = converted["outcomes"][0]
+    stored = store_spec(current, audience="12-14")
+    assert stored["finish_depth"] == "deeper"
+    first = stored["outcomes"][0]
     assert first["basic"] == first["success"]["line"]
     assert first["deeper"] == ""
     assert first["expert"] == ""
-    assert converted["key_items"] == [
+    assert stored["key_items"] == [
         {"text": KEY_ITEMS[0], "basic": "", "deeper": "", "expert": ""},
         {"text": KEY_ITEMS[1], "basic": "", "deeper": "", "expert": ""},
         {"text": KEY_ITEMS[2], "basic": "", "deeper": "", "expert": ""},
@@ -317,12 +295,12 @@ def test_a_current_lesson_converts_depth_lines_and_object_key_items() -> None:
     runtime = read_spec(current, audience="9-11")
     assert runtime["key_items"] == KEY_ITEMS
     assert runtime["outcomes"][0]["basic"] == runtime["outcomes"][0]["success"]["line"]
-    stored_objects = convert_spec(converted, audience="12-14")
+    stored_objects = store_spec(stored, audience="12-14")
     assert read_spec(stored_objects)["key_items"] == KEY_ITEMS
-    problems = spec_problems(converted, [], RULE)
+    problems = spec_problems(stored, [], RULE)
     assert any("Deeper line" in item for item in problems)
     assert any("Expert line" in item for item in problems)
-    ready = _fill_depth_lines(converted)
+    ready = _fill_depth_lines(stored)
     assert spec_problems(ready, [], RULE) == []
     shown = editor_spec(ready, audience="12-14")
     assert shown["key_items"][0]["text"] == KEY_ITEMS[0]
@@ -336,9 +314,9 @@ def test_finish_depth_starts_from_the_course_audience() -> None:
     assert finish_depth_from_audience("15-17") == "deeper"
     assert finish_depth_from_audience("university") == "expert"
     lesson = _current_lesson()
-    assert convert_spec(lesson, audience="9-11")["finish_depth"] == "basic"
-    assert convert_spec(lesson, audience="15-17")["finish_depth"] == "deeper"
-    kept = convert_spec({**convert_spec(lesson, audience="9-11"), "finish_depth": "expert"}, audience="9-11")
+    assert store_spec(lesson, audience="9-11")["finish_depth"] == "basic"
+    assert store_spec(lesson, audience="15-17")["finish_depth"] == "deeper"
+    kept = store_spec({**store_spec(lesson, audience="9-11"), "finish_depth": "expert"}, audience="9-11")
     assert kept["finish_depth"] == "expert"
 
 

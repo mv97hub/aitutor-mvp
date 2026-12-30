@@ -513,23 +513,37 @@ def apply_judge_results(db: Session, session: KcSession, raw_output: dict) -> di
     node = db.get(KcNode, session.kc_id)
     if node is None:
         raise ValueError("Component not found for session.")
-    spec = stored_spec(node)
-    if not actionable_spec(spec):
-        session.graph2_judge_status = "skipped"
-        db.flush()
-        return {"applied": False, "reason": "empty_mastery_spec", "observations": []}
-
-    blocks = [b for b in (node.blocks or []) if isinstance(b, dict)]
     messages = _session_messages_dicts(db, session.id)
-    analysis = analyze_component_close(
-        mastery_spec=spec,
-        blocks=blocks,
-        block_results=list(session.block_results or []),
-        messages=messages,
-        component_verdict=str(session.verdict or ""),
-        last_misconception=str(session.last_misconception or ""),
-        off_course_count=int(session.off_course_count or 0),
-    )
+    if session.recipe == "item_walk":
+        spec = goals_mastery_spec(node)
+        if not actionable_spec(spec):
+            session.graph2_judge_status = "skipped"
+            db.flush()
+            return {"applied": False, "reason": "empty_mastery_spec", "observations": []}
+        analysis = analyze_goals_close(
+            mastery_spec=spec,
+            evidence=_session_evidence_dicts(db, session.id),
+            messages=messages,
+            component_verdict=str(session.verdict or ""),
+            last_misconception=str(session.last_misconception or ""),
+            off_course_count=int(session.off_course_count or 0),
+        )
+    else:
+        spec = stored_spec(node)
+        if not actionable_spec(spec):
+            session.graph2_judge_status = "skipped"
+            db.flush()
+            return {"applied": False, "reason": "empty_mastery_spec", "observations": []}
+        blocks = [b for b in (node.blocks or []) if isinstance(b, dict)]
+        analysis = analyze_component_close(
+            mastery_spec=spec,
+            blocks=blocks,
+            block_results=list(session.block_results or []),
+            messages=messages,
+            component_verdict=str(session.verdict or ""),
+            last_misconception=str(session.last_misconception or ""),
+            off_course_count=int(session.off_course_count or 0),
+        )
     validated = validate_judge_output(raw_output, analysis.eligible_skills)
 
     edu = _get_or_create_edu_state(db, student.id)

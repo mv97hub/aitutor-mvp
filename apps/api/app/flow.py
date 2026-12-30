@@ -44,7 +44,7 @@ def apply_student_profile(student: Student, *, provided: set[str]) -> None:
     if "tutor_persona" not in provided:
         student.tutor_persona = profile.persona
     if "tutor_lexicon" not in provided:
-        student.tutor_lexicon = profile.vocabulary_register
+        student.tutor_lexicon = profile.lexicon
     if "tutor_metaphors" not in provided:
         student.tutor_metaphors = profile.metaphors
     if "tutor_sidekick" not in provided:

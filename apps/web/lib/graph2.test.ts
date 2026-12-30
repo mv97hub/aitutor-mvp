@@ -19,7 +19,8 @@ function source(path: string): string {
 
 test("judgeModelForCall honors GRAPH2_JUDGE_MODEL override and falls back to tutor model", () => {
   assert.equal(judgeModelForCall("gpt-6-luna", "gpt-4.1-mini"), "gpt-4.1-mini");
-  assert.equal(judgeModelForCall("gpt-6-luna", "deepseek/deepseek-flash-latest"), "~deepseek/deepseek-flash-latest");
+  assert.equal(judgeModelForCall("gpt-6-luna", "deepseek/deepseek-flash-latest"), "gpt-6-luna");
+  assert.equal(judgeModelForCall("gpt-6-luna", "~deepseek/deepseek-flash-latest"), "~deepseek/deepseek-flash-latest");
   assert.equal(judgeModelForCall("gpt-6-luna", ""), "gpt-6-luna");
   assert.equal(judgeModelForCall("gpt-6-luna", "unknown-model"), "gpt-6-luna");
   assert.equal(judgeModelForCall(undefined, undefined), "gpt-6-luna");

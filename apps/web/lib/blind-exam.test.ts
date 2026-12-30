@@ -13,7 +13,8 @@ import {
 
 test("examModelForCall prefers BLIND_EXAM_MODEL override, then tutor model, then default", () => {
   assert.equal(examModelForCall("gpt-4.1", "gpt-4.1-mini"), "gpt-4.1-mini");
-  assert.equal(examModelForCall("gpt-4.1", "deepseek/deepseek-flash-latest"), "~deepseek/deepseek-flash-latest");
+  assert.equal(examModelForCall("gpt-4.1", "deepseek/deepseek-flash-latest"), "gpt-4.1");
+  assert.equal(examModelForCall("gpt-4.1", "~deepseek/deepseek-flash-latest"), "~deepseek/deepseek-flash-latest");
   assert.equal(examModelForCall("gpt-4o", ""), "gpt-4o");
   assert.equal(examModelForCall("", ""), "gpt-6-luna");
 });

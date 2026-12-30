@@ -17,7 +17,7 @@ from app.item_memory import (
 from app.main import app
 from app.models import KcGoal, KcNode, KcSession, Student, StudentEducationalState
 from tests.test_item_loop import _check, _decide, _open, _ready, _speak, _turn
-from tests.test_kc import _clear_progress, _storm, _wipe_zz
+from tests.goals_helpers import _clear_progress, _storm, _wipe_zz
 
 client = TestClient(app)
 

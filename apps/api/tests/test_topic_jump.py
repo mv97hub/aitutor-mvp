@@ -11,6 +11,7 @@ from app.database import SessionLocal
 from app.kc import _current_topic, _first_unfinished_unit
 from app.main import app
 from app.models import KcEdge, KcGoal, KcNode, KcSession, KcState, Student
+from tests.goals_helpers import goals_spec
 
 client = TestClient(app)
 
@@ -39,7 +40,8 @@ def _seed_chain() -> tuple[Student, KcGoal, list[KcNode]]:
                 title=title,
                 core_truth=f"{title} is true.",
                 prerequisite_codes=[] if index == 1 else [f"jump-{suffix}-{index - 1}"],
-                blocks=_block(title),
+                blocks=[],
+                learning_spec=goals_spec(),
             )
             db.add(node)
             nodes.append(node)
@@ -54,7 +56,7 @@ def _seed_chain() -> tuple[Student, KcGoal, list[KcNode]]:
             kind="mastery",
             target_kc_ids=[str(node.id) for node in nodes],
             ready=True,
-            lesson_format="blocks",
+            lesson_format="items",
         )
         db.add(goal)
         db.commit()

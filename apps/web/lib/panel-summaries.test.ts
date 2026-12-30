@@ -89,7 +89,7 @@ test("closed accordion rows keep a one-line summary", () => {
     tutorSummary({
       overlay: { child: { response_length: "bite_sized", communication_tone: "playful_and_curious" } },
       learner: null,
-      tutorConfig: { blocks: { explanation: { explanation_depth: 5 } } },
+      tutorConfig: { overarching: { explanation_depth: 5 } },
       blockType: "explanation",
     }),
     "Shorter · 5 · Steady · Playful",

@@ -32,6 +32,7 @@ from app.kc_placement import (
     submit_warmup_check,
 )
 from app.models import KcEdge, KcGoal, KcNode, KcSession, KcState, LearnerCourseState, Student
+from tests.goals_helpers import goals_spec
 
 
 def _mcq_block(stem: str, right: str, wrong: str) -> dict:
@@ -75,17 +76,8 @@ def _seed_dag_course(db, *, count: int = 6, with_edges: bool = True) -> tuple[Kc
             outline=f"Outline for concept {idx}",
             core_truth=f"Core truth {idx} explains step {idx}",
             prerequisite_codes=prereq,
-            blocks=[
-                _mcq_block(
-                    stem=f"Everyday scenario for concept {idx}?",
-                    right=f"Right explanation {idx}",
-                    wrong=f"Common trap {idx}",
-                ),
-                _retrieval_block(
-                    prompt=f"Quick recall for concept {idx}?",
-                    expected=f"Core truth {idx} explains step {idx}",
-                ),
-            ],
+            blocks=[],
+            learning_spec=goals_spec(),
         )
         db.add(node)
         db.flush()
@@ -371,7 +363,7 @@ def test_placement_binary_search_surmise_and_zpd_fringe() -> None:
             goal=goal,
             student=student,
             kc_id=nodes[3].id,
-            choice_id="opt_right",
+            choice_id="opt_2",
         )
         assert step2["status"] == "in_progress"
         assert step2["last_passed"] is True
@@ -396,7 +388,7 @@ def test_placement_binary_search_surmise_and_zpd_fringe() -> None:
             goal=goal,
             student=student,
             kc_id=nodes[4].id,
-            choice_id="opt_wrong",
+            choice_id="opt_1",
         )
         assert done["status"] == "completed"
         assert done["probes_used"] == 3
