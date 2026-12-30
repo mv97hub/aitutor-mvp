@@ -266,12 +266,7 @@ def passage_ela_gap(data: dict | None) -> str:
     return ""
 
 
-def passage_paragraphs(text: str) -> list[str]:
-    parts = [part.strip() for part in str(text or "").split("\n\n") if part.strip()]
-    if parts:
-        return parts
-    stripped = str(text or "").strip()
-    return [stripped] if stripped else []
+from app.goals_shapes import passage_paragraphs
 
 
 def passage_display_mode(cfg: dict | None) -> str:

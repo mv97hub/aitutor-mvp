@@ -11,7 +11,7 @@ Never outputs a number or references the radar. Never imports `kc_prompt`,
 
 from __future__ import annotations
 
-from app.block_catalog import SKILL_KEYS
+from app.goals_shapes import SKILL_KEYS
 from app.graph2.signals import MIN_OBSERVATIONS_FOR_RADAR
 
 STRENGTH_DIRECTIVES: dict[str, str] = {

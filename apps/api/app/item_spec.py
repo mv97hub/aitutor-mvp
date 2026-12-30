@@ -9,7 +9,7 @@ from __future__ import annotations
 import re
 from typing import Any
 
-from app.block_catalog import BLOCK_DATA_SCHEMAS, SKILL_KEYS
+from app.goals_shapes import BLOCK_DATA_SCHEMAS, SKILL_KEYS
 
 LESSON_FORMATS = ("items",)
 STEERING_MODES = ("free_chat_scored", "tutor_proposes")

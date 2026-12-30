@@ -6,7 +6,7 @@ and checks the reply.
 
 from __future__ import annotations
 
-from app.block_catalog import SKILL_KEYS
+from app.goals_shapes import SKILL_KEYS
 from app.item_spec import depth_from_verb, done_rule_of, spec_problems, store_spec
 
 HAND_EDITED_KEY = "goals_hand_edited"

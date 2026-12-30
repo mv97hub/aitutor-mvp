@@ -18,7 +18,7 @@ from datetime import datetime, timezone
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from app.block_catalog import SKILL_KEYS
+from app.goals_shapes import SKILL_KEYS
 from app.graph2.digest import compose_tutor_note
 from app.graph2.judge import build_judge_bundle, validate_judge_output
 from app.graph2.signals import (

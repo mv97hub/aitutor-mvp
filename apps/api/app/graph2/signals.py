@@ -9,7 +9,7 @@ from __future__ import annotations
 import re
 from dataclasses import dataclass, field
 
-from app.block_catalog import SKILL_KEYS
+from app.goals_shapes import SKILL_KEYS
 from app.mastery import actionable_spec, claim_ids_of, claim_skills
 
 PRIOR_SCORE = 0.50

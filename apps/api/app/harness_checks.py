@@ -5,8 +5,8 @@ from __future__ import annotations
 import re
 from difflib import SequenceMatcher
 
-from app.kc_blocks import passage_paragraphs
-from app.kc_loop import learner_asks_question_or_background
+from app.goals_shapes import passage_paragraphs
+from app.item_reply import learner_asks_question_or_background
 
 CHECKS_VERSION = "3"
 DEFAULT_CHAT_CAP_CENTS = 40

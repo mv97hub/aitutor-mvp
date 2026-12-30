@@ -8,7 +8,8 @@ from __future__ import annotations
 
 import re
 
-from app.block_catalog import ARCHETYPES, ARCHETYPE_RECIPES, SKILL_KEYS, recipe_block_types
+from app.block_catalog import ARCHETYPES, ARCHETYPE_RECIPES, recipe_block_types
+from app.goals_shapes import SKILL_KEYS
 
 TARGET_LEVELS = (0, 1, 2, 3)
 _CLAIM_ID = 80

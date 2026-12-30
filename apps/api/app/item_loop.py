@@ -1187,7 +1187,7 @@ def item_prompt_for(db: Session, session: KcSession, pending_answer: str = "") -
 
 def overlay_lesson_notes(session: KcSession, profile) -> list[str]:
     """This chat's depth and teaching levers, for the next goals-lesson turn."""
-    from app.kc_prompt import _explanation_depth_line
+    from app.item_voice import _explanation_depth_line
     from app.session_overlay import overlay_tutor_config
     from app.tutor_profile import effective_kc_tutor_config
 
@@ -1921,7 +1921,7 @@ def wonder_offer_buttons(*, explore: bool) -> list[dict]:
 
 def item_turn(db: Session, session: KcSession, body: dict) -> dict:
     from app.kc import _add_message, session_out
-    from app.kc_loop import reply_is_unreadable
+    from app.item_reply import reply_is_unreadable
     from app.turn_receipt import claim_answer
 
     del reply_is_unreadable
@@ -2098,7 +2098,7 @@ def _disputable(state: dict) -> str | None:
 
 def apply_item_decision(db: Session, session: KcSession, body: dict) -> dict:
     from app.kc import _add_message
-    from app.kc_loop import SAY_THAT_AGAIN, reply_is_unreadable
+    from app.item_reply import SAY_THAT_AGAIN, reply_is_unreadable
     from app.turn_receipt import prepare_answer_commit, seal_receipt
 
     turn_id = str(body.get("turn_id") or "").strip()
@@ -2399,7 +2399,7 @@ def apply_item_decision(db: Session, session: KcSession, body: dict) -> dict:
 
 def record_item_opening(db: Session, session: KcSession, content: str, item_decision: object, safety_flag: str) -> dict:
     from app.kc import _add_message
-    from app.kc_loop import SAY_THAT_AGAIN, reply_is_unreadable
+    from app.item_reply import SAY_THAT_AGAIN, reply_is_unreadable
 
     messages = _messages(db, session)
     if any(message.role == "assistant" for message in messages):
