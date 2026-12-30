@@ -91,7 +91,6 @@ from app.kc_course_draft import (
     save_lesson_activities,
     set_lesson_type,
     store_lesson,
-    undo_refine,
     store_stage,
     stage_prompt,
 )
@@ -883,11 +882,6 @@ def post_node_refine(node_id: uuid.UUID, body: RefineApplyIn, db: Session = Depe
     return apply_refine(db, _node_or_404(db, node_id), body.blocks)
 
 
-@router.post("/kc/nodes/{node_id}/refine/undo")
-def post_node_refine_undo(node_id: uuid.UUID, db: Session = Depends(get_db)) -> dict:
-    return undo_refine(db, _node_or_404(db, node_id))
-
-
 @router.post("/kc/nodes/{node_id}/push")
 def post_node_push(node_id: uuid.UUID, body: ComponentIn, db: Session = Depends(get_db)) -> dict:
     node = apply_component(db, _node_or_404(db, node_id), body.model_dump())
@@ -1374,12 +1368,6 @@ def get_tester_notes(
 @router.post("/kc/prompt-tester")
 def post_prompt_tester(body: PromptTesterIn) -> dict:
     """Build the tutor prompt from the form. Does not write a session or change a course."""
-    return preview_kc_prompt(body)
-
-
-@router.post("/kc/admin/prompt-preview")
-def post_admin_prompt_preview(body: PromptTesterIn) -> dict:
-    """Alias for previewing the KC tutor prompt from admin tools."""
     return preview_kc_prompt(body)
 
 

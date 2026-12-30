@@ -11,3 +11,4 @@ apps/api/.env
 .DS_Store
 *.egg-info/
 .mypy_cache/
+apps/web/tsconfig.tsbuildinfo

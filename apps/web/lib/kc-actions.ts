@@ -5,9 +5,7 @@ import { redirect } from "next/navigation";
 import { api, ApiError } from "@/lib/api";
 import type { KcCourse } from "@/lib/kc";
 import { creatorPageHref, studioHref, surfaceFromForm } from "@/lib/kc-creator-surface";
-import { draftKcComponent } from "@/lib/kc-draft";
 import { kcModel } from "@/lib/kc-models";
-import { KcDraftError, promptTurnId, rememberCreatorPrompts } from "@/lib/kc-prompt-log";
 
 function bounce(path: string, error: unknown): never {
   const message = error instanceof Error ? error.message : "That did not save.";
@@ -177,34 +175,6 @@ export async function pushKcComponent(formData: FormData) {
   redirect(back);
 }
 
-export async function postKcCreatorMessage(formData: FormData) {
-  const courseId = String(formData.get("course_id") || "");
-  const nodeId = String(formData.get("node_id") || "");
-  const model = kcModel(String(formData.get("model") || ""));
-  const message = String(formData.get("message") || "");
-  const back = creatorPageHref(surfaceFromForm(formData), { course: courseId, kc: nodeId, model });
-  const turnId = promptTurnId([nodeId, message, String(Date.now()), String(Math.random())]);
-  try {
-    const allowed = String(formData.get("allowed_block_types") || "")
-      .split(",")
-      .map((item) => item.trim())
-      .filter(Boolean);
-    const prompts = await draftKcComponent({
-      nodeId,
-      message,
-      model,
-      allowedBlockTypes: allowed,
-    });
-    rememberCreatorPrompts(nodeId, { id: turnId, prompts });
-  } catch (error) {
-    if (error instanceof KcDraftError && error.prompts.length > 0) {
-      rememberCreatorPrompts(nodeId, { id: turnId, prompts: error.prompts });
-    }
-    bounce(back, error);
-  }
-  redirect(back);
-}
-
 export async function markKcComplete(formData: FormData) {
   const courseId = String(formData.get("course_id") || "");
   const nodeId = String(formData.get("node_id") || "");
@@ -273,27 +243,6 @@ function blocksOf(formData: FormData): unknown[] {
   const parsed = JSON.parse(raw) as unknown;
   if (!Array.isArray(parsed)) throw new Error("Blocks must be a list.");
   return parsed;
-}
-
-export async function saveKcBlockScope(formData: FormData) {
-  const courseId = String(formData.get("course_id") || "");
-  const nodeId = String(formData.get("node_id") || "");
-  const surface = surfaceFromForm(formData);
-  const model = String(formData.get("model") || "");
-  const back =
-    String(formData.get("return_to") || "") === "studio"
-      ? studioHref(surface, { course: courseId, model: model || undefined })
-      : creatorBack(courseId, nodeId, formData);
-  const allowed = formData.getAll("allowed_block_types").map(String);
-  try {
-    await api(`/kc/courses/${courseId}`, {
-      method: "PATCH",
-      body: JSON.stringify({ allowed_block_types: allowed.length ? allowed : ["topic_goal"] }),
-    });
-  } catch (error) {
-    bounce(back, error);
-  }
-  redirect(back);
 }
 
 export async function saveKcComponent(formData: FormData) {
