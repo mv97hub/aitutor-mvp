@@ -3,7 +3,7 @@
 Implemented on top of F1 (`mastery_spec`) and F3 (`graph2`).
 
 ## Standing Rules
-- **AST-enforced quarantine:** `apps/api/app/blind_evaluator.py` reads ONLY `KcGoal` (`id`, `code`, `title`, `description`, `audience`, `standards`, `target_kc_ids`) and `KcNode` (`id`, `code`, `title`, `description`, `core_truth`, `mastery_spec`). It never imports `kc_prompt`, `kc_loop`, `kc`, `block_score`, or `graph2`, and never accesses `.blocks`, `KcSession`, `KcMessage`, or `KcModelPrompt`.
+- **AST-enforced quarantine:** `apps/api/app/blind_evaluator.py` reads ONLY `KcGoal` (`id`, `code`, `title`, `description`, `audience`, `standards`, `target_kc_ids`) and `KcNode` (`id`, `code`, `title`, `description`, `core_truth`, `mastery_spec`, `learning_spec`). It never imports `item_prompt`, `item_loop`, `kc`, or `graph2`, and never accesses `KcSession`, `KcMessage`, or `KcModelPrompt`.
 - **Tutor isolation:** The live tutor never imports `blind_evaluator` and never sees exam items or pre/post scores.
 - **40 / 30 / 30 isomorphic forms:** Frozen per `(goal_id, phase, spec_fingerprint)` (`scenario_mcq` 40%, `misconception_trap` 30%, `short_transfer` 30%). Answer keys (`correct_choice_id`, `trap_rationale`, `rubric_key`, `key_points`) are never sent to learner clients.
 - **Hake normalized gain:** `g = (post - pre) / max(1.0 - pre, 0.05)`.

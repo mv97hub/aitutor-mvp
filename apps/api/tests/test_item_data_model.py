@@ -13,9 +13,9 @@ from app.models import KcGoal, KcSession, Student
 from app.seed import seed
 from app.studio import DELETE_PASSWORD
 from app.token_usage import record_token_usage
-from tests.test_kc import _wipe_zz
+from tests.goals_helpers import _wipe_zz
 from tests.test_kc_course_io import _file
-from tests.blocks_course import make_blocks_course
+from tests.goals_helpers import make_goals_course
 
 client = TestClient(app)
 
@@ -33,7 +33,6 @@ OLD_COURSE_KEYS = {
     "audience",
     "kind",
     "minutes",
-    "allowed_block_types",
     "intake",
     "brief",
     "standards",
@@ -135,7 +134,7 @@ def test_unknown_lesson_format_is_422() -> None:
 
 def test_course_out_for_a_blocks_course_keeps_old_keys_and_adds_four() -> None:
     _wipe_zz()
-    created = make_blocks_course(code="zz-fmt-keys", title="ZZ format keys", audience="9-11", kind="mastery")
+    created = make_goals_course(code="zz-fmt-keys", title="ZZ format keys", audience="9-11", kind="mastery")
     assert created.status_code == 200, created.text
     try:
         body = created.json()
@@ -151,7 +150,7 @@ def test_course_out_for_a_blocks_course_keeps_old_keys_and_adds_four() -> None:
 def test_record_token_usage_accepts_score_and_rejects_unknown_kind() -> None:
     student_id = _student_id()
     code = f"zz-score-{uuid.uuid4().hex[:8]}"
-    created = make_blocks_course(code=code, title="ZZ score usage", audience="9-11", kind="mastery")
+    created = make_goals_course(code=code, title="ZZ score usage", audience="9-11", kind="mastery")
     assert created.status_code == 200, created.text
     course_id = created.json()["id"]
     try:
@@ -251,7 +250,7 @@ def test_goals_course_export_import_round_trip_and_an_old_file_still_imports() -
         exported_spec = exported["units"][0]["components"][0]["learning_spec"]
         assert exported_spec["big_question"] == spec["big_question"]
         assert exported_spec["version"] == 2
-        assert exported_spec["outcomes"][0]["text"] == spec["items"][0]["child_text"]
+        assert exported_spec["outcomes"][0]["text"] == spec["outcomes"][0]["text"]
         assert "items" not in exported_spec
         _drop(course_id)
         imported = client.post("/kc/courses/import", json={"document": exported})
@@ -293,13 +292,12 @@ def test_goals_course_export_import_round_trip_and_an_old_file_still_imports() -
         assert old_imported.status_code == 200, old_imported.text
         old_body = old_imported.json()
         assert old_body["components"][0]["learning_spec"]["version"] == 2
-        assert old_body["components"][0]["learning_spec"]["outcomes"][0]["text"] == spec["items"][0]["child_text"]
+        assert old_body["components"][0]["learning_spec"]["outcomes"][0]["text"] == spec["outcomes"][0]["text"]
         _drop(old_body["id"])
 
         old = client.post("/kc/courses/import", json={"document": _file("zz-macro-old")})
         assert old.status_code == 200, old.text
         assert old.json()["lesson_format"] == "items"
-        assert old.json()["components"][0]["blocks"] == []
         assert old.json()["components"][0]["learning_spec"]["outcomes"]
         _drop(old.json()["id"])
     finally:

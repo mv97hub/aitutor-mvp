@@ -9,8 +9,8 @@ import {
   LENGTHS,
   TONES,
   asOverlay,
-  readBlock,
   readChild,
+  readDepth,
   showDepth,
   type Overlay,
   type TutorConfigSlice,
@@ -79,7 +79,7 @@ export function tutorSummary(input: {
     optionLabel(LENGTHS, readChild(overlay, saved.response_length, "response_length")),
   ];
   if (showDepth(input.blockType)) {
-    parts.push(String(Number(readBlock(overlay, input.tutorConfig, input.blockType, "explanation_depth") || 1)));
+    parts.push(String(readDepth(overlay, input.tutorConfig)));
   }
   parts.push(
     optionLabel(CHALLENGES, readChild(overlay, saved.challenge_appetite, "challenge_appetite")),

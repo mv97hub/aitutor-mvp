@@ -1,6 +1,4 @@
 """Exercise scenario assignment and the learner/control breakdown without any model calls."""
-from types import SimpleNamespace
-
 from app import harness
 
 def test_seed_identifies_the_scenario_and_explicit_tutor_pairs_share_draws():
@@ -18,14 +16,6 @@ def test_seed_identifies_the_scenario_and_explicit_tutor_pairs_share_draws():
     paired = assign(["p1", "p2"], paired=True)
     assert paired["p1", "tutor-a", 1] == paired["p1", "tutor-b", 1]
     assert paired["p1", "tutor-a", 1] != paired["p1", "tutor-a", 2]
-
-
-def test_only_passage_paragraphs_seen_in_this_block_are_offered_for_rereading():
-    text = "The first tree was an oak.\n\nThe second was a cedar."
-    messages = [SimpleNamespace(step=0, role="assistant", content=text),
-                SimpleNamespace(step=1, role="assistant", content="Let's read. The first tree was an oak. What grew there?"),
-                SimpleNamespace(step=1, role="user", content="The second was a cedar.")]
-    assert harness.seen_passage(text, messages, 1) == "The first tree was an oak."
 
 
 def test_distinct_variant_streams_and_explicit_family_pairing():

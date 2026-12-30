@@ -168,7 +168,7 @@ test.describe("Duolingo for Anything — End-to-End Browser Verification", () =>
     expect(consoleErrors, "Zero console errors on CoursePathHub").toEqual([]);
   });
 
-  test("Journey 3: Stage Studio Tap-to-Cite SplitPassageReader & Mid-Lesson Guidebook", async ({ page }) => {
+  test("Journey 3: Goals lesson composer and mid-lesson Guidebook", async ({ page }) => {
     const consoleErrors: string[] = [];
     page.on("console", (msg) => {
       if (msg.type() === "error") consoleErrors.push(msg.text());
@@ -178,46 +178,27 @@ test.describe("Duolingo for Anything — End-to-End Browser Verification", () =>
       waitUntil: "networkidle",
     });
 
-    await expect(page.getByRole("progressbar", { name: /Stage progress/i })).toBeVisible();
-    await expect(page.getByText(/Guardians of the Pacific Kelp Canopy/i)).toBeVisible();
-    await expect(page.getByText(/Tap a sentence to cite evidence/i)).toBeVisible();
+    await expect(page.getByLabel(/Your answer/i)).toBeVisible();
+    await expect(page.getByRole("button", { name: /I'm curious/i })).toBeVisible();
+    await expect(page.getByRole("button", { name: /Quiz me/i })).toBeVisible();
+    await assertNoHorizontalOverflow(page, "Goals lesson desktop");
+    await snap(page, "e2e_05_goals_lesson.png");
 
-    // Tap the causal evidence sentence -> gold highlight + quote confirmation bar
-    const evidenceSentence = page.locator(".dfa-passage-sentence", { hasText: /urchin barrens/i });
-    await evidenceSentence.click();
-    await expect(evidenceSentence).toHaveClass(/is-cited/);
-    await expect(page.getByRole("button", { name: /Submit Cited Evidence/i })).toBeVisible();
-    await assertNoHorizontalOverflow(page, "Stage Studio desktop");
-    await snap(page, "e2e_05_stage_tap_to_cite.png");
-
-    // Mid-lesson Guidebook button opens right over Stage Studio without navigating away
     await page.getByRole("button", { name: /Guidebook/i }).click();
     await expect(page.getByRole("dialog", { name: /Unit 1: Solar Fuel/i })).toBeVisible();
     await page.keyboard.press("Escape");
     expect(page.url()).toContain(`/stage/${ids.stage3KcId}`);
-    expect(consoleErrors, "Zero console errors on Stage Studio").toEqual([]);
+    expect(consoleErrors, "Zero console errors on goals lesson").toEqual([]);
   });
 
-  test("Journey 4: Rung-4 Deep Thinking Own-Words Live Concept Pills & Sentence Starters", async ({ page }) => {
+  test("Journey 4: Goals lesson composer on a second course", async ({ page }) => {
     await page.goto(`/learn/${ids.studentId}/course/${ids.exoCourseId}/stage/${ids.exoStageKcId}`, {
       waitUntil: "networkidle",
     });
 
-    await expect(page.getByText(/Deep Thinking · Own Words/i)).toBeVisible();
-    await expect(page.getByText(/0\/3 key ideas woven in/i)).toBeVisible();
-
-    // Tap a sentence starter chip -> inserts into composer
-    await page.getByRole("button", { name: /The key reason is/i }).click();
-    const draft = page.getByLabel(/Your answer/i);
-    await expect(draft).toHaveValue(/The key reason is/i);
-
-    // Type explanation covering all 3 required concepts -> live green checkmarks!
-    await draft.fill(
-      "The key reason is astronomers spot a tiny transit dip when a planet crosses its star, check if it sits in the habitable zone, and use spectroscopy to read its air.",
-    );
-    await expect(page.getByText(/3\/3 key ideas woven in/i)).toBeVisible();
-    await expect(page.locator(".dfa-concept-pill.is-covered")).toHaveCount(3);
-    await snap(page, "e2e_06_rung4_live_pills.png");
+    await expect(page.getByLabel(/Your answer/i)).toBeVisible();
+    await expect(page.getByRole("button", { name: /I'm curious/i })).toBeVisible();
+    await snap(page, "e2e_06_goals_lesson_second_course.png");
   });
 
   test("Journey 5: Mobile Winding Path Hub & Mobile Stage Studio at 375x812", async ({ page }) => {
@@ -234,7 +215,7 @@ test.describe("Duolingo for Anything — End-to-End Browser Verification", () =>
     await page.getByRole("button", { name: /Kelp Forest Evidence Lab/i }).click();
     await page.waitForURL(new RegExp(`/learn-mobile/${ids.studentId}/course/${ids.courseId}/stage/${ids.stage3KcId}`));
     await expect(page.getByRole("button", { name: /Unit Guidebook/i })).toBeVisible();
-    await expect(page.getByText(/Guardians of the Pacific Kelp Canopy/i)).toBeVisible();
+    await expect(page.getByLabel(/Your answer/i)).toBeVisible();
     await assertNoHorizontalOverflow(page, "Mobile Stage Studio 375px");
   });
 

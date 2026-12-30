@@ -99,6 +99,4 @@ test("the prompt tester can lift the Safety section from the front of the prompt
   const prompt = "Safety\nThese rules apply on every turn.\n\nThis turn\nAsk the question.";
   assert.equal(safetyExcerpt(prompt), "Safety\nThese rules apply on every turn.");
   assert.equal(safetyExcerpt("This turn\nAsk."), "");
-  const tester = readFileSync(new URL("../components/KcPromptTester.tsx", import.meta.url), "utf8");
-  assert.match(tester, /aria-label="Safety text"/);
 });

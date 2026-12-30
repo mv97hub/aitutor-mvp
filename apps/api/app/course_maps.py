@@ -223,11 +223,11 @@ def _lesson_texts(node: object, spec: object) -> list[str]:
             texts.extend(_trim(item.get(field)) for field in ("basic", "deeper", "expert"))
         else:
             texts.append(_trim(item))
-    for outcome in body.get("outcomes") or body.get("items") or []:
+    for outcome in body.get("outcomes") or []:
         if not isinstance(outcome, dict):
             texts.append(_trim(outcome))
             continue
-        texts.append(_trim(outcome.get("text") or outcome.get("statement") or outcome.get("child_text")))
+        texts.append(_trim(outcome.get("text")))
         texts.extend(_trim(outcome.get(field)) for field in ("basic", "deeper", "expert"))
         success = outcome.get("success") if isinstance(outcome.get("success"), dict) else {}
         texts.append(_trim(success.get("line")))

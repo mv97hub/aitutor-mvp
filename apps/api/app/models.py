@@ -16,7 +16,6 @@ from sqlalchemy import (
     LargeBinary,
     String,
     Text,
-    TypeDecorator,
     UniqueConstraint,
     func,
     text,
@@ -175,7 +174,6 @@ def normalize_interest_tags(raw: object) -> list[str]:
 
 
 DEEPSEEK_FLASH_MODEL = "~deepseek/deepseek-flash-latest"
-LEGACY_DEEPSEEK_FLASH_MODEL = "deepseek/deepseek-flash-latest"
 TUTOR_MODELS = (
     "gpt-4o-mini",
     "gpt-4o",
@@ -189,10 +187,8 @@ DEFAULT_TUTOR_MODEL = "gpt-6-luna"
 
 
 def normalize_tutor_model(raw: object) -> str:
-    """The child tutor model. Unknown ids fall back to gpt-6-luna. The legacy DeepSeek id maps to the tilde alias."""
+    """The child tutor model. Unknown ids fall back to gpt-6-luna."""
     chosen = str(raw or "").strip()
-    if chosen == LEGACY_DEEPSEEK_FLASH_MODEL:
-        chosen = DEEPSEEK_FLASH_MODEL
     return chosen if chosen in TUTOR_MODELS else DEFAULT_TUTOR_MODEL
 
 
@@ -362,10 +358,6 @@ ALL_BLOCK_TYPES = (
 )
 
 
-def default_allowed_block_types() -> list[str]:
-    return list(ALL_BLOCK_TYPES)
-
-
 def default_kc_tutor_config() -> dict:
     return {
         "overarching": {
@@ -377,6 +369,8 @@ def default_kc_tutor_config() -> dict:
             "prerequisite_support_policy": "inline_micro_recap",
             "encouragement_style": "process_praise",
             "close_summary_depth": "diagnostic_strengths_and_gaps",
+            "explanation_depth": 4,
+            "check_in_prompt_style": "questions_or_elaborate",
         },
         "voice": {
             "persona": "coach",
@@ -385,80 +379,6 @@ def default_kc_tutor_config() -> dict:
             "metaphors": "everyday",
             "humor_and_wit": "light_warm",
             "sidekick": "none",
-        },
-        "blocks": {
-            "topic_goal": {
-                "explanation_depth": 3,
-                "max_retries_before_reveal": 3,
-                "hint_ladder_style": "progressive_nudge_analogy_scaffold",
-                "goal_evaluation_strictness": "conceptual_gist",
-                "fragment_self_explanation": True,
-                "enrichment_mode": "on_request",
-            },
-            "mcq": {
-                "max_retry_attempts": 2,
-                "wrong_answer_explanation_depth": 2,
-                "disable_eliminated_choices": True,
-                "confirm_why_on_correct": "on_retry_only",
-                "correct_pass_explanation_depth": "reinforce_why",
-            },
-            "case_study": {
-                "case_presentation": "sequential_predict_then_contrast",
-                "explanation_depth": 3,
-                "max_retries_before_reveal": 3,
-                "require_transfer_application": True,
-            },
-            "socratic": {
-                "dialogue_depth_turns": 2,
-                "challenge_intensity": "counterexample_entrapment",
-                "max_retries_before_reveal": 3,
-                "hint_when_stuck": "highlight_contradiction",
-            },
-            "curiosity": {
-                "max_wonder_turns": 2,
-                "require_initial_prediction": True,
-                "counts_toward_mastery_score": False,
-                "hook_framing_style": "mystery_paradox",
-            },
-            "worked_example": {
-                "fading_level": "single_blanked_step",
-                "require_step_self_explanation": True,
-                "max_retries_before_reveal": 2,
-                "wrong_step_explanation_depth": 2,
-            },
-            "spot_the_flaw": {
-                "critique_depth": "identify_and_correct",
-                "wrong_answer_explanation_depth": 2,
-                "max_retries_before_reveal": 2,
-                "show_misconception_why": True,
-            },
-            "teach_back": {
-                "peer_confusion_level": "curious_beginner",
-                "follow_up_questions_count": 1,
-                "max_retries_before_reveal": 2,
-                "evaluation_strictness": "plain_language_clarity",
-            },
-            "retrieval_check": {
-                "cue_scaffolding": "cued_hint_on_first_miss",
-                "require_elaborative_why": True,
-                "max_retries_before_reveal": 2,
-                "accept_paraphrase": True,
-            },
-            "explanation": {
-                "explanation_depth": 4,
-                "allow_depth_override_student_length": True,
-                "elaboration_style_on_question": "fresh_analogy_and_example",
-                "check_in_prompt_style": "questions_or_elaborate",
-                "end_of_block_summary_style": "bulleted_recap_with_takeaway",
-                "counts_toward_mastery_score": False,
-            },
-            "passage_ela": {
-                "passage_ela_display_mode": "full_on_open",
-                "passage_ela_evidence_mode": "quote_or_close_paraphrase",
-                "passage_ela_scaffold_style": "point_to_paragraph",
-                "passage_ela_max_attempts_per_step": 2,
-                "passage_ela_reread_policy": "free_reprint",
-            },
         },
     }
 
@@ -507,14 +427,18 @@ class TutorProfile(Base):
     is_test: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False, server_default="false")
     instructive: Mapped[int] = mapped_column(Integer, nullable=False, default=3)
     persona: Mapped[str] = mapped_column(String(40), nullable=False)
-    lexicon: Mapped[str] = mapped_column(String(40), nullable=False)
+    vocabulary_register: Mapped[str] = mapped_column(
+        String(40), nullable=False, default="adaptive_to_child", server_default="adaptive_to_child"
+    )
     voice_override: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
     metaphors: Mapped[str] = mapped_column(String(40), nullable=False)
     sidekick: Mapped[str] = mapped_column(String(40), nullable=False)
     struggle_window: Mapped[str] = mapped_column(String(16), nullable=False, default="standard")
     anti_spoiler: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True)
     one_question: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True)
-    use_interests: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True)
+    interest_weaving: Mapped[str] = mapped_column(
+        String(40), nullable=False, default="subtle_natural", server_default="subtle_natural"
+    )
     stay_on_course: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True)
     growth_praise: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True)
     misconception_policy: Mapped[str] = mapped_column(
@@ -959,34 +883,6 @@ class StudioSettings(Base):
     model: Mapped[str] = mapped_column(String(64), nullable=False, default="gpt-6-luna")
 
 
-def without_legacy_blocks(value: object) -> list:
-    """Drop the retired type blob so it cannot appear as a block."""
-    if not isinstance(value, list):
-        return []
-    return [
-        item
-        for item in value
-        if not (isinstance(item, dict) and str(item.get("type") or "") == "_legacy")
-    ]
-
-
-class BlockList(TypeDecorator):
-    """JSON block list. A retired `_legacy` blob is removed on read and on write."""
-
-    impl = JSON
-    cache_ok = True
-
-    def process_bind_param(self, value, dialect):
-        if value is None:
-            return []
-        return without_legacy_blocks(value)
-
-    def process_result_value(self, value, dialect):
-        if value is None:
-            return []
-        return without_legacy_blocks(value)
-
-
 class KcNode(Base):
     """One knowledge component. The kid chat and the course catalog do not read this table."""
 
@@ -998,7 +894,7 @@ class KcNode(Base):
     description: Mapped[str] = mapped_column(Text, nullable=False, default="", server_default="")
     outline: Mapped[str] = mapped_column(Text, nullable=False, default="", server_default="")
     topics: Mapped[list] = mapped_column(JSON, nullable=False, default=list, server_default="[]")
-    blocks: Mapped[list] = mapped_column(BlockList, nullable=False, default=list, server_default="[]")
+    blocks: Mapped[list] = mapped_column(JSON, nullable=False, default=list, server_default="[]")
     mastery_spec: Mapped[dict] = mapped_column(JSON, nullable=False, default=dict, server_default="{}")
     learning_spec: Mapped[dict] = mapped_column(JSON, nullable=False, default=dict, server_default="{}")
     core_truth: Mapped[str] = mapped_column(Text, nullable=False, default="")
@@ -1087,7 +983,7 @@ class KcGoal(Base):
             name="ck_kc_goals_upvotes_non_negative",
         ),
         CheckConstraint(
-            "lesson_format IN ('blocks', 'items')",
+            "lesson_format IN ('items')",
             name="ck_kc_goals_lesson_format",
         ),
         CheckConstraint(
@@ -1104,9 +1000,6 @@ class KcGoal(Base):
     kind: Mapped[str] = mapped_column(String(16), nullable=False, default="mastery")
     minutes: Mapped[int | None] = mapped_column(Integer)
     target_kc_ids: Mapped[list] = mapped_column(JSON, nullable=False, default=list)
-    allowed_block_types: Mapped[list] = mapped_column(
-        JSON, nullable=False, default=default_allowed_block_types, server_default="[]"
-    )
     intake: Mapped[dict] = mapped_column(JSON, nullable=False, default=dict, server_default="{}")
     brief: Mapped[str] = mapped_column(Text, nullable=False, default="", server_default="")
     blueprint: Mapped[dict] = mapped_column(JSON, nullable=False, default=dict, server_default="{}")
@@ -1215,7 +1108,7 @@ class KcSession(Base):
         nullable=True,
         default=None,
     )
-    recipe: Mapped[str] = mapped_column(String(40), nullable=False, default="block_walk", server_default="block_walk")
+    recipe: Mapped[str] = mapped_column(String(40), nullable=False, default="item_walk", server_default="item_walk")
     step: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
     active_block_id: Mapped[str | None] = mapped_column(String(80))
     active_block_state: Mapped[dict] = mapped_column(JSON, nullable=False, default=dict, server_default="{}")
@@ -1326,57 +1219,6 @@ class KcCourseRating(Base):
     updated_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), default=_utcnow, onupdate=_utcnow, server_default=func.now(), nullable=False
     )
-
-
-class KcVisit(Base):
-    """One block visit inside a session."""
-
-    __tablename__ = "kc_visits"
-    __table_args__ = (
-        CheckConstraint("status IN ('open', 'finished')", name="ck_kc_visits_status"),
-    )
-
-    id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=uuid.uuid4)
-    session_id: Mapped[uuid.UUID] = mapped_column(
-        ForeignKey("kc_sessions.id", ondelete="CASCADE"), nullable=False, index=True
-    )
-    course_run_id: Mapped[uuid.UUID | None] = mapped_column(
-        ForeignKey("kc_course_runs.id", ondelete="SET NULL"), nullable=True
-    )
-    block_id: Mapped[str] = mapped_column(String(80), nullable=False)
-    block_index: Mapped[int] = mapped_column(Integer, nullable=False, default=0, server_default="0")
-    status: Mapped[str] = mapped_column(String(16), nullable=False, default="open", server_default="open")
-    created_at: Mapped[datetime] = mapped_column(
-        DateTime(timezone=True), default=_utcnow, server_default=func.now(), nullable=False
-    )
-
-
-class KcRequirement(Base):
-    """One requirement observation inside a visit."""
-
-    __tablename__ = "kc_requirements"
-    __table_args__ = (
-        CheckConstraint("role IN ('assessed', 'participation')", name="ck_kc_requirements_role"),
-        CheckConstraint(
-            "observation IN ('open', 'insufficient', 'assisted', 'independent', 'participated')",
-            name="ck_kc_requirements_observation",
-        ),
-    )
-
-    id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=uuid.uuid4)
-    visit_id: Mapped[uuid.UUID] = mapped_column(
-        ForeignKey("kc_visits.id", ondelete="CASCADE"), nullable=False, index=True
-    )
-    session_id: Mapped[uuid.UUID] = mapped_column(
-        ForeignKey("kc_sessions.id", ondelete="CASCADE"), nullable=False, index=True
-    )
-    requirement_key: Mapped[str] = mapped_column(String(80), nullable=False)
-    label: Mapped[str] = mapped_column(String(160), nullable=False, default="", server_default="")
-    role: Mapped[str] = mapped_column(String(16), nullable=False)
-    observation: Mapped[str] = mapped_column(String(16), nullable=False, default="open", server_default="open")
-    attempts: Mapped[int] = mapped_column(Integer, nullable=False, default=0, server_default="0")
-    gave_up: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False, server_default="false")
-    ordinal: Mapped[int] = mapped_column(Integer, nullable=False, default=0, server_default="0")
 
 
 class KcTurnReceipt(Base):

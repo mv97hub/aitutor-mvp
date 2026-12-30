@@ -55,21 +55,8 @@ export const menuSections: readonly MenuSection[] = [
     title: "Testing pages",
     links: [
       { href: "/kc-tutor", label: "KC Tutor" },
-      { href: "/kc-prompt-tester", label: "KC Prompt Tester" },
       { href: "/kc-test-children", label: "AI Test Children" },
       { href: "/kc-progress", label: "Detailed Progress" },
-    ],
-  },
-  {
-    id: "deprecated",
-    title: "Deprecated Pages",
-    links: [
-      { href: "/admin/lessons", label: "Lesson Desk" },
-      { href: "/", label: "Home" },
-      { href: "/create-course", label: "Create course" },
-      { href: "/manage-courses", label: "Manage courses" },
-      { href: "/viewchats", label: "View chats" },
-      { href: "/viewkcchats", label: "View KC chats" },
     ],
   },
 ];

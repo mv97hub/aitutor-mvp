@@ -11,7 +11,7 @@ from app.item_loop import new_item_state, rewrite_child_cue_reply
 from app.item_score import answer_layer, apply_claims, mark_check, recompute, verdict
 from app.main import app
 from tests.test_item_loop import _check, _decide, _open, _ready, _speak, _turn
-from tests.test_kc import _clear_progress, _storm, _wipe_zz
+from tests.goals_helpers import _clear_progress, _storm, _wipe_zz
 from tests.test_tutor_credit_quiz_fixes import GREECE_G1, GREECE_G4, INFLATION_G2
 
 client = TestClient(app)

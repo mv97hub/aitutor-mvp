@@ -42,7 +42,7 @@ from app.harness import (
     update_persona,
 )
 from app.harness_agent import agent_run_view
-from app.harness_compare import compare_runs, summarize_run
+from app.harness_compare import compare_runs
 
 router = APIRouter()
 
@@ -85,11 +85,6 @@ def post_run(body: dict, db: Session = Depends(get_db)) -> dict:
 @router.get("/kc/harness/runs/{run_id}")
 def get_one_run(run_id: uuid.UUID, db: Session = Depends(get_db)) -> dict:
     return get_run(db, run_id)
-
-
-@router.get("/kc/harness/runs/{run_id}/measure")
-def get_run_measure(run_id: uuid.UUID, db: Session = Depends(get_db)) -> dict:
-    return summarize_run(db, run_id)
 
 
 @router.get("/kc/harness/compare")

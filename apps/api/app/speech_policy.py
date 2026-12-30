@@ -1,7 +1,7 @@
 """Deterministic speech policy, 5 seed-pinned Qwen voice presets, spoiler-safe ASR hints & Tier-2 TTS cache.
 
 Standing invariants:
-- NEVER imports `blind_evaluator`, `kc_prompt`, or `kc_loop` (epistemic spoiler quarantine).
+- NEVER imports `blind_evaluator` or the tutor prompt and loop modules (epistemic spoiler quarantine).
 - Zero child audio bytes ever pass through or persist in this module.
 - `tts_audio_cache` stores ONLY child-PII-free shared static curriculum TTS clips (<= 512 KB, bounded LRU).
 """
@@ -22,7 +22,6 @@ from app.models import (
     TtsAudioCache,
     effective_child_profile,
 )
-from app.stage_cards import build_active_block_card
 
 REVISION_ID_059 = "059_two_way_speech_cache"
 MAX_TTS_CACHE_BYTES = 512 * 1024  # 524,288 bytes
@@ -219,10 +218,7 @@ def build_spoiler_safe_context_hint(
     topic_clean = _clean_text(node_title)
     if topic_clean:
         parts.append(f"Topic: {topic_clean}.")
-    card = build_active_block_card(active_block, substep=sub, state=block_state) if active_block else None
-    visible_terms = _extract_visible_terms(card)
-    if visible_terms:
-        parts.append("Terms: " + ", ".join(visible_terms) + ".")
+    del active_block, sub, block_state
 
     hint = " ".join(parts).strip()
     if len(hint) > MAX_CONTEXT_HINT_CHARS:

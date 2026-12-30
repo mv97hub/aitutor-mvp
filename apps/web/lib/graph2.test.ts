@@ -19,7 +19,8 @@ function source(path: string): string {
 
 test("judgeModelForCall honors GRAPH2_JUDGE_MODEL override and falls back to tutor model", () => {
   assert.equal(judgeModelForCall("gpt-6-luna", "gpt-4.1-mini"), "gpt-4.1-mini");
-  assert.equal(judgeModelForCall("gpt-6-luna", "deepseek/deepseek-flash-latest"), "~deepseek/deepseek-flash-latest");
+  assert.equal(judgeModelForCall("gpt-6-luna", "deepseek/deepseek-flash-latest"), "gpt-6-luna");
+  assert.equal(judgeModelForCall("gpt-6-luna", "~deepseek/deepseek-flash-latest"), "~deepseek/deepseek-flash-latest");
   assert.equal(judgeModelForCall("gpt-6-luna", ""), "gpt-6-luna");
   assert.equal(judgeModelForCall("gpt-6-luna", "unknown-model"), "gpt-6-luna");
   assert.equal(judgeModelForCall(undefined, undefined), "gpt-6-luna");
@@ -100,7 +101,7 @@ test("radar is shared across child progress and parent views and never appears i
   const childProgressPage = source("../app/kc-progress/page.tsx");
   const parentProgressPage = source("../app/parent/[parentId]/child/[studentId]/progress/page.tsx");
   const parentDashPage = source("../app/parent/[parentId]/page.tsx");
-  const lesson = source("../components/learn/KcLesson.tsx");
+  const lesson = source("../components/learn/items/ItemLesson.tsx");
   const tutor = source("../components/KcTutor.tsx");
   const mobile = source("../components/learn/LearnMobileTutor.tsx");
   const answerRoute = source("../app/api/kc/tutor/answer/route.ts");
@@ -111,11 +112,10 @@ test("radar is shared across child progress and parent views and never appears i
   assert.match(parentProgressPage, /\/radar/);
   assert.match(parentDashPage, /\/radar/);
 
-  // Live chat never imports or renders SkillRadar; KcLesson renders SkillEndCardView on completion only.
+  // Live chat never imports or renders SkillRadar.
   assert.doesNotMatch(lesson, /SkillRadar/);
   assert.doesNotMatch(tutor, /SkillRadar/);
   assert.doesNotMatch(mobile, /SkillRadar/);
-  assert.match(lesson, /<SkillEndCardView endCard=\{session\.end_card\}/);
 
   // Post-close batch judge runs asynchronously after the reply is sent, never blocking the reply.
   assert.match(answerRoute, /schedulePostCloseTask/);

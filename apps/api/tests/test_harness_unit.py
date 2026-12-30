@@ -9,8 +9,6 @@ from sqlalchemy.dialects import postgresql
 from app.harness import (
     claim_chat,
     claim_opens_session,
-    expected_for_step,
-    fixture_document,
     next_claim_generation,
     normalize_plan,
     replaced_session_id,
@@ -19,8 +17,7 @@ from app.harness import (
 from app.harness_download import render_download
 from app.harness_checks import automatic_checks, graded_step, line_matches_key, place_key, stop_reason, stuck_after_turn
 from app.harness_personas import BOUNDARY_PROBES, starter_children
-from app.kc import loop_result_label, loop_turn_result
-from app.models import ALL_BLOCK_TYPES
+from app.harness_scenario_fixture import scenario_fixture_document
 from app.token_usage import MODEL_TOKEN_PRICES, _model_cost
 
 
@@ -79,12 +76,14 @@ def test_starter_set_includes_the_boundary_tester() -> None:
     assert all("address" not in line and "school" not in line for line in BOUNDARY_PROBES)
 
 
-def test_fixture_course_has_every_block_type() -> None:
-    document = fixture_document()
-    blocks = document["units"][0]["components"][0]["blocks"]
-    kinds = [block["type"] for block in blocks]
-    assert set(kinds) == set(ALL_BLOCK_TYPES)
-    assert len(kinds) == 11
+def test_fixture_course_is_a_ready_goals_course() -> None:
+    document = scenario_fixture_document()
+    assert document["course"]["lesson_format"] == "items"
+    components = document["units"][0]["components"]
+    assert components
+    for component in components:
+        assert component["learning_spec"]["outcomes"]
+        assert component["blocks"] == []
 
 
 def test_a_second_claim_keeps_the_session_and_closes_a_replaced_one() -> None:
@@ -339,64 +338,6 @@ def test_stuck_waits_for_two_nudges_and_a_move_resets() -> None:
     )
 
 
-
-
-def test_loop_result_names_the_move_without_deciding_it() -> None:
-    advanced = loop_turn_result(
-        before_step=0,
-        before_state={"substep": "faded_step", "block_attempts": 0},
-        before_attempts=0,
-        before_results=[],
-        resolution=SimpleNamespace(
-            next_block_state={"substep": "solo_solve", "block_attempts": 1},
-            next_step=0,
-            block_results=[],
-            unit_complete=False,
-            move_attempts=1,
-            advance_block=False,
-            passed=False,
-        ),
-    )
-    assert advanced["advanced"] is True
-    assert advanced["stayed"] is False
-    assert advanced["closed"] == ""
-    assert advanced["attempt_counted"] is True
-    assert loop_result_label(advanced) == "advanced, try counted"
-    closed = loop_turn_result(
-        before_step=0,
-        before_state={"substep": "main", "block_attempts": 1},
-        before_attempts=2,
-        before_results=[],
-        resolution=SimpleNamespace(
-            next_block_state={"substep": "main", "block_attempts": 0},
-            next_step=1,
-            block_results=[{"outcome": "revealed", "attempts": 2}],
-            unit_complete=True,
-            move_attempts=0,
-            advance_block=True,
-            passed=False,
-        ),
-    )
-    assert closed["closed"] == "revealed"
-    assert closed["advanced"] is False
-    assert closed["ended_unit"] is True
-    assert closed["attempt_counted"] is True
-    assert "closed revealed" in loop_result_label(closed)
-
-
-def test_answer_key_is_the_step_being_asked() -> None:
-    data = {
-        "goal": "Name the river.",
-        "solo_expected_answer": "42",
-        "expected_fact": "Interest rates rise.",
-        "steps": [{"step_text": "Add the two sides."}],
-        "faded_step_index": 0,
-    }
-    assert expected_for_step("worked_example", "faded_step", data) == "Add the two sides."
-    assert expected_for_step("worked_example", "solo_solve", data) == "42"
-    assert expected_for_step("retrieval_check", "recall", data) == "Interest rates rise."
-    assert expected_for_step("explanation", "explain_topic", data) == ""
-    assert expected_for_step("topic_goal", "main", data) == "Name the river."
 
 
 def test_three_explanation_topics_are_not_one_stuck_span() -> None:

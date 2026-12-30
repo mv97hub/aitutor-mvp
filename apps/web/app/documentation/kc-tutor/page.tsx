@@ -18,8 +18,7 @@ export default function KcTutorDocsPage() {
           persona settings: age, grade band, reading level, response length, expression style, explanation style,
           challenge appetite, communication tone, learning support, up to four interest tags, and specific favorites.
           How the tutor speaks stays on{" "}
-          <Link href="/admin/agent-customizations">Agent customizations</Link>. The field catalog is{" "}
-          <Link href="/documentation/kc-prompt-layers">KC prompt layers</Link>.
+          <Link href="/admin/agent-customizations">Agent customizations</Link>.
         </p>
         <p>
           The child menu lists Add New Child first. Choosing it opens a dialog for the child&apos;s name and Layer 2
@@ -141,8 +140,7 @@ export default function KcTutorDocsPage() {
           Layer 4 (Overarching Teaching Policy: <code>orient_framing</code>, <code>instructional_stance</code>,{" "}
           <code>scaffolding_escalation</code>, <code>stay_on_course</code>, <code>misconception_policy</code>,{" "}
           <code>prerequisite_support_policy</code>, <code>encouragement_style</code>, and <code>close_summary_depth</code>) live on{" "}
-          <Link href="/admin/agent-customizations">AI Tutor Configuration</Link> and are documented with the Cross-Layer
-          Ownership Matrix on <Link href="/documentation/kc-prompt-layers">KC prompt layers</Link>.
+          <Link href="/admin/agent-customizations">AI Tutor Configuration</Link>.
         </p>
 
         <h2>What to know when using it</h2>

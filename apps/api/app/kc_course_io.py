@@ -1,8 +1,7 @@
-"""Import and export one KC course, including every component's blocks.
+"""Import and export one goals course.
 
 The file is KcCourseExportV1. A unit-sized file can merge into a course.
-Nothing is written until import, and block data is limited to the fields
-in the block catalog.
+Nothing is written until import. Each lesson needs a learning_spec.
 """
 
 from __future__ import annotations
@@ -12,17 +11,14 @@ from typing import Any
 
 from sqlalchemy.orm import Session
 
-from app.block_catalog import BLOCK_AUTHORING_RULES, BLOCK_FIELDS
-from app.item_spec import LESSON_FORMATS, clean_outcomes, store_spec
-from app.mastery import claim_ids_of, parse_mastery_spec
-from app.kc_blocks import clean_passage_ela_data
+from app.item_spec import clean_outcomes, store_spec
+from app.mastery import parse_mastery_spec
 from app.kc_pipeline import passage_ela_generation_lines
 from app.kc import (
     _clean_misconceptions,
     _clean_rubric,
     _nodes_by_code,
     _now,
-    _public_blocks,
     _stored_spec,
     _sync_edges,
     clear_course_components,
@@ -38,122 +34,6 @@ SCHEMA = "KcCourseExportV1"
 _UNGROUPED_TITLE = "Components"
 _AUDIENCES = ("6-8", "9-11", "12-14", "15-17", "18+")
 _KINDS = ("mastery", "time_boxed", "curiosity")
-
-_BLOCK_EXAMPLES: dict[str, dict] = {
-    "topic_goal": {"topic": "One idea", "goal": "Say it in your own words", "acceptance_criteria": None, "teaching_notes": None},
-    "explanation": {
-        "block_title": "Why it works",
-        "topics": [{"id": "t1", "title": "The idea", "explanation": "One short explanation.", "key_points": None, "examples_or_analogies": None}],
-        "summary_takeaway": "The idea in one sentence.",
-    },
-    "worked_example": {
-        "problem_statement": "A small problem.",
-        "steps": [{"step_text": "First step.", "rationale": "Why."}, {"step_text": "Second step.", "rationale": None}],
-        "faded_step_index": 1,
-        "solo_problem": "A matching problem.",
-        "solo_expected_answer": "The answer.",
-    },
-    "mcq": {
-        "mode": "static",
-        "question_stem": "Which one fits?",
-        "choices": [
-            {"id": "a", "text": "The fitting one", "is_correct": True, "distractor_rationale": None, "misconception_code": None},
-            {"id": "b", "text": "A near miss", "is_correct": False, "distractor_rationale": "It swaps the idea.", "misconception_code": None},
-        ],
-        "correct_explanation": "Why the fitting one is right.",
-    },
-    "socratic": {
-        "central_dilemma": "A choice with no easy side.",
-        "initial_probe": "What would you do first?",
-        "counterexamples": ["A case that challenges the first answer."],
-        "target_synthesis": "The idea the talk should reach.",
-    },
-    "case_study": {
-        "case_a": "One case.",
-        "case_b": "A contrasting case.",
-        "prediction_prompt": "What stays the same?",
-        "invariant_principle": "The rule both cases share.",
-        "transfer_prompt": None,
-        "transfer_expected": None,
-    },
-    "spot_the_flaw": {
-        "rookie_work": "A wrong solution.",
-        "flaw_description": "What is wrong.",
-        "underlying_misconception": "The idea that caused it.",
-        "corrected_version": "The fixed solution.",
-    },
-    "teach_back": {
-        "peer_persona_prompt": "Explain it to a classmate.",
-        "required_concepts": ["The core idea"],
-        "peer_follow_up_question": "Why does that work?",
-    },
-    "retrieval_check": {
-        "recall_prompt": "What was the idea?",
-        "expected_fact": "The idea, in short.",
-        "elaborative_why_prompt": "Why is that true?",
-        "expected_why_rationale": "The reason.",
-    },
-    "curiosity": {
-        "phenomenon_hook": "Something surprising.",
-        "prediction_question": "What do you think happens?",
-        "bridge_to_unit": "How this leads into the idea.",
-        "wonder_branches": None,
-    },
-    "passage_ela": {
-        "passage_title": "River roads",
-        "passage_genre": "informational",
-        "passage_text": (
-            "Rivers carry fresh water from the hills to the sea.\n\n"
-            "Towns grow beside rivers because boats can move food and people."
-        ),
-        "central_idea_question": "What is the central idea of the passage?",
-        "expected_central_idea": "Rivers help towns because they move water, food, and people.",
-        "distractor_detail": "Boats can move food and people.",
-        "evidence_prompt": "Cite two sentences from the passage that support the central idea.",
-        "verbatim_evidence_quotes": [
-            "Rivers carry fresh water from the hills to the sea.",
-            "Towns grow beside rivers because boats can move food and people.",
-        ],
-        "analysis_focus": "inference",
-        "analysis_question": "What can a reader infer about a town far from a river?",
-        "expected_analysis": "A town far from a river would have a harder time moving food and people.",
-    },
-}
-
-
-def normalize_blocks(raw: object) -> list[dict]:
-    """Keep catalog fields for known block types. Unknown types are rejected."""
-    if raw is None:
-        return []
-    if not isinstance(raw, list):
-        raise ValueError("Blocks are a list.")
-    cleaned: list[dict] = []
-    seen: set[str] = set()
-    for index, item in enumerate(raw, start=1):
-        if not isinstance(item, dict):
-            raise ValueError(f"Block {index} needs a type and data.")
-        kind = str(item.get("type") or "").strip()
-        if kind not in BLOCK_FIELDS:
-            known = ", ".join(BLOCK_FIELDS)
-            raise ValueError(f"Block {index} has unknown type {kind!r}. Use one of: {known}.")
-        data = item.get("data")
-        if not isinstance(data, dict):
-            raise ValueError(f"Block {index} needs a data object.")
-        allowed = {key for key, _label in BLOCK_FIELDS[kind]}
-        kept = {key: data[key] for key in data if key in allowed}
-        if kind == "passage_ela":
-            kept = clean_passage_ela_data(kept)
-        block_id = str(item.get("id") or "").strip() or f"blk_{index}"
-        if block_id in seen:
-            block_id = f"{block_id}-{index}"
-        seen.add(block_id)
-        block = {"id": block_id, "type": kind, "data": kept}
-        claim_ids = claim_ids_of(item)
-        if claim_ids:
-            block["claim_ids"] = claim_ids
-        cleaned.append(block)
-    return cleaned
-
 
 def _text(value: object) -> str:
     return str(value or "").strip()
@@ -199,18 +79,16 @@ def _clean_component(raw: object, statements: list[dict[str, str]]) -> dict:
         "prerequisite_codes": _string_list(raw.get("prerequisite_codes"), f"{title} prerequisites"),
         "encompasses_codes": _string_list(raw.get("encompasses_codes"), f"{title} encompasses"),
         "mastery_spec": parse_mastery_spec(raw.get("mastery_spec")),
-        "blocks": normalize_blocks(raw.get("blocks")),
+        "blocks": [],
         **_learning_spec_field(raw),
     }
 
 
 def _learning_spec_field(raw: dict) -> dict:
-    """Keep a missing or empty spec empty, so an old file still imports as before."""
-    if "learning_spec" not in raw:
-        return {}
+    """A goals course file stores a learning spec on each lesson."""
     spec = raw.get("learning_spec")
     if not isinstance(spec, dict) or spec == {}:
-        return {"learning_spec": {}}
+        raise ValueError("Each lesson needs a learning_spec.")
     return {"learning_spec": store_spec(spec)}
 
 
@@ -266,10 +144,8 @@ def preview_document(raw: object) -> dict:
     components = 0
     blocks = 0
     for unit in parsed["units"]:
-        unit_blocks = sum(len(item["blocks"]) for item in unit["components"])
-        units.append({"title": unit["title"], "components": len(unit["components"]), "blocks": unit_blocks})
+        units.append({"title": unit["title"], "components": len(unit["components"]), "blocks": 0})
         components += len(unit["components"])
-        blocks += unit_blocks
     course = parsed["course"] or {}
     standards = _course_standards(parsed["course"])
     return {
@@ -402,7 +278,7 @@ def _write_node(db: Session, item: dict, by_code: dict[str, KcNode], on_course: 
         node.learning_spec = item["learning_spec"] if isinstance(item.get("learning_spec"), dict) else {}
     elif not isinstance(getattr(node, "learning_spec", None), dict):
         node.learning_spec = {}
-    node.blocks = item["blocks"]
+    node.blocks = []
     node.updated_at = _now()
     return node
 
@@ -455,8 +331,8 @@ def _apply_course_fields(db: Session, goal: KcGoal, course: dict) -> None:
         goal.standards = clean_statements(course.get("standards") or [])
     if "lesson_format" in course:
         lesson_format = _text(course.get("lesson_format")) or "items"
-        if lesson_format not in LESSON_FORMATS:
-            raise ValueError("Lesson format is blocks or items.")
+        if lesson_format != "items":
+            raise ValueError("Lesson format is items.")
         goal.lesson_format = "items"
     if "done_rule" in course:
         goal.done_rule = dict(course.get("done_rule") or {}) if isinstance(course.get("done_rule"), dict) else {}
@@ -484,7 +360,7 @@ def _store_graph(db: Session, goal: KcGoal, units: list[dict], *, replace: bool)
     for unit in units:
         for item in unit["components"]:
             node = _write_node(db, item, by_code, on_course)
-            if goal.lesson_format == "items" and isinstance(node.learning_spec, dict) and node.learning_spec:
+            if isinstance(node.learning_spec, dict) and node.learning_spec:
                 from app.course_maps import known_map_ids
 
                 node.learning_spec = store_spec(
@@ -542,8 +418,8 @@ def import_new_course(db: Session, raw: object) -> KcGoal:
     if _text(course.get("subject")):
         intake = {**intake, "subject": _text(course.get("subject"))}
     lesson_format = _text(course.get("lesson_format")) or "items"
-    if lesson_format not in LESSON_FORMATS:
-        raise ValueError("Lesson format is blocks or items.")
+    if lesson_format != "items":
+        raise ValueError("Lesson format is items.")
     goal = create_course(
         db,
         title=_text(course.get("title")),
@@ -559,10 +435,7 @@ def import_new_course(db: Session, raw: object) -> KcGoal:
     statements = read_statements(goal.standards)
     _store_graph(db, goal, parsed["units"], replace=True)
     _store_draft(goal, parsed["units"], _outcomes(course, None), statements)
-    from app.block_to_goals import convert_block_course
-
-    goal.lesson_format = lesson_format if lesson_format == "blocks" else "items"
-    convert_block_course(db, goal)
+    goal.lesson_format = "items"
     db.flush()
     return goal
 
@@ -645,9 +518,6 @@ def import_into_course(db: Session, goal: KcGoal, raw: object, mode: str) -> KcG
         _reject_unknown_standards(parsed["units"], statements)
         _store_graph(db, goal, parsed["units"], replace=True)
         _store_draft(goal, parsed["units"], _outcomes(parsed["course"], None), statements)
-        from app.block_to_goals import convert_block_course
-
-        convert_block_course(db, goal)
         db.flush()
         return goal
     if parsed["course"]:
@@ -664,9 +534,6 @@ def import_into_course(db: Session, goal: KcGoal, raw: object, mode: str) -> KcG
     existing_codes = _store_graph(db, goal, parsed["units"], replace=False)
     if not _edits_ungrouped_components(goal, parsed, existing_codes):
         _merge_blueprint(goal, parsed["units"], _outcomes(parsed["course"], goal), statements)
-    from app.block_to_goals import convert_block_course
-
-    convert_block_course(db, goal)
     db.flush()
     return goal
 
@@ -750,7 +617,6 @@ def _export_component(item: dict, node: KcNode | None, description: str, audienc
         "learning_spec": store_spec(getattr(node, "learning_spec", None) or {}, audience=audience) if node is not None else (
             store_spec(item.get("learning_spec"), audience=audience) if isinstance(item.get("learning_spec"), dict) else {}
         ),
-        "blocks": _public_blocks(node),
     }
 
 

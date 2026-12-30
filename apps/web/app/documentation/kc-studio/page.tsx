@@ -41,8 +41,8 @@ export default function KcStudioDocsPage() {
           is then drafted as outcomes and key items.
         </p>
         <p>
-          <Link href="/manage-kc-courses">Manage KC courses</Link> lists these courses. Delete asks for the same
-          password as Manage courses and removes the KC course and its components.
+          <Link href="/manage-kc-courses">Manage KC courses</Link> lists these courses. Delete asks for the course
+          delete password and removes the KC course and its components.
         </p>
         <p>
           Older <Link href="/kc-creator">/kc-creator</Link> links open this same course creator.

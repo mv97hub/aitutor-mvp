@@ -7,13 +7,14 @@ from sqlalchemy import func, select
 
 from app.ai_safety import BLOCKED_IDS, default_ai_safety
 from app.database import SessionLocal
-from app.kc_prompt import build_kc_prompt
+from app.item_loop import new_item_state
+from app.item_prompt import build_tutor_prompt
 from app.main import app
 from app.models import AiSafetyEvent, KcGoal, KcNode, KcSession, Student, TutorProfile
 from app.seed import seed
 from app.studio import DELETE_PASSWORD
-from tests.blocks_course import make_blocks_course
-from tests.test_kc import _goals_revision, _goals_speak, _goals_turn, _store_goals
+from tests.goals_helpers import goals_spec, make_goals_course
+from tests.goals_helpers import goals_revision as _goals_revision, goals_speak as _goals_speak, goals_turn as _goals_turn, store_goals as _store_goals
 
 client = TestClient(app)
 
@@ -23,13 +24,13 @@ def _profile(**overrides: object) -> TutorProfile:
         "id": "default",
         "instructive": 3,
         "persona": "curious-co-explorer",
-        "lexicon": "middle-grade-vivid",
+        "vocabulary_register": "adaptive_to_child",
+        "interest_weaving": "subtle_natural",
         "metaphors": "playground-sports",
         "sidekick": "bumbling-partner",
         "struggle_window": "standard",
         "anti_spoiler": True,
         "one_question": True,
-        "use_interests": True,
         "stay_on_course": True,
         "growth_praise": True,
         "misconception_policy": "retry_once",
@@ -56,44 +57,27 @@ def _student(**overrides: object) -> Student:
 def _text(**overrides: object) -> str:
     student = overrides.pop("student", _student())
     safety = overrides.pop("safety", None)
+    spec = goals_spec()
     node = KcNode(
         code="zz-hidden-code",
         title="River fact",
         description="The color of this river.",
         core_truth="The river is blue.",
+        learning_spec=spec,
     )
     goal = KcGoal(code="rivers", title="Rivers", description="How a river moves.", audience="9-11", kind="mastery")
-    bundle = build_kc_prompt(
+    bundle = build_tutor_prompt(
         student=student,
         profile=_profile(),
         node=node,
         goal=goal,
-        step=0,
+        state=new_item_state(spec),
+        messages=[],
+        pending_answer="",
+        safety=safety or {},
+        frozen_tutor_note="",
         opening=True,
-        choice_on_screen=False,
-        prerequisite_status="",
-        support_band="ready",
-        course_position="1 of 1",
-        unit_complete=False,
-        course_complete=False,
-        attempts=0,
-        hint_tier="nudge",
-        reveals=0,
-        off_course_count=0,
-        affect="",
-        enrichment_turns=0,
-        help_requested=False,
-        minutes_used=0,
-        component_status="unknown",
-        stability="0",
-        last_answer="",
-        last_misconception="",
-        last_messages="",
-        rubric_met=[],
-        redirect_pending=False,
-        fragment=False,
-        others_known=False,
-        safety=safety,
+        spec=spec,
     )
     assert "safety_flag" in bundle["response_schema"]["required"]
     return bundle["system_prompt"]
@@ -102,10 +86,9 @@ def _text(**overrides: object) -> str:
 def test_safety_section_is_first_and_a_stricter_setting_changes_it() -> None:
     text = _text()
     assert text.startswith("Safety\n")
-    assert text.index("\n\nThis turn\n") > 0
     assert "They override persona, child preferences, humor, and block rules." in text
     assert "first sign of a boundary" in text
-    assert "Also return safety_flag as none" in text.split("What to return", 1)[1]
+    assert "Also return safety_flag as none" in text
     standard = _text(safety={**default_ai_safety(), "safety_strictness": "standard"})
     assert "Safety strictness is standard" in standard
     assert standard != text
@@ -150,18 +133,11 @@ def _attempts(session_id: str) -> tuple[int, int | None, str]:
 
 
 def _open(student_id: uuid.UUID, code: str) -> str:
-    created = make_blocks_course(code=code, title="ZZ safety", description="A safety check.", audience="9-11", kind="mastery", minutes=None)
-    assert created.status_code == 200, created.text
-    course_id = created.json()["id"]
-    pushed = client.post(
-        f"/kc/courses/{course_id}/push",
-        json={"components": [{"code": f"{code}-fact", "title": "Safety fact"}]},
+    from tests.goals_helpers import ready_one_lesson
+
+    course_id, node_id = ready_one_lesson(
+        code=code, title="ZZ safety", description="A safety check.", audience="9-11", component_title="Safety fact"
     )
-    assert pushed.status_code == 200, pushed.text
-    node_id = pushed.json()["components"][0]["id"]
-    _store_goals(node_id)
-    ready = client.post(f"/kc/courses/{course_id}/ready")
-    assert ready.status_code == 200, ready.text
     opened = client.post(
         "/kc/tutor/sessions",
         json={"student_id": str(student_id), "course_id": course_id, "kc_id": node_id},

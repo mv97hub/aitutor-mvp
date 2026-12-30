@@ -8,8 +8,6 @@ import {
   GPT6_LUNA_MODEL,
   KC_MODELS,
   KC_MODEL_OPTIONS,
-  STUDIO_MODELS,
-  LEGACY_DEEPSEEK_FLASH_MODEL,
   MISSING_OPENAI_KEY,
   MISSING_OPENROUTER_KEY,
   kcModel,
@@ -32,12 +30,11 @@ test("the KC menu keeps the CreateCourse models and adds a capable default and a
   assert.equal(KC_MODEL_OPTIONS.find(([id]) => id === GPT6_LUNA_MODEL)?.[1], GPT6_LUNA_LABEL);
   assert.equal(kcModelLabel(GPT6_LUNA_MODEL), GPT6_LUNA_LABEL);
   assert.equal(kcModelLabel("gpt-4.1"), "gpt-4.1");
-  assert.equal(STUDIO_MODELS.includes(GPT6_LUNA_MODEL), true);
   assert.equal(kcModel("gpt-6.1-sol"), "gpt-6.1-sol");
   assert.equal(kcModel(GPT6_LUNA_MODEL), GPT6_LUNA_MODEL);
   assert.equal(kcModel(DEEPSEEK_FLASH_MODEL), DEEPSEEK_FLASH_MODEL);
-  assert.equal(kcModel(LEGACY_DEEPSEEK_FLASH_MODEL), DEEPSEEK_FLASH_MODEL);
-  assert.equal(modelForCall(LEGACY_DEEPSEEK_FLASH_MODEL), DEEPSEEK_FLASH_MODEL);
+  assert.equal(kcModel("deepseek/deepseek-flash-latest"), DEFAULT_KC_MODEL);
+  assert.equal(modelForCall("deepseek/deepseek-flash-latest"), "deepseek/deepseek-flash-latest");
   assert.equal(modelForCall("gpt-4o-mini"), "gpt-4o-mini");
   assert.equal(modelForCall("gpt-4.1"), "gpt-4.1");
   assert.equal(kcModel("gpt-3.5-turbo"), DEFAULT_KC_MODEL);
@@ -53,7 +50,7 @@ test("DeepSeek asks for the OpenRouter key and OpenAI models keep their own key"
     assert.equal(missingKeyMessage("gpt-4.1"), MISSING_OPENAI_KEY);
     assert.equal(missingKeyMessage(GPT6_LUNA_MODEL), MISSING_OPENAI_KEY);
     assert.equal(missingKeyMessage(DEEPSEEK_FLASH_MODEL), MISSING_OPENROUTER_KEY);
-    assert.equal(missingKeyMessage(LEGACY_DEEPSEEK_FLASH_MODEL), MISSING_OPENROUTER_KEY);
+    assert.equal(missingKeyMessage("deepseek/deepseek-flash-latest"), MISSING_OPENAI_KEY);
 
     process.env.OPENAI_API_KEY = "sk-test";
     assert.equal(missingKeyMessage("gpt-4.1"), null);

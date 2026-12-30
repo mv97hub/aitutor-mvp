@@ -5,7 +5,7 @@ from fastapi.testclient import TestClient
 from app.item_spec import course_problem_groups, course_problems
 from app.main import app
 from tests.test_item_creator import OUTCOMES, _push, _spec
-from tests.test_kc import _wipe_zz
+from tests.goals_helpers import _wipe_zz
 
 client = TestClient(app)
 
@@ -46,7 +46,6 @@ def test_push_leaves_goals_lessons_without_placeholder_blocks() -> None:
     try:
         node_id = _push(course_id, "zz-goals-push-1", "Classical conditioning")
         detail = client.get(f"/kc/nodes/{node_id}").json()
-        assert detail["blocks"] == []
         assert detail["learning_spec"] == {}
         build = client.get(f"/kc/courses/{course_id}/build").json()
         assert build["lessons"][0]["placeholder"] is False

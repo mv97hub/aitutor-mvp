@@ -8,7 +8,7 @@ from fastapi.testclient import TestClient
 from sqlalchemy import delete, func, or_, select
 
 from app.database import SessionLocal
-from app.kc_prompt import build_kc_prompt
+from app.item_prompt import build_tutor_prompt
 from app.main import app
 from app.models import (
     KcCreatorMessage,
@@ -24,12 +24,12 @@ from app.models import (
     Student,
 )
 from app.seed import seed
-from tests.blocks_course import make_blocks_course
+from tests.goals_helpers import make_goals_course
 
 client = TestClient(app)
 
 REVISION = Path(__file__).resolve().parents[1] / "alembic" / "versions" / "016_kc_tables.py"
-PROMPT = Path(__file__).resolve().parents[1] / "app" / "kc_prompt.py"
+PROMPT = Path(__file__).resolve().parents[1] / "app" / "item_prompt.py"
 
 
 def _drop_codes(codes: list[str]) -> None:
@@ -121,7 +121,7 @@ def _make(
     audience: str = "12-14",
 ) -> dict:
     _wipe_zz()
-    created = make_blocks_course(code=code, title=title, description=description, audience=audience, kind=kind, minutes=minutes)
+    created = make_goals_course(code=code, title=title, description=description, audience=audience, kind=kind, minutes=minutes)
     assert created.status_code == 200, created.text
     return created.json()
 
@@ -299,9 +299,10 @@ def _ready(course: dict, components: list[dict], patches: tuple[str, ...] = ()) 
     assert pushed.status_code == 200, pushed.text
     by_code = {item["code"]: item for item in pushed.json()["components"]}
     for item in components:
-        body = {key: value for key, value in item.items() if key != "code"}
+        body = {key: value for key, value in item.items() if key not in {"code", "blocks"}}
         saved = client.put(f"/kc/nodes/{by_code[item['code']]['id']}", json=body)
         assert saved.status_code == 200, saved.text
+        _store_goals(by_code[item["code"]]["id"])
     if patches:
         db = SessionLocal()
         try:
@@ -415,7 +416,7 @@ def test_revision_adds_kc_tables_only() -> None:
     prompt = PROMPT.read_text()
     assert "engine.assemble" not in prompt
     assert "import assemble" not in prompt
-    assert build_kc_prompt.__module__ == "app.kc_prompt"
+    assert build_tutor_prompt.__module__ == "app.item_prompt"
 
 
 def test_migrations_do_not_insert_default_kc_courses() -> None:
@@ -439,7 +440,7 @@ def test_seed_keeps_a_saved_kc_course_and_inserts_no_defaults() -> None:
         db.close()
     owned_id = None
     if "kc-geometry" not in before:
-        created = make_blocks_course(code="kc-geometry", title="A saved geometry course", description="A person already saved this.", audience="12-14", kind="mastery")
+        created = make_goals_course(code="kc-geometry", title="A saved geometry course", description="A person already saved this.", audience="12-14", kind="mastery")
         assert created.status_code == 200, created.text
         owned_id = created.json()["id"]
     saved = _make("zz-saved", title="Saved course", description="A person already saved this.")
@@ -547,7 +548,6 @@ def test_four_components_stay_separate() -> None:
         reloaded = client.get(f"/kc/courses/{course['id']}").json()
         by_id = {item["id"]: item for item in reloaded["components"]}
         assert by_id[first["id"]]["learning_spec"]["outcomes"]
-        assert by_id[first["id"]]["blocks"] == []
         for node_id, before in others.items():
             assert by_id[node_id]["learning_spec"] in ({}, None) or not by_id[node_id]["learning_spec"].get("outcomes")
             assert by_id[node_id]["title"] == before["title"]
@@ -996,7 +996,6 @@ def test_creator_thread_revises_one_component_and_complete_clears_on_write() -> 
         assert stored["written"] is True
         detail = client.get(f"/kc/nodes/{river['id']}").json()
         assert detail["learning_spec"]["outcomes"]
-        assert detail["blocks"] == []
         other = client.get(f"/kc/nodes/{pushed[1]['id']}").json()
         assert other["kc_type"] is None
         assert not (other.get("learning_spec") or {}).get("outcomes")
@@ -1015,7 +1014,7 @@ def test_creator_thread_revises_one_component_and_complete_clears_on_write() -> 
         assert saved.status_code == 200, saved.text
         assert saved.json()["marked_complete"] is False
 
-        bare = make_blocks_course(code="zz-creator-gap", title="Gap", description="A gap.", audience="12-14", kind="mastery")
+        bare = make_goals_course(code="zz-creator-gap", title="Gap", description="A gap.", audience="12-14", kind="mastery")
         added = client.post(f"/kc/courses/{bare['id']}/components", json={"title": "Empty"}).json()
         empty = added["components"][0]
         refused = client.post(f"/kc/nodes/{empty['id']}/complete")
@@ -1145,8 +1144,9 @@ def test_model_draft_recommends_every_field_and_push_keeps_the_description() -> 
         assert saved.json()["description"] == "Edited by hand."
         assert saved.json()["outline"] == "Edited by hand."
         assert saved.json()["topics"] == [{"topic": "color", "goal": "Recall it"}]
-        assert saved.json()["blocks"] == []
-        assert saved.json()["learning_spec"]["outcomes"]
+        stored = _store_goals(river["id"])
+        assert stored["written"] is True
+        assert client.get(f"/kc/nodes/{river['id']}").json()["learning_spec"]["outcomes"]
 
         refused = client.post(
             f"/kc/nodes/{river['id']}/model-turn",
@@ -1171,7 +1171,6 @@ def test_model_draft_recommends_every_field_and_push_keeps_the_description() -> 
         stored = _store_goals(river["id"])
         assert stored["written"] is True
         written = client.get(f"/kc/nodes/{river['id']}").json()
-        assert written["blocks"] == []
         assert written["learning_spec"]["outcomes"][0]["id"] == "g1"
         other = client.get(f"/kc/nodes/{pushed[1]['id']}").json()
         assert other["title"] == "Other"
@@ -1196,7 +1195,6 @@ def test_push_keeps_every_block_from_the_model_reply() -> None:
         stored = _store_goals(river["id"])
         assert stored["written"] is True
         written = client.get(f"/kc/nodes/{river['id']}").json()
-        assert written["blocks"] == []
         assert len(written["learning_spec"]["outcomes"]) >= 3
         assert len(written["learning_spec"]["key_items"]) >= 3
     finally:
@@ -1206,10 +1204,10 @@ def test_push_keeps_every_block_from_the_model_reply() -> None:
 def test_wrong_password_keeps_a_kc_course_and_the_right_password_deletes_it() -> None:
     _wipe_zz()
     before = _counts()
-    first = make_blocks_course(code="zz-del", title="Delete me", description="A course to remove.", audience="12-14", kind="mastery")
+    first = make_goals_course(code="zz-del", title="Delete me", description="A course to remove.", audience="12-14", kind="mastery")
     assert first.status_code == 200, first.text
     course = first.json()
-    kept = make_blocks_course(code="zz-keep", title="Keep me", description="A course to keep.", audience="12-14", kind="mastery")
+    kept = make_goals_course(code="zz-keep", title="Keep me", description="A course to keep.", audience="12-14", kind="mastery")
     try:
         pushed = client.post(
             f"/kc/courses/{course['id']}/push",
@@ -1283,6 +1281,7 @@ def test_kc_chat_admin_lists_the_session_and_the_stored_prompt() -> None:
         ).json()["components"]
         node = pushed[0]
         assert client.put(f"/kc/nodes/{node['id']}", json=_component("River fact")).status_code == 200
+        _store_goals(node["id"])
         assert client.post(f"/kc/courses/{course['id']}/ready").status_code == 200
         opened = client.post(
             "/kc/tutor/sessions",
@@ -1326,8 +1325,7 @@ def test_kc_chat_admin_lists_the_session_and_the_stored_prompt() -> None:
         filtered = client.get(f"/kc/sessions?student_id={storm.id}")
         assert [item["id"] for item in filtered.json() if item["id"] == session_id] == [session_id]
         assert client.get(f"/kc/sessions?student_id={uuid.uuid4()}").json() == []
-        kid = client.get("/sessions").json()
-        assert all(item["id"] != session_id for item in kid)
+        assert client.get("/sessions").status_code == 404
 
         detail = client.get(f"/kc/sessions/{session_id}")
         assert detail.status_code == 200, detail.text
@@ -1365,13 +1363,17 @@ def test_child_tutor_model_is_stored_on_the_profile() -> None:
         )
         assert patched.status_code == 200, patched.text
         body = patched.json()
-        assert body["tutor_model"] == "~deepseek/deepseek-flash-latest"
-        assert body["child_profile"]["tutor_model"] == "~deepseek/deepseek-flash-latest"
+        assert body["tutor_model"] == "gpt-6-luna"
+        assert body["child_profile"]["tutor_model"] == "gpt-6-luna"
+        kept = client.patch(
+            f"/students/{storm.id}",
+            json={"tutor_model": "~deepseek/deepseek-flash-latest"},
+        )
+        assert kept.status_code == 200, kept.text
+        assert kept.json()["tutor_model"] == "~deepseek/deepseek-flash-latest"
         variables = client.get("/kc/tutor/variables", params={"student_id": str(storm.id)})
         assert variables.status_code == 200, variables.text
         assert variables.json()["tutor_model"] == "~deepseek/deepseek-flash-latest"
-        names = {row["name"]: row["value"] for row in variables.json()["variables"]}
-        assert names["Tutor model"] == "~deepseek/deepseek-flash-latest"
         blank = client.get("/kc/tutor/variables")
         assert blank.json()["tutor_model"] == ""
         luna = client.patch(f"/students/{storm.id}", json={"tutor_model": "gpt-6-luna"})
@@ -1398,21 +1400,12 @@ def test_tutor_variables_list_inputs_and_keep_empty_layers() -> None:
     _clear_progress(storm.id)
     course = _make("zz-vars", title="ZZ variables", description="One idea, said plainly.")
     try:
-        blank = _variable_map(client.get("/kc/tutor/variables"))
-        layers = [row["layer"] for row in client.get("/kc/tutor/variables").json()["variables"]]
-        assert layers[:3] == ["Safety", "Safety", "Layer 1, Component"]
-        assert blank["Safety text"].startswith("Safety\n")
-        assert blank["Latest safety flag"] == "none"
-        assert "Layer 7, Feedback loop" in layers
-        picked = _variable_map(
-            client.get("/kc/tutor/variables", params={"student_id": str(storm.id), "course_id": course["id"]})
-        )
-        assert picked["Course title"] == "ZZ variables"
-        assert picked["Course description"] == "One idea, said plainly."
-        assert picked["Audience"] == "12-14"
-        assert picked["Kind"] == "mastery"
-        assert picked["Display name"] == "Storm"
-        assert picked["Age"] == "10"
+        blank = client.get("/kc/tutor/variables")
+        assert blank.status_code == 200, blank.text
+        assert blank.json()["variables"] == []
+        picked = client.get("/kc/tutor/variables", params={"student_id": str(storm.id), "course_id": course["id"]})
+        assert picked.status_code == 200, picked.text
+        assert picked.json()["variables"] == []
 
         pushed = client.post(
             f"/kc/courses/{course['id']}/push",
@@ -1528,8 +1521,8 @@ def test_seven_layer_revision_adds_columns_only() -> None:
     assert "enrichment" in upgrade
     assert "hint_tier" in upgrade
     assert "enrichment_turns" in upgrade
-    loop = Path(__file__).resolve().parents[1].joinpath("app", "kc_loop.py").read_text()
-    prompt = Path(__file__).resolve().parents[1].joinpath("app", "kc_prompt.py").read_text()
+    loop = Path(__file__).resolve().parents[1].joinpath("app", "item_loop.py").read_text()
+    prompt = Path(__file__).resolve().parents[1].joinpath("app", "item_prompt.py").read_text()
     assert "engine.assemble" not in loop
     assert "engine.assemble" not in prompt
     assert "import assemble" not in loop
@@ -1613,7 +1606,7 @@ def test_restart_clears_this_childs_course_and_a_later_component_still_opens() -
             ],
             patches=("zz-restart-patch",),
         )
-        kept = make_blocks_course(code="zz-keep", title="Keep course", description="Leave this progress alone.", audience="12-14", kind="mastery")
+        kept = make_goals_course(code="zz-keep", title="Keep course", description="Leave this progress alone.", audience="12-14", kind="mastery")
         assert kept.status_code == 200, kept.text
         kept_course = _ready(kept.json(), [_spec("zz-keep-a", "Kept fact")])
 
@@ -2010,7 +2003,7 @@ def test_fragile_finishes_the_course_without_becoming_known() -> None:
             _spec("zz-amber-next", "Next fact", prerequisite_codes=["zz-amber-gap"]),
         ],
     )
-    later = make_blocks_course(code="zz-next", title="zzzz Next handoff", description="The course that opens after a fragile finish.", audience="12-14", kind="mastery")
+    later = make_goals_course(code="zz-next", title="zzzz Next handoff", description="The course that opens after a fragile finish.", audience="12-14", kind="mastery")
     assert later.status_code == 200, later.text
     _ready(later.json(), [_spec("zz-next-fact", "Next course fact")])
     try:
@@ -2190,7 +2183,6 @@ def test_a_course_with_no_sibling_drops_misconceptions() -> None:
         stored = _store_goals(river["id"])
         assert stored["written"] is True
         node = client.get(f"/kc/nodes/{river['id']}").json()
-        assert node["blocks"] == []
         assert node["learning_spec"]["outcomes"]
     finally:
         _wipe_zz()
@@ -2202,8 +2194,7 @@ def _model_turn(node_id: str, draft: dict, allowed: list[str] | None = None):
         "discussion": f"{_model_fields()['discussion']} MIX-LOG-SECRET",
         "draft": draft,
     }
-    if allowed is not None:
-        body["allowed_block_types"] = allowed
+    del allowed
     return client.post(f"/kc/nodes/{node_id}/model-turn", json=body)
 
 
@@ -2237,7 +2228,6 @@ def test_creator_drafts_store_blocks_instead_of_synthesis_mixes() -> None:
         stored = _store_goals(river["id"])
         assert stored["written"] is True
         written = client.get(f"/kc/nodes/{river['id']}").json()
-        assert written["blocks"] == []
         assert written["learning_spec"]["outcomes"]
         refused = client.post(
             f"/kc/nodes/{river['id']}/model-turn",
@@ -2563,7 +2553,7 @@ def test_child_avatar_stars_and_per_course_tutor() -> None:
         assert started.status_code == 200, started.text
         assert started.json()["tutor_profile_id"] == owl.json()["id"]
 
-        course_b = make_blocks_course(code="zz-learn-b", title="Decimal Quest", description="Tenths and hundredths.", audience="12-14", kind="mastery")
+        course_b = make_goals_course(code="zz-learn-b", title="Decimal Quest", description="Tenths and hundredths.", audience="12-14", kind="mastery")
         assert course_b.status_code == 200, course_b.text
         course_b = _ready(course_b.json(), [_spec("zz-learn-b1", "Tenths")])
         started_b = client.post(
@@ -2660,670 +2650,3 @@ def test_child_avatar_stars_and_per_course_tutor() -> None:
         _wipe_zz()
 
 
-def test_word_overlap_does_not_finish_a_block_the_model_kept_open() -> None:
-    from app.kc_loop import resolve_block_turn
-    from app.models import default_kc_tutor_config
-
-    blocks = [
-        {
-            "id": "topic",
-            "type": "topic_goal",
-            "data": {
-                "topic": "River color",
-                "goal": "The river is blue.",
-                "acceptance_criteria": "The river is blue.",
-            },
-        },
-        {
-            "id": "quiz",
-            "type": "mcq",
-            "data": {"mode": "static", "question_stem": "Which color?", "choices": []},
-        },
-    ]
-
-    def turn(
-        *,
-        move_attempts: int,
-        block_complete: bool = False,
-        substep_passed: bool = False,
-        decision: str = "stay",
-        answer: str = "The river is green.",
-        state: dict | None = None,
-    ):
-        return resolve_block_turn(
-            decision=decision,
-            substep_passed=substep_passed,
-            block_complete=block_complete,
-            rubric_met=[],
-            stored_rubric=[],
-            matched_wrong="",
-            blocks=blocks,
-            step=0,
-            active_block_state=state or {"substep": "main"},
-            block_results=[],
-            move_attempts=move_attempts,
-            hint_tier="nudge",
-            reveals=0,
-            enrichment_turns=0,
-            cfg=default_kc_tutor_config(),
-            goal=None,
-            last_misconception="",
-            answer=answer,
-        )
-
-    held = turn(move_attempts=0)
-    assert held.next_step == 0
-    assert held.advance_block is False
-    assert held.next_block_state["substep"] == "main"
-    still = turn(move_attempts=1)
-    assert still.next_step == 0
-    assert still.next_block_state["substep"] == "main"
-    paraphrase = turn(move_attempts=0, answer="Its surface is the color of a clear summer sky.", substep_passed=True)
-    assert paraphrase.next_step == 1
-    assert paraphrase.block_results[-1]["outcome"] == "passed"
-    literal = turn(move_attempts=0, answer="The river is blue.")
-    assert literal.next_step == 1
-    assert literal.advance_block is True
-    assert literal.block_results[-1]["outcome"] == "passed"
-    exhausted = turn(move_attempts=2)
-    assert exhausted.next_step == 0
-    assert exhausted.advance_block is False
-    assert exhausted.next_block_state["substep"] == "summary_check"
-    assert exhausted.next_block_state["revealed_substep"] is True
-
-
-def test_summary_check_closes_topic_guided_and_assessment_blocks() -> None:
-    from copy import deepcopy
-
-    from app.kc_loop import learner_ready_to_proceed, resolve_block_turn
-    from app.models import default_kc_tutor_config
-
-    cfg = default_kc_tutor_config()
-    for phrase in ("close", "close and move on", "move on", "continue to next", "done", "skip", "move on anyway"):
-        assert learner_ready_to_proceed(phrase, False), phrase
-    assert not learner_ready_to_proceed("Can you explain the blue?", False)
-
-    def run(
-        block: dict,
-        substep: str,
-        answer: str,
-        *,
-        state: dict | None = None,
-        substep_passed: bool = False,
-        block_complete: bool = False,
-        move_attempts: int = 0,
-        tutor_cfg: dict | None = None,
-    ):
-        active = {"substep": substep, "dialogue_turns": 0}
-        if state:
-            active.update(state)
-        return resolve_block_turn(
-            decision="stay",
-            substep_passed=substep_passed,
-            block_complete=block_complete,
-            rubric_met=[],
-            stored_rubric=[],
-            matched_wrong="",
-            blocks=[block, {"id": "next", "type": "topic_goal", "data": {"topic": "Next", "goal": "Explain next."}}],
-            step=0,
-            active_block_state=active,
-            block_results=[],
-            move_attempts=move_attempts,
-            hint_tier="nudge",
-            reveals=0,
-            enrichment_turns=0,
-            cfg=tutor_cfg or cfg,
-            goal=None,
-            last_misconception="",
-            answer=answer,
-        )
-
-    topic = {
-        "id": "topic",
-        "type": "topic_goal",
-        "data": {"topic": "River color", "goal": "The river is blue.", "acceptance_criteria": "The river is blue."},
-    }
-    passed = run(topic, "main", "The river is blue.", substep_passed=True)
-    assert passed.advance_block is True
-    assert passed.next_step == 1
-    assert passed.block_results[-1]["outcome"] == "passed"
-    closed = run(
-        topic,
-        "summary_check",
-        "move on",
-        state={
-            "substep": "summary_check",
-            "last_task_substep": "main",
-            "revealed_substep": False,
-            "block_attempts": 1,
-        },
-        block_complete=True,
-    )
-    assert closed.advance_block is True
-    assert closed.block_results[-1]["outcome"] == "passed"
-
-    missed = run(topic, "main", "I am not sure yet.", move_attempts=2)
-    assert missed.next_block_state["substep"] == "summary_check"
-    assert missed.next_block_state["revealed_substep"] is True
-    assert missed.hint_tier == "reveal"
-    follow_up = run(topic, "summary_check", "Can you explain the blue?", state=missed.next_block_state)
-    assert follow_up.advance_block is True
-    assert follow_up.block_results[-1]["outcome"] == "revealed"
-    still_open = run(
-        topic,
-        "summary_check",
-        "tell me more",
-        state=missed.next_block_state,
-    )
-    assert still_open.advance_block is False
-    assert still_open.next_block_state["revealed_substep"] is True
-    assert still_open.next_block_state["substep"] == "summary_check"
-    redeemed = run(
-        topic,
-        "summary_check",
-        "The river is blue.",
-        state=missed.next_block_state,
-        substep_passed=True,
-    )
-    assert redeemed.advance_block is False
-    assert redeemed.next_block_state["revealed_substep"] is False
-    assert redeemed.next_block_state["substep"] == "summary_check"
-    redeemed_close = run(
-        topic,
-        "summary_check",
-        "close and move on",
-        state=redeemed.next_block_state,
-        block_complete=True,
-    )
-    assert redeemed_close.block_results[-1]["outcome"] == "passed"
-    revealed_close = run(
-        topic,
-        "summary_check",
-        "move on anyway",
-        state=missed.next_block_state,
-        block_complete=True,
-    )
-    assert revealed_close.block_results[-1]["outcome"] == "revealed"
-
-    socratic_cfg = deepcopy(cfg)
-    socratic_cfg["blocks"]["socratic"]["dialogue_depth_turns"] = 1
-    socratic = {
-        "id": "talk",
-        "type": "socratic",
-        "data": {"central_dilemma": "Is the river blue?", "target_synthesis": "The river is blue."},
-    }
-    talked = run(
-        socratic,
-        "counterexample_probe",
-        "The river is blue.",
-        substep_passed=True,
-        tutor_cfg=socratic_cfg,
-    )
-    assert talked.advance_block is True
-    assert talked.next_step == 1
-    assert talked.block_results[-1]["outcome"] == "passed"
-
-    case = {
-        "id": "cases",
-        "type": "case_study",
-        "data": {"invariant_principle": "Blue water reflects the sky.", "case_a": "Morning", "case_b": "Evening"},
-    }
-    contrasted = run(case, "contrast_and_rule", "Blue water reflects the sky.", substep_passed=True)
-    assert contrasted.advance_block is True
-    assert contrasted.next_step == 1
-    assert contrasted.block_results[-1]["outcome"] == "passed"
-
-    teach = {
-        "id": "peer",
-        "type": "teach_back",
-        "data": {"peer_persona_prompt": "A friend", "required_concepts": ["blue water"]},
-    }
-    taught = run(teach, "peer_follow_up", "I told them about blue water.", substep_passed=True)
-    assert taught.advance_block is True
-    assert taught.next_step == 1
-    assert taught.block_results[-1]["outcome"] == "passed"
-
-    curiosity = {
-        "id": "wonder",
-        "type": "curiosity",
-        "data": {"phenomenon_hook": "Why is the river blue?", "prediction_question": "Guess."},
-    }
-    wondered = run(curiosity, "hook_and_predict", "I wonder why.", substep_passed=True)
-    assert wondered.advance_block is True
-    assert wondered.next_step == 1
-    assert wondered.block_results[-1]["outcome"] == "engaged"
-    wonder_done = resolve_block_turn(
-        decision="stay",
-        substep_passed=False,
-        block_complete=True,
-        rubric_met=[],
-        stored_rubric=[],
-        matched_wrong="",
-        blocks=[curiosity],
-        step=0,
-        active_block_state={
-            "substep": "summary_check",
-            "last_task_substep": "hook_and_predict",
-            "revealed_substep": False,
-            "block_attempts": 1,
-        },
-        block_results=[],
-        move_attempts=0,
-        hint_tier="nudge",
-        reveals=0,
-        enrichment_turns=0,
-        cfg=cfg,
-        goal=None,
-        last_misconception="",
-        answer="done",
-    )
-    assert wonder_done.block_results[-1]["outcome"] == "engaged"
-    assert wonder_done.mark_known is True
-
-    quiz = {
-        "id": "quiz",
-        "type": "mcq",
-        "data": {
-            "mode": "static",
-            "question_stem": "Which color?",
-            "choices": [
-                {"id": "a", "text": "Blue water", "is_correct": True},
-                {"id": "b", "text": "Red water", "is_correct": False},
-            ],
-            "correct_explanation": "Blue water reflects the sky.",
-        },
-    }
-    picked = run(quiz, "choice", "Blue water", substep_passed=True)
-    assert picked.advance_block is True
-    assert picked.next_step == 1
-    assert picked.block_results[-1]["outcome"] == "passed"
-    why = run(quiz, "choice", "Blue water", move_attempts=1, substep_passed=True)
-    assert why.next_block_state["substep"] == "awaiting_why"
-    explained = run(quiz, "awaiting_why", "Blue water reflects the sky.", substep_passed=True)
-    assert explained.advance_block is True
-    assert explained.next_step == 1
-    assert explained.block_results[-1]["outcome"] == "passed"
-    missed_quiz = run(quiz, "choice", "Red water", move_attempts=1)
-    assert missed_quiz.next_block_state["substep"] == "summary_check"
-    assert missed_quiz.next_block_state["revealed_substep"] is True
-
-    worked = {
-        "id": "work",
-        "type": "worked_example",
-        "data": {
-            "problem_statement": "Name the color.",
-            "steps": [{"step_text": "Look at the water."}],
-            "solo_expected_answer": "The river is blue.",
-        },
-    }
-    faded = run(worked, "faded_step", "no idea", move_attempts=1)
-    assert faded.next_block_state["substep"] == "faded_step"
-    assert faded.next_block_state["revealed_substep"] is True
-    solo = run(worked, "faded_step", "ok", state=faded.next_block_state)
-    assert solo.next_block_state["substep"] == "solo_solve"
-    assert solo.move_attempts == 0
-    solved = run(worked, "solo_solve", "The river is blue.", substep_passed=True)
-    assert solved.advance_block is True
-    assert solved.next_step == 1
-    assert solved.block_results[-1]["outcome"] == "passed"
-
-    flaw = {
-        "id": "flaw",
-        "type": "spot_the_flaw",
-        "data": {"flaw_description": "The river is red.", "corrected_version": "The river is blue."},
-    }
-    critiqued = run(
-        flaw,
-        "critique",
-        "The flaw is the river is red. The river is blue.",
-        substep_passed=True,
-    )
-    assert critiqued.advance_block is True
-    assert critiqued.next_step == 1
-    assert critiqued.block_results[-1]["outcome"] == "passed"
-    dismissed = run(flaw, "critique", "Looks fine to me.", substep_passed=True)
-    assert dismissed.move_attempts == 1
-    assert dismissed.advance_block is False
-    assert dismissed.block_results == []
-    missed_flaw = run(flaw, "critique", "Looks fine to me.", move_attempts=1)
-    assert missed_flaw.next_block_state["revealed_substep"] is True
-
-    recall = {
-        "id": "recall",
-        "type": "retrieval_check",
-        "data": {"recall_prompt": "What color?", "expected_fact": "The river is blue.", "expected_why_rationale": "It reflects the sky."},
-    }
-    elaborated = run(recall, "elaborate_why", "It reflects the sky.", substep_passed=True)
-    assert elaborated.advance_block is True
-    assert elaborated.next_step == 1
-    assert elaborated.block_results[-1]["outcome"] == "passed"
-    missed_recall = run(recall, "elaborate_why", "I forget.", move_attempts=1)
-    assert missed_recall.next_block_state["substep"] == "summary_check"
-    assert missed_recall.next_block_state["revealed_substep"] is True
-
-
-def test_first_move_on_and_next_part_finish_the_block() -> None:
-    from app.kc_loop import learner_ready_to_proceed, resolve_block_turn
-    from app.models import default_kc_tutor_config
-
-    for phrase in ("move on", "next part", "we can move to the next part", "move to the next part"):
-        assert learner_ready_to_proceed(phrase, False), phrase
-    assert not learner_ready_to_proceed("Why is the river blue?", False)
-    assert not learner_ready_to_proceed("Can you give me the background?", False)
-
-    topic = {
-        "id": "topic",
-        "type": "topic_goal",
-        "data": {"topic": "River color", "goal": "The river is blue.", "acceptance_criteria": "The river is blue."},
-    }
-    blocks = [topic, {"id": "next", "type": "topic_goal", "data": {"topic": "Next", "goal": "Explain next."}}]
-
-    def turn(answer: str, *, fragment: bool = False, move_attempts: int = 0):
-        return resolve_block_turn(
-            decision="stay",
-            substep_passed=False,
-            block_complete=False,
-            rubric_met=[],
-            stored_rubric=[],
-            matched_wrong="",
-            blocks=blocks,
-            step=0,
-            active_block_state={"substep": "main"},
-            block_results=[],
-            move_attempts=move_attempts,
-            hint_tier="nudge",
-            reveals=0,
-            enrichment_turns=0,
-            cfg=default_kc_tutor_config(),
-            goal=None,
-            last_misconception="",
-            answer=answer,
-            fragment=fragment,
-        )
-
-    for phrase in ("move on", "next part", "we can move to the next part"):
-        closed = turn(phrase, fragment=phrase in {"move on", "next part"})
-        assert closed.advance_block is True, phrase
-        assert closed.next_step == 1
-        assert closed.block_results[-1]["outcome"] == "revealed"
-        assert closed.next_block_state.get("substep") != "summary_check"
-
-    met = turn("The river is blue, so we can move on.")
-    assert met.advance_block is True
-    assert met.block_results[-1]["outcome"] == "passed"
-
-
-def test_a_question_or_background_request_does_not_count_as_a_miss() -> None:
-    from app.kc_loop import resolve_block_turn
-    from app.models import default_kc_tutor_config
-
-    topic = {
-        "id": "topic",
-        "type": "topic_goal",
-        "data": {"topic": "River color", "goal": "The river is blue.", "acceptance_criteria": "The river is blue."},
-    }
-    blocks = [topic, {"id": "next", "type": "topic_goal", "data": {"topic": "Next", "goal": "Explain next."}}]
-
-    def turn(answer: str, *, move_attempts: int = 0):
-        return resolve_block_turn(
-            decision="stay",
-            substep_passed=False,
-            block_complete=False,
-            rubric_met=[],
-            stored_rubric=[],
-            matched_wrong="",
-            blocks=blocks,
-            step=0,
-            active_block_state={"substep": "main"},
-            block_results=[],
-            move_attempts=move_attempts,
-            hint_tier="nudge",
-            reveals=0,
-            enrichment_turns=0,
-            cfg=default_kc_tutor_config(),
-            goal=None,
-            last_misconception="",
-            answer=answer,
-        )
-
-    for phrase in ("Why is the river blue?", "Can you give me the background?", "Tell me the background of this"):
-        stayed = turn(phrase, move_attempts=1)
-        assert stayed.advance_block is False, phrase
-        assert stayed.move_attempts == 1, phrase
-        assert stayed.next_block_state["substep"] == "main"
-        assert stayed.block_results == []
-
-    missed = turn("I think the river is red.")
-    assert missed.advance_block is False
-    assert missed.move_attempts == 1
-    assert missed.next_block_state["substep"] == "main"
-
-
-def test_session_block_progress_short_title() -> None:
-    from types import SimpleNamespace
-
-    from app.kc import _session_block_progress
-
-    node = SimpleNamespace(
-        title="Rome",
-        blocks=[
-            {
-                "id": "goal",
-                "type": "topic_goal",
-                "data": {"block_title": "Rise of Julius Caesar", "topic": "Rome", "goal": "Explain the rise."},
-            },
-            {
-                "id": "walk",
-                "type": "explanation",
-                "data": {"topics": [{"id": "t1", "title": "The Senate", "explanation": "They debated."}]},
-            },
-            {
-                "id": "check",
-                "type": "retrieval_check",
-                "data": {"recall_prompt": "Why did the rise matter?"},
-            },
-        ],
-    )
-    session = SimpleNamespace(step=0, status="in_progress", active_block_state={}, block_results=[])
-    progress = _session_block_progress(node, session)["block_progress"]
-    assert [item["short_title"] for item in progress] == ["Rise of Julius Caesar", "The Senate", ""]
-    assert progress[2]["title"] == "Why did the rise matter?"
-
-
-
-
-def _explain_session(code: str, opening: str = "A boat floats because its hull pushes water out of the way.") -> str:
-    storm = _storm()
-    _clear_progress(storm.id)
-    course = _make(code, description="How boats stay up.")
-    blocks = [
-        {
-            "id": "blk-1",
-            "type": "topic_goal",
-            "data": {
-                "topic": "Why boats float",
-                "goal": "A boat floats because its hull pushes aside water that weighs more than the boat.",
-            },
-        },
-        {"id": "blk-2", "type": "topic_goal", "data": {"topic": "Sinking", "goal": "Explain why a stone sinks."}},
-    ]
-    ready = _ready(course, [_spec(f"{code}-float", "Floating", blocks=blocks)])
-    opened = client.post(
-        "/kc/tutor/sessions",
-        json={"student_id": str(storm.id), "course_id": ready["id"], "kc_id": ready["components"][0]["id"]},
-    )
-    assert opened.status_code == 200, opened.text
-    session_id = opened.json()["id"]
-    assert opened.json()["active_substep"] == "explain"
-    spoken = client.post(
-        f"/kc/tutor/sessions/{session_id}/speech",
-        json={"content": opening},
-    )
-    assert spoken.status_code == 200, spoken.text
-    return session_id
-
-
-def _explain_turn(session_id: str, answer: str, **decision: object) -> tuple[dict, dict]:
-    """Post one learner message. Return the prompt bundle the model would get, and the loop result."""
-    posted = client.post(f"/kc/tutor/sessions/{session_id}/turn", json={"answer": answer})
-    assert posted.status_code == 200, posted.text
-    bundle = client.get(f"/kc/tutor/sessions/{session_id}/prompt").json()
-    decided = client.post(
-        f"/kc/tutor/sessions/{session_id}/decision",
-        json={"reply": "Noted.", "decision": "stay", "rubric_met": [], **decision},
-    )
-    assert decided.status_code == 200, decided.text
-    return bundle, decided.json()
-
-
-def test_a_ready_signal_ends_the_opening_explanation_over_http() -> None:
-    storm = _storm()
-    _clear_progress(storm.id)
-    course = _ready(_make("zz-ready-open", description="How boats stay up."), [_spec("zz-ready-open-float", "Floating")])
-    try:
-        node = _node(course, "zz-ready-open-float")
-        _store_goals(node["id"])
-        opened = client.post(
-            "/kc/tutor/sessions",
-            json={"student_id": str(storm.id), "course_id": course["id"], "kc_id": node["id"]},
-        )
-        assert opened.status_code == 200, opened.text
-        session_id = opened.json()["id"]
-        assert opened.json()["recipe"] == "item_walk"
-        spoken = _goals_speak(session_id, "A boat floats because its hull pushes water out of the way.")
-        assert spoken["needs_speech"] is False
-        _goals_turn(session_id, "What's next?", "open-1")
-        held = _goals_decide(session_id, "open-1", "Tell me what you already think.")
-        assert held["status"] == "in_progress"
-        assert held["recipe"] == "item_walk"
-        prompt = client.get(f"/kc/tutor/sessions/{session_id}/prompt").json()
-        assert "How can a sound make a dog's mouth water?" in prompt["system_prompt"]
-        assert "ready_to_move_on" not in prompt["response_schema"]["properties"]
-    finally:
-        _wipe_zz()
-
-
-def test_an_answer_during_the_opening_explanation_is_scored_over_http() -> None:
-    storm = _storm()
-    _clear_progress(storm.id)
-    course = _ready(_make("zz-early", description="How boats stay up."), [_spec("zz-early-float", "Floating")])
-    try:
-        node = _node(course, "zz-early-float")
-        _store_goals(node["id"])
-        opened = client.post(
-            "/kc/tutor/sessions",
-            json={"student_id": str(storm.id), "course_id": course["id"], "kc_id": node["id"]},
-        )
-        assert opened.status_code == 200, opened.text
-        session_id = opened.json()["id"]
-        _goals_speak(session_id, "We are looking at why a heavy boat can float.")
-        answer = "The food is the unconditioned stimulus because it causes watering with no learning, and the bell becomes the conditioned stimulus after pairing until the watering happens to the bell alone."
-        _goals_turn(session_id, answer, "early-1")
-        scored = _goals_decide(
-            session_id,
-            "early-1",
-            "That names the parts.",
-            {
-                "reply": "That names the parts.",
-                "move": "chat",
-                "seen": {
-                    "goals": [
-                        {
-                            "item_id": "g1",
-                            "checks_met": [True, True],
-                            "own_words_met": True,
-                            "quote": "unconditioned stimulus",
-                            "misconception_id": "",
-                            "level": 2,
-                            "depth": "deeper",
-                        }
-                    ]
-                },
-            },
-        )
-        assert scored["status"] == "in_progress"
-        shown = next(item for item in scored["items"]["goals"] if item["id"] == "g1")
-        assert shown["status"] in {"shown", "shown_with_help"}
-    finally:
-        _wipe_zz()
-
-
-def test_one_further_question_closes_the_summary_and_elaborate_stays() -> None:
-    from app.kc_loop import resolve_block_turn, summary_further_question
-    from app.models import default_kc_tutor_config
-
-    assert summary_further_question("Why does that work?")
-    assert summary_further_question("tell me more")
-    assert not summary_further_question("move on")
-
-    topic = {
-        "id": "topic",
-        "type": "topic_goal",
-        "data": {"topic": "River color", "goal": "The river is blue.", "acceptance_criteria": "The river is blue."},
-    }
-    explanation = {
-        "id": "explain",
-        "type": "explanation",
-        "data": {
-            "block_title": "Fractions",
-            "topics": [{"id": "top_1", "title": "Denominator", "explanation": "The bottom number."}],
-        },
-    }
-    nxt = {"id": "next", "type": "topic_goal", "data": {"topic": "Next", "goal": "Explain the next idea."}}
-    cfg = default_kc_tutor_config()
-
-    def run(block: dict, answer: str, *, block_complete: bool = False):
-        return resolve_block_turn(
-            decision="complete" if block_complete else "stay",
-            substep_passed=block_complete,
-            block_complete=block_complete,
-            rubric_met=[],
-            stored_rubric=[],
-            matched_wrong="",
-            blocks=[block, nxt],
-            step=0,
-            active_block_state={
-                "substep": "summary_check",
-                "last_task_substep": "main",
-                "revealed_substep": False,
-                "topic_index": 0,
-                "dialogue_turns": 3,
-                "elaboration_turns": 0,
-                "block_attempts": 1,
-            },
-            block_results=[],
-            move_attempts=0,
-            hint_tier="nudge",
-            reveals=0,
-            enrichment_turns=0,
-            cfg=cfg,
-            goal=None,
-            last_misconception="",
-            answer=answer,
-        )
-
-    for block, question in (
-        (topic, "tell me more"),
-        (explanation, "can you please elaborate?"),
-    ):
-        stayed = run(block, question, block_complete=True)
-        assert stayed.advance_block is False, question
-        assert stayed.next_step == 0, question
-        assert stayed.next_block_id == block["id"], question
-        assert stayed.next_block_state["substep"] == "summary_check", question
-        assert stayed.block_results == [], question
-
-    for block, question in (
-        (topic, "Why does that work?"),
-        (explanation, "Why is the denominator the bottom number?"),
-    ):
-        closed_question = run(block, question, block_complete=True)
-        assert closed_question.advance_block is True, question
-        assert closed_question.next_step == 1, question
-        assert closed_question.next_block_id == "next", question
-
-    for block, phrase in ((topic, "move on"), (explanation, "let's continue")):
-        closed = run(block, phrase, block_complete=False)
-        assert closed.advance_block is True, phrase
-        assert closed.next_step == 1, phrase
-        assert closed.next_block_id == "next", phrase

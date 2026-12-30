@@ -86,7 +86,7 @@ def test_blind_evaluator_has_zero_forbidden_imports_or_runtime_reads() -> None:
 
 
 def test_live_tutor_never_imports_blind_evaluator() -> None:
-    for rel in ("kc_prompt.py", "kc_loop.py"):
+    for rel in ("item_prompt.py", "item_loop.py"):
         tree = _parse(API_APP / rel)
         for node in ast.walk(tree):
             if isinstance(node, ast.Import):

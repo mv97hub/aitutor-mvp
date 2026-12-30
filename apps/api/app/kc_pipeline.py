@@ -46,11 +46,14 @@ def passage_ela_generation_lines(*parts: object) -> list[str]:
     """Extra authoring lines for an ELA course. Other courses get none."""
     if not course_is_ela(*parts):
         return []
-    from app.block_catalog import PASSAGE_LENGTH_GUIDELINES
-
+    guidelines = (
+        "Grades 3-5 (ages 8-10): 1 to 2 paragraphs, about 100 to 180 words. "
+        "Grades 6-8 (ages 11-14): 2 to 3 paragraphs, about 200 to 320 words. "
+        "Grades 9-12 (ages 14-18): 3 to 4 paragraphs, about 320 to 450 words."
+    )
     return [
-        "This is an ELA or reading course. Include passage_ela blocks for the reading. "
-        f"Scale passage_text to the course age band. {PASSAGE_LENGTH_GUIDELINES} "
+        "This is an ELA or reading course. Include a reading passage when the lesson needs one. "
+        f"Scale passage_text to the course age band. {guidelines} "
         "Copy each verbatim_evidence_quotes item exactly from passage_text. Use 2 or 3 quotes."
     ]
 

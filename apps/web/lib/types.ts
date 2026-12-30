@@ -61,9 +61,8 @@ export type TutorProfile = {
   is_default?: boolean;
   instructive: number;
   persona: string;
-  lexicon: string;
-  vocabulary_register?: string;
-  interest_weaving?: string;
+  vocabulary_register: string;
+  interest_weaving: string;
   humor_and_wit?: string;
   voice_override: boolean;
   metaphors: string;
@@ -71,7 +70,6 @@ export type TutorProfile = {
   struggle_window: string;
   anti_spoiler: boolean;
   one_question: boolean;
-  use_interests: boolean;
   stay_on_course: boolean;
   growth_praise: boolean;
   misconception_policy: string;

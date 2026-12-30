@@ -25,47 +25,10 @@ OVERARCHING_KEYS = (
     "scaffolding_escalation",
     "stay_on_course",
     "encouragement_style",
+    "check_in_prompt_style",
 )
 
-# How deep, the try cap, and the explanation check-in. Nothing else on a block.
-BLOCK_FIELDS: dict[str, dict[str, tuple]] = {
-    "topic_goal": {
-        "explanation_depth": ("int", 1, 5),
-        "max_retries_before_reveal": ("int", 1, 5),
-    },
-    "case_study": {
-        "explanation_depth": ("int", 1, 5),
-        "max_retries_before_reveal": ("int", 1, 5),
-    },
-    "socratic": {
-        "max_retries_before_reveal": ("int", 1, 5),
-    },
-    "worked_example": {
-        "max_retries_before_reveal": ("int", 1, 4),
-    },
-    "spot_the_flaw": {
-        "max_retries_before_reveal": ("int", 1, 4),
-    },
-    "teach_back": {
-        "max_retries_before_reveal": ("int", 1, 4),
-    },
-    "retrieval_check": {
-        "max_retries_before_reveal": ("int", 1, 4),
-    },
-    "mcq": {
-        "max_retry_attempts": ("int", 1, 4),
-    },
-    "passage_ela": {
-        "passage_ela_max_attempts_per_step": ("int", 1, 4),
-    },
-    "explanation": {
-        "explanation_depth": ("int", 1, 5),
-        "check_in_prompt_style": (
-            "enum",
-            {"questions_or_elaborate", "curiosity_invitation", "brief_ready_check"},
-        ),
-    },
-}
+CHECK_IN_CHOICES = {"questions_or_elaborate", "curiosity_invitation", "brief_ready_check"}
 
 _CHILD_ALLOWED = {
     "response_length": set(RESPONSE_LENGTHS),
@@ -116,60 +79,36 @@ def _section(raw: object, allowed: dict[str, set[str]], label: str) -> dict:
     return out
 
 
-def _blocks(raw: object) -> dict:
-    if raw is None:
-        return {}
-    if not isinstance(raw, dict):
-        raise ValueError("The block levers are an object.")
-    out: dict[str, dict] = {}
-    for btype, fields in raw.items():
-        if btype not in BLOCK_FIELDS:
-            raise ValueError(f"This session cannot change the {btype} block.")
-        if not isinstance(fields, dict):
-            raise ValueError(f"The {btype} levers are an object.")
-        spec = BLOCK_FIELDS[btype]
-        extra = [key for key in fields if key not in spec]
-        if extra:
-            raise ValueError(f"This session cannot change {btype}.{extra[0]}.")
-        cleaned: dict[str, object] = {}
-        for key, rule in spec.items():
-            if key not in fields or fields[key] is None:
-                continue
-            if rule[0] == "int":
-                cleaned[key] = _int_value(fields[key], rule[1], rule[2], f"{btype}.{key}")
-            else:
-                value = fields[key]
-                if not isinstance(value, str) or value not in rule[1]:
-                    raise ValueError(f"{btype}.{key} is not one of the choices.")
-                cleaned[key] = value
-        if cleaned:
-            out[str(btype)] = cleaned
-    return out
-
-
 def normalize_session_overlay(raw: object) -> dict:
     """The levers this chat may store. An empty object means nothing was moved."""
     if raw is None:
         return {}
     if not isinstance(raw, dict):
         raise ValueError("The session overlay is an object.")
-    extra = [key for key in raw if key not in {"child", "overarching", "blocks"}]
+    extra = [key for key in raw if key not in {"child", "overarching"}]
     if extra:
         raise ValueError(f"This session cannot change {extra[0]}.")
     out: dict = {}
     child = _section(raw.get("child"), _CHILD_ALLOWED, "child")
     if child:
         out["child"] = child
+    raw_over = raw.get("overarching")
+    depth = None
+    if isinstance(raw_over, dict) and "explanation_depth" in raw_over:
+        raw_over = dict(raw_over)
+        depth = raw_over.pop("explanation_depth")
     overarching = _section(
-        raw.get("overarching"),
-        {key: set(OVERARCHING_ENUMS[key]) for key in OVERARCHING_KEYS},
+        raw_over,
+        {
+            **{key: set(OVERARCHING_ENUMS[key]) for key in ("scaffolding_escalation", "stay_on_course", "encouragement_style")},
+            "check_in_prompt_style": CHECK_IN_CHOICES,
+        },
         "overarching",
     )
+    if depth is not None:
+        overarching["explanation_depth"] = _int_value(depth, 1, 5, "overarching.explanation_depth")
     if overarching:
         out["overarching"] = overarching
-    blocks = _blocks(raw.get("blocks"))
-    if blocks:
-        out["blocks"] = blocks
     return out
 
 
@@ -206,29 +145,18 @@ def overlay_tutor_config(cfg: dict, overlay: object) -> dict:
     if not isinstance(cfg, dict) or not isinstance(overlay, dict) or not overlay:
         return cfg
     over = overlay.get("overarching") if isinstance(overlay.get("overarching"), dict) else {}
-    blocks = overlay.get("blocks") if isinstance(overlay.get("blocks"), dict) else {}
-    if not over and not blocks:
+    if not over:
         return cfg
     merged = copy.deepcopy(cfg)
     overarching = merged.setdefault("overarching", {})
-    for key in OVERARCHING_KEYS:
+    for key in ("scaffolding_escalation", "stay_on_course", "encouragement_style"):
         value = over.get(key)
         if isinstance(value, str) and value in OVERARCHING_ENUMS[key]:
             overarching[key] = value
-    block_root = merged.setdefault("blocks", {})
-    for btype, spec in BLOCK_FIELDS.items():
-        fields = blocks.get(btype)
-        if not isinstance(fields, dict):
-            continue
-        slot = block_root.setdefault(btype, {})
-        for key, rule in spec.items():
-            if key not in fields:
-                continue
-            value = fields[key]
-            if rule[0] == "int" and isinstance(value, int) and not isinstance(value, bool):
-                low, high = rule[1], rule[2]
-                if low <= value <= high:
-                    slot[key] = value
-            elif rule[0] == "enum" and isinstance(value, str) and value in rule[1]:
-                slot[key] = value
+    check_in = over.get("check_in_prompt_style")
+    if isinstance(check_in, str) and check_in in CHECK_IN_CHOICES:
+        overarching["check_in_prompt_style"] = check_in
+    depth = over.get("explanation_depth")
+    if isinstance(depth, int) and not isinstance(depth, bool) and 1 <= depth <= 5:
+        overarching["explanation_depth"] = depth
     return merged

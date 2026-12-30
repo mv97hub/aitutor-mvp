@@ -1,14 +1,22 @@
-"""Mastery claims for one component, and the blocks a recipe drafts from them.
+"""Mastery claims for one goals component.
 
 Claims are observable statements. target_level is an integer from 0 to 3.
-An empty spec means the component keeps today's block list.
+An empty spec means the component has no assigned mastery claims yet.
 """
 
 from __future__ import annotations
 
 import re
 
-from app.block_catalog import ARCHETYPES, ARCHETYPE_RECIPES, SKILL_KEYS, recipe_block_types
+from app.goals_shapes import SKILL_KEYS
+
+ARCHETYPES: tuple[str, ...] = (
+    "procedural_conceptual",
+    "causal_systems",
+    "textual_interpretive",
+    "factual_terminological",
+    "normative_synthesis",
+)
 
 TARGET_LEVELS = (0, 1, 2, 3)
 _CLAIM_ID = 80
@@ -60,18 +68,13 @@ MASTERY_SPEC_SCHEMA = {
 
 
 def _recipe_sentence() -> str:
-    parts = [f"{name} uses {', '.join(kinds)}" for name, kinds in ARCHETYPE_RECIPES.items()]
     return (
-        "Before any block is chosen, assign mastery_spec on each component. "
+        "Assign mastery_spec on each component. "
         f"archetype is one of: {', '.join(ARCHETYPES)}. "
         "claims are two or three observable statements of what the learner can do. "
         "Each claim has an id, a statement, and skills (zero or more of the eight skill keys that claim explicitly tests). "
         "target_level is an integer from 0 to 3. That is the only level. "
-        f"skills lists which of these eight keys the component can feed: {', '.join(SKILL_KEYS)}. "
-        "Recipes are applied after the claims and filtered by the course's allowed block types: "
-        + "; ".join(parts)
-        + ". "
-        "Do not return a block list. Blocks are drafted from the recipe after the claims."
+        f"skills lists which of these eight keys the component can feed: {', '.join(SKILL_KEYS)}."
     )
 
 
@@ -312,238 +315,6 @@ def claim_ids_of(block: object) -> list[str]:
         if text and text not in kept:
             kept.append(text)
     return kept
-
-
-def _tag_claims(kinds: list[str], claim_ids: list[str]) -> list[list[str]]:
-    if not kinds:
-        return []
-    if not claim_ids:
-        return [[] for _ in kinds]
-    tags = [[claim_ids[index % len(claim_ids)]] for index in range(len(kinds))]
-    covered = {cid for group in tags for cid in group}
-    missing = [cid for cid in claim_ids if cid not in covered]
-    if missing:
-        tags[-1] = list(dict.fromkeys([*tags[-1], *missing]))
-    return tags
-
-
-def _skeleton(kind: str, statement: str) -> dict:
-    text = statement.strip() or "The idea."
-    if kind == "curiosity":
-        return {
-            "phenomenon_hook": text,
-            "prediction_question": "What do you expect to happen?",
-            "bridge_to_unit": text,
-        }
-    if kind == "explanation":
-        return {
-            "block_title": text[:80],
-            "topics": [{"id": "t1", "title": "The idea", "explanation": text}],
-            "summary_takeaway": text,
-        }
-    if kind == "worked_example":
-        return {
-            "problem_statement": text,
-            "steps": [
-                {"step_text": "Name the idea.", "rationale": text},
-                {"step_text": "Use it on the example.", "rationale": ""},
-            ],
-            "faded_step_index": 1,
-            "solo_problem": "Use the same idea on a new example.",
-            "solo_expected_answer": text,
-        }
-    if kind == "spot_the_flaw":
-        return {
-            "rookie_work": "A version that misses the idea.",
-            "flaw_description": text,
-            "underlying_misconception": "The idea is treated as something else.",
-            "corrected_version": text,
-        }
-    if kind == "mcq":
-        return {
-            "mode": "static",
-            "question_stem": text,
-            "choices": [
-                {"id": "a", "text": "The claim holds.", "is_correct": True},
-                {"id": "b", "text": "A near miss.", "is_correct": False},
-            ],
-            "correct_explanation": text,
-        }
-    if kind == "case_study":
-        return {
-            "case_a": text,
-            "case_b": "A contrasting case of the same idea.",
-            "prediction_prompt": "What stays the same?",
-            "invariant_principle": text,
-        }
-    if kind == "teach_back":
-        return {
-            "peer_persona_prompt": "Explain it to a classmate.",
-            "required_concepts": [text[:120]],
-            "peer_follow_up_question": "Why does that hold?",
-        }
-    if kind == "socratic":
-        return {
-            "central_dilemma": text,
-            "initial_probe": "What would you say first?",
-            "counterexamples": ["A case that challenges the first answer."],
-            "target_synthesis": text,
-        }
-    if kind == "retrieval_check":
-        return {
-            "recall_prompt": text,
-            "expected_fact": text,
-            "elaborative_why_prompt": "Why is that true?",
-            "expected_why_rationale": text,
-        }
-    return {}
-
-
-def _statement_for(spec: dict, claim_ids: list[str]) -> str:
-    by_id = {str(item.get("id")): str(item.get("statement") or "") for item in spec.get("claims") or []}
-    texts = [by_id[cid] for cid in claim_ids if by_id.get(cid)]
-    return texts[0] if texts else ""
-
-
-def draft_recipe_blocks(
-    spec: dict,
-    *,
-    description: str = "",
-    audience: str = "",
-    allowed: list[str] | None = None,
-    course_title: str = "",
-    course_description: str = "",
-    incoming: list[dict] | None = None,
-) -> list[dict]:
-    """Blocks in recipe order, each tagged with the claim ids it teaches or checks.
-
-    An empty result means the allowed types left nothing to draft, and the caller
-    keeps today's block list.
-    """
-    from app.kc_model import clean_allowed_block_types, draft_passage_ela_block, passage_draft_allowed
-
-    if not actionable_spec(spec):
-        return []
-    archetype = str(spec.get("archetype") or "")
-    allowed_list = clean_allowed_block_types(allowed)
-    kinds = recipe_block_types(archetype, allowed_list)
-    if "passage_ela" in kinds and not passage_draft_allowed(
-        course_title,
-        course_description,
-        description,
-        archetype=archetype,
-    ):
-        kinds = [kind for kind in kinds if kind != "passage_ela"]
-    if not kinds:
-        return []
-    claim_ids = [str(item.get("id")) for item in spec.get("claims") or [] if isinstance(item, dict) and item.get("id")]
-    tags = _tag_claims(kinds, claim_ids)
-    pools: dict[str, list[dict]] = {}
-    for block in incoming or []:
-        if isinstance(block, dict):
-            pools.setdefault(str(block.get("type") or ""), []).append(block)
-    drafted: list[dict] = []
-    seen: set[str] = set()
-    for index, (kind, tagged) in enumerate(zip(kinds, tags), start=1):
-        source = pools.get(kind) or []
-        used = source.pop(0) if source else None
-        block_id = str((used or {}).get("id") or "").strip() or f"blk_{index}"
-        if block_id in seen:
-            block_id = f"{block_id}-{index}"
-        seen.add(block_id)
-        data = (used or {}).get("data") if isinstance((used or {}).get("data"), dict) else None
-        if kind == "passage_ela":
-            from app.kc_model import _ready_passage
-
-            ready = _ready_passage(used, audience) if isinstance(used, dict) else None
-            if ready is None:
-                data = draft_passage_ela_block(description or course_description or course_title, audience, block_id)["data"]
-            else:
-                data = ready["data"]
-        elif not isinstance(data, dict) or not data:
-            data = _skeleton(kind, _statement_for(spec, tagged))
-        else:
-            data = dict(data)
-        drafted.append({"id": block_id, "type": kind, "claim_ids": list(tagged), "data": data})
-    return drafted
-
-
-def blocks_for_draft(
-    spec: object,
-    incoming: list[dict] | None,
-    *,
-    regenerate: bool,
-    description: str = "",
-    audience: str = "",
-    allowed: list[str] | None = None,
-    course_title: str = "",
-    course_description: str = "",
-    archetype: str = "",
-) -> list[dict]:
-    """Recipe blocks for a new or regenerated component that has a spec.
-
-    A stored list that is not being regenerated is returned in the same order.
-    An empty spec uses today's block derivation.
-    """
-    rows = [block for block in (incoming or []) if isinstance(block, dict)]
-    if not regenerate:
-        return rows
-    chosen = spec if actionable_spec(spec) else {}
-    if not chosen:
-        from app.kc_model import draft_scoped_blocks
-
-        return draft_scoped_blocks(
-            description,
-            audience,
-            allowed,
-            rows,
-            course_title=course_title,
-            course_description=course_description,
-            archetype=archetype,
-        )
-    drafted = draft_recipe_blocks(
-        chosen,
-        description=description,
-        audience=audience,
-        allowed=allowed,
-        course_title=course_title,
-        course_description=course_description,
-        incoming=rows,
-    )
-    if drafted:
-        return drafted
-    from app.kc_model import draft_scoped_blocks
-
-    return draft_scoped_blocks(
-        description,
-        audience,
-        allowed,
-        rows,
-        course_title=course_title,
-        course_description=course_description,
-        archetype=archetype,
-    )
-
-
-def mastery_prompt_lines(spec: object, allowed: list[str] | None = None) -> list[str]:
-    """Creator lines placed before the block list. Empty when the spec is empty."""
-    if not actionable_spec(spec):
-        return []
-    assert isinstance(spec, dict)
-    kinds = recipe_block_types(str(spec.get("archetype") or ""), allowed)
-    claims = "\n".join(
-        f"- {item['id']}: {item['statement']}" for item in spec.get("claims") or [] if isinstance(item, dict)
-    )
-    skills = ", ".join(str(item) for item in spec.get("skills") or []) or "none"
-    return [
-        "Mastery claims are already assigned. Fill the blocks after these claims.",
-        f"Archetype: {spec.get('archetype')}. Target level: {spec.get('target_level')} on the scale from 0 to 3.",
-        f"Skills this component can feed: {skills}.",
-        "Claims:",
-        claims,
-        "Draft the blocks in this recipe order: " + ", ".join(kinds) + ".",
-        "Tag each block with the claim ids it teaches or checks.",
-    ]
 
 
 def stored_spec(node: object) -> dict:

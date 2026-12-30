@@ -13,13 +13,11 @@ from fastapi import HTTPException
 from sqlalchemy.orm import Session
 
 from app.kc import (
-    _blocks_for_new_component,
     _nodes_by_code,
     _now,
     _sync_edges,
     _other_codes,
     apply_component,
-    clean_model_component,
     clear_course_components,
     course_of_node,
     load_targets,
@@ -62,6 +60,7 @@ from app.models import KcNode
 from app.models import KcGoal
 
 STAGES = ("brief", "blueprint", "unit", "review")
+PARENT_BUILD_KEY = "parent_build"
 
 
 def _course(goal: KcGoal) -> dict:
@@ -526,11 +525,6 @@ def _sync_chat_components(db: Session, goal: KcGoal, blueprint: dict, descriptio
         spec = _row_spec(row)
         if node is None:
             description = descriptions.get(code, "")
-            blocks = (
-                []
-                if goal.lesson_format == "items"
-                else _blocks_for_new_component(goal, row["title"], description, [], spec)
-            )
             node = KcNode(
                 code=code,
                 title=row["title"],
@@ -538,7 +532,7 @@ def _sync_chat_components(db: Session, goal: KcGoal, blueprint: dict, descriptio
                 standards=list(row.get("standards") or []),
                 prerequisite_codes=list(row.get("prerequisites") or []),
                 mastery_spec=spec,
-                blocks=blocks,
+                blocks=[],
             )
             db.add(node)
             db.flush()
@@ -764,28 +758,16 @@ def lesson_flags(blocks: object) -> dict:
 
 def _lesson_row(node: KcNode) -> dict:
     spec = node.learning_spec if isinstance(getattr(node, "learning_spec", None), dict) else {}
-    if spec:
-        from app.item_spec import done_rule_of, spec_problems
+    from app.item_spec import done_rule_of, spec_problems
 
-        written = not spec_problems(spec, None, done_rule_of({}))
-        return {
-            "id": str(node.id),
-            "code": node.code,
-            "title": node.title,
-            "written": written,
-            "placeholder": False,
-            "stock_passage": False,
-        }
-    blocks = node.blocks if isinstance(node.blocks, list) else []
-    flags = lesson_flags(blocks)
-    written = bool(blocks) and not flags["placeholder"] and not flags["stock_passage"]
+    written = not spec_problems(spec, None, done_rule_of({}))
     return {
         "id": str(node.id),
         "code": node.code,
         "title": node.title,
         "written": written,
-        "placeholder": flags["placeholder"],
-        "stock_passage": flags["stock_passage"],
+        "placeholder": False,
+        "stock_passage": False,
     }
 
 
@@ -793,87 +775,75 @@ def store_lesson(db: Session, node: KcNode, result: object) -> dict:
     """Store one model draft on this lesson. Other lessons are left as they are."""
     if not isinstance(result, dict):
         raise _fail(422, "The model reply could not be read.")
-    goal, ordered = course_of_node(db, node)
-    if goal.lesson_format == "items":
-        from app.item_creator import clean_goals_result
-        from app.item_spec import derive_claims, done_rule_of
+    goal, _ordered = course_of_node(db, node)
+    from app.item_creator import clean_goals_result
+    from app.item_spec import derive_claims, done_rule_of
 
-        try:
-            from app.course_maps import check_course_map, check_course_maps, known_map_ids, lesson_asks_for_map
-            from app.course_outlines import accepted_outline_ids, apply_proposed_region
-            from sqlalchemy.orm.attributes import flag_modified
+    try:
+        from app.course_maps import check_course_map, check_course_maps, known_map_ids, lesson_asks_for_map
+        from app.course_outlines import accepted_outline_ids, apply_proposed_region
+        from sqlalchemy.orm.attributes import flag_modified
 
-            extra = accepted_outline_ids(goal)
-            proposed = result.get("proposed_map") if isinstance(result, dict) else None
-            checked_map = check_course_map(proposed, extra) if proposed else None
-            catalog = check_course_maps(getattr(goal, "maps", None), extra)
-            if checked_map is not None and checked_map["id"] not in {item["id"] for item in catalog}:
-                catalog.append(checked_map)
-                goal.maps = catalog
-                flag_modified(goal, "maps")
-            proposed_region = result.get("proposed_region") if isinstance(result, dict) else None
-            if checked_map is None and proposed_region:
-                apply_proposed_region(goal, proposed_region)
-            known = known_map_ids(catalog)
-            spec = clean_goals_result(
-                result,
-                list(goal.outcomes or []),
-                done_rule_of(goal),
-                audience=goal.audience,
-                known_map_ids=known,
-            )
-            if lesson_asks_for_map(node, spec) and not spec.get("map_ids") and checked_map is not None:
-                spec["map_ids"] = [checked_map["id"]]
-        except ValueError as exc:
-            raise _fail(422, str(exc)) from exc
-        node.learning_spec = spec
-        node.blocks = []
-        from app.item_creator import mark_goals_drafted
-
-        mark_goals_drafted(goal, str(node.id))
-        stored = dict(node.mastery_spec) if isinstance(node.mastery_spec, dict) else {}
-        claims = derive_claims(spec)
-        skills = []
-        for claim in claims:
-            for skill in claim.get("skills") or []:
-                if skill not in skills:
-                    skills.append(skill)
-        stored["claims"] = claims
-        stored["archetype"] = stored.get("archetype") or "causal_systems"
-        stored["skills"] = skills or stored.get("skills") or ["explaining"]
-        stored["target_level"] = stored.get("target_level") if stored.get("target_level") in (0, 1, 2, 3) else 2
-        node.mastery_spec = stored
-        core = [
-            item
-            for item in (spec.get("outcomes") or spec.get("items") or [])
-            if isinstance(item, dict) and item.get("priority") == "core"
-        ]
-        node.core_truth = " ".join(
-            str((item.get("success") or {}).get("line") or "").strip()
-            for item in core
-            if str((item.get("success") or {}).get("line") or "").strip()
+        extra = accepted_outline_ids(goal)
+        proposed = result.get("proposed_map") if isinstance(result, dict) else None
+        checked_map = check_course_map(proposed, extra) if proposed else None
+        catalog = check_course_maps(getattr(goal, "maps", None), extra)
+        if checked_map is not None and checked_map["id"] not in {item["id"] for item in catalog}:
+            catalog.append(checked_map)
+            goal.maps = catalog
+            flag_modified(goal, "maps")
+        proposed_region = result.get("proposed_region") if isinstance(result, dict) else None
+        if checked_map is None and proposed_region:
+            apply_proposed_region(goal, proposed_region)
+        known = known_map_ids(catalog)
+        spec = clean_goals_result(
+            result,
+            list(goal.outcomes or []),
+            done_rule_of(goal),
+            audience=goal.audience,
+            known_map_ids=known,
         )
-        misconceptions = []
-        for item in spec.get("outcomes") or spec.get("items") or []:
-            if not isinstance(item, dict):
-                continue
-            for misconception in item.get("misconceptions") or []:
-                if isinstance(misconception, dict) and str(misconception.get("text") or "").strip():
-                    misconceptions.append({"wrong_move": str(misconception.get("text")).strip(), "broken_kc": ""})
-        node.misconceptions = misconceptions
-        node.updated_at = _now()
-        db.flush()
-        return _lesson_row(node)
-    shaped, _repairs, _mix = clean_model_component(
-        node,
-        result,
-        _other_codes(db, node, ordered),
-        list(goal.allowed_block_types or []),
-        audience=goal.audience,
-        course_title=goal.title,
-        course_description=goal.description or "",
+        if lesson_asks_for_map(node, spec) and not spec.get("map_ids") and checked_map is not None:
+            spec["map_ids"] = [checked_map["id"]]
+    except ValueError as exc:
+        raise _fail(422, str(exc)) from exc
+    node.learning_spec = spec
+    node.blocks = []
+    from app.item_creator import mark_goals_drafted
+
+    mark_goals_drafted(goal, str(node.id))
+    stored = dict(node.mastery_spec) if isinstance(node.mastery_spec, dict) else {}
+    claims = derive_claims(spec)
+    skills = []
+    for claim in claims:
+        for skill in claim.get("skills") or []:
+            if skill not in skills:
+                skills.append(skill)
+    stored["claims"] = claims
+    stored["archetype"] = stored.get("archetype") or "causal_systems"
+    stored["skills"] = skills or stored.get("skills") or ["explaining"]
+    stored["target_level"] = stored.get("target_level") if stored.get("target_level") in (0, 1, 2, 3) else 2
+    node.mastery_spec = stored
+    core = [
+        item
+        for item in (spec.get("outcomes") or [])
+        if isinstance(item, dict) and item.get("priority") == "core"
+    ]
+    node.core_truth = " ".join(
+        str((item.get("success") or {}).get("line") or "").strip()
+        for item in core
+        if str((item.get("success") or {}).get("line") or "").strip()
     )
-    apply_component(db, node, shaped)
+    misconceptions = []
+    for item in spec.get("outcomes") or []:
+        if not isinstance(item, dict):
+            continue
+        for misconception in item.get("misconceptions") or []:
+            if isinstance(misconception, dict) and str(misconception.get("text") or "").strip():
+                misconceptions.append({"wrong_move": str(misconception.get("text")).strip(), "broken_kc": ""})
+    node.misconceptions = misconceptions
+    node.updated_at = _now()
+    db.flush()
     return _lesson_row(node)
 
 
@@ -902,81 +872,17 @@ def build_state(db: Session, goal: KcGoal) -> dict:
 PARENT_ACTIVITY_CAP = 8
 
 
-def _first_claim(node: KcNode) -> str:
-    spec = node.mastery_spec if isinstance(node.mastery_spec, dict) else {}
-    claims = spec.get("claims") if isinstance(spec.get("claims"), list) else []
-    for claim in claims:
-        if isinstance(claim, dict) and str(claim.get("id") or "").strip():
-            return str(claim["id"]).strip()
-    return ""
-
 
 def save_lesson_activities(db: Session, node: KcNode, blocks: object) -> dict:
-    """Store a hand-edited activity list. No recipe pass, and no model call."""
-    from app.kc_model import derive_rubric_from_blocks
-    from app.mastery import claim_ids_of
-    from app.models import ALL_BLOCK_TYPES
-
-    goal, _ordered = course_of_node(db, node)
-    if goal.lesson_format == "items":
-        raise _fail(422, "This lesson uses learning goals.")
-    if not isinstance(blocks, list):
-        raise _fail(422, "Send the lesson's activities.")
-    if len(blocks) > PARENT_ACTIVITY_CAP:
-        raise _fail(422, "A lesson can have up to eight activities.")
-    allowed = {str(item) for item in (goal.allowed_block_types or [])}
-    claim = _first_claim(node)
-    kept: list[dict] = []
-    for index, item in enumerate(blocks, start=1):
-        if not isinstance(item, dict):
-            raise _fail(422, "Each activity needs a type.")
-        kind = str(item.get("type") or "").strip()
-        if kind not in ALL_BLOCK_TYPES or (allowed and kind not in allowed):
-            raise _fail(422, "That activity type is switched off for this course.")
-        data = item.get("data") if isinstance(item.get("data"), dict) else {}
-        block: dict = {
-            "id": str(item.get("id") or "").strip() or f"blk_{index}",
-            "type": kind,
-            "data": dict(data),
-        }
-        tags = claim_ids_of(item)
-        if not tags and claim:
-            tags = [claim]
-        if tags:
-            block["claim_ids"] = tags
-        kept.append(block)
-    node.blocks = kept
-    node.rubric = [line for line in derive_rubric_from_blocks(kept) if line]
-    node.updated_at = _now()
-    goal.ready = False
-    from app.parent_courses import keep_parent_course_live
-
-    keep_parent_course_live(db, goal)
-    db.flush()
-    return {"id": str(node.id), "count": len(kept), "blocks": kept, "ready": bool(goal.ready)}
+    """Store a hand-edited activity list. Goals lessons do not use activities."""
+    del db, node, blocks
+    raise _fail(422, "This lesson uses learning goals.")
 
 
 def set_lesson_type(db: Session, node: KcNode, archetype: str) -> dict:
-    """Save a new lesson type. The activities stay until a rewrite stores new ones."""
-    from app.mastery import ARCHETYPES, assign_mastery_spec
-
-    goal, _ordered = course_of_node(db, node)
-    if goal.lesson_format == "items":
-        raise _fail(422, "This lesson uses learning goals.")
-    chosen = str(archetype or "").strip()
-    if chosen not in ARCHETYPES:
-        raise _fail(422, "Choose one of the five lesson types.")
-    stored = dict(node.mastery_spec) if isinstance(node.mastery_spec, dict) else {}
-    stored["archetype"] = chosen
-    spec = assign_mastery_spec(stored, title=node.title, summary=node.description or "")
-    node.mastery_spec = spec
-    node.updated_at = _now()
-    db.flush()
-    return {
-        "id": str(node.id),
-        "archetype": spec["archetype"],
-        "claims": spec["claims"],
-    }
+    """Save a new lesson type. Goals lessons do not use block archetypes."""
+    del db, node, archetype
+    raise _fail(422, "This lesson uses learning goals.")
 
 
 def _course_nodes(db: Session, goal: KcGoal) -> list[KcNode]:
@@ -991,26 +897,6 @@ def _node_on_course(nodes: list[KcNode], node_id: str) -> KcNode:
     raise _fail(404, "That lesson is not on this course.")
 
 
-def _switched_off(goal: KcGoal, blocks: object) -> list[str]:
-    allowed = {str(item) for item in (goal.allowed_block_types or [])}
-    if not allowed:
-        return []
-    found: list[str] = []
-    if not isinstance(blocks, list):
-        return found
-    for block in blocks:
-        if not isinstance(block, dict):
-            continue
-        kind = str(block.get("type") or "").strip()
-        if kind and kind not in allowed and kind not in found:
-            found.append(kind)
-    return found
-
-
-def _block_copy(blocks: object) -> list:
-    import copy
-
-    return copy.deepcopy(blocks) if isinstance(blocks, list) else []
 
 
 def refine_state(goal: KcGoal) -> dict:
@@ -1020,199 +906,35 @@ def refine_state(goal: KcGoal) -> dict:
     return {"undo": [key for key, value in undo.items() if isinstance(value, list)]}
 
 
-def _remember_refine(goal: KcGoal, node: KcNode) -> None:
-    drafting = _drafting(goal)
-    undo = dict(drafting.get("refine_undo") or {})
-    undo[str(node.id)] = _block_copy(node.blocks)
-    drafting["refine_undo"] = undo
-    goal.drafting = _keep_parent_shell(goal, drafting)
-
 
 def preview_refine(db: Session, goal: KcGoal, scope: str, node_id: str, message: str, proposal: object) -> dict:
-    """Show a refine proposal. This does not change any lesson."""
-    if goal.lesson_format == "items":
-        raise _fail(422, "This lesson uses learning goals.")
-    if scope not in ("lesson", "course"):
-        raise _fail(422, "Choose this lesson or every lesson.")
-    if not isinstance(proposal, dict):
-        raise _fail(422, "The model reply could not be read.")
-    nodes = _course_nodes(db, goal)
-    by_code = {node.code: node for node in nodes}
-    summary = str(proposal.get("summary") or proposal.get("discussion") or message or "").strip()
-    lessons: list[dict] = []
-    if scope == "lesson":
-        node = _node_on_course(nodes, node_id)
-        blocks = proposal.get("blocks")
-        if not isinstance(blocks, list) or not blocks:
-            raise _fail(422, "The new lesson needs its activities.")
-        lessons.append(
-            {
-                "id": str(node.id),
-                "code": node.code,
-                "title": node.title,
-                "change": summary,
-                "blocks": _block_copy(blocks),
-                "switched_off": _switched_off(goal, blocks),
-            }
-        )
-    else:
-        rows = proposal.get("lessons")
-        if not isinstance(rows, list) or not rows:
-            raise _fail(422, "Say what would change in each lesson.")
-        for row in rows:
-            if not isinstance(row, dict):
-                continue
-            node = by_code.get(str(row.get("code") or "").strip())
-            if node is None:
-                raise _fail(422, "That lesson is not on this course.")
-            raw_blocks = row.get("blocks")
-            blocks = _block_copy(raw_blocks) if isinstance(raw_blocks, list) and raw_blocks else None
-            lessons.append(
-                {
-                    "id": str(node.id),
-                    "code": node.code,
-                    "title": node.title,
-                    "change": str(row.get("change") or "").strip(),
-                    "blocks": blocks,
-                    "switched_off": _switched_off(goal, blocks or []),
-                }
-            )
-        if not lessons:
-            raise _fail(422, "Say what would change in each lesson.")
-    return {"scope": scope, "summary": summary, "lessons": lessons}
+    """Show a refine proposal. Goals lessons do not refine activities."""
+    del db, goal, scope, node_id, message, proposal
+    raise _fail(422, "This lesson uses learning goals.")
 
 
 def apply_refine(db: Session, node: KcNode, blocks: object) -> dict:
-    """Store a refined lesson and keep every activity, including a second of the same type."""
-    goal, _ordered = course_of_node(db, node)
-    if goal.lesson_format == "items":
-        raise _fail(422, "This lesson uses learning goals.")
-    _remember_refine(goal, node)
-    db.flush()
-    saved = save_lesson_activities(db, node, blocks)
-    saved["undo"] = True
-    return saved
+    """Store a refined lesson. Goals lessons do not refine activities."""
+    del db, node, blocks
+    raise _fail(422, "This lesson uses learning goals.")
 
 
 def undo_refine(db: Session, node: KcNode) -> dict:
-    """Put back the activities from before the last refine of this lesson."""
-    goal, _ordered = course_of_node(db, node)
-    if goal.lesson_format == "items":
-        raise _fail(422, "This lesson uses learning goals.")
-    drafting = _drafting(goal)
-    undo = dict(drafting.get("refine_undo") or {})
-    previous = undo.get(str(node.id))
-    if not isinstance(previous, list):
-        raise _fail(422, "There is nothing to undo on this lesson.")
-    saved = save_lesson_activities(db, node, previous)
-    undo.pop(str(node.id), None)
-    drafting = _drafting(goal)
-    drafting["refine_undo"] = undo
-    goal.drafting = _keep_parent_shell(goal, drafting)
-    db.flush()
-    saved["undo"] = False
-    return saved
+    """Put back the activities from before the last refine. Goals lessons have none."""
+    del db, node
+    raise _fail(422, "This lesson uses learning goals.")
 
 
 def allow_activity_type(db: Session, goal: KcGoal, kind: str) -> dict:
-    """Switch on one activity type for this course."""
-    from app.models import ALL_BLOCK_TYPES
-
-    chosen = str(kind or "").strip()
-    if chosen not in ALL_BLOCK_TYPES:
-        raise _fail(422, "That activity type is not one this course can use.")
-    current = [str(item) for item in (goal.allowed_block_types or []) if str(item) in ALL_BLOCK_TYPES]
-    if chosen not in current:
-        current.append(chosen)
-    goal.allowed_block_types = current
-    db.flush()
-    return {"allowed_block_types": current}
+    """Switch on one activity type for this course. Goals courses have no activity types."""
+    del db, goal, kind
+    raise _fail(422, "This lesson uses learning goals.")
 
 
 def refine_prompt(db: Session, goal: KcGoal, scope: str, node_id: str, message: str, model: str) -> dict:
-    """The prompt for a refine proposal. No lesson is written."""
-    if goal.lesson_format == "items":
-        raise _fail(422, "This lesson uses learning goals.")
-    text = " ".join(str(message or "").split())
-    if not text:
-        raise _fail(422, "Say what should change.")
-    if scope not in ("lesson", "course"):
-        raise _fail(422, "Choose this lesson or every lesson.")
-    chosen = _model(model)
-    nodes = _course_nodes(db, goal)
-    if not nodes:
-        raise _fail(422, "Write the lessons before asking for a change.")
-    open_node = _node_on_course(nodes, node_id) if str(node_id or "").strip() else nodes[0]
-    if scope == "lesson":
-        from app.kc import creator_prompt_for
-
-        bundle = creator_prompt_for(db, open_node, text, chosen, list(goal.allowed_block_types or []))
-        system = str(bundle.get("system_prompt") or "")
-        system = system.replace(
-            "Return an ordered blocks[] array of 1 to 6 blocks using only the allowed block types, "
-            "the outline in the outline field, the core_truth, misconceptions, prerequisites, and encompasses.",
-            "Return an ordered blocks[] array of 1 to 8 blocks using only the allowed block types. "
-            "Keep every activity the message adds, including a second activity of the same type. "
-            "Also return the outline, the core truth, misconceptions, prerequisites, and encompasses.",
-        )
-        system += (
-            "\nThis is a revision of the activities already on the lesson. "
-            "Revise only what the message asks for. Return the full activity list. "
-            "If the message adds two questions, return both. Do not keep only one activity of a type. "
-            "A lesson can have at most eight activities."
-        )
-        bundle["system_prompt"] = system
-        bundle["user_prompt"] = text
-        return bundle
-    from app.kc_model import _block_item_schema
-
-    codes = [node.code for node in nodes]
-    block_items = _block_item_schema(list(goal.allowed_block_types or []))
-    lines = [
-        "You plan a change to the activities in a course. Nothing is saved yet.",
-        f"Course: {goal.title}.",
-        f"The open lesson is {open_node.code} ({open_node.title}). Write its full new blocks.",
-        "For every other lesson that should change, write one sentence in change and an empty blocks array.",
-        "Leave a lesson out when it should stay as it is.",
-        "A lesson can have at most eight activities. Two questions of the same type both stay.",
-        "The parent's request:",
-        text,
-        "Lessons:",
-    ]
-    for node in nodes:
-        kinds = ", ".join(
-            str(block.get("type")) for block in (node.blocks or []) if isinstance(block, dict)
-        ) or "none"
-        lines.append(f"- {node.code}: {node.title}. Activities: {kinds}.")
-    return {
-        "model": chosen,
-        "system_prompt": "\n".join(lines),
-        "user_prompt": text,
-        "schema": {
-            "type": "object",
-            "additionalProperties": False,
-            "properties": {
-                "summary": {"type": "string"},
-                "lessons": {
-                    "type": "array",
-                    "items": {
-                        "type": "object",
-                        "additionalProperties": False,
-                        "properties": {
-                            "code": {"type": "string", "enum": codes},
-                            "change": {"type": "string"},
-                            "blocks": {"type": "array", "items": block_items},
-                        },
-                        "required": ["code", "change", "blocks"],
-                    },
-                },
-            },
-            "required": ["summary", "lessons"],
-        },
-    }
-
-
-PARENT_BUILD_KEY = "parent_build"
+    """The prompt for a refine proposal. Goals lessons do not refine activities."""
+    del db, goal, scope, node_id, message, model
+    raise _fail(422, "This lesson uses learning goals.")
 
 
 def _parent_run(goal: KcGoal) -> dict:

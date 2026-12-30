@@ -1187,24 +1187,22 @@ def item_prompt_for(db: Session, session: KcSession, pending_answer: str = "") -
 
 def overlay_lesson_notes(session: KcSession, profile) -> list[str]:
     """This chat's depth and teaching levers, for the next goals-lesson turn."""
-    from app.kc_prompt import _explanation_depth_line
+    from app.item_voice import _explanation_depth_line
     from app.session_overlay import overlay_tutor_config
     from app.tutor_profile import effective_kc_tutor_config
 
     overlay = session.session_overlay if isinstance(session.session_overlay, dict) else None
     cfg = overlay_tutor_config(effective_kc_tutor_config(profile), overlay or {})
-    blocks = cfg.get("blocks") if isinstance(cfg.get("blocks"), dict) else {}
-    explanation = blocks.get("explanation") if isinstance(blocks.get("explanation"), dict) else {}
+    over = cfg.get("overarching") if isinstance(cfg.get("overarching"), dict) else {}
     try:
-        depth = int(explanation.get("explanation_depth", 4) or 4)
+        depth = int(over.get("explanation_depth", 4) or 4)
     except (TypeError, ValueError):
         depth = 4
     depth = min(5, max(1, depth))
     notes = [_explanation_depth_line(depth)]
-    over = cfg.get("overarching") if isinstance(cfg.get("overarching"), dict) else {}
     stay = str(over.get("stay_on_course") or "brief_answer_then_return")
     praise = str(over.get("encouragement_style") or "process_praise")
-    check_in = str(explanation.get("check_in_prompt_style") or "questions_or_elaborate")
+    check_in = str(over.get("check_in_prompt_style") or "questions_or_elaborate")
     stay_lines = {
         "strict": "Stay on this lesson. Do not follow a side question.",
         "brief_answer_then_return": "If the child asks a side question, answer briefly and return to the lesson.",
@@ -1923,7 +1921,7 @@ def wonder_offer_buttons(*, explore: bool) -> list[dict]:
 
 def item_turn(db: Session, session: KcSession, body: dict) -> dict:
     from app.kc import _add_message, session_out
-    from app.kc_loop import reply_is_unreadable
+    from app.item_reply import reply_is_unreadable
     from app.turn_receipt import claim_answer
 
     del reply_is_unreadable
@@ -2100,7 +2098,7 @@ def _disputable(state: dict) -> str | None:
 
 def apply_item_decision(db: Session, session: KcSession, body: dict) -> dict:
     from app.kc import _add_message
-    from app.kc_loop import SAY_THAT_AGAIN, reply_is_unreadable
+    from app.item_reply import SAY_THAT_AGAIN, reply_is_unreadable
     from app.turn_receipt import prepare_answer_commit, seal_receipt
 
     turn_id = str(body.get("turn_id") or "").strip()
@@ -2401,7 +2399,7 @@ def apply_item_decision(db: Session, session: KcSession, body: dict) -> dict:
 
 def record_item_opening(db: Session, session: KcSession, content: str, item_decision: object, safety_flag: str) -> dict:
     from app.kc import _add_message
-    from app.kc_loop import SAY_THAT_AGAIN, reply_is_unreadable
+    from app.item_reply import SAY_THAT_AGAIN, reply_is_unreadable
 
     messages = _messages(db, session)
     if any(message.role == "assistant" for message in messages):
@@ -2514,41 +2512,22 @@ def finish_item_session(db: Session, session: KcSession, revision: int | None) -
         "goals": goals_result,
     }
     from app.graph2 import apply_sync_close
-    from app.graph2.items_adapter import adapt_goals_session, judge_spec
     from app.item_memory import close_lesson_memory, promote_notes
-    from app.models import KcEvidence
     from app.parent_copilot import record_parent_session_digest
 
-    evidence = [
-        {
-            "item_id": row.item_id,
-            "kind": row.kind,
-            "status": row.status,
-            "with_help": row.with_help,
-            "quote": row.quote,
-            "message_seq": row.message_seq,
-        }
-        for row in db.scalars(select(KcEvidence).where(KcEvidence.session_id == session.id))
-    ]
     messages = [
         {"role": message.role, "content": message.content, "seq": message.seq, "step": message.step}
         for message in _messages(db, session)
     ]
-    adapted = adapt_goals_session(evidence=evidence, messages=messages)
-    node.mastery_spec = judge_spec(node)
-    session.block_results = adapted["block_results"]
-    flag_modified(session, "block_results")
     close_sync = apply_sync_close(
         db,
         session=session,
         student=student,
         goal=goal,
         node=node,
-        blocks=adapted["blocks"],
-        messages=adapted["messages"],
+        blocks=[],
+        messages=messages,
     )
-    session.block_results = rows
-    flag_modified(session, "block_results")
     record_parent_session_digest(db, session=session, student=student, goal=goal, node=node)
     close_lesson_memory(db, session)
     if goal is not None:

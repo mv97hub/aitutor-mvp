@@ -15,11 +15,11 @@
 | # | Decision Branch | Locked Owner Choice | Architectural Consequence |
 | :--- | :--- | :--- | :--- |
 | **D1** | **Product Surface Scope** | **Standalone Web & Mobile Tutor only**; disable both TTS and microphone when embedded inside Kinder Desktop (`Electron <webview>`). | Zero changes to `lunr-studio/kinder-computers` (`apps/kinder-1-6`), Build 50 signing entitlements, or `child-data-policy.md`. Embedded Electron guests are detected deterministically via `User-Agent` (`/\bElectron\//i`) and `X-Kinder-Embedded` guard. |
-| **D2** | **Model Pipeline Topology** | **Modular Edge Transducers around existing POMDP Loop:** `qwen-audio-3.1-asr-flash` → deterministic `kc_loop.py` → streamed `qwen-audio-3.1-tts-next` (with automatic `tts-flash` fallback). | Preserves `100%` of deterministic Python invariants (`forecast ≡ resolve`, JSON schema structured outputs, `>= 65%` 3-gram parroting caps, monotonic `REVEAL_CAP` Gold-Crown latches, and `turn_receipt.py` idempotency). Reuses existing `OPENROUTER_API_KEY` on `apps/web`. |
+| **D2** | **Model Pipeline Topology** | **Modular Edge Transducers around existing POMDP Loop:** `qwen-audio-3.1-asr-flash` → deterministic `item_loop.py` → streamed `qwen-audio-3.1-tts-next` (with automatic `tts-flash` fallback). | Preserves `100%` of deterministic Python invariants (`forecast ≡ resolve`, JSON schema structured outputs, `>= 65%` 3-gram parroting caps, monotonic `REVEAL_CAP` Gold-Crown latches, and `turn_receipt.py` idempotency). Reuses existing `OPENROUTER_API_KEY` on `apps/web`. |
 | **D3** | **Spoken Input & Turn Submission UX** | **Transcribe-to-Composer by default** (populates `<textarea>` for glance/edit/append + explicit Send), **PLUS opt-in `"Hands-Free Voice Mode"`** with a `1.5s` cancelable auto-send countdown. | Prevents noisy household background audio or ASR slips from unfairly burning a scored retry (`max_retries_before_reveal`), Silver/Gold Crown attempt, or exam answer while supporting low-friction conversational flow. |
-| **D4** | **TTS Playback Policy & Readable Surfaces** | **Smart UDL Auto-Play + Tap-to-Listen (`🔊`) everywhere:** tap-to-listen by default; **auto-play ON** for Hands-Free Mode, `age <= 8`, or `dyslexia_reading_friendly` / `ell_language_support` profiles, with **instant barge-in stop** on mic/typing. | Avoids slowing down fluent Grade 6–12 silent readers (`~240 wpm` vs. `~150 wpm` speech) and respects browser first-gesture autoplay rules, while giving early readers and UDL learners seamless read-aloud across chat replies, `StageStimulusCard` stimuli, warmups, placement, and exams. |
+| **D4** | **TTS Playback Policy & Readable Surfaces** | **Smart UDL Auto-Play + Tap-to-Listen (`🔊`) everywhere:** tap-to-listen by default; **auto-play ON** for Hands-Free Mode, `age <= 8`, or `dyslexia_reading_friendly` / `ell_language_support` profiles, with **instant barge-in stop** on mic/typing. | Avoids slowing down fluent Grade 6–12 silent readers (`~240 wpm` vs. `~150 wpm` speech) and respects browser first-gesture autoplay rules, while giving early readers and UDL learners seamless read-aloud across chat replies, `ItemLesson` stimuli, warmups, placement, and exams. |
 | **D5** | **Prompt-Driven Voice Identity (`tts-next`)** | **5 Seed-Pinned Educator Voice Presets** mapped deterministically from `TutorProfile.voice.persona` & UDL tone (*Warm Coach, Calm Mentor, Storyteller, Curious Explorer, Gentle Guide*) + learner speed pill (`0.85x` / `1.0x` / `1.15x`; auto `0.9x` for `age <= 8`, Dyslexia, or ELL). | Eliminates turn-to-turn timbre drift inherent in unconstrained prompt-driven TTS and bounds cache key cardinality to `5` presets so static curriculum openings and passages achieve high `SHA-256` cache hit rates. |
-| **D6** | **Activity Coverage & Spoiler Quarantine** | **Enable 2-way speech across all 4 learner surfaces** (`KcLesson`, `MemoryWarmupCard`, `CoursePlacementModal`, `BlindExamClient`), enforcing **spoiler-quarantined ASR context hints** on assessments. | Teaching turns pass active `KcNode` domain vocabulary to boost child pronunciation accuracy; `retrieval_check:recall`, `MemoryWarmupCard`, `CoursePlacementModal`, and `BlindExamClient` pass **course title only (`0` target answer terms)** so ASR priors never auto-correct a mumble into the answer key. |
+| **D6** | **Activity Coverage & Spoiler Quarantine** | **Enable 2-way speech across all 4 learner surfaces** (`ItemLesson`, `MemoryWarmupCard`, `CoursePlacementModal`, `BlindExamClient`), enforcing **spoiler-quarantined ASR context hints** on assessments. | Teaching turns pass active `KcNode` domain vocabulary to boost child pronunciation accuracy; `retrieval_check:recall`, `MemoryWarmupCard`, `CoursePlacementModal`, and `BlindExamClient` pass **course title only (`0` target answer terms)** so ASR priors never auto-correct a mumble into the answer key. |
 | **D7** | **Child Privacy, Retention & Parent Governance** | **Zero child-audio storage** (ephemeral RAM-only ASR + OpenRouter `provider.data_collection: "deny"`; cache only Tutor's synthetic TTS), **2-way speech ON by default**, and **Parent Portal override** (`"two_way"` \| `"listen_only"` \| `"off"`). | Zero raw child voice bytes ever write to Postgres, disk, object storage, or logs (avoiding COPPA `16 CFR Part 312` persistent voiceprint/media liability). Parent override is enforced at **Level 3** of the Six-Level Precedence Lattice (`child_profile` + `parent_policy_locks`). |
 | **D8** | **Render Caching & Outage Resilience** | **Zero-new-service 2-tier TTS cache** (Next.js in-memory LRU + bounded Postgres `tts_audio_cache` for shared static openings & stimulus passages, logged in `token_usage.py`), with `tts-next → tts-flash` failover and clean text-only toast on full outage (never robotic browser `speechSynthesis`). | Works natively on Render's existing **Next.js + FastAPI + Postgres** topology (`0` Redis/S3 dependencies), survives container deploys for shared curriculum audio, and maintains consistent human voice quality. |
 
@@ -31,7 +31,7 @@
 
 Codebase inspection revealed a critical service split that dictates where the OpenRouter audio calls must execute:
 1. **`apps/web` (Next.js Node Runtime, `aitutor-mvp-web.onrender.com`):** Holds `process.env.OPENROUTER_API_KEY` (see `apps/web/lib/language-model.ts`) and executes all external model I/O (`apps/web/app/api/kc/tutor/speak/route.ts`, `answer/route.ts`, `exam/*/route.ts`).
-2. **`apps/api` (FastAPI + SQLAlchemy/Postgres, `aitutor-mvp.onrender.com`):** Owns the deterministic Python POMDP state machine (`kc_loop.py`, `kc_prompt.py`), spoiler-free stimulus compilation (`stage_cards.py`), `effective_child_profile` & `parent_policy_locks` (`models.py`, `parent_copilot.py`), `TutorTokenUsage` cost accounting (`token_usage.py`), and the new bounded `tts_audio_cache` Postgres table.
+2. **`apps/api` (FastAPI + SQLAlchemy/Postgres, `aitutor-mvp.onrender.com`):** Owns the deterministic Python POMDP state machine (`item_loop.py`, `item_prompt.py`), spoiler-free stimulus compilation (`item_loop.py`), `effective_child_profile` & `parent_policy_locks` (`models.py`, `parent_copilot.py`), `TutorTokenUsage` cost accounting (`token_usage.py`), and the new bounded `tts_audio_cache` Postgres table.
 
 > [!IMPORTANT]
 > **Keep External Provider Credentials Single-Homed in `apps/web`:** Routing `/api/kc/speech/asr` and `/api/kc/speech/tts` through Next.js Node Route Handlers (`export const runtime = "nodejs"`) means **zero Render secret duplication** is required, streaming audio chunks pipe straight from OpenRouter to the browser over HTTP chunked transfer, and FastAPI stays `100%` deterministic and network-hermetic during `pytest` runs.
@@ -60,7 +60,7 @@ flowchart LR
     subgraph FastAPI["apps/api Deterministic Python + Postgres"]
         CTX["GET /kc/speech/context (Policy + Spoiler-Safe Hints)"]
         PG_CACHE["tts_audio_cache (Shared Static MP3 BYTEA)"]
-        POMDP["kc_loop.py + blind_evaluator.py"]
+        POMDP["item_loop.py + blind_evaluator.py"]
         USAGE["tutor_token_usage (kind: tts | asr)"]
     end
 
@@ -135,7 +135,7 @@ Both client UI and Next.js `/api/kc/speech/*` endpoints enforce standalone Web/M
    }
    ```
    - When `isEmbeddedKinderDesktop()` is `true`, `useTutorSpeech` returns `{ ttsAvailable: false, asrAvailable: false, reason: "embedded_desktop" }`. Neither `🔊` buttons, voice speed pills, Hands-Free toggles, nor `🎤` microphone buttons render inside Kinder Desktop's `<webview>`.
-2. **Server-Side Defense-in-Depth (`apps/web/app/api/kc/speech/_guard.ts`):**
+2. **Server-Side Defense-in-Depth (`apps/web/app/api/kc/speech/tts/route.ts` and `asr/route.ts`):**
    - Inspects `req.headers.get("user-agent")`; if `/\bElectron\//i` matches, returns `403 Forbidden` (`{ detail: "Speech endpoints are disabled inside embedded desktop guests." }`).
 
 ---
@@ -217,10 +217,10 @@ FastAPI's new `GET /kc/speech/context` endpoint computes `context_hint` determin
 
 | Surface & Active Block State | Allowed ASR Context Biasing (`context_hint`) | Explicitly Excluded (Quarantined) |
 | :--- | :--- | :--- |
-| **1. Open Teaching & Elaboration Turns** (`KcLesson`: `curiosity`, `explanation`, `worked_example`, `case_study`, `passage_ela`, `spot_the_flaw`, `socratic`, `teach_back`) | `goal.title` + `kc_node.title` + non-spoiler terms already visible on screen (`StageStimulusCard` title/passage proper nouns, max `180` chars). | `core_truth`, `bridge_to_unit`, `distractor_rationale`, `target_misconceptions`, and unrevealed faded answers. |
-| **2. Closed-Book Recall Substeps** (`KcLesson`: `retrieval_check` when `substep == "recall"`) | **`goal.title` only** (e.g., `"Course: Living Ecosystems."`). | `kc_node.title`, `claim_ids`, key concepts, and target recall terms. |
+| **1. Open Teaching Turns** (`ItemLesson`) | `goal.title` + `kc_node.title` + non-spoiler terms already visible on screen (max `180` chars). | `core_truth`, unrevealed answers, and rubric keys. |
+| **2. Closed-Book Checks** (`ItemLesson` quick check) | **`goal.title` only** (e.g., `"Course: Living Ecosystems."`). | `kc_node.title`, key items, and target answer terms. |
 | **3. Spaced Memory Warmups & Placement Probes** (`MemoryWarmupCard`, `CoursePlacementModal`) | **`goal.title` only**. | Active `kc_node.title` (preserving blind mixed-skill discrimination!) and rubric answer terms. |
-| **4. AST-Quarantined Blind Pre/Post Exams** (`BlindExamClient`) | **`goal.title` only** (served without importing `kc_prompt`, `kc_loop`, or `BlindExam.rubric_key`). | All exam rubric keys, misconception codes, and `KcNode` titles. `test_blind_evaluator_ast_quarantine` continues to pass untouched. |
+| **4. AST-Quarantined Blind Pre/Post Exams** (`BlindExamClient`) | **`goal.title` only** (served without importing `item_prompt`, `item_loop`, or `BlindExam.rubric_key`). | All exam rubric keys, misconception codes, and `KcNode` titles. `test_blind_evaluator_ast_quarantine` continues to pass untouched. |
 
 ---
 
@@ -252,8 +252,8 @@ Speech behavior integrates directly into Kinder's **Six-Level Precedence Lattice
 
 | Audio Category | Examples | Cache Key (`SHA-256`) | Tier 1 (Next.js RAM LRU) | Tier 2 (Postgres `tts_audio_cache`) | Why |
 | :--- | :--- | :--- | :---: | :---: | :--- |
-| **Shared Static Curriculum Audio** (`cache_scope = "shared_static"`) | Static block openings (`kc_blocks.py`), `StageStimulusCard` passages/prompts (`passage_ela`, `case_study`, `worked_example`), `MemoryWarmupCard` stems, `CoursePlacementModal` stems, `BlindExamClient` stems. | `sha256("v1|" + model + "|" + preset_id + "|" + speed_str + "|" + normalized_text)` | **Yes** (`256` entries, `16 MB` max) | **Yes** (bounded to `5,000` rows / `~150 MB`, pruned by `last_accessed_at` LRU) | `100%` child-PII-free curriculum text shared across all learners in a course; synthesized once, replayed forever at `$0.00` and `< 30 ms` across Render deploys. |
-| **Dynamic Personal Tutor Replies** (`cache_scope = "ephemeral_turn"`) | Dynamic LLM replies inside `KcLesson` (which may weave the learner's `display_name` or specific answer quote). | `sha256("v1|" + model + "|" + preset_id + "|" + speed_str + "|" + normalized_text)` | **Yes** (short `15 min` TTL in RAM for instant `"Replay 🔊"` taps) | **No (`0` DB storage)** | Avoids bloating Postgres with one-off personalized replies and ensures zero learner names/quotes enter shared audio rows. |
+| **Shared Static Curriculum Audio** (`cache_scope = "shared_static"`) | Static goals openings, `MemoryWarmupCard` stems, `CoursePlacementModal` stems, `BlindExamClient` stems. | `sha256("v1|" + model + "|" + preset_id + "|" + speed_str + "|" + normalized_text)` | **Yes** (`256` entries, `16 MB` max) | **Yes** (bounded to `5,000` rows / `~150 MB`, pruned by `last_accessed_at` LRU) | `100%` child-PII-free curriculum text shared across all learners in a course; synthesized once, replayed forever at `$0.00` and `< 30 ms` across Render deploys. |
+| **Dynamic Personal Tutor Replies** (`cache_scope = "ephemeral_turn"`) | Dynamic LLM replies inside `ItemLesson` (which may weave the learner's `display_name` or specific answer quote). | `sha256("v1|" + model + "|" + preset_id + "|" + speed_str + "|" + normalized_text)` | **Yes** (short `15 min` TTL in RAM for instant `"Replay 🔊"` taps) | **No (`0` DB storage)** | Avoids bloating Postgres with one-off personalized replies and ensures zero learner names/quotes enter shared audio rows. |
 
 #### B. Alembic Migration `058_two_way_speech_cache_and_usage.py`
 
@@ -288,19 +288,19 @@ Speech behavior integrates directly into Kinder's **Six-Level Precedence Lattice
 
 ### 3.6 Learner & Parent UX Details Across All 4 Surfaces (Decisions D3, D4, D5, D6)
 
-1. **Shared `<VoiceComposerControls />` Component (`KcLesson.tsx`, `MemoryWarmupCard.tsx`, `CoursePlacementModal.tsx`, `BlindExamClient.tsx`):**
+1. **Shared `<VoiceComposerControls />` Component (`ItemLesson.tsx`, `MemoryWarmupCard.tsx`, `CoursePlacementModal.tsx`, `BlindExamClient.tsx`):**
    - Sits inside `.ds-card-row` (and the footer action bar of Warmup, Placement, and Blind Exam textareas) right beside the Submit button:
      - **`🎤 Speak` Button:** Tap once to start recording (or press-and-hold on mobile/tablet; releases cleanly on tap/pointerup). Shows a subtle live waveform level pill (`0:04 / 1:00`) + `Cancel (✕)` button so a kid who coughs or changes their mind can discard without transcribing.
      - **Transcribing State:** Calm `<1s` shimmer pill (`"Listening to your words..."`) in the composer; appends to existing `draft` text (with a space separator) rather than overwriting prior typed sentences!
-     - **Hands-Free Voice Mode Toggle (`🎧 Hands-Free`, inside `KcLesson` header / `SessionPanels`):**
+     - **Hands-Free Voice Mode Toggle (`🎧 Hands-Free`, inside `ItemLesson` header / `SessionPanels`):**
        - When ON: (a) auto-plays every new Tutor reply (`🔊`), (b) upon finishing transcription of a non-empty answer, displays a **`1.5s` circular progress pill (`"Sending in 1.5s — Tap anywhere to edit"`)**. Tapping the textarea, backspace, or `Edit` cancels auto-send immediately and leaves the transcript ready to edit; otherwise `sendAnswer(draft)` fires automatically!
        - **Safety rule on MCQs & High-Stakes Final Exam Submit:** On `BlindExamClient.tsx` (`Submit post-test` / `Save pre-test`), speech populates individual question textareas via Review-Before-Send and **never** auto-submits the entire multi-question exam form prematurely.
 2. **Shared `<ListenButton />` & Barge-In Audio Manager (`apps/web/lib/audio-manager.ts`):**
    - Singleton `TutorAudioManager` guarantees **at most one audio clip plays at a time** across the entire page.
    - **Instant Barge-In:** Starting microphone recording, typing in `<textarea>`, submitting an answer, or closing a modal immediately stops active TTS playback (`audio.pause()`).
    - Placement of `<ListenButton />`:
-     - On every Tutor message bubble in `KcLesson.tsx` (`🔊 Listen` / `⏸ Pause` + compact `0.85x · 1x · 1.15x` speed cycler when playing).
-     - In `.dfa-stage-card-head` on `StageStimulusCard.tsx` (reads the passage, worked example, or case briefing aloud).
+     - On every Tutor message bubble in `ItemLesson.tsx` (`🔊 Listen` / `⏸ Pause` + compact `0.85x · 1x · 1.15x` speed cycler when playing).
+     - On the learner home card head (`.dfa-stage-card-head`).
      - On `MemoryWarmupCard.tsx`, `CoursePlacementModal.tsx`, and each item card in `BlindExamClient.tsx`.
 3. **Parent Portal Controls (`apps/web/components/parent/`):**
    - In Child Profile & Per-Course Policy Locks: simple 3-way segmented selector **Voice & Read-Aloud**: `Two-Way Voice (Default)` · `Read-Aloud Only (No Mic)` · `Off`.
@@ -332,7 +332,7 @@ Every slice follows **Red → Green → Refactor** across real API, Postgres, an
   5. `test_token_usage_accepts_non_session_tts_and_asr`: verifies `kind in {"tts", "asr"}` succeeds with `session_id=None` while `kind="answer"` with `session_id=None` still fails the DB check constraint.
 
 ### Slice 2 — Next.js OpenRouter TTS Streamer, 2-Tier Cache, Failover & Electron Fence
-- **Files:** `apps/web/lib/speech-capabilities.ts`, `apps/web/lib/qwen-voices.ts`, `apps/web/lib/tts-lru-cache.ts`, `apps/web/app/api/kc/speech/_guard.ts`, `apps/web/app/api/kc/speech/tts/route.ts`.
+- **Files:** `apps/web/lib/speech-capabilities.ts`, `apps/web/lib/qwen-voices.ts`, `apps/web/lib/tts-lru-cache.ts`, `apps/web/app/api/kc/speech/tts/route.ts`.
 - **Red Tests First (`apps/web/__tests__/speech-tts-route.test.ts`):**
   1. `test_electron_user_agent_rejected_403`: proves requests bearing `Electron/` or `KinderComputers/` in `User-Agent` fail closed before touching OpenRouter.
   2. `test_tts_sends_data_collection_deny_and_streams_audio`: verifies exact OpenRouter `/api/v1/audio/speech` wire body (`model: "qwen/qwen-audio-3.1-tts-next"`, `provider.data_collection: "deny"`, sanitized math/markdown input) and streamed `audio/mpeg` response.
@@ -346,8 +346,8 @@ Every slice follows **Red → Green → Refactor** across real API, Postgres, an
   2. `test_asr_enforces_size_and_duration_caps`: rejects `> 2.5 MB` or empty audio buffers with `413` / `422`.
   3. `test_asr_ephemeral_transcription_zero_disk_or_db_persistence`: verifies OpenRouter `/api/v1/audio/transcriptions` receives `qwen/qwen-audio-3.1-asr-flash`, `provider.data_collection: "deny"`, and spoiler-quarantined `prompt`, writes **zero** files or DB audio rows, and logs `kind="asr"` usage counts.
 
-### Slice 4 — `<ListenButton />`, Barge-In Audio Manager & `<VoiceComposerControls />` in `KcLesson`
-- **Files:** `apps/web/lib/audio-manager.ts`, `apps/web/components/learn/speech/ListenButton.tsx`, `apps/web/components/learn/speech/VoiceComposerControls.tsx`, `apps/web/components/learn/KcLesson.tsx`, `apps/web/components/learn/blocks/StageStimulusCard.tsx`, `apps/web/components/learn/LearnMobileTutor.tsx`, `apps/web/components/learn/SessionPanels.tsx`.
+### Slice 4 — `<ListenButton />`, Barge-In Audio Manager & `<VoiceComposerControls />` in `ItemLesson`
+- **Files:** `apps/web/lib/audio-manager.ts`, `apps/web/components/learn/speech/ListenButton.tsx`, `apps/web/components/learn/speech/VoiceComposerControls.tsx`, `apps/web/components/learn/items/ItemLesson.tsx`, `apps/web/components/learn/LearnMobileTutor.tsx`, `apps/web/components/learn/SessionPanels.tsx`.
 - **Red Playwright E2E Tests First (`e2e/speech-lesson.spec.ts`):**
   1. `SPEECH-E2E-01 (Web/Mobile Visible vs. Electron Hidden)`: launching `/learn/<id>` with standard Chrome UA renders `🔊` and `🎤`; launching with Kinder Desktop `Electron/44.9.1` UA renders **neither** `🔊` nor `🎤`.
   2. `SPEECH-E2E-02 (Transcribe-to-Composer Default)`: clicking `🎤`, feeding synthetic audio via Chromium `--use-fake-device-for-media-stream`, and stopping populates `.ds-draft` `<textarea>` **without** auto-submitting; learner edits text and clicks `Send` to complete the scored POMDP turn.

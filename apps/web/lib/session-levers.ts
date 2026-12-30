@@ -1,17 +1,15 @@
 /** Levers on the child chat. A value is stored only when it differs from the saved setting. */
 
 export type ChildKey = "response_length" | "challenge_appetite" | "explanation_style" | "communication_tone";
-export type OverKey = "scaffolding_escalation" | "stay_on_course" | "encouragement_style";
+export type OverKey = "scaffolding_escalation" | "stay_on_course" | "encouragement_style" | "check_in_prompt_style";
 
 export type Overlay = {
   child?: Partial<Record<ChildKey, string>>;
-  overarching?: Partial<Record<OverKey, string>>;
-  blocks?: Record<string, Record<string, string | number>>;
+  overarching?: Partial<Record<OverKey, string>> & { explanation_depth?: number };
 };
 
 export type TutorConfigSlice = {
   overarching?: Record<string, string | number | boolean | null | undefined>;
-  blocks?: Record<string, Record<string, string | number | boolean | null | undefined>>;
 };
 
 export const LENGTHS = [
@@ -72,46 +70,14 @@ const CHILD_KEYS: ChildKey[] = [
   "communication_tone",
 ];
 
-const OVER_KEYS: OverKey[] = ["scaffolding_escalation", "stay_on_course", "encouragement_style"];
-
-const DEPTH_BLOCKS = new Set(["topic_goal", "explanation", "case_study"]);
-
-const RETRY_FIELD: Record<string, { field: string; min: number; max: number }> = {
-  topic_goal: { field: "max_retries_before_reveal", min: 1, max: 5 },
-  case_study: { field: "max_retries_before_reveal", min: 1, max: 5 },
-  socratic: { field: "max_retries_before_reveal", min: 1, max: 5 },
-  worked_example: { field: "max_retries_before_reveal", min: 1, max: 4 },
-  spot_the_flaw: { field: "max_retries_before_reveal", min: 1, max: 4 },
-  teach_back: { field: "max_retries_before_reveal", min: 1, max: 4 },
-  retrieval_check: { field: "max_retries_before_reveal", min: 1, max: 4 },
-  mcq: { field: "max_retry_attempts", min: 1, max: 4 },
-  passage_ela: { field: "passage_ela_max_attempts_per_step", min: 1, max: 4 },
-};
-
-const BLOCK_DEFAULTS: Record<string, Record<string, string | number | boolean>> = {
-  topic_goal: { explanation_depth: 3, max_retries_before_reveal: 3 },
-  mcq: { max_retry_attempts: 2 },
-  case_study: { explanation_depth: 3, max_retries_before_reveal: 3 },
-  socratic: { max_retries_before_reveal: 3 },
-  worked_example: { max_retries_before_reveal: 2 },
-  spot_the_flaw: { max_retries_before_reveal: 2 },
-  teach_back: { max_retries_before_reveal: 2 },
-  retrieval_check: { max_retries_before_reveal: 2 },
-  explanation: {
-    explanation_depth: 4,
-    check_in_prompt_style: "questions_or_elaborate",
-    allow_depth_override_student_length: true,
-  },
-  passage_ela: { passage_ela_max_attempts_per_step: 2 },
-};
+const OVER_KEYS: OverKey[] = ["scaffolding_escalation", "stay_on_course", "encouragement_style", "check_in_prompt_style"];
 
 const OVER_DEFAULTS: Record<OverKey, string> = {
   scaffolding_escalation: "progressive_nudge_then_scaffold",
   stay_on_course: "brief_answer_then_return",
   encouragement_style: "process_praise",
+  check_in_prompt_style: "questions_or_elaborate",
 };
-
-export type RetryControl = { field: string; min: number; max: number; locked: boolean };
 
 export function asOverlay(raw: unknown): Overlay {
   if (!raw || typeof raw !== "object") return {};
@@ -133,39 +99,25 @@ export function asOverlay(raw: unknown): Overlay {
     }
     if (Object.keys(overarching).length) next.overarching = overarching;
   }
-  if (source.blocks && typeof source.blocks === "object") {
-    const blocks: NonNullable<Overlay["blocks"]> = {};
-    for (const [blockType, fields] of Object.entries(source.blocks)) {
-      if (!fields || typeof fields !== "object") continue;
-      const cleaned: Record<string, string | number> = {};
-      for (const [key, value] of Object.entries(fields)) {
-        if (typeof value === "string" && value) cleaned[key] = value;
-        else if (typeof value === "number" && Number.isFinite(value)) cleaned[key] = value;
-      }
-      if (Object.keys(cleaned).length) blocks[blockType] = cleaned;
-    }
-    if (Object.keys(blocks).length) next.blocks = blocks;
+  const depth = source.overarching && typeof source.overarching === "object"
+    ? (source.overarching as { explanation_depth?: unknown }).explanation_depth
+    : undefined;
+  if (typeof depth === "number" && Number.isInteger(depth) && depth >= 1 && depth <= 5) {
+    next.overarching = { ...(next.overarching ?? {}), explanation_depth: depth };
   }
   return next;
 }
 
-export function showDepth(blockType: string): boolean {
-  return DEPTH_BLOCKS.has(blockType);
+export function showDepth(_blockType?: string): boolean {
+  return true;
 }
 
-export function showMiss(blockType: string): boolean {
-  return blockType !== "explanation" && blockType !== "curiosity";
+export function showMiss(_blockType?: string): boolean {
+  return true;
 }
 
-export function showCheckIn(blockType: string): boolean {
-  return blockType === "explanation";
-}
-
-export function retryControl(blockType: string, timed: boolean): RetryControl | null {
-  const spec = RETRY_FIELD[blockType];
-  if (!spec) return null;
-  if (timed) return { field: spec.field, min: 1, max: 1, locked: true };
-  return { ...spec, locked: false };
+export function showCheckIn(_blockType?: string): boolean {
+  return true;
 }
 
 export function readChild(overlay: Overlay, baseline: string, key: ChildKey): string {
@@ -219,93 +171,46 @@ export function writeOver(overlay: Overlay, config: TutorConfigSlice | null | un
   return next;
 }
 
-export function readBlock(
-  overlay: Overlay,
-  config: TutorConfigSlice | null | undefined,
-  blockType: string,
-  field: string,
-): string | number {
-  const over = overlay.blocks?.[blockType]?.[field];
-  if (typeof over === "number" || (typeof over === "string" && over)) return over;
-  const stored = config?.blocks?.[blockType]?.[field];
-  if (typeof stored === "number" || (typeof stored === "string" && stored)) return stored;
-  const fallback = BLOCK_DEFAULTS[blockType]?.[field];
-  if (typeof fallback === "number" || typeof fallback === "string") return fallback;
-  return "";
+export function readDepth(overlay: Overlay, config: TutorConfigSlice | null | undefined): number {
+  const over = overlay.overarching?.explanation_depth;
+  if (typeof over === "number" && over >= 1 && over <= 5) return over;
+  const stored = config?.overarching?.explanation_depth;
+  if (typeof stored === "number" && stored >= 1 && stored <= 5) return stored;
+  return 4;
 }
 
-export function blockChanged(
-  overlay: Overlay,
-  config: TutorConfigSlice | null | undefined,
-  blockType: string,
-  field: string,
-): boolean {
-  const over = overlay.blocks?.[blockType]?.[field];
-  if (over === undefined || over === "") return false;
-  const baseline = readBlock({ ...overlay, blocks: omitBlockField(overlay.blocks, blockType, field) }, config, blockType, field);
-  return String(over) !== String(baseline);
+export function depthChanged(overlay: Overlay, config: TutorConfigSlice | null | undefined): boolean {
+  const over = overlay.overarching?.explanation_depth;
+  if (typeof over !== "number") return false;
+  return over !== readDepth({ ...overlay, overarching: { ...(overlay.overarching ?? {}), explanation_depth: undefined } }, config);
 }
 
-export function writeBlock(
-  overlay: Overlay,
-  config: TutorConfigSlice | null | undefined,
-  blockType: string,
-  field: string,
-  value: string | number,
-): Overlay {
-  const baseline = readBlock(
-    { ...overlay, blocks: omitBlockField(overlay.blocks, blockType, field) },
-    config,
-    blockType,
-    field,
-  );
-  const blocks = { ...(overlay.blocks ?? {}) };
-  const slot = { ...(blocks[blockType] ?? {}) };
-  if (value === "" || String(value) === String(baseline)) delete slot[field];
-  else slot[field] = value;
-  if (Object.keys(slot).length) blocks[blockType] = slot;
-  else delete blocks[blockType];
+export function writeDepth(overlay: Overlay, config: TutorConfigSlice | null | undefined, value: number): Overlay {
+  const baseline = readDepth({ ...overlay, overarching: { ...(overlay.overarching ?? {}), explanation_depth: undefined } }, config);
+  const overarching = { ...(overlay.overarching ?? {}) };
+  if (value === baseline) delete overarching.explanation_depth;
+  else overarching.explanation_depth = value;
   const next: Overlay = { ...overlay };
-  if (Object.keys(blocks).length) next.blocks = blocks;
-  else delete next.blocks;
+  if (Object.keys(overarching).length) next.overarching = overarching;
+  else delete next.overarching;
   return next;
 }
 
-export function depthOverrideOn(config: TutorConfigSlice | null | undefined): boolean {
-  const stored = config?.blocks?.explanation?.allow_depth_override_student_length;
-  if (typeof stored === "boolean") return stored;
+export function depthOverrideOn(_config?: TutorConfigSlice | null): boolean {
   return true;
 }
 
-export function nextReplyLine(blockType: string): string {
-  if (blockType === "explanation") return "Next reply uses this. This chat stays on this explanation.";
-  return "Next reply uses this. This chat stays on this step.";
+export function nextReplyLine(_blockType?: string): string {
+  return "Next reply uses this. This chat stays on this lesson.";
 }
 
-export function lengthNote(blockType: string, overrideOn: boolean): string {
-  if (blockType === "explanation" && overrideOn) {
-    return "Balanced and Shorter still cap this explanation. Longer can run past that when depth is 3 or more.";
-  }
-  if (blockType === "explanation") {
-    return "Shorter, Balanced, and Longer stay inside the saved length on this explanation.";
-  }
+export function lengthNote(_blockType?: string, _overrideOn?: boolean): string {
   return "Response length. Longer is a fuller reply. Shorter is one or two sentences.";
 }
 
-export function depthNote(blockType: string, depth: number): string {
+export function depthNote(_blockType: string, depth: number): string {
   const shown = Math.min(5, Math.max(1, depth || 1));
-  if (blockType === "explanation") {
-    return `Explanation depth, ${shown} of 5, on this explanatory walkthrough.`;
-  }
-  if (blockType === "case_study") {
-    return `Explanation depth, ${shown} of 5, for this case. The next explanation goes further.`;
-  }
-  return `Explanation depth, ${shown} of 5, for this topic-and-goal step. The next explanation goes further.`;
-}
-
-export function tryNote(min: number, max: number, locked: boolean): string {
-  if (locked) return "A timed course keeps this at 1.";
-  return `Misses on this step before the tutor states the answer. This step allows ${min} to ${max}.`;
+  return `Explanation depth, ${shown} of 5, on this lesson.`;
 }
 
 export function childSettings(overlay: Overlay, baseline: Record<ChildKey, string>) {
@@ -339,16 +244,3 @@ function omitKey<T extends string>(source: Partial<Record<T, string>> | undefine
   return next;
 }
 
-function omitBlockField(
-  blocks: Overlay["blocks"],
-  blockType: string,
-  field: string,
-): Overlay["blocks"] {
-  if (!blocks) return {};
-  const next = { ...blocks };
-  const slot = { ...(next[blockType] ?? {}) };
-  delete slot[field];
-  if (Object.keys(slot).length) next[blockType] = slot;
-  else delete next[blockType];
-  return next;
-}

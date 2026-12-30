@@ -8,7 +8,7 @@ from app.database import SessionLocal
 from app.main import app
 from app.models import LearnerCuriosityNode, Student
 from tests.test_item_loop import _decide, _open, _ready, _speak, _turn
-from tests.test_kc import _clear_progress, _storm, _wipe_zz
+from tests.goals_helpers import _clear_progress, _storm, _wipe_zz
 
 client = TestClient(app)
 
@@ -42,10 +42,9 @@ def test_save_list_explore_and_a_wonder_changes_no_goal() -> None:
         assert "Save it for later" not in labels
         saved_turn = _turn(session_id, "Save it to my Wonder Jar", "w-2", intent="save_wonder")
         assert saved_turn["items"]["wonders"][0]["text"] == "why dogs dream at night"
-        listed = client.get(f"/kc/students/{storm.id}/courses/{course_id}/wonders")
-        assert listed.status_code == 200, listed.text
-        assert listed.json()[0]["text"] == "why dogs dream at night"
-        wonder_id = listed.json()[0]["id"]
+        listed = client.get(f"/kc/tutor/sessions/{session_id}").json()["items"]["wonders"]
+        assert listed[0]["text"] == "why dogs dream at night"
+        wonder_id = listed[0]["id"]
         explored = client.put(f"/kc/wonders/{wonder_id}", json={"status": "explored"})
         assert explored.status_code == 200, explored.text
         assert explored.json()["status"] == "explored"

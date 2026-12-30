@@ -44,7 +44,7 @@ test("finish depth starts from the course audience", () => {
   assert.equal(finishDepthFromAudience("university"), "expert");
 });
 
-test("the editor reads version 2 outcomes and a version 1 child sentence", () => {
+test("the editor reads version 2 outcomes and ignores a version 1 child sentence", () => {
   const version2 = specFromComponent({
     version: 2,
     big_question: "How can a sound make a dog's mouth water?",
@@ -85,7 +85,7 @@ test("the editor reads version 2 outcomes and a version 1 child sentence", () =>
     version: 1,
     items: [{ id: "g1", child_text: "Name the four parts.", statement: "Identify the parts.", target_level: 1 }],
   });
-  assert.equal(version1.outcomes[0]?.text, "Name the four parts.");
+  assert.equal(version1.outcomes[0]?.text, undefined);
   const saved = specForSave(objects);
   assert.equal(saved.version, 2);
   assert.equal(saved.finish_depth, "expert");

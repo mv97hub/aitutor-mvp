@@ -5,14 +5,12 @@ import test from "node:test";
 import { HARNESS_BUTTONS, availableActions } from "./harness-actions.ts";
 import { MOVE_ON_LABEL, TELL_ME_MORE_LABEL } from "./kc-goal-start.ts";
 
-test("harness buttons are the labels the lesson sends", () => {
-  const lesson = readFileSync(new URL("../components/learn/KcLesson.tsx", import.meta.url), "utf8");
-  for (const label of HARNESS_BUTTONS) {
-    assert.equal(lesson.includes(label), true, label);
-  }
+test("harness buttons are the labels the live goals lesson sends", () => {
+  const pills = readFileSync(new URL("../components/learn/items/ComposerPills.tsx", import.meta.url), "utf8");
+  assert.equal(pills.includes("I'm curious"), true);
+  assert.equal(pills.includes("Quiz me"), true);
   assert.equal(HARNESS_BUTTONS.includes(TELL_ME_MORE_LABEL), true);
   assert.equal(HARNESS_BUTTONS.includes(MOVE_ON_LABEL), true);
-  assert.ok(lesson.indexOf("Tell me more") < lesson.indexOf("Got it - move on"));
 });
 
 test("a choice card hides typing, and an explanation offers its buttons", () => {

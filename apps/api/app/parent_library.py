@@ -79,6 +79,7 @@ class LibraryPage(BaseModel):
 class LibraryActivity(BaseModel):
     id: str
     type: str
+    title: str = ""
 
 
 class LibraryLesson(BaseModel):
@@ -145,16 +146,15 @@ def _maker_name(goal: KcGoal, parent_name: str | None) -> str:
 
 def _lesson(node: KcNode) -> LibraryLesson:
     spec = node.mastery_spec if isinstance(node.mastery_spec, dict) else {}
+    learning = node.learning_spec if isinstance(getattr(node, "learning_spec", None), dict) else {}
     activities: list[LibraryActivity] = []
-    blocks = node.blocks if isinstance(node.blocks, list) else []
-    for index, block in enumerate(blocks, start=1):
-        if not isinstance(block, dict):
+    outcomes = learning.get("outcomes") if isinstance(learning.get("outcomes"), list) else []
+    for index, item in enumerate(outcomes, start=1):
+        if not isinstance(item, dict):
             continue
-        kind = str(block.get("type") or "").strip()
-        if not kind:
-            continue
-        ident = str(block.get("id") or "").strip() or f"activity-{index}"
-        activities.append(LibraryActivity(id=ident, type=kind))
+        ident = str(item.get("id") or "").strip() or f"outcome-{index}"
+        title = str(item.get("text") or "").strip()
+        activities.append(LibraryActivity(id=ident, type="outcome", title=title))
     return LibraryLesson(
         id=node.id,
         code=node.code,

@@ -15,7 +15,6 @@ from app.kc import (
     _course_or_404,
     _node_or_404,
     _student_or_404,
-    accept_model_turn,
     add_component,
     append_kc_model_prompt,
     apply_component,
@@ -91,7 +90,6 @@ from app.kc_course_draft import (
     save_lesson_activities,
     set_lesson_type,
     store_lesson,
-    undo_refine,
     store_stage,
     stage_prompt,
 )
@@ -102,7 +100,6 @@ from app.kc_course_io import (
     import_new_course,
     preview_document,
 )
-from app.kc_prompt_tester import PromptTesterIn, preview_kc_prompt
 from app.kc_placement import (
     answer_placement_probe,
     answer_unit_jump_probe,
@@ -134,7 +131,6 @@ class CourseIn(BaseModel):
     kind: str = "mastery"
     minutes: int | None = None
     code: str | None = None
-    allowed_block_types: list[str] | None = None
     intake: dict | None = None
     lesson_format: str = "items"
 
@@ -145,14 +141,12 @@ class CoursePatch(BaseModel):
     audience: str | None = None
     kind: str | None = None
     minutes: int | None = None
-    allowed_block_types: list[str] | None = None
     intake: dict | None = None
 
 
 class DraftIn(BaseModel):
     message: str = ""
     model: str = ""
-    allowed_block_types: list[str] | None = None
 
 
 class StagePromptIn(BaseModel):
@@ -216,7 +210,6 @@ class ModelTurnIn(BaseModel):
     message: str
     discussion: str = ""
     draft: dict
-    allowed_block_types: list[str] | None = None
 
 
 class PushCourseIn(BaseModel):
@@ -389,7 +382,6 @@ def post_course(body: CourseIn, db: Session = Depends(get_db)) -> dict:
         kind=body.kind,
         minutes=body.minutes,
         code=body.code,
-        allowed_block_types=body.allowed_block_types,
         intake=body.intake,
         lesson_format=body.lesson_format,
     )
@@ -793,20 +785,12 @@ def post_creator_prompt(node_id: uuid.UUID, body: DraftIn, db: Session = Depends
         _node_or_404(db, node_id),
         body.message,
         body.model,
-        body.allowed_block_types,
     )
 
 
 @router.post("/kc/nodes/{node_id}/model-turn")
 def post_model_turn(node_id: uuid.UUID, body: ModelTurnIn, db: Session = Depends(get_db)) -> dict:
-    return accept_model_turn(
-        db,
-        _node_or_404(db, node_id),
-        body.message,
-        body.discussion,
-        body.draft,
-        body.allowed_block_types,
-    )
+    raise HTTPException(status_code=422, detail="This lesson uses learning goals.")
 
 
 class LessonIn(BaseModel):
@@ -881,11 +865,6 @@ def post_course_refine_allow(course_id: uuid.UUID, body: AllowTypeIn, db: Sessio
 @router.post("/kc/nodes/{node_id}/refine")
 def post_node_refine(node_id: uuid.UUID, body: RefineApplyIn, db: Session = Depends(get_db)) -> dict:
     return apply_refine(db, _node_or_404(db, node_id), body.blocks)
-
-
-@router.post("/kc/nodes/{node_id}/refine/undo")
-def post_node_refine_undo(node_id: uuid.UUID, db: Session = Depends(get_db)) -> dict:
-    return undo_refine(db, _node_or_404(db, node_id))
 
 
 @router.post("/kc/nodes/{node_id}/push")
@@ -1294,15 +1273,6 @@ def post_course_summary(session_id: uuid.UUID, body: CourseSummaryIn, db: Sessio
     return store_course_summary(db, student, goal, body.child, body.parent)
 
 
-@router.get("/kc/students/{student_id}/courses/{course_id}/wonders")
-def get_wonders(student_id: uuid.UUID, course_id: uuid.UUID, db: Session = Depends(get_db)) -> list[dict]:
-    from app.item_wonder import list_wonders
-
-    _student_or_404(db, student_id)
-    _course_or_404(db, course_id)
-    return list_wonders(db, student_id, course_id)
-
-
 class WonderIn(BaseModel):
     text: str
     source: str = "child"
@@ -1369,18 +1339,6 @@ def get_tester_notes(
     return list_tester_notes(
         db, student_id=student_id, course_id=course_id, include_test=include_test
     )
-
-
-@router.post("/kc/prompt-tester")
-def post_prompt_tester(body: PromptTesterIn) -> dict:
-    """Build the tutor prompt from the form. Does not write a session or change a course."""
-    return preview_kc_prompt(body)
-
-
-@router.post("/kc/admin/prompt-preview")
-def post_admin_prompt_preview(body: PromptTesterIn) -> dict:
-    """Alias for previewing the KC tutor prompt from admin tools."""
-    return preview_kc_prompt(body)
 
 
 @router.post("/kc/sessions/{session_id}/model-prompts", response_model=ModelPromptOut)

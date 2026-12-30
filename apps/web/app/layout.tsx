@@ -4,7 +4,7 @@ import "./dfa.css";
 
 export const metadata: Metadata = {
   title: "AI Tutor",
-  description: "A fractions tutor with a kid session and a lesson desk.",
+  description: "A goals tutor with learner lessons, a parent portal, and a course creator.",
 };
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {

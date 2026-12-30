@@ -41,18 +41,14 @@ def test_rung4_causal_component_requires_independent_unrevealed_synthesis_for_go
     }
     assert crown_tier_for_unit_row(assisted_row, node) == "silver_guided"
 
-    # Case 2: Hit 3-gram overlap cap (parroting tutor words) -> silver_guided
+    # Case 2: Helped goals evidence stays silver.
     overlap_row = {
         "status": "completed",
         "mastery": "known",
         "revealed_blocks_count": 0,
         "result": {
             "status": "known",
-            "overlap_capped": True,
-            "requirements": [
-                {"key": "choice", "role": "assessed", "observation": "independent"},
-                {"key": "initial_explanation", "role": "assessed", "observation": "independent"},
-            ],
+            "goals": {"g1": {"status": "counted", "with_help": True}},
         },
     }
     assert crown_tier_for_unit_row(overlap_row, node) == "silver_guided"

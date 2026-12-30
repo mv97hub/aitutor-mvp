@@ -17,7 +17,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.kc import AUDIENCES, create_course, load_targets, readiness_problems, remove_kc_course, update_course
-from app.kc_course_draft import lesson_flags, pipeline_out
+from app.kc_course_draft import pipeline_out
 from app.kc_pipeline import INTAKE_TEXT_FIELDS
 from app.models import KcGoal, KcSession, Parent
 from app.parents import parent_or_404
@@ -172,7 +172,6 @@ class ParentBuilderIn(BaseModel):
     audience: str = "9-11"
     kind: str = "mastery"
     minutes: int | None = None
-    allowed_block_types: list[str] | None = None
     intake: dict | None = None
     step: str = "describe"
     model: str = DEFAULT_BUILDER_MODEL
@@ -207,7 +206,6 @@ class ParentBuilderOut(BaseModel):
     audience: str
     kind: str
     minutes: int | None
-    allowed_block_types: list[str]
     intake: dict
     step: str
     model: str
@@ -368,16 +366,7 @@ def _shell_payload(step: str, model: str, describe: dict, previous: dict, show_m
 
 def publish_gaps(db: Session, goal: KcGoal) -> list[str]:
     """Why this course cannot go on the children's list. No model is called."""
-    problems = list(readiness_problems(db, goal))
-    if goal.lesson_format == "items":
-        return problems
-    for node in load_targets(db, goal):
-        flags = lesson_flags(node.blocks)
-        if flags.get("placeholder"):
-            problems.append(f"{node.title}: placeholder text")
-        if flags.get("stock_passage"):
-            problems.append(f"{node.title}: stock passage")
-    return problems
+    return list(readiness_problems(db, goal))
 
 
 def _maker_name(db: Session, goal: KcGoal) -> str:
@@ -396,9 +385,7 @@ def _owned_course(db: Session, parent_id: uuid.UUID, course_id: uuid.UUID) -> Kc
         raise HTTPException(status_code=404, detail="That course was not found.")
     if goal.created_by_parent_id != parent_id:
         raise HTTPException(status_code=403, detail=NOT_OWNER_OPEN)
-    from app.block_to_goals import ensure_goals_course
-
-    return ensure_goals_course(db, goal)
+    return goal
 
 
 def _builder_out(db: Session, goal: KcGoal) -> ParentBuilderOut:
@@ -423,7 +410,6 @@ def _builder_out(db: Session, goal: KcGoal) -> ParentBuilderOut:
         audience=goal.audience,
         kind=goal.kind,
         minutes=goal.minutes,
-        allowed_block_types=list(goal.allowed_block_types or []),
         intake=intake,
         step=shell["step"],
         model=shell["model"],
@@ -599,8 +585,6 @@ def save_parent_builder(
         if type(raw_count) is int and raw_count > PARENT_LESSON_CAP:
             raise HTTPException(status_code=422, detail="A parent course can have up to 25 lessons.")
         fields["intake"] = body.intake
-    if body.allowed_block_types is not None:
-        fields["allowed_block_types"] = body.allowed_block_types
     before_drafting = dict(goal.drafting) if isinstance(goal.drafting, dict) else {}
     before_brief = goal.brief or ""
     before_blueprint = dict(goal.blueprint) if isinstance(goal.blueprint, dict) else {}

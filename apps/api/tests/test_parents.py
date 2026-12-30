@@ -14,7 +14,7 @@ from app.models import KcSession, KcState, Parent, Student
 from app.parents import PARENT_WEEK_ZONE, _child_progress, _week_counts, parent_week_start, session_star_unit
 from app.seed import seed
 from app.studio import DELETE_PASSWORD
-from tests.blocks_course import make_blocks_course
+from tests.goals_helpers import make_goals_course
 
 client = TestClient(app)
 
@@ -23,7 +23,9 @@ def _children() -> dict[str, str]:
     db = SessionLocal()
     try:
         seed(db)
-        rows = db.scalars(select(Student).order_by(Student.slug)).all()
+        rows = db.scalars(
+            select(Student).where(Student.slug.in_(("iron-man", "storm", "spider-man", "wolverine"))).order_by(Student.slug)
+        ).all()
         return {row.slug: str(row.id) for row in rows}
     finally:
         db.close()
@@ -45,36 +47,11 @@ def _drop_parents(*ids: str) -> None:
 
 
 def _course_with_chat(student_id: str, code: str) -> tuple[str, str]:
-    created = make_blocks_course(code=code, title="ZZ parent course", description="A parent check.", audience="9-11", kind="mastery", minutes=None)
-    assert created.status_code == 200, created.text
-    course_id = created.json()["id"]
-    pushed = client.post(
-        f"/kc/courses/{course_id}/push",
-        json={"components": [{"code": f"{code}-fact", "title": "Parent fact"}]},
+    from tests.goals_helpers import ready_one_lesson
+
+    course_id, node_id = ready_one_lesson(
+        code=code, title="ZZ parent course", description="A parent check.", audience="9-11", component_title="Parent fact"
     )
-    assert pushed.status_code == 200, pushed.text
-    node_id = pushed.json()["components"][0]["id"]
-    saved = client.put(
-        f"/kc/nodes/{node_id}",
-        json={
-            "title": "Parent fact",
-            "outline": "How the fact works.",
-            "core_truth": "The river is blue.",
-            "rubric": ["Names the color."],
-            "misconceptions": [],
-            "prerequisite_codes": [],
-            "encompasses_codes": [],
-            "blocks": [
-                {
-                    "id": "blk-1",
-                    "type": "topic_goal",
-                    "data": {"topic": "Parent fact", "goal": "Explain the color."},
-                }
-            ],
-        },
-    )
-    assert saved.status_code == 200, saved.text
-    assert client.post(f"/kc/courses/{course_id}/ready").status_code == 200
     opened = client.post(
         "/kc/tutor/sessions",
         json={"student_id": student_id, "course_id": course_id, "kc_id": node_id},
@@ -253,9 +230,17 @@ def test_parent_week_starts_on_monday_and_a_finished_topic_uses_child_stars() ->
     assert local.weekday() == 0
     assert (local.hour, local.minute) == (0, 0)
     assert (local.year, local.month, local.day) == (2026, 11, 9)
-    finished = session_star_unit("completed", [{"outcome": "passed", "attempts": 1}], 0)
+    finished = session_star_unit(
+        "completed",
+        [{"id": "g1", "verdict": "known", "passed_on_first_try": True, "attempts": 1}],
+        0,
+    )
     assert stars_from_units([finished])["stars"] == 55
-    still_open = session_star_unit("in_progress", [{"outcome": "passed", "attempts": 1}], 0)
+    still_open = session_star_unit(
+        "in_progress",
+        [{"id": "g1", "verdict": "known", "passed_on_first_try": True, "attempts": 1}],
+        0,
+    )
     assert stars_from_units([still_open])["stars"] == 15
 
     student = uuid.uuid4()
@@ -269,8 +254,8 @@ def test_parent_week_starts_on_monday_and_a_finished_topic_uses_child_stars() ->
                 status="completed",
                 updated_at=datetime(2026, 11, 9, 15, 0, tzinfo=timezone.utc),
                 block_results=[
-                    {"outcome": "passed", "attempts": 1},
-                    {"outcome": "revealed", "attempts": 3},
+                    {"id": "g1", "verdict": "known", "passed_on_first_try": True, "attempts": 1},
+                    {"id": "g2", "verdict": "fragile", "with_help": True, "attempts": 3},
                 ],
                 reveals=1,
             ),
@@ -280,7 +265,7 @@ def test_parent_week_starts_on_monday_and_a_finished_topic_uses_child_stars() ->
                 kc_id=uuid.uuid4(),
                 status="in_progress",
                 updated_at=datetime(2026, 11, 10, 15, 0, tzinfo=timezone.utc),
-                block_results=[{"outcome": "passed", "attempts": 2}],
+                block_results=[{"id": "g1", "verdict": "known", "attempts": 2}],
                 reveals=0,
             ),
         ]
@@ -413,7 +398,7 @@ def test_parent_dashboard_is_the_last_ten_chats_progress_and_this_week() -> None
                 goal_id=opened.goal_id,
                 kc_id=opened.kc_id,
                 status="completed",
-                block_results=[{"outcome": "passed", "attempts": 1}],
+                block_results=[{"id": "g1", "verdict": "known", "attempts": 1}],
                 updated_at=datetime.now(timezone.utc) - timedelta(days=14),
             )
             db.add(old)
@@ -426,7 +411,7 @@ def test_parent_dashboard_is_the_last_ten_chats_progress_and_this_week() -> None
                         goal_id=opened.goal_id,
                         kc_id=opened.kc_id,
                         status="in_progress",
-                        block_results=[{"outcome": "revealed", "attempts": 2}] if minute == 0 else [],
+                        block_results=[{"id": "g1", "verdict": "fragile", "with_help": True, "attempts": 2}] if minute == 0 else [],
                         updated_at=datetime.now(timezone.utc) - timedelta(minutes=minute + 1),
                     )
                 )

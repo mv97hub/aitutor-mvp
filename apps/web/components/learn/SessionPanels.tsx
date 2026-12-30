@@ -15,26 +15,24 @@ import {
   SIDES,
   TONES,
   asOverlay,
-  blockChanged,
   childChanged,
   childSettings,
+  depthChanged,
   depthNote,
   depthOverrideOn,
   lengthNote,
   nextReplyLine,
   overChanged,
-  readBlock,
   readChild,
+  readDepth,
   readOver,
-  retryControl,
   settingsBody,
   showCheckIn,
   showDepth,
   showMiss,
-  tryNote,
   withoutChild,
-  writeBlock,
   writeChild,
+  writeDepth,
   writeOver,
   type Overlay,
   type TutorConfigSlice,
@@ -93,7 +91,6 @@ export function SessionPanels({
   const total = progress?.total_count ?? course?.component_count ?? topics.length;
   const stars = course?.stars ?? progress?.stars ?? 0;
   const blockType = sessionBlockType(session);
-  const timed = (course?.kind || progress?.kind) === "time_boxed";
   const live = session?.status === "in_progress";
   const savedChild = {
     response_length: learner?.response_length || learner?.child_profile?.response_length || CHILD_BASE.response_length,
@@ -144,8 +141,7 @@ export function SessionPanels({
     }
   }
 
-  const depth = Number(readBlock(overlay, tutorConfig, blockType, "explanation_depth") || 1);
-  const tries = retryControl(blockType, timed);
+  const depth = readDepth(overlay, tutorConfig);
 
   useEffect(() => {
     onSummary?.(
@@ -157,9 +153,6 @@ export function SessionPanels({
       }),
     );
   }, [blockType, learner, onSummary, overlay, tutorConfig]);
-  const tryValue = tries
-    ? Math.min(tries.max, Math.max(tries.min, Number(readBlock(overlay, tutorConfig, blockType, tries.field) || tries.min)))
-    : 1;
 
   return (
     <div className={`learn-session-stack${settingsOnly ? " is-settings-only" : ""}`}>
@@ -216,7 +209,7 @@ export function SessionPanels({
           <div className="session-field">
             <div className="session-field-head">
               <span>How deep</span>
-              {blockChanged(overlay, tutorConfig, blockType, "explanation_depth") ? (
+              {depthChanged(overlay, tutorConfig) ? (
                 <em className="session-changed">Changed</em>
               ) : null}
             </div>
@@ -239,7 +232,7 @@ export function SessionPanels({
               onChange={(event) => {
                 const next = Number(event.target.value);
                 if (next === depth) return;
-                void commit(writeBlock(overlay, tutorConfig, blockType, "explanation_depth", next));
+                void commit(writeDepth(overlay, tutorConfig, next));
               }}
             />
             <p>{depthNote(blockType, depth)}</p>
@@ -299,45 +292,15 @@ export function SessionPanels({
           disabled={!live}
           onPick={(value) => void commit(writeOver(overlay, tutorConfig, "encouragement_style", value))}
         />
-        {tries ? (
-          <div className="session-field">
-            <div className="session-field-head">
-              <span>Tries before the answer</span>
-              {!tries.locked && blockChanged(overlay, tutorConfig, blockType, tries.field) ? (
-                <em className="session-changed">Changed</em>
-              ) : null}
-            </div>
-            <div className="session-stepper">
-              <button
-                type="button"
-                aria-label="Fewer tries"
-                disabled={!live || tries.locked || tryValue <= tries.min}
-                onClick={() => void commit(writeBlock(overlay, tutorConfig, blockType, tries.field, tryValue - 1))}
-              >
-                −
-              </button>
-              <strong>{tries.locked ? 1 : tryValue}</strong>
-              <button
-                type="button"
-                aria-label="More tries"
-                disabled={!live || tries.locked || tryValue >= tries.max}
-                onClick={() => void commit(writeBlock(overlay, tutorConfig, blockType, tries.field, tryValue + 1))}
-              >
-                +
-              </button>
-            </div>
-            <p>{tryNote(tries.min, tries.max, tries.locked)}</p>
-          </div>
-        ) : null}
         {showCheckIn(blockType) ? (
           <Segments
             label="Check-in"
-            hint="How this explanation asks before it finishes. There is no try counter on an explanation."
+            hint="How this explanation asks before it finishes."
             options={CHECKINS}
-            value={String(readBlock(overlay, tutorConfig, "explanation", "check_in_prompt_style"))}
-            changed={blockChanged(overlay, tutorConfig, "explanation", "check_in_prompt_style")}
+            value={readOver(overlay, tutorConfig, "check_in_prompt_style")}
+            changed={overChanged(overlay, tutorConfig, "check_in_prompt_style")}
             disabled={!live}
-            onPick={(value) => void commit(writeBlock(overlay, tutorConfig, "explanation", "check_in_prompt_style", value))}
+            onPick={(value) => void commit(writeOver(overlay, tutorConfig, "check_in_prompt_style", value))}
           />
         ) : null}
         {notice ? (

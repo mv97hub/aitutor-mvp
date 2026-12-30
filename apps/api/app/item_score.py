@@ -905,7 +905,7 @@ def apply_claims(
     source: str,
 ) -> dict:
     """Test claims and turn the ones that pass into evidence."""
-    spec = tutor_spec(spec) if spec else {"items": []}
+    spec = tutor_spec(spec) if spec else {"outcomes": []}
     if not state.get("finish_depth"):
         state["finish_depth"] = finish_depth_of(spec)
     rows: list[dict] = []

@@ -66,8 +66,9 @@ test("feedback sits immediately left of Debug on every learn lesson", () => {
   assert.match(dialog, /anchor_message_id/);
   assert.match(dialog, /reply_in_flight/);
   assert.doesNotMatch(dialog, /category|How much it got in the way|Your name|display_name/i);
-  const lesson = source("components/learn/KcLesson.tsx");
-  assert.match(lesson, /onReplyInFlight\?\.\(speaking \|\| answering \|\| showPendingLine \|\| session\.needs_speech\)/);
+  const lesson = source("components/learn/items/ItemLesson.tsx");
+  assert.match(lesson, /needs_speech/);
+  assert.match(tutor, /replyInFlight=\{replyInFlight\}/);
 });
 
 test("admin chat shows the note only in debug and the list opens that chat", () => {

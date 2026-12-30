@@ -13,7 +13,7 @@ export default function AiSafetyDocsPage() {
         <p>
           AI Safety at <Link href="/admin/ai-safety">/admin/ai-safety</Link> stores one global row. Every tutor and
           every child uses it. The Safety section is the first part of the tutor prompt. It applies on every turn and
-          overrides persona, child preferences, humor, and block rules.
+          overrides persona, child preferences, humor, and teaching policy.
         </p>
         <p>
           Flagged turns are saved in their own table and open from a Safety tag in{" "}

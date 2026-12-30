@@ -11,7 +11,7 @@ from app.models import Student
 from app.seed import seed
 from app.studio import DELETE_PASSWORD
 from sqlalchemy import select
-from tests.blocks_course import make_blocks_course
+from tests.goals_helpers import make_goals_course
 
 client = TestClient(app)
 
@@ -28,36 +28,11 @@ def _student_id() -> str:
 
 
 def _open_session(student_id: str, code: str) -> tuple[str, str]:
-    created = make_blocks_course(code=code, title="ZZ usage course", description="Token usage.", audience="9-11", kind="mastery", minutes=None)
-    assert created.status_code == 200, created.text
-    course_id = created.json()["id"]
-    pushed = client.post(
-        f"/kc/courses/{course_id}/push",
-        json={"components": [{"code": f"{code}-fact", "title": "Usage fact"}]},
+    from tests.goals_helpers import ready_one_lesson
+
+    course_id, node_id = ready_one_lesson(
+        code=code, title="ZZ usage course", description="Token usage.", audience="9-11", component_title="Usage fact"
     )
-    assert pushed.status_code == 200, pushed.text
-    node_id = pushed.json()["components"][0]["id"]
-    saved = client.put(
-        f"/kc/nodes/{node_id}",
-        json={
-            "title": "Usage fact",
-            "outline": "How the fact works.",
-            "core_truth": "The river is blue.",
-            "rubric": ["Names the color."],
-            "misconceptions": [],
-            "prerequisite_codes": [],
-            "encompasses_codes": [],
-            "blocks": [
-                {
-                    "id": "blk-1",
-                    "type": "topic_goal",
-                    "data": {"topic": "Usage fact", "goal": "Explain the color."},
-                }
-            ],
-        },
-    )
-    assert saved.status_code == 200, saved.text
-    assert client.post(f"/kc/courses/{course_id}/ready").status_code == 200
     opened = client.post(
         "/kc/tutor/sessions",
         json={"student_id": student_id, "course_id": course_id, "kc_id": node_id},

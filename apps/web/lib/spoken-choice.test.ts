@@ -94,5 +94,5 @@ test("goals lesson speech never uses the shared audio cache", () => {
   assert.match(lesson, /VoiceComposerControls/);
   assert.match(lesson, /ListenButton/);
   const policy = readFileSync(join(webRoot, "../api/app/speech_policy.py"), "utf8");
-  assert.match(policy, /NEVER imports `blind_evaluator`, `kc_prompt`, or `kc_loop`/);
+  assert.match(policy, /NEVER imports `blind_evaluator` or the tutor prompt and loop modules/);
 });

@@ -3,9 +3,9 @@
 from fastapi.testclient import TestClient
 
 from app.main import app
-from tests.test_kc import _wipe_zz
+from tests.goals_helpers import _wipe_zz
 from tests.test_parent_courses import _draft, _drop_courses, _drop_parents, _parent
-from tests.blocks_course import make_blocks_course
+from tests.goals_helpers import make_goals_course
 
 client = TestClient(app)
 
@@ -18,8 +18,8 @@ def test_steering_route_and_the_default_on_a_new_course() -> None:
     )
     assert created.status_code == 200, created.text
     course_id = created.json()["id"]
-    blocks = make_blocks_course(code="zz-steer-blocks", title="ZZ steer blocks", audience="12-14", kind="mastery")
-    assert blocks.status_code == 200, blocks.text
+    other = make_goals_course(code="zz-steer-other", title="ZZ steer other", audience="12-14", kind="mastery")
+    assert other.status_code == 200, other.text
     try:
         assert created.json()["steering_mode"] == "tutor_proposes"
         saved = client.put(f"/kc/courses/{course_id}/steering", json={"steering_mode": "tutor_proposes"})
@@ -27,12 +27,12 @@ def test_steering_route_and_the_default_on_a_new_course() -> None:
         assert saved.json()["steering_mode"] == "tutor_proposes"
         assert client.put(f"/kc/courses/{course_id}/steering", json={"steering_mode": "free_chat_scored"}).status_code == 422
         assert client.put(f"/kc/courses/{course_id}/steering", json={"steering_mode": "other"}).status_code == 422
-        converted = client.put(
-            f"/kc/courses/{blocks.json()['id']}/steering", json={"steering_mode": "tutor_proposes"}
+        kept = client.put(
+            f"/kc/courses/{other.json()['id']}/steering", json={"steering_mode": "tutor_proposes"}
         )
-        assert converted.status_code == 200, converted.text
-        assert converted.json()["lesson_format"] == "items"
-        assert converted.json()["steering_mode"] == "tutor_proposes"
+        assert kept.status_code == 200, kept.text
+        assert kept.json()["lesson_format"] == "items"
+        assert kept.json()["steering_mode"] == "tutor_proposes"
     finally:
         _wipe_zz()
 
