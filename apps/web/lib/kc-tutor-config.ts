@@ -27,7 +27,7 @@ const INT = (key: string, label: string, help: string, min: number, max: number)
 const BOOL = (key: string, label: string, help: string): ConfigField => ({ key, label, help, kind: "bool" });
 
 export const OVERARCHING_FIELDS: ConfigField[] = [
-  ENUM("orient_framing", "Orient framing", "How the component outline is introduced before the first block.", [
+  ENUM("orient_framing", "Orient framing", "How the lesson outline is introduced before the first goal.", [
     ["none", "None"],
     ["brief_hook", "Brief hook"],
     ["elaborate_outline", "Elaborate outline"],
@@ -35,7 +35,7 @@ export const OVERARCHING_FIELDS: ConfigField[] = [
   ENUM(
     "instructional_stance",
     "Instructional stance",
-    "Default teaching philosophy when introducing a block concept.",
+    "Default teaching philosophy when introducing a lesson goal.",
     [
       ["direct_instruction_first", "Direct instruction first (Model the rule concisely before asking)"],
       ["guided_discovery", "Guided discovery (Short concrete anchor + guiding question)"],

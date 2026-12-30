@@ -24,6 +24,7 @@ export const ACTIVITY_NAMES: Record<string, string> = {
   retrieval_check: "Retrieval check",
   passage_ela: "Reading passage",
   topic_goal: "Topic and goal",
+  outcome: "Learning goal",
 };
 
 const CHECK_NAMES: Record<string, string> = {

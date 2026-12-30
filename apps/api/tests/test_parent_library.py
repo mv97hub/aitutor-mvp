@@ -228,17 +228,19 @@ def test_library_course_lists_lessons_and_hides_a_draft() -> None:
             code=f"zz-lib-parts-{token}",
             title="Parts of a whole",
             mastery_spec={"archetype": "procedural_conceptual"},
-            blocks=[
-                {"id": "a1", "type": "curiosity", "data": {"phenomenon_hook": "A secret answer."}},
-                {"id": "a2", "type": "explanation", "data": {"summary_takeaway": "Do not show this."}},
-                {"id": "a3", "type": "worked_example", "data": {}},
-            ],
+            learning_spec={
+                "outcomes": [
+                    {"id": "a1", "text": "Name the parts of a whole.", "success": {"line": "A secret answer."}},
+                    {"id": "a2", "text": "Compare two parts.", "success": {"line": "Do not show this."}},
+                    {"id": "a3", "text": "Use the parts in a new picture."},
+                ]
+            },
         )
         second = KcNode(
             code=f"zz-lib-equal-{token}",
             title="Equal fractions",
             mastery_spec={"archetype": "factual_terminological"},
-            blocks=[{"id": "b1", "type": "retrieval_check", "data": {}}],
+            learning_spec={"outcomes": [{"id": "b1", "text": "Say when two fractions are equal."}]},
         )
         child_name = f"ZZ Secret Child {token}"
         test_child = Student(slug=f"zz-lib-test-{token}", display_name=child_name, is_test=True, age=10)
@@ -295,7 +297,7 @@ def test_library_course_lists_lessons_and_hides_a_draft() -> None:
         assert [lesson["title"] for lesson in body["units"][0]["lessons"]] == ["Parts of a whole"]
         lesson = body["units"][0]["lessons"][0]
         assert lesson["lesson_type"] == "procedural_conceptual"
-        assert [item["type"] for item in lesson["activities"]] == ["curiosity", "explanation", "worked_example"]
+        assert [item["type"] for item in lesson["activities"]] == ["outcome", "outcome", "outcome"]
         assert "secret answer" not in opened.text.lower()
         assert "do not show this" not in opened.text.lower()
         assert [lesson["title"] for lesson in body["units"][1]["lessons"]] == ["Equal fractions"]

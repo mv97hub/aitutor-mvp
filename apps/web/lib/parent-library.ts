@@ -190,10 +190,10 @@ export function starWords(stars: number | null): string {
 }
 
 export function lessonMeta(lessonType: string, activityCount: number): string {
-  const type = lessonTypeName(lessonType) || "Type not chosen";
+  const type = lessonTypeName(lessonType);
   const activities =
     activityCount === 0 ? "No activities" : activityCount === 1 ? "1 activity" : `${activityCount} activities`;
-  return `${type} · ${activities}`;
+  return type ? `${type} · ${activities}` : activities;
 }
 
 export function activityLabel(type: string): string {

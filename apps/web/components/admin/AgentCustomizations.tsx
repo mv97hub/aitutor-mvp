@@ -113,6 +113,11 @@ const OVERARCHING_CARDS: readonly {
     subtitle: "How effort and reasoning moves are praised and how finished components are synthesized.",
     keys: ["encouragement_style", "close_summary_depth"],
   },
+  {
+    title: "Explanation depth & check-in",
+    subtitle: "How long an explanation is, and how the tutor asks before moving on.",
+    keys: ["explanation_depth", "check_in_prompt_style"],
+  },
 ];
 
 const RESEARCH_DEFAULT_VOICE = {
@@ -643,7 +648,7 @@ export function AgentCustomizations() {
                   type="search"
                   className="agent-search-input"
                   aria-label="Search settings"
-                  placeholder="Search settings by name, block, or keyword (e.g. retry, mcq, vocabulary, praise)..."
+                  placeholder="Search settings by name or keyword (e.g. depth, vocabulary, praise)..."
                   value={searchQuery}
                   onChange={(event) => setSearchQuery(event.target.value)}
                 />
@@ -845,8 +850,7 @@ export function AgentCustomizations() {
                 <div className="agent-section-heading">
                   <h3 className="agent-layer">Overarching Teaching Policy (Layer 4)</h3>
                   <p className="help">
-                    Eight overarching pedagogical policies applied across every block type while the tutor walks a
-                    knowledge component.
+                    Overarching teaching policies applied on every goals lesson.
                   </p>
                 </div>
 

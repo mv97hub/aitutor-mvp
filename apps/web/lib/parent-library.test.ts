@@ -111,7 +111,8 @@ test("the course page says no one has started, a count, or a percent", () => {
 test("lessons use the parent words for the type and the activities", () => {
   assert.equal(lessonMeta("procedural_conceptual", 5), "How-to skill · 5 activities");
   assert.equal(lessonMeta("factual_terminological", 1), "Facts and words · 1 activity");
-  assert.equal(lessonMeta("", 0), "Type not chosen · No activities");
+  assert.equal(lessonMeta("", 0), "No activities");
+  assert.equal(lessonMeta("", 3), "3 activities");
   assert.equal(unitHeading(1, "What a fraction means"), "Unit 1 · What a fraction means");
   assert.equal(unitHeading(2, "Unit 2 · Already numbered"), "Unit 2 · Already numbered");
   assert.equal(unitHeading(1, "  "), "");

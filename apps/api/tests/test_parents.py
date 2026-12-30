@@ -23,7 +23,9 @@ def _children() -> dict[str, str]:
     db = SessionLocal()
     try:
         seed(db)
-        rows = db.scalars(select(Student).order_by(Student.slug)).all()
+        rows = db.scalars(
+            select(Student).where(Student.slug.in_(("iron-man", "storm", "spider-man", "wolverine"))).order_by(Student.slug)
+        ).all()
         return {row.slug: str(row.id) for row in rows}
     finally:
         db.close()
