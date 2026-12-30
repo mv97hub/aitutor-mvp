@@ -956,7 +956,7 @@ def apply_claims(
                     notes = state.setdefault("learner_notes", [])
                     notes.append(
                         {
-                            "kind": "struggle",
+                            "kind": "stuck",
                             "text": str(listed.get("text") or misconception),
                             "seq": seq,
                             "source": "lesson",
@@ -1045,7 +1045,7 @@ def apply_claims(
                 continue
             kind_name = str(signal.get("kind") or "")
             quote = str(signal.get("quote") or "")
-            if kind_name not in {"interest", "wants_to_learn", "struggle"}:
+            if kind_name not in {"interest", "want", "stuck"}:
                 continue
             if not quote or _norm(quote) not in _norm(child_text):
                 dropped = state.setdefault("dropped_notes", [])
@@ -1055,7 +1055,7 @@ def apply_claims(
             notes.append(
                 {
                     "kind": kind_name,
-                    "text": str(signal.get("text") or ""),
+                    "text": " ".join(str(signal.get("text") or "").split())[:80],
                     "quote": quote,
                     "seq": seq,
                     "source": "child",

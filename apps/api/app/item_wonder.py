@@ -141,8 +141,8 @@ def wonders_for_open(db: Session, student: Student, goal: KcGoal, node: KcNode) 
             LearnerCuriosityNode.student_id == student.id,
             LearnerCuriosityNode.goal_id == goal.id,
             LearnerCuriosityNode.status == "saved",
-            LearnerCuriosityNode.kc_id != node.id,
         )
         .order_by(LearnerCuriosityNode.created_at.desc())
     )
-    return [_out(row) for row in rows if is_real_child_question(row.text)][:2]
+    del node
+    return [_out(row) for row in rows if is_real_child_question(row.text)][:1]

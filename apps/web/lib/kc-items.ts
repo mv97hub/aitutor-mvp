@@ -69,6 +69,8 @@ export type KcItemsPayload = {
       depth_label?: string;
       child_view: string;
     }[];
+    kept?: { kind: string; text: string; label?: string }[];
+    course_summary?: string;
   };
 };
 

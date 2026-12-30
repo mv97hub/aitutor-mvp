@@ -3291,6 +3291,12 @@ def progress(db: Session, goal: KcGoal, student: Student) -> dict:
         "warmups": warmups_due,
         "placement": placement_info,
         "path_units": path_units,
+        "learner_notes": __import__("app.item_memory", fromlist=["list_notes"]).list_notes(db, student)["notes"],
+        "course_summary": (
+            str((lcs_row.course_summary or {}).get("parent") or "")
+            if lcs_row is not None and isinstance(lcs_row.course_summary, dict)
+            else ""
+        ),
     }
 
 

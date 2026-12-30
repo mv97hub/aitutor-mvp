@@ -5,11 +5,28 @@ import { useEffect, useState } from "react";
 import { api } from "@/lib/api";
 
 type NotesPayload = {
-  notes: { id: string; kind: string; text: string; source: string; last_seen?: string; course_title?: string }[];
+  notes: { id: string; kind: string; label?: string; text: string; source: string; last_reinforced?: string; course_title?: string }[];
   suggestions: { id: string; field: string; value: string; reason: string }[];
   field?: string;
   value?: string;
 };
+
+function kindLabel(note: { kind: string; label?: string }): string {
+  if (note.label) return note.label;
+  if (note.kind === "want") return "Want";
+  if (note.kind === "stuck") return "Stuck";
+  if (note.kind === "what_works") return "What works";
+  if (note.kind === "self_view") return "Self view";
+  if (note.kind === "interest") return "Interest";
+  return note.kind;
+}
+
+function dateLabel(value?: string): string {
+  if (!value) return "";
+  const when = new Date(value);
+  if (Number.isNaN(when.getTime())) return "";
+  return when.toLocaleDateString();
+}
 
 export function LearnerNotes({
   studentId,
@@ -56,7 +73,12 @@ export function LearnerNotes({
         <ul>
           {data.notes.map((note) => (
             <li key={note.id}>
-              <span>{note.text}</span>
+              <span>
+                {kindLabel(note)}
+                {dateLabel(note.last_reinforced) ? ` · ${dateLabel(note.last_reinforced)}` : ""}
+                {": "}
+                {note.text}
+              </span>
               <button type="button" onClick={() => void remove(note.id)}>
                 Remove
               </button>
@@ -72,9 +94,11 @@ export function LearnerNotes({
           {data.suggestions.map((suggestion) => (
             <li key={suggestion.id}>
               <span>{suggestion.reason} {suggestion.value}</span>
-              <button type="button" onClick={() => void decide(suggestion.id, "accept")}>
-                Accept
-              </button>
+              {onAccept ? (
+                <button type="button" onClick={() => void decide(suggestion.id, "accept")}>
+                  Accept
+                </button>
+              ) : null}
               <button type="button" onClick={() => void decide(suggestion.id, "dismiss")}>
                 Dismiss
               </button>
