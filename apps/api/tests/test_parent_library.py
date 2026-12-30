@@ -298,6 +298,11 @@ def test_library_course_lists_lessons_and_hides_a_draft() -> None:
         lesson = body["units"][0]["lessons"][0]
         assert lesson["lesson_type"] == "procedural_conceptual"
         assert [item["type"] for item in lesson["activities"]] == ["outcome", "outcome", "outcome"]
+        assert [item["title"] for item in lesson["activities"]] == [
+            "Name the parts of a whole.",
+            "Compare two parts.",
+            "Use the parts in a new picture.",
+        ]
         assert "secret answer" not in opened.text.lower()
         assert "do not show this" not in opened.text.lower()
         assert [lesson["title"] for lesson in body["units"][1]["lessons"]] == ["Equal fractions"]

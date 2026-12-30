@@ -5,6 +5,7 @@ import test from "node:test";
 import {
   completionCopy,
   finishedLabel,
+  activityLabel,
   lessonMeta,
   libraryApiPath,
   libraryFiltersOn,
@@ -113,6 +114,8 @@ test("lessons use the parent words for the type and the activities", () => {
   assert.equal(lessonMeta("factual_terminological", 1), "Facts and words · 1 activity");
   assert.equal(lessonMeta("", 0), "No activities");
   assert.equal(lessonMeta("", 3), "3 activities");
+  assert.equal(activityLabel("outcome", "Predict which ice cube melts first."), "Predict which ice cube melts first.");
+  assert.equal(activityLabel("outcome"), "Learning goal");
   assert.equal(unitHeading(1, "What a fraction means"), "Unit 1 · What a fraction means");
   assert.equal(unitHeading(2, "Unit 2 · Already numbered"), "Unit 2 · Already numbered");
   assert.equal(unitHeading(1, "  "), "");
@@ -139,7 +142,7 @@ test("the library pages call no model", () => {
   assert.match(library, /Build a course/);
   const detail = source("../components/parent/ParentLibraryCourse.tsx");
   assert.match(detail, /lessonTypeName|lessonMeta/);
-  assert.match(detail, /activityLabel/);
+  assert.match(detail, /activityLabel\(activity\.type, activity\.title\)/);
   assert.match(detail, /Edit this course/);
   assert.match(detail, /Your rating/);
   assert.match(detail, /RATE_AFTER_START/);

@@ -271,7 +271,7 @@ function LessonRow({ lesson, open, onToggle }: { lesson: LibraryLesson; open: bo
           {lesson.activities.map((activity, index) => (
             <li key={activity.id || index}>
               <span className="lib-num">{index + 1}</span>
-              <span className="lib-kind">{activityLabel(activity.type)}</span>
+              <span className="lib-kind">{activityLabel(activity.type, activity.title)}</span>
             </li>
           ))}
         </ol>

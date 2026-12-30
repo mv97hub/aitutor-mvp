@@ -46,7 +46,7 @@ export type LibraryPage = {
   courses: LibraryCourse[];
 };
 
-export type LibraryActivity = { id: string; type: string };
+export type LibraryActivity = { id: string; type: string; title?: string };
 
 export type LibraryLesson = {
   id: string;
@@ -196,8 +196,9 @@ export function lessonMeta(lessonType: string, activityCount: number): string {
   return type ? `${type} · ${activities}` : activities;
 }
 
-export function activityLabel(type: string): string {
-  return activityName(type);
+export function activityLabel(type: string, title = ""): string {
+  const named = title.trim();
+  return named || activityName(type);
 }
 
 /** Unit titles from the blueprint stay as written. A bare title gains "Unit 1 · ". */

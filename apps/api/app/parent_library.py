@@ -79,6 +79,7 @@ class LibraryPage(BaseModel):
 class LibraryActivity(BaseModel):
     id: str
     type: str
+    title: str = ""
 
 
 class LibraryLesson(BaseModel):
@@ -152,7 +153,8 @@ def _lesson(node: KcNode) -> LibraryLesson:
         if not isinstance(item, dict):
             continue
         ident = str(item.get("id") or "").strip() or f"outcome-{index}"
-        activities.append(LibraryActivity(id=ident, type="outcome"))
+        title = str(item.get("text") or "").strip()
+        activities.append(LibraryActivity(id=ident, type="outcome", title=title))
     return LibraryLesson(
         id=node.id,
         code=node.code,
