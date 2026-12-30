@@ -27,10 +27,13 @@ from app.graph2.signals import (
     SKILL_LABELS,
     CloseAnalysis,
     analyze_component_close,
+    analyze_goals_close,
+    goals_mastery_spec,
 )
 from app.mastery import actionable_spec, spec_requested_skills, stored_spec
 from app.models import (
     HarnessChat,
+    KcEvidence,
     KcGoal,
     KcMessage,
     KcNode,
@@ -199,6 +202,21 @@ def _next_component_in_course(db: Session, student_id: uuid.UUID, goal: KcGoal |
     return None
 
 
+def _session_evidence_dicts(db: Session, session_id: uuid.UUID) -> list[dict]:
+    rows = db.scalars(select(KcEvidence).where(KcEvidence.session_id == session_id)).all()
+    return [
+        {
+            "item_id": row.item_id,
+            "kind": row.kind,
+            "status": row.status,
+            "with_help": row.with_help,
+            "quote": row.quote,
+            "message_seq": row.message_seq,
+        }
+        for row in rows
+    ]
+
+
 def _session_messages_dicts(db: Session, session_id: uuid.UUID) -> list[dict]:
     rows = db.scalars(
         select(KcMessage).where(KcMessage.session_id == session_id).order_by(KcMessage.seq)
@@ -291,16 +309,27 @@ def apply_sync_close(
         )
         verdict = state_row.status if state_row is not None else ""
 
-    analysis: CloseAnalysis = analyze_component_close(
-        mastery_spec=spec,
-        blocks=blocks,
-        block_results=list(session.block_results or []),
-        messages=msg_list,
-        component_verdict=verdict,
-        last_misconception=str(session.last_misconception or ""),
-        off_course_count=int(session.off_course_count or 0),
-        prior_skills=prior_skills,
-    )
+    if session.recipe == "item_walk":
+        analysis = analyze_goals_close(
+            mastery_spec=goals_mastery_spec(node),
+            evidence=_session_evidence_dicts(db, session.id),
+            messages=msg_list,
+            component_verdict=verdict,
+            last_misconception=str(session.last_misconception or ""),
+            off_course_count=int(session.off_course_count or 0),
+            prior_skills=prior_skills,
+        )
+    else:
+        analysis = analyze_component_close(
+            mastery_spec=spec,
+            blocks=blocks,
+            block_results=list(session.block_results or []),
+            messages=msg_list,
+            component_verdict=verdict,
+            last_misconception=str(session.last_misconception or ""),
+            off_course_count=int(session.off_course_count or 0),
+            prior_skills=prior_skills,
+        )
 
     now_iso = _utcnow().isoformat()
 
@@ -401,23 +430,37 @@ def prepare_judge_request(db: Session, session: KcSession) -> dict:
     node = db.get(KcNode, session.kc_id)
     if node is None:
         return {"skipped": True, "reason": "missing_component"}
-    spec = stored_spec(node)
-    if not actionable_spec(spec):
-        session.graph2_judge_status = "skipped"
-        db.flush()
-        return {"skipped": True, "reason": "empty_mastery_spec"}
-
-    blocks = [b for b in (node.blocks or []) if isinstance(b, dict)]
     messages = _session_messages_dicts(db, session.id)
-    analysis = analyze_component_close(
-        mastery_spec=spec,
-        blocks=blocks,
-        block_results=list(session.block_results or []),
-        messages=messages,
-        component_verdict=str(session.verdict or ""),
-        last_misconception=str(session.last_misconception or ""),
-        off_course_count=int(session.off_course_count or 0),
-    )
+    if session.recipe == "item_walk":
+        spec = goals_mastery_spec(node)
+        if not actionable_spec(spec):
+            session.graph2_judge_status = "skipped"
+            db.flush()
+            return {"skipped": True, "reason": "empty_mastery_spec"}
+        analysis = analyze_goals_close(
+            mastery_spec=spec,
+            evidence=_session_evidence_dicts(db, session.id),
+            messages=messages,
+            component_verdict=str(session.verdict or ""),
+            last_misconception=str(session.last_misconception or ""),
+            off_course_count=int(session.off_course_count or 0),
+        )
+    else:
+        spec = stored_spec(node)
+        if not actionable_spec(spec):
+            session.graph2_judge_status = "skipped"
+            db.flush()
+            return {"skipped": True, "reason": "empty_mastery_spec"}
+        blocks = [b for b in (node.blocks or []) if isinstance(b, dict)]
+        analysis = analyze_component_close(
+            mastery_spec=spec,
+            blocks=blocks,
+            block_results=list(session.block_results or []),
+            messages=messages,
+            component_verdict=str(session.verdict or ""),
+            last_misconception=str(session.last_misconception or ""),
+            off_course_count=int(session.off_course_count or 0),
+        )
     if not analysis.eligible_skills:
         session.graph2_judge_status = "skipped"
         db.flush()

@@ -2512,41 +2512,22 @@ def finish_item_session(db: Session, session: KcSession, revision: int | None) -
         "goals": goals_result,
     }
     from app.graph2 import apply_sync_close
-    from app.graph2.items_adapter import adapt_goals_session, judge_spec
     from app.item_memory import close_lesson_memory, promote_notes
-    from app.models import KcEvidence
     from app.parent_copilot import record_parent_session_digest
 
-    evidence = [
-        {
-            "item_id": row.item_id,
-            "kind": row.kind,
-            "status": row.status,
-            "with_help": row.with_help,
-            "quote": row.quote,
-            "message_seq": row.message_seq,
-        }
-        for row in db.scalars(select(KcEvidence).where(KcEvidence.session_id == session.id))
-    ]
     messages = [
         {"role": message.role, "content": message.content, "seq": message.seq, "step": message.step}
         for message in _messages(db, session)
     ]
-    adapted = adapt_goals_session(evidence=evidence, messages=messages)
-    node.mastery_spec = judge_spec(node)
-    session.block_results = adapted["block_results"]
-    flag_modified(session, "block_results")
     close_sync = apply_sync_close(
         db,
         session=session,
         student=student,
         goal=goal,
         node=node,
-        blocks=adapted["blocks"],
-        messages=adapted["messages"],
+        blocks=[],
+        messages=messages,
     )
-    session.block_results = rows
-    flag_modified(session, "block_results")
     record_parent_session_digest(db, session=session, student=student, goal=goal, node=node)
     close_lesson_memory(db, session)
     if goal is not None:

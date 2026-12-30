@@ -803,3 +803,155 @@ def analyze_component_close(
         misconceptions=misconceptions,
         end_card=end_card,
     )
+
+
+def goals_mastery_spec(node: object) -> dict:
+    """Mastery claims Graph-2 can score from a goals lesson."""
+    raw = getattr(node, "mastery_spec", None)
+    spec = dict(raw) if isinstance(raw, dict) else {}
+    claims = [item for item in (spec.get("claims") or []) if isinstance(item, dict) and item.get("statement")]
+    skills: list[str] = []
+    for claim in claims:
+        for skill in claim.get("skills") or []:
+            if skill in SKILL_KEYS and skill not in skills:
+                skills.append(skill)
+    level = spec.get("target_level")
+    if level not in (0, 1, 2, 3):
+        level = 2
+    archetype = spec.get("archetype") if spec.get("archetype") else "causal_systems"
+    return {
+        "archetype": archetype,
+        "claims": claims,
+        "target_level": level,
+        "skills": skills or list(spec.get("skills") or []),
+    }
+
+
+def analyze_goals_close(
+    *,
+    mastery_spec: dict | None,
+    evidence: list[dict],
+    messages: list[dict],
+    component_verdict: str,
+    last_misconception: str = "",
+    off_course_count: int = 0,
+    prior_skills: dict[str, dict] | None = None,
+) -> CloseAnalysis:
+    """Score a finished goals lesson from counted evidence. No block rows."""
+    user_texts = _substantive_lines([msg.get("content") or "" for msg in (messages or []) if msg.get("role") == "user"])
+    word_counts = [len(_tokens(line)) for line in user_texts]
+    question_count = sum(1 for line in user_texts if "?" in line or _is_inquiry_question(line))
+    expression_sample: dict[str, float | int] = {
+        "turns": len(user_texts),
+        "total_words": sum(word_counts),
+        "avg_words": round(sum(word_counts) / len(word_counts), 2) if word_counts else 0.0,
+        "questions": question_count,
+    }
+    hint_uptake_deltas = {"independent": 0, "assisted": 0, "revealed": 0, "attempts": 0}
+    affinity = {"goals": {"completed": 0, "independent": 0, "revealed": 0}}
+    by_seq = {int(message.get("seq") or 0): message for message in messages or [] if isinstance(message, dict)}
+    counted = [row for row in evidence or [] if isinstance(row, dict) and row.get("status") == "counted"]
+
+    own_words_pass = False
+    saw_help = False
+    hard_recovery_pass = False
+    inquiry = False
+    buckets: dict[str, dict] = {}
+    claims_by_id = {
+        str(claim.get("id")): claim
+        for claim in ((mastery_spec or {}).get("claims") or [])
+        if isinstance(claim, dict) and claim.get("id")
+    }
+
+    for row in counted:
+        helped = bool(row.get("with_help"))
+        kind = str(row.get("kind") or "")
+        child = by_seq.get(int(row.get("message_seq") or 0)) or {}
+        quote = str(row.get("quote") or "") or str(child.get("content") or "")
+        lines = _substantive_lines([quote])
+        affinity["goals"]["completed"] += 1
+        hint_uptake_deltas["attempts"] += 1
+        if helped:
+            affinity["goals"]["revealed"] += 1
+            hint_uptake_deltas["assisted"] += 1
+            saw_help = True
+        else:
+            affinity["goals"]["independent"] += 1
+            hint_uptake_deltas["independent"] += 1
+            if saw_help:
+                hard_recovery_pass = True
+        if kind == "own_words" and not helped and lines and len(_tokens(" ".join(lines))) >= 3:
+            own_words_pass = True
+        if any(_is_inquiry_question(line) for line in lines):
+            inquiry = True
+        claim = claims_by_id.get(str(row.get("item_id") or ""))
+        if claim is None or not lines:
+            continue
+        for skill in claim_skills(claim, mastery_spec or {}):
+            if skill not in SKILL_KEYS:
+                continue
+            bucket = buckets.setdefault(
+                skill,
+                {
+                    "claim_id": str(claim.get("id") or ""),
+                    "claim_statement": str(claim.get("statement") or ""),
+                    "child_lines": [],
+                    "any_helped": False,
+                    "any_independent": False,
+                },
+            )
+            for line in lines:
+                if line not in bucket["child_lines"]:
+                    bucket["child_lines"].append(line)
+            if helped:
+                bucket["any_helped"] = True
+            else:
+                bucket["any_independent"] = True
+
+    eligible: dict[str, EligibleSkillEvidence] = {}
+    if actionable_spec(mastery_spec):
+        for skill in SKILL_KEYS:
+            bucket = buckets.get(skill)
+            if not bucket or not bucket["child_lines"]:
+                continue
+            eligible[skill] = EligibleSkillEvidence(
+                skill=skill,
+                claim_id=bucket["claim_id"],
+                claim_statement=bucket["claim_statement"],
+                block_id=bucket["claim_id"],
+                block_type="goals",
+                substeps=(kind_label(bucket),),
+                child_lines=tuple(bucket["child_lines"]),
+                tutor_lines=(),
+                on_topic_questions=(),
+                cap=REVEAL_CAP if bucket["any_helped"] and not bucket["any_independent"] else None,
+                cap_reason="assisted" if bucket["any_helped"] and not bucket["any_independent"] else None,
+                max_overlap=0.0,
+                revealed_or_giveaway=bool(bucket["any_helped"] and not bucket["any_independent"]),
+                independent_pass=bool(bucket["any_independent"]),
+                best_quote=_pick_best_quote(bucket["child_lines"]),
+            )
+
+    misconceptions = []
+    if last_misconception and last_misconception.strip():
+        misconceptions.append(last_misconception.strip())
+    biomarkers = {
+        "own_words_pass": own_words_pass,
+        "hard_recovery_pass": hard_recovery_pass,
+        "on_topic_inquiry_before_known": bool(component_verdict == "known" and off_course_count == 0 and (inquiry or question_count)),
+    }
+    end_card = _build_end_card(eligible_skills=eligible, prior_skills=prior_skills) if eligible else None
+    return CloseAnalysis(
+        actionable=bool(eligible),
+        eligible_skills=eligible,
+        biomarkers=biomarkers,
+        block_affinity_deltas=affinity if counted else {},
+        hint_uptake_deltas=hint_uptake_deltas,
+        expression_sample=expression_sample,
+        misconceptions=misconceptions,
+        end_card=end_card,
+    )
+
+
+def kind_label(bucket: dict) -> str:
+    return "own_words" if bucket.get("any_independent") or bucket.get("child_lines") else "check"

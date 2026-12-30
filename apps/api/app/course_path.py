@@ -222,11 +222,10 @@ def crown_tier_for_unit_row(unit_row: dict, node: KcNode | None = None) -> str:
         assessed = [r for r in reqs if isinstance(r, dict) and _clean(r.get("role")) == "assessed"]
         if any(_clean(r.get("observation")) != "independent" for r in assessed):
             return "silver_guided"
-    if node is not None:
-        from app.block_score import is_gold_independent_mastery
-
-        if not is_gold_independent_mastery(node, unit_row):
-            return "silver_guided"
+    goals = res.get("goals") if isinstance(res.get("goals"), dict) else {}
+    if goals and any(isinstance(row, dict) and row.get("with_help") for row in goals.values()):
+        return "silver_guided"
+    del node
     return "gold_independent"
 
 

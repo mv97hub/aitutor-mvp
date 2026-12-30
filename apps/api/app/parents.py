@@ -16,14 +16,7 @@ from pydantic import BaseModel, Field
 from sqlalchemy import delete, func, select
 from sqlalchemy.orm import Session, joinedload
 
-from app.block_score import (
-    LEGACY_SCORE,
-    REQUIREMENT_SCORE,
-    classify_stored_outcome,
-    requirement_star_unit,
-    stored_block_revealed,
-    uses_requirement_score,
-)
+from app.block_score import LEGACY_SCORE
 from app.kc import _ready_course_cards, kc_chat_detail, kc_chat_summaries
 from app.learn_stars import stars_from_units
 from app.models import KcSession, Parent, ParentStudent, Student
@@ -275,38 +268,49 @@ def _aware(moment: datetime) -> datetime:
     return moment
 
 
-def session_star_unit(status: str, block_results: list, reveals: int, scoring_version: int = LEGACY_SCORE) -> dict:
-    """One session as the unit shape `stars_from_units` already scores.
+def _goals_row_verdict(item: dict) -> str:
+    verdict = str(item.get("verdict") or "").strip()
+    if verdict in {"known", "fragile", "unassessed"}:
+        return verdict
+    outcome = str(item.get("outcome") or "").strip()
+    if outcome in {"passed", "known"}:
+        return "known"
+    if outcome == "fragile":
+        return "fragile"
+    if outcome == "unassessed":
+        return "unassessed"
+    return ""
 
-    Topic and crown points apply only when the session is completed.
-    Block points come from passed and revealed outcomes stored on that session.
-    A requirement-score row uses its verdict. An unfamiliar outcome is not a pass.
-    """
+
+def session_star_unit(status: str, block_results: list, reveals: int, scoring_version: int = LEGACY_SCORE) -> dict:
+    """One finished goals lesson as the unit shape `stars_from_units` already scores."""
+    del reveals, scoring_version
     rows = [item for item in block_results if isinstance(item, dict)]
-    if scoring_version >= REQUIREMENT_SCORE or uses_requirement_score(rows):
-        return requirement_star_unit(status, rows, reveals, scoring_version)
-    passed = [item for item in rows if item.get("outcome") == "passed"]
-    revealed_rows = [item for item in rows if item.get("outcome") == "revealed"]
+    completed = 0
     first_try = 0
-    for item in passed:
-        try:
-            attempts = int(item.get("attempts") or 1)
-        except (TypeError, ValueError):
-            attempts = 1
-        if attempts <= 1:
+    helped = 0
+    verdicts: list[str] = []
+    for item in rows:
+        verdict = _goals_row_verdict(item)
+        if not verdict:
+            continue
+        completed += 1
+        verdicts.append(verdict)
+        if verdict == "fragile" or item.get("with_help") is True:
+            helped += 1
+        elif item.get("passed_on_first_try") is True or verdict == "known":
             first_try += 1
-    revealed = max(len(revealed_rows), int(reveals or 0))
     finished = status == "completed"
     mastery = ""
-    if finished:
-        mastery = "fragile" if revealed else "known"
+    if finished and verdicts:
+        mastery = "fragile" if "fragile" in verdicts else "known"
     return {
         "patch": False,
         "status": "completed" if finished else ("in_progress" if rows else "not_started"),
         "mastery": mastery,
-        "completed_blocks": len(passed) + len(revealed_rows),
+        "completed_blocks": completed,
         "first_try_blocks_count": first_try,
-        "revealed_blocks_count": revealed if finished else len(revealed_rows),
+        "revealed_blocks_count": helped if finished else helped,
     }
 
 
@@ -322,19 +326,18 @@ def _empty_week() -> dict:
 
 
 def _outcome_counts(block_results: object, scoring_version: int) -> tuple[int, int]:
-    """Passed and revealed blocks stored on one session. Other outcomes are skipped."""
+    """Known and helped goals stored on one session."""
+    del scoring_version
     rows = block_results if isinstance(block_results, list) else []
     passed = 0
     revealed = 0
     for item in rows:
         if not isinstance(item, dict):
             continue
-        outcome = item.get("outcome")
-        if scoring_version >= REQUIREMENT_SCORE:
-            outcome, _ = classify_stored_outcome(item, scoring_version)
-        if outcome == "passed":
+        verdict = _goals_row_verdict(item)
+        if verdict == "known":
             passed += 1
-        if stored_block_revealed(item):
+        if verdict == "fragile" or item.get("with_help") is True:
             revealed += 1
     return passed, revealed
 
