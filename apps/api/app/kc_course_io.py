@@ -11,10 +11,8 @@ from typing import Any
 
 from sqlalchemy.orm import Session
 
-from app.block_catalog import BLOCK_FIELDS
 from app.item_spec import clean_outcomes, store_spec
-from app.mastery import claim_ids_of, parse_mastery_spec
-from app.kc_blocks import clean_passage_ela_data
+from app.mastery import parse_mastery_spec
 from app.kc_pipeline import passage_ela_generation_lines
 from app.kc import (
     _clean_misconceptions,
@@ -36,122 +34,6 @@ SCHEMA = "KcCourseExportV1"
 _UNGROUPED_TITLE = "Components"
 _AUDIENCES = ("6-8", "9-11", "12-14", "15-17", "18+")
 _KINDS = ("mastery", "time_boxed", "curiosity")
-
-_BLOCK_EXAMPLES: dict[str, dict] = {
-    "topic_goal": {"topic": "One idea", "goal": "Say it in your own words", "acceptance_criteria": None, "teaching_notes": None},
-    "explanation": {
-        "block_title": "Why it works",
-        "topics": [{"id": "t1", "title": "The idea", "explanation": "One short explanation.", "key_points": None, "examples_or_analogies": None}],
-        "summary_takeaway": "The idea in one sentence.",
-    },
-    "worked_example": {
-        "problem_statement": "A small problem.",
-        "steps": [{"step_text": "First step.", "rationale": "Why."}, {"step_text": "Second step.", "rationale": None}],
-        "faded_step_index": 1,
-        "solo_problem": "A matching problem.",
-        "solo_expected_answer": "The answer.",
-    },
-    "mcq": {
-        "mode": "static",
-        "question_stem": "Which one fits?",
-        "choices": [
-            {"id": "a", "text": "The fitting one", "is_correct": True, "distractor_rationale": None, "misconception_code": None},
-            {"id": "b", "text": "A near miss", "is_correct": False, "distractor_rationale": "It swaps the idea.", "misconception_code": None},
-        ],
-        "correct_explanation": "Why the fitting one is right.",
-    },
-    "socratic": {
-        "central_dilemma": "A choice with no easy side.",
-        "initial_probe": "What would you do first?",
-        "counterexamples": ["A case that challenges the first answer."],
-        "target_synthesis": "The idea the talk should reach.",
-    },
-    "case_study": {
-        "case_a": "One case.",
-        "case_b": "A contrasting case.",
-        "prediction_prompt": "What stays the same?",
-        "invariant_principle": "The rule both cases share.",
-        "transfer_prompt": None,
-        "transfer_expected": None,
-    },
-    "spot_the_flaw": {
-        "rookie_work": "A wrong solution.",
-        "flaw_description": "What is wrong.",
-        "underlying_misconception": "The idea that caused it.",
-        "corrected_version": "The fixed solution.",
-    },
-    "teach_back": {
-        "peer_persona_prompt": "Explain it to a classmate.",
-        "required_concepts": ["The core idea"],
-        "peer_follow_up_question": "Why does that work?",
-    },
-    "retrieval_check": {
-        "recall_prompt": "What was the idea?",
-        "expected_fact": "The idea, in short.",
-        "elaborative_why_prompt": "Why is that true?",
-        "expected_why_rationale": "The reason.",
-    },
-    "curiosity": {
-        "phenomenon_hook": "Something surprising.",
-        "prediction_question": "What do you think happens?",
-        "bridge_to_unit": "How this leads into the idea.",
-        "wonder_branches": None,
-    },
-    "passage_ela": {
-        "passage_title": "River roads",
-        "passage_genre": "informational",
-        "passage_text": (
-            "Rivers carry fresh water from the hills to the sea.\n\n"
-            "Towns grow beside rivers because boats can move food and people."
-        ),
-        "central_idea_question": "What is the central idea of the passage?",
-        "expected_central_idea": "Rivers help towns because they move water, food, and people.",
-        "distractor_detail": "Boats can move food and people.",
-        "evidence_prompt": "Cite two sentences from the passage that support the central idea.",
-        "verbatim_evidence_quotes": [
-            "Rivers carry fresh water from the hills to the sea.",
-            "Towns grow beside rivers because boats can move food and people.",
-        ],
-        "analysis_focus": "inference",
-        "analysis_question": "What can a reader infer about a town far from a river?",
-        "expected_analysis": "A town far from a river would have a harder time moving food and people.",
-    },
-}
-
-
-def normalize_blocks(raw: object) -> list[dict]:
-    """Keep catalog fields for known block types. Unknown types are rejected."""
-    if raw is None:
-        return []
-    if not isinstance(raw, list):
-        raise ValueError("Blocks are a list.")
-    cleaned: list[dict] = []
-    seen: set[str] = set()
-    for index, item in enumerate(raw, start=1):
-        if not isinstance(item, dict):
-            raise ValueError(f"Block {index} needs a type and data.")
-        kind = str(item.get("type") or "").strip()
-        if kind not in BLOCK_FIELDS:
-            known = ", ".join(BLOCK_FIELDS)
-            raise ValueError(f"Block {index} has unknown type {kind!r}. Use one of: {known}.")
-        data = item.get("data")
-        if not isinstance(data, dict):
-            raise ValueError(f"Block {index} needs a data object.")
-        allowed = {key for key, _label in BLOCK_FIELDS[kind]}
-        kept = {key: data[key] for key in data if key in allowed}
-        if kind == "passage_ela":
-            kept = clean_passage_ela_data(kept)
-        block_id = str(item.get("id") or "").strip() or f"blk_{index}"
-        if block_id in seen:
-            block_id = f"{block_id}-{index}"
-        seen.add(block_id)
-        block = {"id": block_id, "type": kind, "data": kept}
-        claim_ids = claim_ids_of(item)
-        if claim_ids:
-            block["claim_ids"] = claim_ids
-        cleaned.append(block)
-    return cleaned
-
 
 def _text(value: object) -> str:
     return str(value or "").strip()

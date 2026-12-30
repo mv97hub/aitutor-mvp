@@ -16,7 +16,7 @@ from pydantic import BaseModel, Field
 from sqlalchemy import delete, func, select
 from sqlalchemy.orm import Session, joinedload
 
-from app.block_score import LEGACY_SCORE
+LEGACY_SCORE = 1
 from app.kc import _ready_course_cards, kc_chat_detail, kc_chat_summaries
 from app.learn_stars import stars_from_units
 from app.models import KcSession, Parent, ParentStudent, Student
