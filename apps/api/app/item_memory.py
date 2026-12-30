@@ -1,4 +1,4 @@
-"""Learner notes for goals lessons. Test children are never written."""
+"""Two five-type student memory logs for goals lessons. Test children are never written."""
 
 from __future__ import annotations
 
@@ -14,20 +14,44 @@ from sqlalchemy.orm.attributes import flag_modified
 from app.graph2.state import is_harness_student_or_session
 from app.models import KcGoal, KcNode, KcSession, LearnerCourseState, Student, StudentEducationalState, effective_child_profile
 
-_DIGIT = re.compile(r"\d")
 _SPACE = re.compile(r"\s+")
-_KINDS = {"interest", "wants_to_learn", "struggle", "what_works", "self_view"}
-_STATUSES = {"active", "fading", "cleared", "discarded"}
+_KINDS = {"interest", "want", "stuck", "what_works", "self_view"}
+_STATUSES = {"active", "cleared", "discarded"}
 _SOURCES = {"child", "lesson", "tutor"}
-_LESSON_CAP = 12
-_LONG_TERM_CAP = 20
-_REMEMBER_CAP = 8
+_LESSON_CAP = 8
+_LONG_TERM_CAP = 10
+_SENTENCE_CAP = 80
+_PACKET_LINES = 6
+_PACKET_CHARS = 480
+_KIND_CAP = {"interest": 2, "want": 2, "stuck": 2, "what_works": 1, "self_view": 1}
 _PREFIX = {
     "interest": "Interest: ",
-    "wants_to_learn": "Wants to learn: ",
-    "struggle": "Stuck on: ",
+    "want": "Wants to learn: ",
+    "stuck": "Stuck on: ",
     "what_works": "What works: ",
     "self_view": "Self view: ",
+}
+_KIND_LABEL = {
+    "interest": "Interest",
+    "want": "Want",
+    "stuck": "Stuck",
+    "what_works": "What works",
+    "self_view": "Self view",
+}
+_BLOCKED = re.compile(
+    r"\b(health|sick|illness|family|mother|father|parent|religion|church|mosque|god|"
+    r"address|live in|lives in|money|dollar|appearance|pretty|ugly|weight)\b",
+    re.I,
+)
+_WANT_DONE = re.compile(
+    r"\b(i('m| am) done (with|learning)|i don'?t want to learn|that want is done|"
+    r"i already learned|no longer want to learn)\b",
+    re.I,
+)
+_HELP_TEXT = {
+    "example": "An example helped.",
+    "again": "Another explanation helped.",
+    "stuck": "A small hint helped.",
 }
 
 
@@ -79,227 +103,273 @@ def _edu(db: Session, student_id: uuid.UUID) -> StudentEducationalState:
     return row
 
 
-def _clean_line(text: str) -> str:
-    return _DIGIT.sub("", " ".join(str(text or "").split())).strip()
+def _clip(text: object, cap: int) -> str:
+    cleaned = " ".join(str(text or "").split()).strip()
+    if len(cleaned) <= cap:
+        return cleaned
+    cut = cleaned[:cap].rstrip()
+    if " " in cut and cap < len(cleaned) and not cleaned[cap].isspace():
+        cut = cut.rsplit(" ", 1)[0]
+    return cut[:cap].rstrip(" ,;:")
+
+
+def _plain(text: object) -> str:
+    return _clip(text, _SENTENCE_CAP)
+
+
+def _stuck_sentence(name: object) -> str:
+    lead = "The child is stuck on "
+    room = _SENTENCE_CAP - len(lead) - 1
+    idea = _clip(str(name or "").rstrip("."), room) or "this idea"
+    while idea.split() and idea.split()[-1].casefold() in {"a", "an", "the", "of", "in", "on", "to", "for"}:
+        idea = idea.rsplit(" ", 1)[0]
+    return f"{lead}{idea or 'this idea'}."
 
 
 def _norm(text: object) -> str:
     return _SPACE.sub(" ", str(text or "")).strip().casefold()
 
 
-def _plain(text: object) -> str:
-    return " ".join(str(text or "").split()).strip()[:240]
+def _blocked(text: str) -> bool:
+    return bool(_BLOCKED.search(text or ""))
 
 
-def normalize_item(raw: object, *, session_id: str = "") -> dict | None:
+def normalize_item(raw: object) -> dict | None:
     if not isinstance(raw, dict):
         return None
     kind = str(raw.get("kind") or "")
     text = _plain(raw.get("text"))
-    if kind not in _KINDS or not text:
+    if kind not in _KINDS or not text or _blocked(text):
         return None
     source = str(raw.get("source") or "tutor")
     if source not in _SOURCES:
-        source = "tutor" if source != "child" else "child"
+        source = "tutor"
     status = str(raw.get("status") or "active")
     if status not in _STATUSES:
         status = "active"
     strength = raw.get("strength")
     if not isinstance(strength, int):
-        if raw.get("count") or raw.get("seen"):
-            strength = int(raw.get("count") or raw.get("seen") or 1)
-        else:
-            strength = _start_strength(kind, source)
-    strength = max(0, min(5, strength))
-    sessions = [str(item) for item in (raw.get("sessions") or []) if str(item)]
-    if session_id and session_id not in sessions:
-        sessions.append(session_id)
-    seen = str(raw.get("last_reinforced") or raw.get("last_seen") or raw.get("seen_at") or _iso())
-    first = str(raw.get("first_seen") or seen)
+        strength = _start_strength(kind, source)
+    strength = max(1, min(3, strength))
+    lesson_ids = [str(item) for item in (raw.get("lesson_ids") or []) if str(item)]
     return {
         "id": str(raw.get("id") or uuid.uuid4()),
         "kind": kind,
         "text": text,
-        "quote": str(raw.get("quote") or ""),
         "source": source,
         "strength": strength,
         "status": status,
-        "first_seen": first,
-        "last_reinforced": seen,
-        "last_seen": seen,
-        "seen_at": seen,
-        "count": int(raw.get("count") or strength or 1),
-        "seen": int(raw.get("seen") or strength or 1),
-        "sessions": sessions,
-        "session_id": str(raw.get("session_id") or session_id),
+        "last_reinforced": str(raw.get("last_reinforced") or _iso()),
         "course_id": str(raw.get("course_id") or ""),
-        "course_title": str(raw.get("course_title") or ""),
+        "course": str(raw.get("course") or raw.get("course_title") or ""),
         "outcome_id": str(raw.get("outcome_id") or ""),
         "outcome": str(raw.get("outcome") or ""),
-        "reason": str(raw.get("reason") or ""),
-        "faded_90": bool(raw.get("faded_90")),
+        "lesson_ids": lesson_ids,
+        "ready": bool(raw.get("ready", True)),
+        "help_kind": str(raw.get("help_kind") or ""),
+        "check_id": str(raw.get("check_id") or ""),
     }
 
 
 def _same_item(left: dict, right: dict) -> bool:
     if left.get("kind") != right.get("kind"):
         return False
+    if _norm(left.get("text")) == _norm(right.get("text")):
+        return True
     left_outcome = str(left.get("outcome_id") or "")
     right_outcome = str(right.get("outcome_id") or "")
-    if left_outcome and right_outcome and left_outcome == right_outcome:
-        return True
-    return _norm(left.get("text")) == _norm(right.get("text"))
+    return bool(left_outcome and right_outcome and left_outcome == right_outcome)
 
 
 def _start_strength(kind: str, source: str) -> int:
-    if source == "child" and kind in {"interest", "wants_to_learn"}:
+    if source == "child" and kind in {"interest", "want", "stuck"}:
         return 2
     return 1
 
 
-def upsert_item(items: list[dict], incoming: dict, *, now: str | None = None) -> tuple[list[dict], str]:
+def _active(items: list[dict]) -> list[dict]:
+    return [item for item in items if item.get("status") == "active"]
+
+
+def _ready_active(items: list[dict]) -> list[dict]:
+    return [item for item in _active(items) if item.get("ready", True)]
+
+
+def lesson_items(session: KcSession) -> list[dict]:
+    raw = session.learner_model
+    rows = raw if isinstance(raw, list) else []
+    items = []
+    for entry in rows:
+        item = normalize_item(entry)
+        if item is not None:
+            items.append(item)
+    return items
+
+
+def save_lesson_items(session: KcSession, items: list[dict]) -> None:
+    session.learner_model = [item for item in items if isinstance(item, dict)]
+    flag_modified(session, "learner_model")
+
+
+def long_term_items(edu: StudentEducationalState | None) -> list[dict]:
+    raw = edu.learner_memory if edu is not None else []
+    rows = raw if isinstance(raw, list) else []
+    items = []
+    for entry in rows:
+        item = normalize_item(entry)
+        if item is not None:
+            items.append(item)
+    return items
+
+
+def save_long_term(edu: StudentEducationalState, items: list[dict]) -> None:
+    edu.learner_memory = [item for item in items if isinstance(item, dict)]
+    flag_modified(edu, "learner_memory")
+
+
+def _kind_count(items: list[dict], kind: str) -> int:
+    return len([item for item in _active(items) if item.get("kind") == kind])
+
+
+def _drop_for_cap(items: list[dict], incoming_kind: str) -> tuple[list[dict], str]:
+    active = _active(items)
+    if len(active) < _LESSON_CAP and _kind_count(items, incoming_kind) < _KIND_CAP.get(incoming_kind, 1):
+        return items, ""
+    cleared = [item for item in items if item.get("status") == "cleared"]
+    if cleared:
+        victim = cleared[0]
+        return [item for item in items if item is not victim], "cleared"
+    weak = [item for item in active if item.get("kind") in {"what_works", "self_view"}]
+    old_interest = [
+        item
+        for item in active
+        if item.get("kind") == "interest" and int(item.get("strength") or 1) <= 1
+    ]
+    if incoming_kind in {"interest", "what_works", "self_view"}:
+        if weak:
+            victim = min(weak, key=lambda item: (int(item.get("strength") or 1), str(item.get("last_reinforced") or "")))
+            return [item for item in items if item is not victim], str(victim.get("kind") or "")
+        if old_interest:
+            victim = min(old_interest, key=lambda item: str(item.get("last_reinforced") or ""))
+            return [item for item in items if item is not victim], "interest"
+        return items, "blocked"
+    if incoming_kind in {"want", "stuck"} and _kind_count(items, incoming_kind) >= _KIND_CAP[incoming_kind]:
+        same = [item for item in active if item.get("kind") == incoming_kind]
+        victim = min(same, key=lambda item: (int(item.get("strength") or 1), str(item.get("last_reinforced") or "")))
+        if int(victim.get("strength") or 1) <= 1:
+            return [item for item in items if item is not victim], incoming_kind
+        return items, "blocked"
+    if len(active) >= _LESSON_CAP:
+        if weak:
+            victim = min(weak, key=lambda item: (int(item.get("strength") or 1), str(item.get("last_reinforced") or "")))
+            return [item for item in items if item is not victim], str(victim.get("kind") or "")
+        if old_interest:
+            victim = min(old_interest, key=lambda item: str(item.get("last_reinforced") or ""))
+            return [item for item in items if item is not victim], "interest"
+        return items, "blocked"
+    return items, ""
+
+
+def upsert_item(items: list[dict], incoming: dict, *, now: str | None = None, lesson_id: str = "") -> tuple[list[dict], str]:
     """Keep one item. Strengthen a repeat. Reopen a cleared stuck area at strength 2."""
     stamp = now or _iso()
     held = [item for item in items if isinstance(item, dict)]
+    incoming = normalize_item(incoming) or incoming
     match = next((item for item in held if item.get("status") != "discarded" and _same_item(item, incoming)), None)
     if match is None:
-        if len([item for item in held if item.get("status") != "discarded"]) >= _LESSON_CAP:
+        held, drop = _drop_for_cap(held, str(incoming.get("kind") or ""))
+        if drop == "blocked":
             return held, ""
         created = dict(incoming)
         created["id"] = str(created.get("id") or uuid.uuid4())
         created["strength"] = int(created.get("strength") or _start_strength(str(created.get("kind") or ""), str(created.get("source") or "tutor")))
         created["status"] = "active"
-        created["first_seen"] = str(created.get("first_seen") or stamp)
         created["last_reinforced"] = stamp
-        created["last_seen"] = stamp
-        created["seen_at"] = stamp
+        created["ready"] = True
+        if lesson_id and lesson_id not in (created.get("lesson_ids") or []):
+            created["lesson_ids"] = [*(created.get("lesson_ids") or []), lesson_id]
         held.append(created)
-        return held, "new"
-    if match.get("status") == "cleared" and incoming.get("kind") == "struggle":
+        return held, "new" if not drop else "kept"
+    if match.get("status") == "cleared" and incoming.get("kind") == "stuck":
         match["status"] = "active"
         match["strength"] = 2
         match["text"] = incoming.get("text") or match.get("text")
-        match["reason"] = incoming.get("reason") or match.get("reason")
         match["last_reinforced"] = stamp
-        match["last_seen"] = stamp
-        match["seen_at"] = stamp
         return held, "reopened"
     clearer = _plain(incoming.get("text"))
-    if clearer and len(clearer) > len(str(match.get("text") or "")):
+    rewritten = False
+    if clearer and clearer != match.get("text") and (incoming.get("source") == "child" or len(clearer) <= len(str(match.get("text") or ""))):
         match["text"] = clearer
-    if incoming.get("quote"):
-        match["quote"] = incoming.get("quote")
+        rewritten = True
     if incoming.get("source") == "child":
         match["source"] = "child"
     if incoming.get("outcome_id") and not match.get("outcome_id"):
         match["outcome_id"] = incoming.get("outcome_id")
         match["outcome"] = incoming.get("outcome") or match.get("outcome")
-    if incoming.get("reason"):
-        match["reason"] = incoming.get("reason")
+    if incoming.get("help_kind"):
+        match["help_kind"] = incoming.get("help_kind")
     match["status"] = "active"
-    match["strength"] = min(5, int(match.get("strength") or 1) + 1)
-    match["count"] = int(match.get("count") or 1) + 1
+    match["strength"] = min(3, int(match.get("strength") or 1) + 1)
     match["last_reinforced"] = stamp
-    match["last_seen"] = stamp
-    match["seen_at"] = stamp
-    match["faded_90"] = False
-    sessions = list(match.get("sessions") or [])
-    for session_id in incoming.get("sessions") or []:
-        if session_id and session_id not in sessions:
-            sessions.append(session_id)
-    match["sessions"] = sessions
-    return held, "strengthened"
+    if lesson_id and lesson_id not in (match.get("lesson_ids") or []):
+        match["lesson_ids"] = [*(match.get("lesson_ids") or []), lesson_id]
+    return held, "rewritten" if rewritten else "strengthened"
 
 
-def _lesson_model(session: KcSession) -> dict:
-    model = dict(session.learner_model or {}) if isinstance(session.learner_model, dict) else {}
-    items = []
-    for raw in model.get("items") or model.get("notes") or []:
-        item = normalize_item(raw, session_id=str(session.id))
-        if item is not None:
-            items.append(item)
-    model["version"] = 2
-    model["items"] = items
-    model["notes"] = items
-    model.setdefault("help_now", None)
-    model.setdefault("turns", [])
-    model.setdefault("absorbed", [])
-    model.setdefault("last_help", "")
-    return model
+def prune_short_term(items: list[dict]) -> tuple[list[dict], list[str]]:
+    changes: list[str] = []
+    kept = [item for item in items if item.get("status") != "cleared"]
+    if len(kept) != len(items):
+        changes.append("Cleared items left the lesson log.")
+    active = _active(kept)
+    for kind, cap in _KIND_CAP.items():
+        same = [item for item in active if item.get("kind") == kind]
+        while len(same) > cap:
+            victim = min(same, key=lambda item: (int(item.get("strength") or 1), str(item.get("last_reinforced") or "")))
+            if kind in {"want", "stuck"} and int(victim.get("strength") or 1) > 1:
+                break
+            kept = [item for item in kept if item is not victim]
+            same = [item for item in same if item is not victim]
+            changes.append(f"Dropped a {kind} item to stay under the kind cap.")
+            active = _active(kept)
+    while len(_active(kept)) > _LESSON_CAP:
+        active = _active(kept)
+        weak = [item for item in active if item.get("kind") in {"what_works", "self_view"}]
+        old_interest = [item for item in active if item.get("kind") == "interest" and int(item.get("strength") or 1) <= 1]
+        victim = None
+        if weak:
+            victim = min(weak, key=lambda item: (int(item.get("strength") or 1), str(item.get("last_reinforced") or "")))
+        elif old_interest:
+            victim = min(old_interest, key=lambda item: str(item.get("last_reinforced") or ""))
+        if victim is None:
+            break
+        kept = [item for item in kept if item is not victim]
+        changes.append("Dropped a weaker lesson item to stay under 8.")
+    return kept, changes
 
 
-def _save_lesson_model(session: KcSession, model: dict) -> None:
-    items = [item for item in (model.get("items") or []) if isinstance(item, dict)]
-    model["items"] = items
-    model["notes"] = items
-    session.learner_model = model
-    flag_modified(session, "learner_model")
-
-
-def _course_items(row: LearnerCourseState | None) -> list[dict]:
-    summary = row.course_summary if row is not None and isinstance(row.course_summary, dict) else {}
-    items = []
-    for raw in summary.get("notes") or []:
-        item = normalize_item(raw)
-        if item is not None and item.get("status") != "discarded":
-            items.append(item)
-    return items
-
-
-def _save_course_items(row: LearnerCourseState, items: list[dict]) -> None:
-    summary = dict(row.course_summary or {})
-    summary["notes"] = items[-20:]
-    row.course_summary = summary
-    flag_modified(row, "course_summary")
-
-
-def fade_long_term(items: list[dict], *, now: datetime | None = None) -> list[dict]:
+def prune_long_term(items: list[dict], *, now: datetime | None = None) -> list[dict]:
     stamp = now or _now()
     kept = []
     for raw in items:
         item = normalize_item(raw)
         if item is None or item.get("status") == "discarded":
             continue
+        if item.get("status") == "cleared":
+            continue
         age = stamp - _parse_time(item.get("last_reinforced"))
         if age >= timedelta(days=180):
             continue
-        if age >= timedelta(days=90) and not item.get("faded_90"):
-            item["strength"] = max(0, int(item.get("strength") or 1) - 1)
-            item["faded_90"] = True
-            if item["strength"] <= 0:
-                continue
-            item["status"] = "fading"
         kept.append(item)
+    ready = _ready_active(kept)
+    while len(ready) > _LONG_TERM_CAP:
+        weak = [item for item in ready if int(item.get("strength") or 1) <= 1]
+        if not weak:
+            break
+        victim = min(weak, key=lambda item: str(item.get("last_reinforced") or ""))
+        kept = [item for item in kept if item is not victim]
+        ready = _ready_active(kept)
     return kept
-
-
-def _trim_long_term(items: list[dict], incoming: dict | None = None) -> list[dict]:
-    held = [item for item in items if item.get("status") != "discarded"]
-    if incoming is not None and not any(_same_item(item, incoming) for item in held):
-        if len(held) < _LONG_TERM_CAP:
-            held.append(incoming)
-        else:
-            fading = [item for item in held if item.get("status") == "fading"]
-            weak = [item for item in held if int(item.get("strength") or 1) <= 1]
-            drop = None
-            if fading:
-                drop = min(fading, key=lambda item: (int(item.get("strength") or 1), str(item.get("last_reinforced") or "")))
-            elif weak and int(incoming.get("strength") or 1) > 1:
-                drop = min(weak, key=lambda item: str(item.get("last_reinforced") or ""))
-            elif weak and all(int(item.get("strength") or 1) <= 3 for item in held):
-                drop = min(weak, key=lambda item: str(item.get("last_reinforced") or ""))
-            if drop is not None:
-                held = [item for item in held if item is not drop]
-                held.append(incoming)
-    if len(held) > _LONG_TERM_CAP:
-        held = sorted(held, key=lambda item: (int(item.get("strength") or 1), str(item.get("last_reinforced") or "")))
-        while len(held) > _LONG_TERM_CAP:
-            victim = next((item for item in held if int(item.get("strength") or 1) < 4), None)
-            if victim is None:
-                break
-            held.remove(victim)
-        held = held[-_LONG_TERM_CAP:]
-    return held
 
 
 def _outcome_name(spec: dict, outcome_id: str) -> str:
@@ -323,10 +393,24 @@ def _current_outcomes(state: dict) -> list[str]:
     return seen
 
 
-def _log_turn(model: dict, seq: int, changes: list[str]) -> None:
+def _independent_shown(state: dict, outcome_id: str) -> bool:
+    row = (state.get("goals") or {}).get(outcome_id) if isinstance(state.get("goals"), dict) else None
+    if not isinstance(row, dict):
+        return False
+    evidence = row.get("evidence") if isinstance(row.get("evidence"), dict) else {}
+    return any(str(evidence.get(kind) or "") == "independent" for kind in ("check", "own_words", "new_case"))
+
+
+def _idea_named(sentence: str, idea: str) -> bool:
+    words = [word for word in re.findall(r"[a-z0-9]+", _norm(idea)) if len(word) > 3]
+    hay = _norm(sentence)
+    return bool(words) and all(word in hay for word in words[:3])
+
+
+def _log_turn(state: dict, seq: int, changes: list[str]) -> None:
     if not changes:
         changes = ["No memory change."]
-    turns = [item for item in (model.get("turns") or []) if isinstance(item, dict)]
+    turns = [item for item in (state.get("memory_turns") or []) if isinstance(item, dict)]
     existing = next((item for item in turns if int(item.get("seq") or 0) == seq), None)
     if existing is None:
         turns.append({"seq": seq, "changes": changes})
@@ -336,42 +420,101 @@ def _log_turn(model: dict, seq: int, changes: list[str]) -> None:
             if change not in held:
                 held.append(change)
         existing["changes"] = held or ["No memory change."]
-    model["turns"] = turns
+    state["memory_turns"] = turns
 
 
-def _set_help_now(model: dict, text: str, changes: list[str]) -> None:
-    current = model.get("help_now") if isinstance(model.get("help_now"), dict) else None
-    if current and current.get("text") == text:
-        return
-    model["help_now"] = {"text": text, "status": "active"}
-    changes.append("Help turned on.")
+def _action_line(kind: str, action: str) -> str:
+    label = {"interest": "Interest", "want": "Want", "stuck": "Stuck area", "what_works": "What works", "self_view": "Self view"}.get(kind, kind)
+    verbs = {
+        "new": "kept",
+        "kept": "kept",
+        "strengthened": "strengthened",
+        "rewritten": "rewrote",
+        "reopened": "reopened",
+    }
+    return f"{label} {verbs.get(action, action)}."
 
 
-def _clear_help_now(model: dict, changes: list[str]) -> None:
-    if model.get("help_now"):
-        model["help_now"] = None
-        changes.append("Help cleared.")
+def _replace_singleton(items: list[dict], incoming: dict, changes: list[str], *, lesson_id: str) -> list[dict]:
+    kind = str(incoming.get("kind") or "")
+    current = next((item for item in _active(items) if item.get("kind") == kind), None)
+    if current is None:
+        items, action = upsert_item(items, incoming, lesson_id=lesson_id)
+        if action:
+            changes.append(_action_line(kind, action))
+        return items
+    if kind == "what_works" and incoming.get("help_kind") and current.get("help_kind") and incoming.get("help_kind") != current.get("help_kind"):
+        if int(incoming.get("strength") or 1) < int(current.get("strength") or 1):
+            changes.append("What works kept the stronger help.")
+            return items
+    current["status"] = "cleared"
+    items, action = upsert_item(items, incoming, lesson_id=lesson_id)
+    if action:
+        changes.append(_action_line(kind, "rewritten" if action == "new" else action))
+    return items
 
 
-def _clear_stuck(model: dict, outcome_id: str, changes: list[str]) -> None:
-    for item in model.get("items") or []:
-        if item.get("kind") != "struggle" or item.get("status") in {"cleared", "discarded"}:
+def _clear_stuck(items: list[dict], outcome_id: str, idea: str, changes: list[str]) -> list[dict]:
+    for item in items:
+        if item.get("kind") != "stuck" or item.get("status") != "active":
             continue
         held_outcome = str(item.get("outcome_id") or "")
         if outcome_id and held_outcome and held_outcome != outcome_id:
             continue
-        if outcome_id and not held_outcome:
+        if outcome_id and not held_outcome and idea and not _idea_named(str(item.get("text") or ""), idea):
+            continue
+        if not outcome_id and not held_outcome:
             continue
         item["status"] = "cleared"
         changes.append("Stuck area cleared.")
+    return items
 
 
-def _independent_shown(state: dict, outcome_id: str) -> bool:
-    row = (state.get("goals") or {}).get(outcome_id) if isinstance(state.get("goals"), dict) else None
-    if not isinstance(row, dict):
-        return False
-    evidence = row.get("evidence") if isinstance(row.get("evidence"), dict) else {}
-    return any(str(evidence.get(kind) or "") == "independent" for kind in ("check", "own_words", "new_case"))
+def _clear_done_wants(items: list[dict], child_text: str, changes: list[str]) -> list[dict]:
+    if not _WANT_DONE.search(child_text or ""):
+        return items
+    hay = _norm(child_text)
+    for item in items:
+        if item.get("kind") != "want" or item.get("status") != "active":
+            continue
+        if _norm(item.get("text")) in hay or any(word in hay for word in _norm(item.get("text")).split() if len(word) > 3):
+            item["status"] = "cleared"
+            changes.append("Want cleared.")
+    return items
+
+
+def _set_help_now(state: dict, changes: list[str]) -> None:
+    if state.get("help_now"):
+        return
+    state["help_now"] = True
+    changes.append("Help now stays on This turn.")
+
+
+def _clear_help_now(state: dict, changes: list[str]) -> None:
+    if state.get("help_now"):
+        state["help_now"] = False
+        changes.append("Help now cleared.")
+
+
+def _refresh_bind_flags(session: KcSession, state: dict, items: list[dict]) -> None:
+    current = set(_current_outcomes(state))
+    stuck_now = False
+    for item in _active(items):
+        if item.get("kind") != "stuck":
+            continue
+        outcome_id = str(item.get("outcome_id") or "")
+        if outcome_id and outcome_id in current:
+            stuck_now = True
+            break
+        if not outcome_id and current:
+            names = [_outcome_name(state.get("spec") if isinstance(state.get("spec"), dict) else {}, oid) for oid in current]
+            if any(_idea_named(str(item.get("text") or ""), name) for name in names):
+                stuck_now = True
+                break
+    state["memory_stuck_now"] = stuck_now
+    works = next((item for item in _active(items) if item.get("kind") == "what_works"), None)
+    state["memory_what_works"] = str(works.get("text") or "") if works else ""
+    del session
 
 
 def notice_lesson(
@@ -385,27 +528,33 @@ def notice_lesson(
     student = db.get(Student, session.student_id)
     if _test_child(db, student, session):
         return
-    model = _lesson_model(session)
+    items = lesson_items(session)
     changes: list[str] = []
     seq = int(state.get("child_turns") or state.get("scored_through_seq") or 0)
     goals = state.get("goals") if isinstance(state.get("goals"), dict) else {}
     current = _current_outcomes(state)
+    lesson_id = str(session.id)
+    course_id = str(session.goal_id)
+    goal = db.get(KcGoal, session.goal_id)
+    course_title = goal.title if goal is not None else ""
 
     if phase == "turn":
         intent = str(state.get("last_intent") or "")
         if intent in {"example", "again", "stuck"}:
-            model["last_help"] = intent
+            target = current[0] if current else str(state.get("last_item_ids") or [""])[0]
+            state["last_help"] = {"kind": intent, "outcome_id": target, "seq": seq}
         if intent == "stuck" or (
             state.get("open_check_id")
             and any(isinstance(goals.get(goal_id), dict) and goals[goal_id].get("help_latch") for goal_id in current)
         ):
-            _set_help_now(model, "The child needs a small hint on the current question.", changes)
+            _set_help_now(state, changes)
         elif intent != "stuck" and not state.get("open_check_id"):
-            _clear_help_now(model, changes)
+            _clear_help_now(state, changes)
         last_recorded = [item for item in (state.get("last_recorded") or []) if isinstance(item, dict)]
         answered = any(item.get("what") == "check" for item in last_recorded)
         if answered:
-            _clear_help_now(model, changes)
+            _clear_help_now(state, changes)
+        child_text = ""
         for entry in last_recorded:
             outcome_id = str(entry.get("item_id") or "")
             row = goals.get(outcome_id) if isinstance(goals.get(outcome_id), dict) else {}
@@ -413,79 +562,80 @@ def notice_lesson(
             if entry.get("what") == "check" and entry.get("result") == "rejected" and int(row.get("misses") or 0) >= 2:
                 incoming = normalize_item(
                     {
-                        "kind": "struggle",
-                        "text": f"The child is stuck on {name}.",
+                        "kind": "stuck",
+                        "text": _stuck_sentence(name),
                         "source": "lesson",
                         "outcome_id": outcome_id,
                         "outcome": name,
-                        "reason": "misses",
-                        "sessions": [str(session.id)],
+                        "course_id": course_id,
+                        "course": course_title,
                     }
                 )
                 if incoming:
-                    model["items"], action = upsert_item(model["items"], incoming)
+                    items, action = upsert_item(items, incoming, lesson_id=lesson_id)
                     if action:
-                        changes.append("Stuck area kept." if action == "new" else "Stuck area strengthened.")
+                        changes.append(_action_line("stuck", action))
             if entry.get("what") == "check" and entry.get("result") == "counted" and _independent_shown(state, outcome_id):
-                before = len(changes)
-                _clear_stuck(model, outcome_id, changes)
-                if model.get("last_help") and len(changes) == before:
-                    pass
-                if model.get("last_help"):
-                    help_text = {
-                        "example": "An example helped.",
-                        "again": "Another explanation helped.",
-                        "stuck": "A small hint helped.",
-                    }.get(str(model.get("last_help") or ""), "A small hint helped.")
+                items = _clear_stuck(items, outcome_id, name, changes)
+                help_row = state.get("last_help") if isinstance(state.get("last_help"), dict) else {}
+                if help_row and str(help_row.get("outcome_id") or "") == outcome_id and int(help_row.get("seq") or 0) < seq:
+                    help_kind = str(help_row.get("kind") or "stuck")
                     incoming = normalize_item(
                         {
                             "kind": "what_works",
-                            "text": help_text,
+                            "text": _HELP_TEXT.get(help_kind, "A small hint helped."),
                             "source": "lesson",
                             "outcome_id": outcome_id,
                             "outcome": name,
-                            "reason": "help_then_answer",
-                            "sessions": [str(session.id)],
+                            "help_kind": help_kind,
+                            "course_id": course_id,
+                            "course": course_title,
                         }
                     )
                     if incoming:
-                        model["items"], action = upsert_item(model["items"], incoming)
-                        if action:
-                            changes.append("What works kept." if action == "new" else "What works strengthened.")
-                    model["last_help"] = ""
+                        items = _replace_singleton(items, incoming, changes, lesson_id=lesson_id)
+                    state["last_help"] = None
         checks = state.get("checks") if isinstance(state.get("checks"), dict) else {}
         latest = None
-        for check in checks.values():
+        latest_id = ""
+        for check_id, check in checks.items():
             if isinstance(check, dict) and check.get("answered_seq"):
                 if latest is None or int(check.get("answered_seq") or 0) >= int(latest.get("answered_seq") or 0):
                     latest = check
-        if isinstance(latest, dict):
-            sureness = str(latest.get("sureness") or "")
-            correct = latest.get("correct") is True
-            text = ""
-            if sureness in {"pretty_sure", "certain"} and not correct:
-                text = "The child was sure and the last check was wrong."
-            elif sureness == "guessing" and correct:
-                text = "The child was guessing and the last check was right."
-            if text:
-                incoming = normalize_item(
-                    {
-                        "kind": "self_view",
-                        "text": text,
-                        "source": "lesson",
-                        "reason": "sureness",
-                        "sessions": [str(session.id)],
-                    }
-                )
-                if incoming:
-                    model["items"], action = upsert_item(model["items"], incoming)
-                    if action:
-                        changes.append("Self view kept." if action == "new" else "Self view strengthened.")
-            model["last_sureness"] = sureness
-            model["last_check_right"] = correct
+                    latest_id = str(check_id)
+        if isinstance(latest, dict) and answered:
+            seen_checks = [str(item) for item in (state.get("self_view_checks") or [])]
+            if latest_id and latest_id not in seen_checks:
+                sureness = str(latest.get("sureness") or "")
+                correct = latest.get("correct") is True
+                text = ""
+                if sureness in {"pretty_sure", "certain"} and not correct:
+                    text = "The child was sure and the last check was wrong."
+                elif sureness == "guessing" and correct:
+                    text = "The child was guessing and the last check was right."
+                if text:
+                    incoming = normalize_item(
+                        {
+                            "kind": "self_view",
+                            "text": text,
+                            "source": "lesson",
+                            "check_id": latest_id,
+                            "course_id": course_id,
+                            "course": course_title,
+                        }
+                    )
+                    if incoming:
+                        items = _replace_singleton(items, incoming, changes, lesson_id=lesson_id)
+                seen_checks.append(latest_id)
+                state["self_view_checks"] = seen_checks
+        del child_text
 
     if phase == "decision":
-        absorbed = [str(item) for item in (model.get("absorbed") or [])]
+        absorbed = [str(item) for item in (state.get("memory_absorbed") or [])]
+        latest_child = ""
+        # latest child text is recovered from notes quotes only as a backstop; want-done uses stored last answer
+        latest_child = str(state.get("last_child_text") or "")
+        items = _clear_done_wants(items, latest_child, changes)
         for raw in state.get("learner_notes") or []:
             if not isinstance(raw, dict):
                 continue
@@ -493,115 +643,257 @@ def notice_lesson(
             if key in absorbed:
                 continue
             absorbed.append(key)
+            kind = str(raw.get("kind") or "")
             incoming = normalize_item(
                 {
                     **raw,
+                    "kind": kind,
                     "source": raw.get("source") or ("child" if raw.get("quote") else "lesson"),
-                    "sessions": [str(session.id)],
-                    "course_id": str(session.goal_id),
-                },
-                session_id=str(session.id),
+                    "course_id": course_id,
+                    "course": course_title,
+                }
             )
             if incoming is None:
+                changes.append("Note dropped by the kind or safety check.")
                 continue
-            model["items"], action = upsert_item(model["items"], incoming)
-            if action == "new":
-                changes.append(f"{incoming['kind']} kept.")
-            elif action:
-                changes.append(f"{incoming['kind']} strengthened.")
-        model["absorbed"] = absorbed[-40:]
+            if incoming.get("kind") in {"what_works", "self_view"}:
+                items = _replace_singleton(items, incoming, changes, lesson_id=lesson_id)
+            else:
+                items, action = upsert_item(items, incoming, lesson_id=lesson_id)
+                if action:
+                    changes.append(_action_line(str(incoming.get("kind") or ""), action))
+                elif not action:
+                    changes.append("New item left unstored because the cap had no legal drop.")
+        state["memory_absorbed"] = absorbed
         for dropped in state.get("dropped_notes") or []:
             if isinstance(dropped, dict):
                 marker = f"dropped|{dropped.get('seq')}|{_norm(dropped.get('quote'))}"
                 if marker not in absorbed:
                     absorbed.append(marker)
                     changes.append("Note dropped by the quote check.")
-        model["absorbed"] = absorbed[-40:]
+        state["memory_absorbed"] = absorbed
         if state.get("help_requested_now"):
-            _set_help_now(model, "The child needs a small hint on the current question.", changes)
+            _set_help_now(state, changes)
         for entry in state.get("last_recorded") or []:
             if not isinstance(entry, dict):
                 continue
             outcome_id = str(entry.get("item_id") or "")
+            name = _outcome_name(spec, outcome_id)
             if entry.get("what") == "own_words" and entry.get("result") == "counted" and _independent_shown(state, outcome_id):
-                _clear_stuck(model, outcome_id, changes)
-                if model.get("last_help"):
-                    help_text = {
-                        "example": "An example helped.",
-                        "again": "Another explanation helped.",
-                        "stuck": "A small hint helped.",
-                    }.get(str(model.get("last_help") or ""), "A small hint helped.")
+                items = _clear_stuck(items, outcome_id, name, changes)
+                help_row = state.get("last_help") if isinstance(state.get("last_help"), dict) else {}
+                scored = int(state.get("scored_through_seq") or seq)
+                if help_row and str(help_row.get("outcome_id") or "") == outcome_id and int(help_row.get("seq") or 0) < scored:
+                    help_kind = str(help_row.get("kind") or "stuck")
                     incoming = normalize_item(
                         {
                             "kind": "what_works",
-                            "text": help_text,
+                            "text": _HELP_TEXT.get(help_kind, "A small hint helped."),
                             "source": "lesson",
                             "outcome_id": outcome_id,
-                            "outcome": _outcome_name(spec, outcome_id),
-                            "sessions": [str(session.id)],
+                            "outcome": name,
+                            "help_kind": help_kind,
+                            "course_id": course_id,
+                            "course": course_title,
                         }
                     )
                     if incoming:
-                        model["items"], action = upsert_item(model["items"], incoming)
-                        if action:
-                            changes.append("What works kept." if action == "new" else "What works strengthened.")
-                    model["last_help"] = ""
+                        items = _replace_singleton(items, incoming, changes, lesson_id=lesson_id)
+                    state["last_help"] = None
         revealed = [str(item) for item in (state.get("revealed_now") or []) if str(item)]
         for outcome_id in revealed:
             name = _outcome_name(spec, outcome_id)
             incoming = normalize_item(
                 {
-                    "kind": "struggle",
-                    "text": f"The child is stuck on {name}.",
+                    "kind": "stuck",
+                    "text": _stuck_sentence(name),
                     "source": "lesson",
                     "outcome_id": outcome_id,
                     "outcome": name,
-                    "reason": "reveal",
-                    "sessions": [str(session.id)],
+                    "course_id": course_id,
+                    "course": course_title,
                 }
             )
             if incoming:
-                model["items"], action = upsert_item(model["items"], incoming)
+                items, action = upsert_item(items, incoming, lesson_id=lesson_id)
                 if action:
-                    changes.append("Stuck area kept." if action == "new" else "Stuck area strengthened.")
+                    changes.append(_action_line("stuck", action))
         seq = int(state.get("scored_through_seq") or seq)
 
-    _log_turn(model, seq or int(state.get("child_turns") or 0), changes)
-    _save_lesson_model(session, model)
-    _sync_course_from_lesson(db, session, model)
+    items, pruned = prune_short_term(items)
+    changes.extend(pruned)
+    _refresh_bind_flags(session, state, items)
+    _log_turn(state, seq or int(state.get("child_turns") or 0), changes)
+    save_lesson_items(session, items)
+    _touch_long_term_from_lesson(db, session, items)
     db.flush()
 
 
-def _sync_course_from_lesson(db: Session, session: KcSession, model: dict) -> None:
+def _touch_long_term_from_lesson(db: Session, session: KcSession, items: list[dict]) -> None:
     student = db.get(Student, session.student_id)
-    goal = db.get(KcGoal, session.goal_id)
-    if student is None or goal is None or _test_child(db, student, session):
+    if student is None or _test_child(db, student, session):
         return
-    row = db.scalar(
-        select(LearnerCourseState).where(
-            LearnerCourseState.student_id == student.id,
-            LearnerCourseState.goal_id == goal.id,
-        )
-    )
-    if row is None:
+    edu = db.get(StudentEducationalState, student.id)
+    if edu is None:
         return
-    course = _course_items(row)
+    kept = prune_long_term(long_term_items(edu))
     changed = False
-    for item in model.get("items") or []:
-        match = next((held for held in course if _same_item(held, item)), None)
+    for item in items:
+        match = next((held for held in kept if _same_item(held, item)), None)
         if match is None:
             continue
         match["strength"] = item.get("strength")
         match["status"] = item.get("status")
         match["text"] = item.get("text")
         match["last_reinforced"] = item.get("last_reinforced")
+        ids = list(dict.fromkeys([*(match.get("lesson_ids") or []), *(item.get("lesson_ids") or []), str(session.id)]))
+        match["lesson_ids"] = ids
+        match["ready"] = _can_promote(match) if match.get("status") == "active" else False
+        if item.get("status") == "cleared":
+            match["status"] = "cleared"
+            match["ready"] = False
         changed = True
     if changed:
-        _save_course_items(row, course)
+        save_long_term(edu, prune_long_term(kept))
 
 
-def _active_items(items: list[dict]) -> list[dict]:
-    return [item for item in items if item.get("status") == "active" and int(item.get("strength") or 0) > 0]
+def _eligible_stuck(item: dict, course_id: str, current_ideas: list[str]) -> bool:
+    tagged = str(item.get("course_id") or "")
+    if not tagged or tagged == course_id:
+        return True
+    text = str(item.get("text") or "")
+    outcome = str(item.get("outcome") or "")
+    return any(_idea_named(text, idea) or _idea_named(outcome, idea) or _norm(text) == _norm(idea) for idea in current_ideas if idea)
+
+
+def _line_for(item: dict) -> str:
+    prefix = _PREFIX.get(str(item.get("kind") or ""), "")
+    text = _plain(item.get("text"))
+    if not prefix or not text:
+        return ""
+    return prefix + text
+
+
+def _pick_best(items: list[dict]) -> dict | None:
+    if not items:
+        return None
+    return max(items, key=lambda item: (int(item.get("strength") or 1), str(item.get("last_reinforced") or "")))
+
+
+def build_packet(
+    db: Session,
+    student: Student,
+    goal: KcGoal,
+    node: KcNode | None = None,
+    session: KcSession | None = None,
+    state: dict | None = None,
+    wonders: list[str] | None = None,
+) -> dict:
+    empty = {"lines": [], "dropped": [], "parent": "", "chars": 0}
+    if _test_child(db, student, session):
+        return empty
+    edu = db.get(StudentEducationalState, student.id)
+    long_term = prune_long_term(long_term_items(edu))
+    if edu is not None and long_term != long_term_items(edu):
+        save_long_term(edu, long_term)
+    short = lesson_items(session) if session is not None else []
+    state = state or {}
+    spec = state.get("spec") if isinstance(state.get("spec"), dict) else {}
+    current_ideas = [_outcome_name(spec, oid) for oid in _current_outcomes(state)]
+    course_id = str(goal.id)
+
+    def pool(kind: str, rows: list[dict]) -> list[dict]:
+        picked = []
+        for item in _ready_active(rows):
+            if item.get("kind") != kind:
+                continue
+            if kind == "stuck" and not _eligible_stuck(item, course_id, current_ideas):
+                continue
+            picked.append(item)
+        return picked
+
+    reserved: list[tuple[str, dict, str]] = []
+    want = _pick_best(pool("want", short)) or _pick_best(pool("want", long_term))
+    stuck = _pick_best(pool("stuck", short)) or _pick_best(pool("stuck", long_term))
+    if want:
+        reserved.append(("want", want, "short" if want in short or any(_same_item(want, item) for item in short) else "long"))
+    if stuck:
+        reserved.append(("stuck", stuck, "short" if any(_same_item(stuck, item) for item in short) else "long"))
+
+    fillers: list[dict] = []
+    seen = {_norm(item.get("text")) + "|" + str(item.get("kind")) for _kind, item, _origin in reserved}
+
+    def add_fillers(rows: list[dict]) -> None:
+        ranked = sorted(
+            [item for item in _ready_active(rows) if item.get("kind") in {"interest", "what_works", "self_view"}],
+            key=lambda item: (int(item.get("strength") or 1), str(item.get("last_reinforced") or "")),
+            reverse=True,
+        )
+        for item in ranked:
+            key = _norm(item.get("text")) + "|" + str(item.get("kind"))
+            if key in seen:
+                continue
+            seen.add(key)
+            fillers.append(item)
+
+    add_fillers(short)
+    add_fillers(long_term)
+
+    lines: list[str] = []
+    origins: list[str] = []
+    for _kind, item, origin in reserved:
+        line = _line_for(item)
+        if line and line not in lines:
+            lines.append(line)
+            origins.append(origin)
+    for item in fillers:
+        line = _line_for(item)
+        if line and line not in lines:
+            lines.append(line)
+            origins.append(str(item.get("kind") or ""))
+    wonder_line = ""
+    saved = [str(text) for text in (wonders or []) if str(text).strip()]
+    if saved:
+        wonder_line = "The child once asked: " + _plain(saved[0])
+        lines.append(wonder_line)
+
+    dropped: list[str] = []
+
+    def packet_size(rows: list[str]) -> int:
+        return len("\n".join(rows))
+
+    def drop_kind(kind_prefix: str) -> bool:
+        for index, line in enumerate(list(lines)):
+            if line.startswith(kind_prefix):
+                dropped.append(lines.pop(index))
+                return True
+        return False
+
+    while len(lines) > _PACKET_LINES or packet_size(lines) > _PACKET_CHARS:
+        if wonder_line and wonder_line in lines:
+            lines.remove(wonder_line)
+            dropped.append(wonder_line)
+            wonder_line = ""
+            continue
+        if drop_kind("Self view:"):
+            continue
+        if drop_kind("What works:"):
+            continue
+        if drop_kind("Interest:"):
+            continue
+        break
+
+    parent = parent_guidance_line(db, student, goal)
+    packet = {"lines": lines, "dropped": dropped, "parent": parent, "chars": packet_size(lines)}
+    if session is not None and isinstance(session.item_state, dict):
+        state_now = dict(session.item_state)
+        state_now["memory_packet"] = lines
+        state_now["memory_dropped"] = dropped
+        state_now["memory_parent"] = parent
+        session.item_state = state_now
+        flag_modified(session, "item_state")
+    del node
+    return packet
 
 
 def remember_lines(
@@ -613,144 +905,138 @@ def remember_lines(
     state: dict | None = None,
     wonders: list[str] | None = None,
 ) -> list[str]:
-    del node
-    if _test_child(db, student, session):
-        return []
-    edu = db.get(StudentEducationalState, student.id)
-    long_term = fade_long_term(list(edu.learner_memory or []) if edu is not None else [])
-    if edu is not None and long_term != list(edu.learner_memory or []):
-        edu.learner_memory = long_term
-        flag_modified(edu, "learner_memory")
-    course_row = db.scalar(
-        select(LearnerCourseState).where(
-            LearnerCourseState.student_id == student.id,
-            LearnerCourseState.goal_id == goal.id,
-        )
-    )
-    course = _course_items(course_row)
-    lesson = []
-    help_now = None
-    if session is not None:
-        model = _lesson_model(session)
-        lesson = list(model.get("items") or [])
-        help_now = model.get("help_now") if isinstance(model.get("help_now"), dict) else None
-    state = state or {}
-    current = set(_current_outcomes(state))
-    picked: list[tuple[int, int, str, str]] = []
-    seen: set[str] = set()
-
-    def add(priority: int, item: dict, origin: str) -> None:
-        if item.get("status") != "active":
-            return
-        key = f"{item.get('kind')}|{_norm(item.get('text'))}|{item.get('outcome_id') or ''}"
-        if key in seen:
-            return
-        prefix = _PREFIX.get(str(item.get("kind") or ""), "")
-        line = _clean_line(prefix + str(item.get("text") or ""))
-        if not line or not prefix:
-            return
-        seen.add(key)
-        picked.append((priority, -int(item.get("strength") or 1), origin, line))
-
-    for item in [*lesson, *course, *long_term]:
-        if item.get("kind") == "struggle" and str(item.get("outcome_id") or "") in current:
-            add(0, item, "stuck-now")
-    if help_now and help_now.get("text"):
-        line = _clean_line("Help now: " + str(help_now.get("text")))
-        if line:
-            picked.append((1, 0, "lesson", line))
-            seen.add("help_now")
-    for item in [*lesson, *course, *long_term]:
-        kind = str(item.get("kind") or "")
-        priority = {"what_works": 2, "self_view": 3, "interest": 4, "wants_to_learn": 5, "struggle": 6}.get(kind, 7)
-        add(priority, item, "memory")
-    for text in (wonders or [])[:2]:
-        line = _clean_line("The child once asked: " + str(text))
-        if line:
-            picked.append((5, 0, "wonder", line))
-    picked.sort(key=lambda row: (row[0], row[1]))
-    lines = []
-    for _priority, _strength, _origin, line in picked:
-        if line not in lines:
-            lines.append(line)
-        if len(lines) >= _REMEMBER_CAP:
-            break
+    packet = build_packet(db, student, goal, node, session, state, wonders)
+    lines = list(packet.get("lines") or [])
+    parent = str(packet.get("parent") or "")
+    if parent:
+        lines.append(parent)
     return lines
 
 
-def learner_brief(db: Session, student: Student, goal: KcGoal, node: KcNode) -> str:
-    """At most eight lines, with no digits."""
-    return "\n".join(remember_lines(db, student, goal, node))
+def parent_guidance_line(db: Session, student: Student, goal: KcGoal) -> str:
+    from app.parent_copilot import format_parent_locks_note
 
-
-def _session_notes(session: KcSession) -> list[dict]:
-    return _lesson_model(session).get("items") or []
-
-
-def close_lesson_memory(db: Session, session: KcSession) -> None:
-    student = db.get(Student, session.student_id)
-    if _test_child(db, student, session):
-        return
-    goal = db.get(KcGoal, session.goal_id)
-    if goal is None or student is None:
-        return
-    model = _lesson_model(session)
-    row = _course_state(db, student.id, goal.id)
-    course = _course_items(row)
-    reinforced = {_norm(item.get("text")) + "|" + str(item.get("kind")) + "|" + str(item.get("outcome_id") or "") for item in model.get("items") or [] if item.get("status") == "active"}
-    faded_course = []
-    changes = []
-    for item in course:
-        key = _norm(item.get("text")) + "|" + str(item.get("kind")) + "|" + str(item.get("outcome_id") or "")
-        if item.get("status") == "cleared":
-            continue
-        if key not in reinforced:
-            item["strength"] = max(0, int(item.get("strength") or 1) - 1)
-            if item["strength"] <= 0:
-                changes.append("Course item discarded.")
-                continue
-            if item["strength"] == 1:
-                item["status"] = "fading"
-                changes.append("Course item started fading.")
-        faded_course.append(item)
-    course = faded_course
-    for note in model.get("items") or []:
-        if note.get("status") in {"cleared", "discarded"}:
-            continue
-        if note.get("status") == "active" and int(note.get("strength") or 1) == 1 and str(session.id) not in (note.get("sessions") or [str(session.id)]):
-            note["status"] = "fading"
-        match = next((item for item in course if _same_item(item, note)), None)
-        sessions = list(dict.fromkeys([*(note.get("sessions") or []), str(session.id)]))
-        if match is None:
-            copy = dict(note)
-            copy["sessions"] = sessions
-            copy["course_id"] = str(goal.id)
-            copy["course_title"] = goal.title or ""
-            course.append(copy)
-        else:
-            match["text"] = note.get("text") or match.get("text")
-            match["strength"] = max(int(match.get("strength") or 1), int(note.get("strength") or 1))
-            match["status"] = note.get("status") or match.get("status")
-            match["source"] = "child" if note.get("source") == "child" or match.get("source") == "child" else match.get("source")
-            match["last_reinforced"] = note.get("last_reinforced") or match.get("last_reinforced")
-            match["sessions"] = list(dict.fromkeys([*(match.get("sessions") or []), *sessions]))
-            match["course_title"] = goal.title or match.get("course_title") or ""
-    _save_course_items(row, course)
-    if changes:
-        _log_turn(model, int((session.item_state or {}).get("scored_through_seq") or 0), changes)
-        _save_lesson_model(session, model)
-    db.flush()
-
-
-def course_summary_prompt(db: Session, student: Student, goal: KcGoal) -> dict:
+    if _test_child(db, student):
+        return ""
     row = db.scalar(
         select(LearnerCourseState).where(
             LearnerCourseState.student_id == student.id,
             LearnerCourseState.goal_id == goal.id,
         )
     )
-    summary = row.course_summary if row is not None and isinstance(row.course_summary, dict) else {}
-    notes = [str(item.get("text") or "") for item in (summary.get("notes") or []) if isinstance(item, dict)]
+    line = format_parent_locks_note(row)
+    return _plain(line) if line else ""
+
+
+def learner_brief(db: Session, student: Student, goal: KcGoal, node: KcNode) -> str:
+    return "\n".join(remember_lines(db, student, goal, node))
+
+
+def _can_promote(item: dict) -> bool:
+    if item.get("status") != "active":
+        return False
+    if item.get("kind") == "stuck" and item.get("status") == "cleared":
+        return False
+    child_said = item.get("source") == "child" and item.get("kind") in {"interest", "want", "stuck"}
+    if child_said:
+        return True
+    return len(item.get("lesson_ids") or []) >= 2
+
+
+def copy_durable_items(db: Session, session: KcSession) -> None:
+    student = db.get(Student, session.student_id)
+    if _test_child(db, student, session):
+        return
+    goal = db.get(KcGoal, session.goal_id)
+    if goal is None or student is None:
+        return
+    items = lesson_items(session)
+    edu = _edu(db, student.id)
+    kept = prune_long_term(long_term_items(edu))
+    lesson_id = str(session.id)
+    for note in items:
+        if note.get("status") != "active":
+            continue
+        if note.get("kind") == "stuck" and note.get("status") == "cleared":
+            continue
+        copy = dict(note)
+        if lesson_id not in (copy.get("lesson_ids") or []):
+            copy["lesson_ids"] = [*(copy.get("lesson_ids") or []), lesson_id]
+        if copy.get("kind") in {"stuck", "want", "what_works"}:
+            copy["course_id"] = copy.get("course_id") or str(goal.id)
+            copy["course"] = copy.get("course") or (goal.title or "")
+        if copy.get("kind") in {"interest", "self_view"}:
+            copy["course_id"] = ""
+            copy["course"] = ""
+        match = next((held for held in kept if _same_item(held, copy)), None)
+        if match is not None:
+            ids = list(dict.fromkeys([*(match.get("lesson_ids") or []), *(copy.get("lesson_ids") or [])]))
+            match["lesson_ids"] = ids
+            match["text"] = copy.get("text") or match.get("text")
+            match["strength"] = max(int(match.get("strength") or 1), int(copy.get("strength") or 1))
+            match["last_reinforced"] = copy.get("last_reinforced") or match.get("last_reinforced")
+            match["source"] = "child" if copy.get("source") == "child" or match.get("source") == "child" else match.get("source")
+            match["ready"] = _can_promote(match)
+            match["status"] = "active"
+        else:
+            incoming = dict(copy)
+            incoming["ready"] = _can_promote(incoming)
+            if incoming["ready"]:
+                ready = _ready_active(kept)
+                if len(ready) >= _LONG_TERM_CAP:
+                    weak = [item for item in ready if int(item.get("strength") or 1) <= 1]
+                    if not weak or int(incoming.get("strength") or 1) <= 1:
+                        continue
+                    victim = min(weak, key=lambda item: str(item.get("last_reinforced") or ""))
+                    if int(victim.get("strength") or 1) >= 3:
+                        continue
+                    kept = [item for item in kept if item is not victim]
+            kept.append(incoming)
+    save_long_term(edu, prune_long_term(kept))
+    db.flush()
+
+
+def leave_unfinished_lessons(db: Session, student: Student, *, except_session_id: uuid.UUID | None = None) -> None:
+    if _test_child(db, student):
+        return
+    rows = db.scalars(
+        select(KcSession).where(
+            KcSession.student_id == student.id,
+            KcSession.status == "in_progress",
+            KcSession.recipe == "item_walk",
+        )
+    )
+    for session in rows:
+        if except_session_id is not None and session.id == except_session_id:
+            continue
+        copy_durable_items(db, session)
+
+
+def close_lesson_memory(db: Session, session: KcSession) -> list[dict]:
+    student = db.get(Student, session.student_id)
+    if _test_child(db, student, session):
+        return []
+    items, _changes = prune_short_term(lesson_items(session))
+    save_lesson_items(session, items)
+    copy_durable_items(db, session)
+    edu = db.get(StudentEducationalState, session.student_id) if student is not None else None
+    if edu is not None:
+        save_long_term(edu, prune_long_term(long_term_items(edu)))
+    kept = [
+        {"kind": item.get("kind"), "text": item.get("text"), "label": _KIND_LABEL.get(str(item.get("kind") or ""), "")}
+        for item in _active(items)
+    ]
+    state = dict(session.item_state or {})
+    state["kept_from_lesson"] = kept
+    session.item_state = state
+    flag_modified(session, "item_state")
+    db.flush()
+    return kept
+
+
+def course_summary_prompt(db: Session, student: Student, goal: KcGoal) -> dict:
+    edu = db.get(StudentEducationalState, student.id)
+    notes = [str(item.get("text") or "") for item in _ready_active(prune_long_term(long_term_items(edu))) if str(item.get("course_id") or "") in {"", str(goal.id)}]
     return {
         "system_prompt": "Write two short paragraphs. The first is for the child. The second is for the parent. Use no numbers.",
         "user_prompt": "Course: " + (goal.title or "") + "\nNotes:\n" + "\n".join(notes),
@@ -769,48 +1055,26 @@ def store_course_summary(db: Session, student: Student, goal: KcGoal, child: str
         return {"stored": False}
     row = _course_state(db, student.id, goal.id)
     summary = dict(row.course_summary or {})
+    summary.pop("notes", None)
     summary["child"] = str(child or "").strip()
     summary["parent"] = str(parent or "").strip()
     row.course_summary = summary
     flag_modified(row, "course_summary")
-    promote_notes(db, student, goal)
+    edu = db.get(StudentEducationalState, student.id)
+    if edu is not None:
+        save_long_term(edu, prune_long_term(long_term_items(edu)))
     db.flush()
     return {"stored": True}
 
 
 def promote_notes(db: Session, student: Student, goal: KcGoal) -> None:
+    del goal
     if _test_child(db, student):
         return
-    row = db.scalar(
-        select(LearnerCourseState).where(
-            LearnerCourseState.student_id == student.id,
-            LearnerCourseState.goal_id == goal.id,
-        )
-    )
-    if row is None:
+    edu = db.get(StudentEducationalState, student.id)
+    if edu is None:
         return
-    summary = row.course_summary if isinstance(row.course_summary, dict) else {}
-    edu = _edu(db, student.id)
-    kept = fade_long_term([item for item in (edu.learner_memory or []) if isinstance(item, dict)])
-    for note in summary.get("notes") or []:
-        item = normalize_item(note)
-        if item is None or item.get("status") in {"cleared", "discarded", "fading"}:
-            continue
-        sessions = item.get("sessions") or []
-        child_said = item.get("source") == "child" and item.get("kind") in {"interest", "wants_to_learn"}
-        if len(sessions) < 2 and not child_said:
-            continue
-        match = next((held for held in kept if _same_item(held, item)), None)
-        if match is not None:
-            kept, _action = upsert_item(kept, item)
-        else:
-            incoming = dict(item)
-            incoming["course_title"] = goal.title or incoming.get("course_title") or ""
-            incoming["last_seen"] = _iso()
-            incoming["last_reinforced"] = incoming.get("last_reinforced") or _iso()
-            kept = _trim_long_term(kept, incoming)
-    edu.learner_memory = _trim_long_term(kept)[:_LONG_TERM_CAP]
-    flag_modified(edu, "learner_memory")
+    save_long_term(edu, prune_long_term(long_term_items(edu)))
     db.flush()
 
 
@@ -819,20 +1083,16 @@ def list_notes(db: Session, student: Student) -> dict:
         return {"notes": [], "suggestions": []}
     edu = db.get(StudentEducationalState, student.id)
     notes = []
-    for raw in (edu.learner_memory or []) if edu is not None else []:
-        item = normalize_item(raw)
-        if item is None or item.get("status") == "discarded":
-            continue
+    for item in _ready_active(prune_long_term(long_term_items(edu))):
         notes.append(
             {
                 "id": str(item.get("id") or ""),
                 "kind": item.get("kind"),
+                "label": _KIND_LABEL.get(str(item.get("kind") or ""), ""),
                 "text": item.get("text"),
                 "source": item.get("source"),
-                "seen": item.get("seen") or item.get("strength") or 1,
-                "first_seen": item.get("first_seen"),
-                "last_seen": item.get("last_seen") or item.get("last_reinforced"),
-                "course_title": item.get("course_title") or "",
+                "last_reinforced": item.get("last_reinforced"),
+                "course_title": item.get("course") or "",
             }
         )
     suggestions = []
@@ -846,12 +1106,10 @@ def list_notes(db: Session, student: Student) -> dict:
                     "reason": "Your tutor noticed this interest.",
                 }
             )
-    dismissed = set((edu.learner_memory and []) or [])
-    del dismissed
-    summary_dismissed = []
+    dismissed = []
     if edu is not None and isinstance(edu.skills, dict):
-        summary_dismissed = list(edu.skills.get("_dismissed_suggestions") or [])
-    suggestions = [item for item in suggestions if item["id"] not in summary_dismissed]
+        dismissed = list(edu.skills.get("_dismissed_suggestions") or [])
+    suggestions = [item for item in suggestions if item["id"] not in dismissed]
     return {"notes": notes, "suggestions": suggestions}
 
 
@@ -861,12 +1119,21 @@ def delete_note(db: Session, student: Student, note_id: str) -> dict:
     edu = db.get(StudentEducationalState, student.id)
     if edu is None:
         raise HTTPException(status_code=404, detail="That note is not saved.")
-    memory = [item for item in (edu.learner_memory or []) if isinstance(item, dict)]
-    kept = [item for item in memory if str(item.get("id") or "") != note_id]
-    if len(kept) == len(memory):
+    memory = long_term_items(edu)
+    match = next((item for item in memory if str(item.get("id") or "") == note_id), None)
+    if match is None:
         raise HTTPException(status_code=404, detail="That note is not saved.")
-    edu.learner_memory = kept
-    flag_modified(edu, "learner_memory")
+    kept = [item for item in memory if str(item.get("id") or "") != note_id and not _same_item(item, match)]
+    save_long_term(edu, kept)
+    sessions = db.scalars(
+        select(KcSession).where(
+            KcSession.student_id == student.id,
+            KcSession.status == "in_progress",
+        )
+    )
+    for session in sessions:
+        items = [item for item in lesson_items(session) if str(item.get("id") or "") != note_id and not _same_item(item, match)]
+        save_lesson_items(session, items)
     db.flush()
     return {"deleted": True}
 
@@ -908,10 +1175,10 @@ def _debug_join(items: list[dict], empty: str = "None") -> str:
         bits.append(str(item.get("status") or "active"))
         if item.get("outcome"):
             bits.append(str(item.get("outcome")))
-        if item.get("reason"):
-            bits.append(str(item.get("reason")))
         if item.get("source"):
             bits.append(str(item.get("source")))
+        if item.get("ready") is False:
+            bits.append("waiting for a second lesson")
         lines.append(" · ".join(bit for bit in bits if bit))
     return "\n".join(lines)
 
@@ -934,24 +1201,18 @@ def debug_memory_rows(
         for piece in [*(profile.get("interest_tags") or []), str(profile.get("interests") or "")]
         if str(piece).strip()
     ) or "None"
-    model = _lesson_model(session) if not _test_child(db, student, session) else {"items": [], "turns": [], "help_now": None}
-    items = list(model.get("items") or [])
+    items = lesson_items(session) if not _test_child(db, student, session) else []
     edu = db.get(StudentEducationalState, student.id)
-    long_term = [normalize_item(item) for item in ((edu.learner_memory or []) if edu is not None else [])]
-    long_term = [item for item in long_term if item is not None]
-    course_row = db.scalar(
-        select(LearnerCourseState).where(
-            LearnerCourseState.student_id == student.id,
-            LearnerCourseState.goal_id == goal.id,
-        )
-    )
-    course = _course_items(course_row)
+    long_term = prune_long_term(long_term_items(edu))
     wonders = []
     if node is not None:
         from app.item_wonder import wonders_for_open
 
         wonders = [row["text"] for row in wonders_for_open(db, student, goal, node)]
-    remember = remember_lines(db, student, goal, node, session, state, wonders)
+    packet = build_packet(db, student, goal, node, session, state, wonders)
+    remember = list(packet.get("lines") or [])
+    if packet.get("parent"):
+        remember.append(str(packet.get("parent")))
     depth_lines = []
     spec = state.get("spec") if isinstance(state.get("spec"), dict) else {}
     for goal_id, row in (state.get("goals") or {}).items():
@@ -959,40 +1220,63 @@ def debug_memory_rows(
             name = _outcome_name(spec, str(goal_id))
             help_word = "with help" if row.get("depth_help") else "without help"
             depth_lines.append(f"{name}: {row.get('depth_shown') or row.get('level_shown') or 'none'} {help_word}")
-    help_now = model.get("help_now") if isinstance(model.get("help_now"), dict) else None
     open_check = "None"
     if state.get("open_check_id"):
         check = (state.get("checks") or {}).get(state.get("open_check_id")) or {}
         open_check = str(check.get("question") or "A quick check is open.")
-    self_view = [item for item in items if item.get("kind") == "self_view"]
-    self_extra = _debug_join(self_view)
-    if model.get("last_sureness"):
-        self_extra = (self_extra + "\n" if self_extra != "None" else "") + (
-            f"Latest sureness: {model.get('last_sureness')}. Last check right: {'yes' if model.get('last_check_right') else 'no'}."
-        )
     rows = [
         _row("Saved interests", saved, "Memory"),
         _row("Noticed interests", _debug_join([item for item in items if item.get("kind") == "interest"]), "Memory"),
-        _row("Wants to learn", _debug_join([item for item in items if item.get("kind") == "wants_to_learn"]), "Memory"),
-        _row("Stuck areas", _debug_join([item for item in items if item.get("kind") == "struggle"]), "Memory"),
+        _row("Wants to learn", _debug_join([item for item in items if item.get("kind") == "want"]), "Memory"),
+        _row("Stuck areas", _debug_join([item for item in items if item.get("kind") == "stuck"]), "Memory"),
         _row("What works", _debug_join([item for item in items if item.get("kind") == "what_works"]), "Memory"),
-        _row("Self view", self_extra, "Memory"),
-        _row("Help now", (help_now or {}).get("text") or "None", "Memory"),
+        _row("Self view", _debug_join([item for item in items if item.get("kind") == "self_view"]), "Memory"),
+        _row("Help now", "The child needs help now." if state.get("help_now") else "None", "Memory"),
         _row("Open check", open_check, "Memory"),
         _row("Saved questions", "\n".join(wonders) if wonders else "None", "Memory"),
         _row("Depth shown", "\n".join(depth_lines) if depth_lines else "None", "Memory"),
-        _row("From long-term memory", _debug_join(_active_items(long_term)), "Memory"),
-        _row("From this course", _debug_join(_active_items(course)), "Memory"),
-        _row("From this lesson", _debug_join(_active_items(items)), "Memory"),
+        _row("Short-term lesson memory", _debug_join(_active(items)), "Memory"),
+        _row("Long-term student memory", _debug_join(_ready_active(long_term)), "Memory"),
         _row("What you remember", "\n".join(remember) if remember else "None", "Memory"),
+        _row("Packet lines dropped", "\n".join(packet.get("dropped") or []) or "None", "Memory"),
+        _row("From this lesson", _debug_join(_active(items)), "Memory"),
+        _row("From long-term memory", _debug_join(_ready_active(long_term)), "Memory"),
     ]
-    turns = [item for item in (model.get("turns") or []) if isinstance(item, dict)]
+    turns = [item for item in (state.get("memory_turns") or []) if isinstance(item, dict)]
     if not turns:
         rows.append(_row("Turn history", "None", "Memory"))
     for turn in turns:
         changes = [str(item) for item in (turn.get("changes") or []) if str(item)]
         rows.append(_row(f"Turn {turn.get('seq')}", "\n".join(changes) if changes else "No memory change.", "Memory"))
     return rows
+
+
+def refresh_parent_priorities(db: Session, student: Student, goal: KcGoal, node: KcNode, state: dict) -> dict:
+    overrides = priority_overrides(db, student, goal, node)
+    goals = state.get("goals") if isinstance(state.get("goals"), dict) else {}
+    spec = state.get("spec") if isinstance(state.get("spec"), dict) else {}
+    rows = spec.get("outcomes") if isinstance(spec.get("outcomes"), list) else spec.get("items")
+    for item in rows or []:
+        if not isinstance(item, dict) or not item.get("id"):
+            continue
+        goal_id = str(item["id"])
+        row = goals.get(goal_id)
+        if not isinstance(row, dict):
+            continue
+        chosen = str(overrides.get(goal_id) or item.get("priority") or row.get("priority") or "core")
+        row["priority"] = chosen if chosen in {"core", "stretch"} else "core"
+    return state
+
+
+def kept_from_lesson(session: KcSession) -> list[dict]:
+    state = session.item_state if isinstance(session.item_state, dict) else {}
+    rows = state.get("kept_from_lesson")
+    if isinstance(rows, list) and rows:
+        return [item for item in rows if isinstance(item, dict)]
+    return [
+        {"kind": item.get("kind"), "text": item.get("text"), "label": _KIND_LABEL.get(str(item.get("kind") or ""), "")}
+        for item in _active(lesson_items(session))
+    ]
 
 
 def priority_overrides(db: Session, student: Student, goal: KcGoal, node: KcNode) -> dict:
@@ -1039,3 +1323,6 @@ def set_goal_priority(db: Session, student: Student, goal: KcGoal, node: KcNode,
     flag_modified(row, "parent_policy_locks")
     db.flush()
     return shown
+
+
+fade_long_term = prune_long_term

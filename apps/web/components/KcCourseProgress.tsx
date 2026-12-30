@@ -296,6 +296,25 @@ export function KcCourseProgress({
 
       {radar ? <SkillRadar radar={radar} /> : null}
 
+      {progress?.learner_notes?.length ? (
+        <section className="learn-section" aria-label="What the tutor noticed">
+          <h2>What the tutor noticed</h2>
+          <ul>
+            {progress.learner_notes.map((note) => (
+              <li key={note.id}>
+                {(note.label || note.kind) + ": " + note.text}
+              </li>
+            ))}
+          </ul>
+        </section>
+      ) : null}
+      {progress?.course_summary ? (
+        <section className="learn-section" aria-label="Course summary">
+          <h2>Course summary</h2>
+          <p>{progress.course_summary}</p>
+        </section>
+      ) : null}
+
       <section className="learn-section progress-portfolio-section" aria-label="Course Portfolio">
         <h2>Course Portfolio</h2>
         {courses.length === 0 ? (

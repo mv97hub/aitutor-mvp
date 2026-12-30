@@ -220,6 +220,14 @@ export function finishedSentence(
   return storedSentence(summary || showed, true);
 }
 
+export type LearnerNote = {
+  id: string;
+  kind: string;
+  label?: string;
+  text: string;
+  last_reinforced?: string;
+};
+
 export type PassedCourseRubric = { completed: string; struggled: string };
 
 /** Two lines from the stored component result, and only after the course is passed. */

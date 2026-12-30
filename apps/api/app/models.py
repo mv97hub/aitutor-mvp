@@ -1250,7 +1250,7 @@ class KcSession(Base):
     )
     steering_mode: Mapped[str | None] = mapped_column(String(24), nullable=True)
     item_state: Mapped[dict] = mapped_column(JSON, nullable=False, default=dict, server_default="{}")
-    learner_model: Mapped[dict] = mapped_column(JSON, nullable=False, default=dict, server_default="{}")
+    learner_model: Mapped[list] = mapped_column(JSON, nullable=False, default=list, server_default="[]")
     graph2_judge_status: Mapped[str] = mapped_column(
         String(16), nullable=False, default="none", server_default="none"
     )

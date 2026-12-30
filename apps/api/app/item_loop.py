@@ -325,8 +325,6 @@ def open_item_session(
     fast_open: bool,
 ) -> KcSession:
     from app.kc import _course_or_404, _ensure_course_run, load_patches, load_targets, resolve_active_profile
-    from app.graph2 import copy_note_for_session_open
-
     del fast_open
     if not goal.ready:
         raise HTTPException(status_code=422, detail="This course is not ready.")
@@ -349,6 +347,9 @@ def open_item_session(
             KcSession.status == "in_progress",
         )
     )
+    from app.item_memory import leave_unfinished_lessons
+
+    leave_unfinished_lessons(db, student, except_session_id=existing.id if existing is not None else None)
     if existing is not None:
         if tutor_profile_id is not None and str(tutor_profile_id).strip():
             existing.tutor_profile_id = active_profile.id
@@ -365,9 +366,8 @@ def open_item_session(
         db.flush()
         return existing
     course_run = _ensure_course_run(db, student.id, goal.id)
-    from app.item_memory import learner_brief, priority_overrides
+    from app.item_memory import priority_overrides
 
-    frozen_note = learner_brief(db, student, goal, node)
     session = KcSession(
         student_id=student.id,
         goal_id=goal.id,
@@ -380,8 +380,8 @@ def open_item_session(
         course_run_id=course_run.id,
         steering_mode=mode,
         item_state=new_item_state(spec, priority_overrides(db, student, goal, node)),
-        learner_model={"version": 1, "notes": []},
-        frozen_tutor_note=frozen_note,
+        learner_model=[],
+        frozen_tutor_note="",
     )
     db.add(session)
     db.flush()
@@ -1025,6 +1025,8 @@ def item_session_out(db: Session, session: KcSession) -> dict:
             {"key": "own_words_turns", "label": "Explained in your own words", "value": int(signals.get("own_words_turns") or 0)},
             {"key": "questions_asked", "label": "Questions you asked", "value": int(signals.get("questions_asked") or 0)},
             {"key": "sure_and_right", "label": "Sure and right", "value": int(signals.get("sure_and_right") or 0)},
+            {"key": "hints_used", "label": "Hints used", "value": int(signals.get("hints_used") or 0)},
+            {"key": "first_try_checks", "label": "First-try checks", "value": int(signals.get("first_try_checks") or 0)},
         ],
         "strength_line": "",
         "notes": list(state.get("notes") or []),
@@ -1061,6 +1063,20 @@ def item_session_out(db: Session, session: KcSession) -> dict:
                 for goal in goals_out
             ],
         }
+        from app.item_memory import kept_from_lesson
+
+        items["finished"]["kept"] = kept_from_lesson(session)
+        from app.models import LearnerCourseState
+
+        course_row = db.scalar(
+            select(LearnerCourseState).where(
+                LearnerCourseState.student_id == session.student_id,
+                LearnerCourseState.goal_id == session.goal_id,
+            )
+        )
+        summary = course_row.course_summary if course_row is not None and isinstance(course_row.course_summary, dict) else {}
+        if summary.get("child"):
+            items["finished"]["course_summary"] = str(summary.get("child") or "")
     redirect = db.get(KcNode, session.redirect_kc_id) if session.redirect_kc_id else None
     needs_speech = session.status == "in_progress" and not any(message.role == "assistant" for message in messages)
     return {
@@ -1132,8 +1148,15 @@ def item_prompt_for(db: Session, session: KcSession, pending_answer: str = "") -
     if answered:
         last_check = max(answered, key=lambda item: int(item[1].get("answered_seq") or 0))[1]
     wonders = [row["text"] for row in __import__("app.item_wonder", fromlist=["wonders_for_open"]).wonders_for_open(db, learner, goal, node)]
-    from app.item_memory import remember_lines
+    from app.item_memory import refresh_parent_priorities, remember_lines
 
+    state = refresh_parent_priorities(db, learner, goal, node, state)
+    _save(session, state)
+    extra_notes = []
+    if state.get("help_now") or state.get("memory_stuck_now"):
+        extra_notes.append("The child needs help now. Give a hint or another explanation. Do not open a new same-layer quiz.")
+    if (state.get("help_now") or state.get("memory_stuck_now")) and state.get("memory_what_works"):
+        extra_notes.append(f"Try this kind of help first: {state.get('memory_what_works')}")
     bundle = build_tutor_prompt(
         student=student,
         profile=profile,
@@ -1147,8 +1170,8 @@ def item_prompt_for(db: Session, session: KcSession, pending_answer: str = "") -
         opening=opening,
         intent=str(state.get("last_intent") or ""),
         last_check=last_check,
-        notes=[*steering_notes(state, spec, done_rule_of(goal)), *overlay_lesson_notes(session, profile)],
-        wonders=wonders,
+        notes=[*steering_notes(state, spec, done_rule_of(goal)), *overlay_lesson_notes(session, profile), *extra_notes],
+        wonders=[],
         spec=spec,
         remember=remember_lines(db, learner, goal, node, session, state, wonders),
     )
@@ -1516,6 +1539,8 @@ def consider_quick_check(
     intent_now = str(state.get("last_intent") or "")
     if kept is not None and intent_now in {"deeper", "move_on", "again", "stuck"}:
         kept, reason = None, f"intent_{intent_now}"
+    if kept is not None and (state.get("help_now") or state.get("memory_stuck_now")):
+        kept, reason = None, "stuck_needs_help"
     if kept is not None:
         blocked = _answered_depth_blocks(state, kept)
         if blocked:
@@ -1550,6 +1575,8 @@ def learner_reply_after_drop(reply: str, state: dict, spec: dict | None = None) 
     intent_now = str(state.get("last_intent") or "")
     reason = str(state.get("last_dropped_check_reason") or "")
     goal = _goal_for_reply(state, spec)
+    if reason == "stuck_needs_help":
+        return "Let us look at that idea another way first. A new quiz can wait."
     if reason in {"layer_already_shown", "same_layer_after_correct", "awaiting_own_words"} and isinstance(spec, dict):
         asked = str(state.get("own_words_asked_for") or "")
         goal_id = str((goal or {}).get("id") or "")
@@ -1939,6 +1966,7 @@ def item_turn(db: Session, session: KcSession, body: dict) -> dict:
     if stored is not last:
         state["child_turns"] = int(state.get("child_turns") or 0) + 1
     state["last_recorded"] = []
+    state["last_child_text"] = answer
     intent = str(body.get("intent") or "")
     if intent == "explain":
         intent = "again"
@@ -2525,6 +2553,12 @@ def finish_item_session(db: Session, session: KcSession, revision: int | None) -
     close_lesson_memory(db, session)
     if goal is not None:
         promote_notes(db, student, goal)
+        from app.item_memory import prune_long_term, long_term_items, save_long_term
+        from app.models import StudentEducationalState
+
+        edu = db.get(StudentEducationalState, student.id)
+        if edu is not None:
+            save_long_term(edu, prune_long_term(long_term_items(edu)))
     course_complete = bool(goal is not None and _others_known(db, student, goal, node))
     if course_complete and goal is not None:
         _stamp_run_finished(db, session)

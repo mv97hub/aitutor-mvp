@@ -517,6 +517,8 @@ export type KcProgress = {
   warmups?: KcWarmupItem[];
   placement?: KcPlacementSummary | null;
   path_units?: KcPathUnit[];
+  learner_notes?: { id: string; kind: string; label?: string; text: string; last_reinforced?: string }[];
+  course_summary?: string;
 };
 
 export type KcTutorCourse = {
