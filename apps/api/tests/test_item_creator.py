@@ -32,7 +32,7 @@ KEY_ITEMS = [
 
 def with_depth_lines(spec: dict) -> dict:
     """Fill Basic, Deeper, and Expert so a stored lesson can pass the ready check."""
-    rows = spec.get("outcomes") if isinstance(spec.get("outcomes"), list) else spec.get("items")
+    rows = spec.get("outcomes") if isinstance(spec.get("outcomes"), list) else None
     if isinstance(rows, list):
         for item in rows:
             if not isinstance(item, dict):
@@ -137,10 +137,9 @@ def test_clean_goals_result_accepts_the_fixture_and_rejects_phase_one_failures()
     assert stored["version"] == 2
     cases = []
     two = _spec()
-    two["items"] = two["items"][:2]
+    two["outcomes"] = two["outcomes"][:2]
     cases.append(two)
     no_keys = _spec()
-    no_keys["items"] = []
     no_keys["outcomes"] = []
     no_keys["key_items"] = []
     cases.append(no_keys)
@@ -160,7 +159,6 @@ def test_clean_goals_result_accepts_the_fixture_and_rejects_phase_one_failures()
 def test_a_goals_draft_repairs_skill_and_key_item_checks() -> None:
     rule = done_rule_of({})
     spec = _spec()
-    spec["outcomes"] = spec.get("outcomes") or spec.get("items")
     spec["outcomes"][0]["skills"] = ["causes", "explaining", "evidence", "inquiry"]
     spec["outcomes"][0]["text"] = "Understand the four parts of classical conditioning in an example."
     spec["key_items"][0] = {
@@ -189,15 +187,15 @@ def test_a_goals_draft_repairs_skill_and_key_item_checks() -> None:
     assert len(repaired["outcomes"][0]["skills"]) <= 3
 
     empty_checks = _spec()
-    empty_checks["items"][0]["success"]["checks"] = []
-    empty_checks["items"][1]["success"]["checks"] = []
+    empty_checks["outcomes"][0]["success"]["checks"] = []
+    empty_checks["outcomes"][1]["success"]["checks"] = []
     stored_checks = clean_goals_result(empty_checks, OUTCOMES, rule)
     assert 1 <= len(stored_checks["outcomes"][0]["success"]["checks"]) <= 3
     assert 1 <= len(stored_checks["outcomes"][1]["success"]["checks"]) <= 3
     assert spec_problems(stored_checks, OUTCOMES, rule) == []
 
     too_many = _spec()
-    too_many["items"][0]["success"]["checks"] = [
+    too_many["outcomes"][0]["success"]["checks"] = [
         "The unconditioned stimulus is named.",
         "The conditioned stimulus is named.",
         "The unconditioned response is named.",
@@ -207,11 +205,11 @@ def test_a_goals_draft_repairs_skill_and_key_item_checks() -> None:
     assert len(stored_many["outcomes"][0]["success"]["checks"]) == 3
 
     hand = _spec()
-    hand["items"][0]["skills"] = ["causes", "explaining", "evidence", "inquiry"]
+    hand["outcomes"][0]["skills"] = ["causes", "explaining", "evidence", "inquiry"]
     problems = spec_problems(hand, OUTCOMES, rule)
     assert any("more than three thinking skills" in item for item in problems)
     hand_checks = _spec()
-    hand_checks["items"][0]["success"]["checks"] = []
+    hand_checks["outcomes"][0]["success"]["checks"] = []
     check_problems = spec_problems(hand_checks, OUTCOMES, rule)
     assert any("one to three success checks" in item for item in check_problems)
 
@@ -223,9 +221,9 @@ def test_a_goals_draft_repairs_skill_and_key_item_checks() -> None:
 
 
 def convert_ready() -> dict:
-    from app.item_spec import convert_spec
+    from app.item_spec import store_spec
 
-    spec = convert_spec(_spec())
+    spec = store_spec(_spec())
     spec.pop("fixed_check", None)
     return spec
 
@@ -293,14 +291,13 @@ def test_store_lesson_on_a_goals_course_and_a_blocks_course() -> None:
         assert [item["id"] for item in trimmed.json()["outcomes"]] == ["o1", "o2", "o3"]
         node_id = _push(goals_id, "zz-goals-lesson-1", "Classical conditioning")
         draft = _spec()
-        draft["items"][0]["success"]["checks"] = []
-        draft["items"][1]["success"]["checks"] = []
+        draft["outcomes"][0]["success"]["checks"] = []
+        draft["outcomes"][1]["success"]["checks"] = []
         stored = client.post(f"/kc/nodes/{node_id}/lesson", json={"result": draft})
         assert stored.status_code == 200, stored.text
         assert stored.json()["written"] is True
         detail = client.get(f"/kc/nodes/{node_id}").json()
         assert detail["learning_spec"]["outcomes"][0]["id"] == "g1"
-        assert detail["learning_spec"]["items"][0]["id"] == "g1"
         assert 1 <= len(detail["learning_spec"]["outcomes"][0]["success"]["checks"]) <= 3
         assert 1 <= len(detail["learning_spec"]["outcomes"][1]["success"]["checks"]) <= 3
         assert detail["blocks"] == []
@@ -355,8 +352,8 @@ def test_a_goals_course_with_no_course_outcomes_can_be_marked_ready() -> None:
         assert stored_spec["key_items"][0]["text"] == "Unconditioned stimulus and response"
         assert stored_spec["key_items"][0]["basic"]
         missing = _spec()
-        missing["items"][0]["deeper"] = ""
-        missing["items"][0]["expert"] = ""
+        missing["outcomes"][0]["deeper"] = ""
+        missing["outcomes"][0]["expert"] = ""
         blocked = client.put(f"/kc/nodes/{node_id}/learning-spec", json={"learning_spec": missing})
         assert blocked.status_code == 200, blocked.text
         assert any("Deeper line" in item for item in blocked.json()["problems"])

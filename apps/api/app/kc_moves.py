@@ -338,7 +338,7 @@ def step_labels(kc_type: str | None) -> list[str]:
         id="default",
         instructive=3,
         persona="curious-co-explorer",
-        lexicon="middle-grade-vivid",
+        vocabulary_register="adaptive_to_child",
         metaphors="playground-sports",
         sidekick="bumbling-partner",
         self_explanation=True,
@@ -646,7 +646,7 @@ def _learner_sentence(
     else:
         parts.append("No modality is set, so stay in words.")
     named = interests if interests and interests != "none named" else ""
-    if profile.use_interests and named:
+    if str(getattr(profile, "interest_weaving", "subtle_natural") or "subtle_natural") != "off" and named:
         parts.append(f"When an example would help, use one of these interests: {named}.")
     elif named:
         parts.append(f"The child cares about {named}. Keep examples inside the subject.")
@@ -680,7 +680,7 @@ def _enrichment_sentence(enrichment: str) -> str:
 
 def _voice_paragraph(profile: TutorProfile) -> str:
     persona = _a(_label(PERSONAS, profile.persona or ""))
-    lexicon = _lower_first(_label(VOICES, profile.lexicon or "")) or "plain"
+    lexicon = _lower_first(_label(VOICES, getattr(profile, "vocabulary_register", "") or "")) or "plain"
     if (profile.metaphors or "").strip() == "none":
         images = "plain language and no borrowed image"
     else:

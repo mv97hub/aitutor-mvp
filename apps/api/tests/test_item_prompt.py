@@ -144,7 +144,7 @@ def test_opening_prompt_lists_outcomes_and_key_items() -> None:
         assert "Statement:" not in teach
         assert "Target:" not in teach
         assert "Course outcomes" not in text
-        assert spec["items"][0]["statement"] not in teach
+        assert spec["outcomes"][0]["text"] in teach
         assert "name the component" in text
         assert "what success looks like here" in text
         assert "start with the Basic big picture and build to Deeper (explaining why and using the ideas)" in text

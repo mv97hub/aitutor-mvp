@@ -148,6 +148,8 @@ DEFAULT_KC_OVERARCHING_CONFIG: dict[str, str] = {
     "prerequisite_support_policy": "inline_micro_recap",
     "encouragement_style": "process_praise",
     "close_summary_depth": "diagnostic_strengths_and_gaps",
+    "explanation_depth": 4,
+    "check_in_prompt_style": "questions_or_elaborate",
 }
 
 DEFAULT_PROFILE: dict[str, object] = {
@@ -164,8 +166,6 @@ DEFAULT_PROFILE: dict[str, object] = {
     "metaphors": "everyday",
     "humor_and_wit": "light_warm",
     "sidekick": "none",
-    "lexicon": "adaptive_to_child",
-    "use_interests": True,
     "instructive": 3,
     "voice_override": False,
     "struggle_window": "standard",
@@ -225,19 +225,6 @@ _OVERARCHING_ALIASES: dict[str, dict[str, str]] = {
     },
 }
 
-_LEGACY_LEXICON_TO_REGISTER: dict[str, str] = {
-    "1": "everyday_conversational",
-    "2": "everyday_conversational",
-    "3": "adaptive_to_child",
-    "4": "academic_precision",
-    "5": "story_rich_expressive",
-    "match_child": "adaptive_to_child",
-    "early-concrete": "everyday_conversational",
-    "middle-grade-vivid": "adaptive_to_child",
-    "precise-visual": "academic_precision",
-    "analytical-high-school": "academic_precision",
-}
-
 _LEGACY_PERSONA_TO_CANONICAL: dict[str, str] = {
     "curious-co-explorer": "explorer",
     "tactical-coach": "coach",
@@ -260,49 +247,23 @@ _LEGACY_SIDEKICK_TO_CANONICAL: dict[str, str] = {
 }
 
 
-def map_legacy_lexicon(raw_lexicon: object) -> str:
-    """Map legacy lexicon values (1..5, match_child, or older voice ids) to vocabulary_register."""
-    if raw_lexicon is None:
-        return "adaptive_to_child"
-    key = str(raw_lexicon).strip()
-    if key in LAYER_3_ENUMS["vocabulary_register"]:
-        return key
-    return _LEGACY_LEXICON_TO_REGISTER.get(key, "adaptive_to_child")
-
-
-def map_legacy_use_interests(raw_use_interests: object) -> str:
-    """Map legacy boolean use_interests to interest_weaving."""
-    if isinstance(raw_use_interests, bool):
-        return "subtle_natural" if raw_use_interests else "off"
-    text = str(raw_use_interests or "").strip().lower()
-    if text in {"false", "no", "0", "off"}:
-        return "off"
-    if text in {"frequent_thematic"}:
-        return "frequent_thematic"
-    return "subtle_natural"
-
-
 def normalize_voice_settings(
     raw: dict | None = None,
     *,
     persona: object = None,
     vocabulary_register: object = None,
-    lexicon: object = None,
     interest_weaving: object = None,
-    use_interests: object = None,
     metaphors: object = None,
     humor_and_wit: object = None,
     sidekick: object = None,
     strict: bool = False,
 ) -> dict[str, object]:
-    """Normalize the 6 Layer 3 Voice & Persona settings with backward compatibility."""
+    """Normalize the 6 Layer 3 Voice & Persona settings."""
     src = dict(raw or {})
     for k, v in (
         ("persona", persona),
         ("vocabulary_register", vocabulary_register),
-        ("lexicon", lexicon),
         ("interest_weaving", interest_weaving),
-        ("use_interests", use_interests),
         ("metaphors", metaphors),
         ("humor_and_wit", humor_and_wit),
         ("sidekick", sidekick),
@@ -321,16 +282,14 @@ def normalize_voice_settings(
         reg_str = str(raw_reg).strip()
         if reg_str in LAYER_3_ENUMS["vocabulary_register"]:
             out_register = reg_str
-        elif reg_str in _LEGACY_LEXICON_TO_REGISTER:
-            out_register = _LEGACY_LEXICON_TO_REGISTER[reg_str]
         elif strict:
             raise ValueError(
                 f"vocabulary_register must be one of {sorted(LAYER_3_ENUMS['vocabulary_register'])}"
             )
         else:
-            out_register = map_legacy_lexicon(src.get("lexicon"))
+            out_register = "adaptive_to_child"
     else:
-        out_register = map_legacy_lexicon(src.get("lexicon"))
+        out_register = "adaptive_to_child"
 
     raw_weaving = src.get("interest_weaving")
     if raw_weaving is not None and str(raw_weaving).strip() != "":
@@ -342,9 +301,7 @@ def normalize_voice_settings(
                 f"interest_weaving must be one of {sorted(LAYER_3_ENUMS['interest_weaving'])}"
             )
         else:
-            out_weaving = map_legacy_use_interests(src.get("use_interests", True))
-    elif "use_interests" in src and src.get("use_interests") is not None:
-        out_weaving = map_legacy_use_interests(src.get("use_interests"))
+            out_weaving = "subtle_natural"
     else:
         out_weaving = "subtle_natural"
 
@@ -374,11 +331,6 @@ def normalize_voice_settings(
             raise ValueError(f"sidekick must be one of {sorted(LAYER_3_ENUMS['sidekick'])}")
         out_sidekick = "none"
 
-    raw_lex = str(src.get("lexicon") or "").strip()
-    synced_lexicon = raw_lex if raw_lex in (ids(VOCABULARY_REGISTERS) | {"early-concrete", "middle-grade-vivid", "precise-visual", "analytical-high-school"}) else out_register
-    if raw_reg is not None and str(raw_reg).strip() in LAYER_3_ENUMS["vocabulary_register"]:
-        synced_lexicon = out_register
-
     return {
         "persona": out_persona,
         "vocabulary_register": out_register,
@@ -386,8 +338,6 @@ def normalize_voice_settings(
         "metaphors": out_metaphors,
         "humor_and_wit": out_humor,
         "sidekick": out_sidekick,
-        "lexicon": synced_lexicon,
-        "use_interests": out_weaving != "off",
     }
 
 
@@ -413,26 +363,19 @@ def normalize_profile(raw: dict | TutorProfile | None, *, strict: bool = False) 
             "is_default": bool(getattr(raw, "is_default", False) or getattr(raw, "id", "") == PROFILE_ID),
             "instructive": raw.instructive,
             "persona": raw.persona,
-            "lexicon": raw.lexicon,
+            "vocabulary_register": getattr(raw, "vocabulary_register", None) or voice_raw.get("vocabulary_register"),
+            "interest_weaving": getattr(raw, "interest_weaving", None) or voice_raw.get("interest_weaving"),
             "voice_override": raw.voice_override,
             "metaphors": raw.metaphors,
             "sidekick": raw.sidekick,
             "struggle_window": raw.struggle_window,
             "anti_spoiler": raw.anti_spoiler,
             "one_question": raw.one_question,
-            "use_interests": raw.use_interests,
             "stay_on_course": raw.stay_on_course,
             "growth_praise": raw.growth_praise,
             "misconception_policy": raw.misconception_policy,
             "self_explanation": raw.self_explanation,
             "enrichment": raw.enrichment,
-            "vocabulary_register": getattr(raw, "_vocabulary_register", None) or voice_raw.get("vocabulary_register"),
-            "interest_weaving": getattr(raw, "_interest_weaving", None)
-            or (
-                voice_raw.get("interest_weaving")
-                if raw.use_interests and voice_raw.get("interest_weaving") in {"subtle_natural", "frequent_thematic"}
-                else ("off" if raw.use_interests is False else voice_raw.get("interest_weaving"))
-            ),
             "humor_and_wit": getattr(raw, "_humor_and_wit", None) or voice_raw.get("humor_and_wit"),
             "kc_tutor_config": cfg_raw,
         }
@@ -442,7 +385,7 @@ def normalize_profile(raw: dict | TutorProfile | None, *, strict: bool = False) 
         src = dict(raw)
         if "vocabulary_register" not in src and "vocabulary_register" in voice_raw:
             src["vocabulary_register"] = voice_raw.get("vocabulary_register")
-        if "interest_weaving" not in src and "interest_weaving" in voice_raw and "use_interests" not in src:
+        if "interest_weaving" not in src and "interest_weaving" in voice_raw:
             src["interest_weaving"] = voice_raw.get("interest_weaving")
         if "humor_and_wit" not in src and "humor_and_wit" in voice_raw:
             src["humor_and_wit"] = voice_raw.get("humor_and_wit")
@@ -469,124 +412,6 @@ def normalize_profile(raw: dict | TutorProfile | None, *, strict: bool = False) 
         "kc_tutor_config": cfg,
     }
 
-BLOCK_CONFIG_SPECS: dict[str, dict[str, tuple]] = {
-    "topic_goal": {
-        "explanation_depth": ("int", 1, 5),
-        "max_retries_before_reveal": ("int", 1, 5),
-        "hint_ladder_style": (
-            "enum",
-            {"progressive_nudge_analogy_scaffold", "socratic_questions_only", "direct_scaffold"},
-        ),
-        "goal_evaluation_strictness": (
-            "enum",
-            {"conceptual_gist", "precise_vocabulary", "applied_transfer"},
-        ),
-        "fragment_self_explanation": ("bool",),
-        "enrichment_mode": ("enum", {"direct", "on_request", "offer"}),
-    },
-    "mcq": {
-        "max_retry_attempts": ("int", 1, 4),
-        "wrong_answer_explanation_depth": ("int", 1, 3),
-        "disable_eliminated_choices": ("bool",),
-        "confirm_why_on_correct": ("enum", {"never", "on_retry_only", "always"}),
-        "correct_pass_explanation_depth": ("enum", {"brief_confirm", "reinforce_why"}),
-    },
-    "case_study": {
-        "case_presentation": (
-            "enum",
-            {"sequential_predict_then_contrast", "side_by_side_single_turn"},
-        ),
-        "explanation_depth": ("int", 1, 5),
-        "max_retries_before_reveal": ("int", 1, 5),
-        "require_transfer_application": ("bool",),
-    },
-    "socratic": {
-        "dialogue_depth_turns": ("int", 1, 4),
-        "challenge_intensity": (
-            "enum",
-            {"gentle_clarification", "counterexample_entrapment", "devil_advocate"},
-        ),
-        "max_retries_before_reveal": ("int", 1, 5),
-        "hint_when_stuck": ("enum", {"highlight_contradiction", "give_analogy"}),
-    },
-    "curiosity": {
-        "max_wonder_turns": ("int", 1, 3),
-        "require_initial_prediction": ("bool",),
-        "counts_toward_mastery_score": ("bool",),
-        "hook_framing_style": (
-            "enum",
-            {"mystery_paradox", "real_world_surprise", "thought_experiment"},
-        ),
-    },
-    "worked_example": {
-        "fading_level": ("enum", {"single_blanked_step", "two_steps"}),
-        "require_step_self_explanation": ("bool",),
-        "max_retries_before_reveal": ("int", 1, 4),
-        "wrong_step_explanation_depth": ("int", 1, 3),
-    },
-    "spot_the_flaw": {
-        "critique_depth": ("enum", {"identify_only", "identify_and_correct"}),
-        "wrong_answer_explanation_depth": ("int", 1, 3),
-        "max_retries_before_reveal": ("int", 1, 4),
-        "show_misconception_why": ("bool",),
-    },
-    "teach_back": {
-        "peer_confusion_level": ("enum", {"curious_beginner", "stubborn_misconception"}),
-        "follow_up_questions_count": ("int", 0, 2),
-        "max_retries_before_reveal": ("int", 1, 4),
-        "evaluation_strictness": (
-            "enum",
-            {"plain_language_clarity", "all_required_concepts_exact"},
-        ),
-    },
-    "retrieval_check": {
-        "cue_scaffolding": ("enum", {"free_recall_first", "cued_hint_on_first_miss"}),
-        "require_elaborative_why": ("bool",),
-        "max_retries_before_reveal": ("int", 1, 4),
-        "accept_paraphrase": ("bool",),
-    },
-    "explanation": {
-        "explanation_depth": ("int", 1, 5),
-        "allow_depth_override_student_length": ("bool",),
-        "elaboration_style_on_question": (
-            "enum",
-            {
-                "fresh_analogy_and_example",
-                "step_by_step_breakdown",
-                "zoom_out_big_picture",
-                "adaptive_to_question",
-            },
-        ),
-        "check_in_prompt_style": (
-            "enum",
-            {"questions_or_elaborate", "curiosity_invitation", "brief_ready_check"},
-        ),
-        "end_of_block_summary_style": (
-            "enum",
-            {
-                "bulleted_recap_with_takeaway",
-                "connected_narrative_synthesis",
-                "concise_takeaway_only",
-            },
-        ),
-        "counts_toward_mastery_score": ("bool",),
-    },
-    "passage_ela": {
-        "passage_ela_display_mode": ("enum", {"full_on_open", "chunked_by_paragraph"}),
-        "passage_ela_evidence_mode": (
-            "enum",
-            {"quote_or_close_paraphrase", "exact_quote_required", "paragraph_reference"},
-        ),
-        "passage_ela_scaffold_style": (
-            "enum",
-            {"point_to_paragraph", "contrast_main_vs_detail", "sentence_starter"},
-        ),
-        "passage_ela_max_attempts_per_step": ("int", 1, 4),
-        "passage_ela_reread_policy": ("enum", {"free_reprint"}),
-    },
-}
-
-
 def _now() -> datetime:
     return datetime.now(timezone.utc)
 
@@ -611,6 +436,23 @@ def normalize_kc_tutor_config(
                     base["overarching"][key] = val
                 elif strict:
                     raise ValueError(f"overarching.{key} must be one of {sorted(allowed)}")
+        if "explanation_depth" in raw_over and raw_over["explanation_depth"] is not None:
+            try:
+                depth = int(raw_over["explanation_depth"])
+            except (TypeError, ValueError) as exc:
+                if strict:
+                    raise ValueError("overarching.explanation_depth must be an integer") from exc
+                depth = 4
+            if 1 <= depth <= 5:
+                base["overarching"]["explanation_depth"] = depth
+            elif strict:
+                raise ValueError("overarching.explanation_depth must be between 1 and 5")
+        check_in = str(raw_over.get("check_in_prompt_style") or "").strip()
+        if check_in:
+            if check_in in {"questions_or_elaborate", "curiosity_invitation", "brief_ready_check"}:
+                base["overarching"]["check_in_prompt_style"] = check_in
+            elif strict:
+                raise ValueError("overarching.check_in_prompt_style is not one of the choices")
 
     raw_voice = raw.get("voice")
     if isinstance(raw_voice, dict):
@@ -624,47 +466,6 @@ def normalize_kc_tutor_config(
             "sidekick": str(voice_norm["sidekick"]),
         }
 
-    raw_blocks = raw.get("blocks")
-    if isinstance(raw_blocks, dict):
-        for btype, specs in BLOCK_CONFIG_SPECS.items():
-            bcfg = raw_blocks.get(btype)
-            if not isinstance(bcfg, dict):
-                continue
-            for key, spec in specs.items():
-                if key not in bcfg or bcfg[key] is None:
-                    continue
-                kind = spec[0]
-                val = bcfg[key]
-                if kind == "bool":
-                    if isinstance(val, bool):
-                        base["blocks"][btype][key] = val
-                    elif str(val).lower() in {"true", "yes", "1"}:
-                        base["blocks"][btype][key] = True
-                    elif str(val).lower() in {"false", "no", "0"}:
-                        base["blocks"][btype][key] = False
-                    elif strict:
-                        raise ValueError(f"blocks.{btype}.{key} must be a boolean")
-                elif kind == "int":
-                    low, high = spec[1], spec[2]
-                    try:
-                        ival = int(val)
-                    except (TypeError, ValueError) as exc:
-                        if strict:
-                            raise ValueError(f"blocks.{btype}.{key} must be an integer") from exc
-                        continue
-                    if low <= ival <= high:
-                        base["blocks"][btype][key] = ival
-                    elif strict:
-                        raise ValueError(f"blocks.{btype}.{key} must be between {low} and {high}")
-                    else:
-                        base["blocks"][btype][key] = min(high, max(low, ival))
-                elif kind == "enum":
-                    allowed = spec[1]
-                    sval = str(val).strip()
-                    if sval in allowed:
-                        base["blocks"][btype][key] = sval
-                    elif strict:
-                        raise ValueError(f"blocks.{btype}.{key} must be one of {sorted(allowed)}")
     return base
 
 
@@ -686,15 +487,15 @@ def default_row() -> TutorProfile:
         avatar_url=None,
         is_default=True,
         instructive=3,
-        persona="curious-co-explorer",
-        lexicon="middle-grade-vivid",
+        persona="coach",
+        vocabulary_register="adaptive_to_child",
+        interest_weaving="subtle_natural",
         voice_override=False,
-        metaphors="playground-sports",
-        sidekick="bumbling-partner",
+        metaphors="everyday",
+        sidekick="none",
         struggle_window="standard",
         anti_spoiler=True,
         one_question=True,
-        use_interests=True,
         stay_on_course=True,
         growth_praise=True,
         misconception_policy="retry_once",
@@ -708,14 +509,14 @@ def default_row() -> TutorProfile:
 def _fill(row: TutorProfile, source: TutorProfile) -> TutorProfile:
     row.instructive = source.instructive
     row.persona = source.persona
-    row.lexicon = source.lexicon
+    row.vocabulary_register = source.vocabulary_register
+    row.interest_weaving = source.interest_weaving
     row.voice_override = source.voice_override
     row.metaphors = source.metaphors
     row.sidekick = source.sidekick
     row.struggle_window = source.struggle_window
     row.anti_spoiler = source.anti_spoiler
     row.one_question = source.one_question
-    row.use_interests = source.use_interests
     row.stay_on_course = source.stay_on_course
     row.growth_praise = source.growth_praise
     row.misconception_policy = source.misconception_policy
@@ -875,8 +676,6 @@ def effective_voice_settings(profile: TutorProfile | dict | None) -> dict[str, o
         "metaphors": norm["metaphors"],
         "humor_and_wit": norm["humor_and_wit"],
         "sidekick": norm["sidekick"],
-        "lexicon": norm["lexicon"],
-        "use_interests": norm["use_interests"],
     }
 
 
@@ -893,7 +692,6 @@ def save_profile(
     avatar_url: str | None | object = _UNSET,
     instructive: int = 3,
     persona: str = "coach",
-    lexicon: str | None = None,
     vocabulary_register: str | None = None,
     interest_weaving: str | None = None,
     humor_and_wit: str | None = None,
@@ -903,7 +701,6 @@ def save_profile(
     struggle_window: str = "standard",
     anti_spoiler: bool = True,
     one_question: bool = True,
-    use_interests: bool | None = None,
     stay_on_course: bool = True,
     growth_praise: bool = True,
     misconception_policy: str = "retry_once",
@@ -948,39 +745,26 @@ def save_profile(
     voice = normalize_voice_settings(
         persona=persona,
         vocabulary_register=eff_vocab,
-        lexicon=lexicon or eff_vocab or PERSONA_VOICE.get(persona, "adaptive_to_child"),
         interest_weaving=eff_weaving,
-        use_interests=True if use_interests is None else use_interests,
         metaphors=metaphors,
         humor_and_wit=eff_humor,
         sidekick=sidekick,
         strict=True,
     )
 
-    candidate_lex = str(lexicon or voice["vocabulary_register"])
-    if eff_vocab is not None and lexicon is None:
-        stored_lexicon = str(voice["vocabulary_register"])
-        stored_override = stored_lexicon != PERSONA_VOICE.get(persona, "adaptive_to_child")
-    elif voice_override:
-        stored_lexicon = candidate_lex
-        stored_override = candidate_lex != PERSONA_VOICE.get(persona, candidate_lex)
-    elif eff_vocab is not None:
-        stored_lexicon = str(voice["vocabulary_register"])
-        stored_override = stored_lexicon != PERSONA_VOICE.get(persona, "adaptive_to_child")
-    else:
-        stored_lexicon = PERSONA_VOICE.get(persona, candidate_lex)
-        stored_override = False
+    stored_register = str(voice["vocabulary_register"])
+    stored_override = bool(voice_override) or stored_register != PERSONA_VOICE.get(persona, "adaptive_to_child")
 
     row.instructive = instructive
     row.persona = str(voice["persona"])
-    row.lexicon = stored_lexicon
+    row.vocabulary_register = stored_register
+    row.interest_weaving = str(voice["interest_weaving"])
     row.voice_override = stored_override
     row.metaphors = str(voice["metaphors"])
     row.sidekick = str(voice["sidekick"])
     row.struggle_window = struggle_window
     row.anti_spoiler = anti_spoiler
     row.one_question = one_question
-    row.use_interests = bool(voice["use_interests"])
     row.stay_on_course = stay_on_course
     row.growth_praise = growth_praise
     row.misconception_policy = misconception_policy
@@ -992,7 +776,7 @@ def save_profile(
         norm_cfg = normalize_kc_tutor_config(row.kc_tutor_config if isinstance(row.kc_tutor_config, dict) else None, strict=False)
     norm_cfg["voice"] = {
         "persona": str(voice["persona"]),
-        "vocabulary_register": str(voice["vocabulary_register"] if eff_vocab is not None else map_legacy_lexicon(stored_lexicon)),
+        "vocabulary_register": str(voice["vocabulary_register"]),
         "interest_weaving": str(voice["interest_weaving"]),
         "metaphors": str(voice["metaphors"]),
         "humor_and_wit": str(voice["humor_and_wit"]),
@@ -1063,14 +847,14 @@ def create_tutor_profile(
         is_default=False,
         instructive=int(ovr.get("instructive") or base_norm.get("instructive") or 3),
         persona=str(ovr.get("persona") or base_norm.get("persona") or "coach"),
-        lexicon=str(ovr.get("lexicon") or base_norm.get("lexicon") or "adaptive_to_child"),
+        vocabulary_register=str(ovr.get("vocabulary_register") or base_norm.get("vocabulary_register") or "adaptive_to_child"),
+        interest_weaving=str(ovr.get("interest_weaving") or base_norm.get("interest_weaving") or "subtle_natural"),
         voice_override=bool(ovr.get("voice_override", base_norm.get("voice_override", False))),
         metaphors=str(ovr.get("metaphors") or base_norm.get("metaphors") or "everyday"),
         sidekick=str(ovr.get("sidekick") or base_norm.get("sidekick") or "none"),
         struggle_window=str(ovr.get("struggle_window") or base_norm.get("struggle_window") or "standard"),
         anti_spoiler=bool(ovr.get("anti_spoiler", True)),
         one_question=bool(ovr.get("one_question", True)),
-        use_interests=bool(ovr.get("use_interests", True)),
         stay_on_course=bool(ovr.get("stay_on_course", True)),
         growth_praise=bool(ovr.get("growth_praise", True)),
         misconception_policy=str(ovr.get("misconception_policy") or base_norm.get("misconception_policy") or "explain_and_retry_once"),
@@ -1091,7 +875,6 @@ def create_tutor_profile(
         avatar_url=chosen_url,
         instructive=int(ovr.get("instructive") or row.instructive or 3),
         persona=str(ovr.get("persona") or base_norm.get("persona") or "coach"),
-        lexicon=str(ovr.get("lexicon") or base_norm.get("lexicon") or "adaptive_to_child"),
         vocabulary_register=str(
             ovr.get("vocabulary_register")
             or base_norm.get("vocabulary_register")
@@ -1113,7 +896,6 @@ def create_tutor_profile(
         struggle_window=str(ovr.get("struggle_window") or base_norm.get("struggle_window") or "standard"),
         anti_spoiler=bool(ovr.get("anti_spoiler", True)),
         one_question=bool(ovr.get("one_question", True)),
-        use_interests=bool(ovr.get("use_interests", True)),
         stay_on_course=bool(ovr.get("stay_on_course", True)),
         growth_praise=bool(ovr.get("growth_praise", True)),
         misconception_policy=str(ovr.get("misconception_policy") or base_norm.get("misconception_policy") or "explain_and_retry_once"),
@@ -1142,7 +924,6 @@ def reset_tutor_profile(db: Session, profile_id: str | None = None) -> TutorProf
         avatar_url=None if (row.is_default or row.id == PROFILE_ID) else row.avatar_url,
         instructive=3,
         persona=str(DEFAULT_PROFILE["persona"]),
-        lexicon=str(DEFAULT_PROFILE["lexicon"]),
         vocabulary_register=str(DEFAULT_PROFILE["vocabulary_register"]),
         interest_weaving=str(DEFAULT_PROFILE["interest_weaving"]),
         humor_and_wit=str(DEFAULT_PROFILE["humor_and_wit"]),
@@ -1152,7 +933,6 @@ def reset_tutor_profile(db: Session, profile_id: str | None = None) -> TutorProf
         struggle_window=str(DEFAULT_PROFILE["struggle_window"]),
         anti_spoiler=True,
         one_question=True,
-        use_interests=True,
         stay_on_course=True,
         growth_praise=True,
         misconception_policy=str(DEFAULT_PROFILE["misconception_policy"]),

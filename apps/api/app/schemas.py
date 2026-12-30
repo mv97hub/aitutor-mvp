@@ -4,7 +4,7 @@ from uuid import UUID
 
 from pydantic import BaseModel, Field, model_validator
 
-from app.engine.choices import METAPHORS, PERSONAS, SIDEKICKS, STRUGGLE_WINDOWS, VOICES, ids
+from app.engine.choices import METAPHORS, PERSONAS, SIDEKICKS, STRUGGLE_WINDOWS, ids
 
 
 AgeBand = Literal["6-8", "9-11", "12-14", "15-17", "18+"]
@@ -117,7 +117,6 @@ class TutorProfileIn(BaseModel):
     avatar_url: str | None = None
     instructive: int = Field(default=3, ge=1, le=5)
     persona: str = "coach"
-    lexicon: str | None = None
     vocabulary_register: str | None = None
     interest_weaving: str | None = None
     humor_and_wit: str | None = None
@@ -127,7 +126,6 @@ class TutorProfileIn(BaseModel):
     struggle_window: str = "standard"
     anti_spoiler: bool = True
     one_question: bool = True
-    use_interests: bool = True
     stay_on_course: bool = True
     growth_praise: bool = True
     misconception_policy: str = "retry_once"
@@ -139,7 +137,6 @@ class TutorProfileIn(BaseModel):
     def closed_choices(self) -> "TutorProfileIn":
         from app.engine.choices import HUMOR_MODES, INTEREST_WEAVING_MODES, VOCABULARY_REGISTERS
         from app.tutor_profile import (
-            map_legacy_lexicon,
             normalize_avatar_preset,
             normalize_kc_tutor_config,
         )
@@ -147,23 +144,10 @@ class TutorProfileIn(BaseModel):
         if self.avatar_preset is not None:
             self.avatar_preset = normalize_avatar_preset(self.avatar_preset, strict=True)
         _closed(self.persona, PERSONAS, "persona")
-        if self.lexicon is not None:
-            if str(self.lexicon) in {"1", "2", "3", "4", "5", "match_child"}:
-                self.vocabulary_register = self.vocabulary_register or map_legacy_lexicon(self.lexicon)
-                self.lexicon = self.vocabulary_register
-            else:
-                _closed(self.lexicon, VOICES, "lexicon")
         if self.vocabulary_register is not None:
-            if str(self.vocabulary_register) in {"1", "2", "3", "4", "5", "match_child"}:
-                self.vocabulary_register = map_legacy_lexicon(self.vocabulary_register)
             _closed(self.vocabulary_register, VOCABULARY_REGISTERS, "vocabulary_register")
-            if self.lexicon is None:
-                self.lexicon = self.vocabulary_register
-        if self.lexicon is None:
-            self.lexicon = self.vocabulary_register or "adaptive_to_child"
         if self.interest_weaving is not None:
             _closed(self.interest_weaving, INTEREST_WEAVING_MODES, "interest_weaving")
-            self.use_interests = self.interest_weaving != "off"
         if self.humor_and_wit is not None:
             _closed(self.humor_and_wit, HUMOR_MODES, "humor_and_wit")
         _closed(self.metaphors, METAPHORS, "metaphors")

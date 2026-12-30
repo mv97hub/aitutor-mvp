@@ -928,7 +928,7 @@ def _voice_paragraph(profile: TutorProfile) -> str:
     voice = effective_voice_settings(profile)
     persona_key = str(voice.get("persona") or profile.persona or "coach")
     persona = _PERSONA_DESCRIPTIONS.get(persona_key) or _a(_label(PERSONAS, persona_key))
-    raw_lex = str(profile.lexicon or voice.get("vocabulary_register") or "")
+    raw_lex = str(getattr(profile, "vocabulary_register", None) or voice.get("vocabulary_register") or "")
     lexicon = _lower_first(_label(VOICES, raw_lex)) or _lower_first(_label(VOCABULARY_REGISTERS, str(voice.get("vocabulary_register") or ""))) or "plain"
     meta_key = str(voice.get("metaphors") or profile.metaphors or "everyday")
     if meta_key == "none":
@@ -1183,7 +1183,7 @@ def _who_you_are_talking_to(
             interest_pieces.append(piece)
     named = ", ".join(interest_pieces)
     voice = effective_voice_settings(profile)
-    weaving = str(voice.get("interest_weaving") or ("subtle_natural" if profile.use_interests else "off"))
+    weaving = str(voice.get("interest_weaving") or getattr(profile, "interest_weaving", None) or "subtle_natural")
     if weaving != "off" and named:
         parts.append(f"When an example would help, use one of these interests: {named}.")
     elif named:

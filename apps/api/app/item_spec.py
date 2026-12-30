@@ -239,12 +239,8 @@ def _target_level(raw: object) -> object:
 
 
 def _outcome_sentence(body: dict) -> str:
-    """The child's sentence. Version 1 child text wins; an empty child text uses the statement."""
-    for key in ("text", "child_text", "statement"):
-        sentence = _trim(body.get(key))
-        if sentence:
-            return sentence
-    return ""
+    """The child's sentence for this outcome."""
+    return _trim(body.get("text"))
 
 
 def _clean_outcome(raw: object) -> dict:
@@ -348,13 +344,11 @@ def _clean_fixed_check(raw: object) -> dict:
 def _source_outcomes(body: dict) -> list:
     if isinstance(body.get("outcomes"), list):
         return body["outcomes"]
-    if isinstance(body.get("items"), list):
-        return body["items"]
     return []
 
 
 def store_spec(raw: object, audience: object = None, known_map_ids: set[str] | None = None) -> dict:
-    """Canonical version 2 spec for storage. Version 1 and today's shape convert on the way in."""
+    """Canonical version 2 spec for storage."""
     from app.course_maps import clean_map_ids
 
     body = raw if isinstance(raw, dict) else {}
@@ -376,18 +370,8 @@ def store_spec(raw: object, audience: object = None, known_map_ids: set[str] | N
     return stored
 
 
-def _alias_outcome(outcome: dict) -> dict:
-    """Keep the version 1 names the turn loop and child screen still read."""
-    sentence = _trim(outcome.get("text"))
-    aliased = dict(outcome)
-    aliased["statement"] = sentence
-    aliased["child_text"] = sentence
-    aliased["outcome_ids"] = []
-    return aliased
-
-
 def read_spec(raw: object, audience: object = None) -> dict:
-    """Accept version 1, version 2, and the depth-line shape. Alias key items as strings for current readers."""
+    """Version 2 lesson spec. Key items are the child's sentences."""
     stored = store_spec(raw, audience=audience)
     if not stored:
         return {
@@ -399,12 +383,8 @@ def read_spec(raw: object, audience: object = None) -> dict:
             "key_items": [],
             "material": [],
             "map_ids": [],
-            "items": [],
         }
-    outcomes = [_alias_outcome(item) for item in stored.get("outcomes") or [] if isinstance(item, dict)]
     runtime = dict(stored)
-    runtime["outcomes"] = outcomes
-    runtime["items"] = outcomes
     runtime["key_items"] = [key_item_text(item) for item in stored.get("key_items") or [] if key_item_text(item)]
     if "fixed_check" not in runtime:
         runtime["fixed_check"] = _clean_fixed_check({})
@@ -424,12 +404,8 @@ def tutor_spec(raw: object, audience: object = None) -> dict:
             "key_items": [],
             "material": [],
             "map_ids": [],
-            "items": [],
         }
-    outcomes = [_alias_outcome(item) for item in stored.get("outcomes") or [] if isinstance(item, dict)]
     runtime = dict(stored)
-    runtime["outcomes"] = outcomes
-    runtime["items"] = outcomes
     runtime["key_items"] = list(stored.get("key_items") or [])
     runtime["finish_depth"] = stored.get("finish_depth") or _finish_depth("", audience)
     if "fixed_check" not in runtime:
@@ -451,11 +427,6 @@ def editor_spec(raw: object, audience: object = None) -> dict:
 def clean_spec(raw: object, audience: object = None) -> dict:
     """Trim strings and convert to version 2. Missing content stays missing."""
     return read_spec(raw, audience=audience)
-
-
-def convert_spec(raw: object, audience: object = None) -> dict:
-    """Stored conversion of a version 1, version 2, or depth-line lesson spec."""
-    return store_spec(raw, audience=audience)
 
 
 def _schema_problems(value: object, schema: object, path: str) -> list[str]:
@@ -546,8 +517,8 @@ def spec_problems(spec: object, outcomes: object, rule: object) -> list[str]:
     body = store_spec(spec) if isinstance(spec, dict) else {}
     problems: list[str] = []
     raw_version = spec.get("version") if isinstance(spec, dict) else None
-    if raw_version not in (1, 2, None) and body:
-        problems.append("The lesson spec version must be 1 or 2.")
+    if raw_version not in (2, None) and body:
+        problems.append("The lesson spec version must be 2.")
     question = _trim(body.get("big_question"))
     if not 8 <= len(question) <= 200:
         problems.append("The big question must be 8 to 200 characters.")
@@ -770,7 +741,7 @@ def derive_claims(spec: object) -> list[dict]:
         claims.append(
             {
                 "id": _trim(item.get("id")),
-                "statement": _trim(item.get("text") or item.get("statement")),
+                "statement": _trim(item.get("text")),
                 "skills": list(item.get("skills") or []),
             }
         )
@@ -786,7 +757,7 @@ def first_must_have_sentence(spec: object) -> str:
     body = read_spec(spec)
     for item in body.get("outcomes") or []:
         if isinstance(item, dict) and _trim(item.get("priority")) != "stretch":
-            sentence = _trim(item.get("text") or item.get("child_text"))
+            sentence = _trim(item.get("text"))
             if sentence:
                 return sentence
     return ""

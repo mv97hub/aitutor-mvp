@@ -6,12 +6,8 @@
  * @ai-sdk/openai 4.0.106. gpt-6-luna is shown as GPT-6 Luna and sent as that
  * id on the same OpenAI path. ~deepseek/deepseek-flash-latest is the OpenRouter
  * alias for DeepSeek Flash. It does not replace any OpenAI model.
- * A saved deepseek/deepseek-flash-latest id is sent as that alias.
  */
 export const DEEPSEEK_FLASH_MODEL = "~deepseek/deepseek-flash-latest";
-
-/** OpenRouter rejected this id. Saved rows may still store it. */
-export const LEGACY_DEEPSEEK_FLASH_MODEL = "deepseek/deepseek-flash-latest";
 
 export const GPT6_LUNA_MODEL = "gpt-6-luna";
 export const GPT6_LUNA_LABEL = "GPT-6 Luna";
@@ -49,11 +45,9 @@ export const MISSING_OPENAI_KEY =
 export const MISSING_OPENROUTER_KEY =
   "OPENROUTER_API_KEY is not set. Copy .env.example to apps/web/.env.local, set OPENROUTER_API_KEY to your real key, and restart the Next.js server.";
 
-/** The id OpenRouter accepts. A saved row may still hold the id without the tilde. */
+/** The id sent to the provider. */
 export function modelForCall(model: string): string {
-  const cleaned = model.trim();
-  if (cleaned === LEGACY_DEEPSEEK_FLASH_MODEL) return DEEPSEEK_FLASH_MODEL;
-  return cleaned;
+  return model.trim();
 }
 
 export function kcModel(value: string | undefined | null): KcModel {

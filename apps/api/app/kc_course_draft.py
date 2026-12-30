@@ -825,7 +825,7 @@ def store_lesson(db: Session, node: KcNode, result: object) -> dict:
     node.mastery_spec = stored
     core = [
         item
-        for item in (spec.get("outcomes") or spec.get("items") or [])
+        for item in (spec.get("outcomes") or [])
         if isinstance(item, dict) and item.get("priority") == "core"
     ]
     node.core_truth = " ".join(
@@ -834,7 +834,7 @@ def store_lesson(db: Session, node: KcNode, result: object) -> dict:
         if str((item.get("success") or {}).get("line") or "").strip()
     )
     misconceptions = []
-    for item in spec.get("outcomes") or spec.get("items") or []:
+    for item in spec.get("outcomes") or []:
         if not isinstance(item, dict):
             continue
         for misconception in item.get("misconceptions") or []:

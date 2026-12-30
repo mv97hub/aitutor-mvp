@@ -1,12 +1,11 @@
 {
-  "version": 1,
+  "version": 2,
   "big_question": "How can a sound make a dog's mouth water?",
   "hooks": ["Why might the sound of a dentist's drill make someone tense before anything touches them?"],
-  "items": [
+  "outcomes": [
     {
       "id": "g1",
-      "statement": "Identify the unconditioned stimulus, unconditioned response, conditioned stimulus and conditioned response in an example of classical conditioning.",
-      "child_text": "Name the four parts of classical conditioning in an example.",
+      "text": "Name the four parts of classical conditioning in an example.",
       "kind": "fact",
       "target_level": 1,
       "priority": "core",
@@ -20,8 +19,7 @@
     },
     {
       "id": "g2",
-      "statement": "Explain how a neutral stimulus becomes a conditioned stimulus.",
-      "child_text": "Explain how a signal that meant nothing comes to cause a response.",
+      "text": "Explain how a signal that meant nothing comes to cause a response.",
       "kind": "cause",
       "target_level": 2,
       "priority": "core",
@@ -35,8 +33,7 @@
     },
     {
       "id": "g3",
-      "statement": "Predict what happens to a conditioned response when the conditioned stimulus is presented repeatedly without the unconditioned stimulus.",
-      "child_text": "Predict what happens when the signal keeps coming but the real thing never follows.",
+      "text": "Predict what happens when the signal keeps coming but the real thing never follows.",
       "kind": "concept",
       "target_level": 3,
       "priority": "core",

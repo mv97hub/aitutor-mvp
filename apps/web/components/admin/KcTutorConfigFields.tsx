@@ -1,10 +1,6 @@
 "use client";
 
-import { BLOCK_TYPES } from "@/lib/kc-blocks";
-import type { KcBlockType } from "@/lib/kc";
 import {
-  BLOCK_CONFIG_FIELDS,
-  BLOCK_CONFIG_TITLES,
   OVERARCHING_FIELDS,
   type ConfigField,
   type KcTutorConfig,
@@ -17,42 +13,21 @@ export function KcTutorConfigFields({
   config: KcTutorConfig;
   onChange: (next: KcTutorConfig) => void;
 }) {
-  function setOver(key: string, value: string) {
+  function setOver(key: string, value: string | number) {
     onChange({ ...config, overarching: { ...config.overarching, [key]: value } });
-  }
-
-  function setBlock(type: KcBlockType, key: string, value: string | number | boolean) {
-    onChange({
-      ...config,
-      blocks: { ...config.blocks, [type]: { ...config.blocks[type], [key]: value } },
-    });
   }
 
   return (
     <>
-      <h3 className="agent-layer">Overarching, component framing</h3>
-      <p className="help">These settings apply on every block while the tutor walks a knowledge component.</p>
+      <h3 className="agent-layer">Overarching teaching policy</h3>
+      <p className="help">These settings apply on every goals lesson.</p>
       {OVERARCHING_FIELDS.map((field) => (
         <ConfigControl
           key={field.key}
           field={field}
           value={config.overarching[field.key]}
-          onChange={(value) => setOver(field.key, String(value))}
+          onChange={(value) => setOver(field.key, field.kind === "int" ? Number(value) : String(value))}
         />
-      ))}
-      <h3 className="agent-layer">Block types</h3>
-      {BLOCK_TYPES.map((type) => (
-        <section key={type} aria-label={BLOCK_CONFIG_TITLES[type]}>
-          <h3 className="agent-layer">{BLOCK_CONFIG_TITLES[type]}</h3>
-          {BLOCK_CONFIG_FIELDS[type].map((field) => (
-            <ConfigControl
-              key={`${type}-${field.key}`}
-              field={field}
-              value={config.blocks[type]?.[field.key]}
-              onChange={(value) => setBlock(type, field.key, value)}
-            />
-          ))}
-        </section>
       ))}
     </>
   );

@@ -23,7 +23,6 @@ from app.models import (
     ALL_BLOCK_TYPES,
     DEFAULT_TUTOR_MODEL,
     DEEPSEEK_FLASH_MODEL,
-    LEGACY_DEEPSEEK_FLASH_MODEL,
     TUTOR_MODELS,
 )
 
@@ -243,11 +242,8 @@ def derive_rubric_from_blocks(blocks: list[dict]) -> list[str]:
 
 
 def model_for_call(model: str) -> str:
-    """The id sent to the provider. A saved row may still hold the id without the tilde."""
-    chosen = (model or "").strip()
-    if chosen == LEGACY_DEEPSEEK_FLASH_MODEL:
-        return DEEPSEEK_FLASH_MODEL
-    return chosen
+    """The id sent to the provider."""
+    return (model or "").strip()
 
 
 def checked_model(model: str) -> str:

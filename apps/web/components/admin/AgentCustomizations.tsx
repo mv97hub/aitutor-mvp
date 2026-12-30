@@ -6,8 +6,6 @@ import { TutorAvatar, TutorAvatarPicker } from "@/components/TutorAvatar";
 import { AdminFrame } from "@/components/admin/AdminFrame";
 import { ConfigControl } from "@/components/admin/KcTutorConfigFields";
 import { api } from "@/lib/api";
-import { BLOCK_TYPES } from "@/lib/kc-blocks";
-import type { KcBlockType } from "@/lib/kc";
 import {
   HUMOR_AND_WIT_OPTIONS,
   INTEREST_WEAVING_OPTIONS,
@@ -18,8 +16,6 @@ import {
   hoverFor,
 } from "@/lib/kc-layer-fields";
 import {
-  BLOCK_CONFIG_FIELDS,
-  BLOCK_CONFIG_TITLES,
   DEFAULT_KC_TUTOR_CONFIG,
   OVERARCHING_FIELDS,
   kcTutorConfigFrom,
@@ -29,30 +25,13 @@ import {
 import { DEFAULT_AVATAR_PRESET } from "@/lib/tutor-avatars";
 import type { TutorProfile } from "@/lib/types";
 
-type SectionTab = "voice" | "overarching" | "blocks" | "all";
-
-const BLOCK_SECTION = `Block Teaching Rules (Layer 4 — ${BLOCK_TYPES.length} Block Types)`;
+type SectionTab = "voice" | "overarching" | "all";
 
 const SECTION_TABS: readonly { id: SectionTab; label: string }[] = [
   { id: "voice", label: "Voice & Persona (Layer 3)" },
   { id: "overarching", label: "Overarching Teaching Policy (Layer 4)" },
-  { id: "blocks", label: BLOCK_SECTION },
   { id: "all", label: "Show All" },
 ];
-
-const BLOCK_PILL_LABELS: Record<KcBlockType, string> = {
-  topic_goal: "Topic / Goal",
-  mcq: "MCQ",
-  case_study: "Case Study",
-  socratic: "Socratic",
-  curiosity: "Curiosity",
-  worked_example: "Worked Example",
-  spot_the_flaw: "Spot the Flaw",
-  teach_back: "Teach-Back",
-  retrieval_check: "Retrieval Check",
-  explanation: "Explanatory",
-  passage_ela: "ELA Passage",
-};
 
 type VoiceFieldSpec = {
   key: "persona" | "humor_and_wit" | "sidekick" | "vocabulary_register" | "interest_weaving" | "metaphors";
@@ -148,19 +127,6 @@ const RESEARCH_DEFAULT_VOICE = {
 const DEFAULT_DESCRIPTION =
   "Standard balanced AI Tutor profile using research-backed guided discovery and adaptive child vocabulary.";
 
-const LEGACY_LEXICON_MAP: Record<string, string> = {
-  "1": "everyday_conversational",
-  "2": "everyday_conversational",
-  "3": "adaptive_to_child",
-  "4": "academic_precision",
-  "5": "story_rich_expressive",
-  match_child: "adaptive_to_child",
-  "early-concrete": "everyday_conversational",
-  "middle-grade-vivid": "adaptive_to_child",
-  "precise-visual": "academic_precision",
-  "analytical-high-school": "academic_precision",
-};
-
 const LEGACY_PERSONA_MAP: Record<string, string> = {
   "curious-co-explorer": "explorer",
   "tactical-coach": "coach",
@@ -188,14 +154,12 @@ function normalizeVoiceDraft(profile: TutorProfile): TutorProfile {
     ? personaRaw
     : (LEGACY_PERSONA_MAP[personaRaw] ?? RESEARCH_DEFAULT_VOICE.persona);
 
-  const regRaw = profile.vocabulary_register || profile.lexicon || RESEARCH_DEFAULT_VOICE.vocabulary_register;
+  const regRaw = profile.vocabulary_register || RESEARCH_DEFAULT_VOICE.vocabulary_register;
   const vocabulary_register = VOCABULARY_REGISTER_OPTIONS.some(([id]) => id === regRaw)
     ? regRaw
-    : (LEGACY_LEXICON_MAP[regRaw] ?? RESEARCH_DEFAULT_VOICE.vocabulary_register);
+    : RESEARCH_DEFAULT_VOICE.vocabulary_register;
 
-  const weavingRaw =
-    profile.interest_weaving ||
-    (profile.use_interests === false ? "off" : RESEARCH_DEFAULT_VOICE.interest_weaving);
+  const weavingRaw = profile.interest_weaving || RESEARCH_DEFAULT_VOICE.interest_weaving;
   const interest_weaving = INTEREST_WEAVING_OPTIONS.some(([id]) => id === weavingRaw)
     ? weavingRaw
     : RESEARCH_DEFAULT_VOICE.interest_weaving;
@@ -226,9 +190,7 @@ function normalizeVoiceDraft(profile: TutorProfile): TutorProfile {
     is_default: Boolean(profile.is_default || profile.id === "default"),
     persona,
     vocabulary_register,
-    lexicon: vocabulary_register,
     interest_weaving,
-    use_interests: interest_weaving !== "off",
     metaphors,
     humor_and_wit,
     sidekick,
@@ -251,18 +213,7 @@ function serializeProfileState(profile: TutorProfile | null): string {
     humor_and_wit: profile.humor_and_wit,
     sidekick: profile.sidekick,
     overarching: cfg.overarching,
-    blocks: cfg.blocks,
   });
-}
-
-function blockModifiedCount(config: KcTutorConfig, type: KcBlockType): number {
-  const current = config.blocks[type] ?? {};
-  const base = DEFAULT_KC_TUTOR_CONFIG.blocks[type] ?? {};
-  let diff = 0;
-  for (const field of BLOCK_CONFIG_FIELDS[type]) {
-    if (current[field.key] !== base[field.key]) diff += 1;
-  }
-  return diff;
 }
 
 function matchesQuery(query: string, ...parts: (string | undefined)[]): boolean {
@@ -313,8 +264,6 @@ export function AgentCustomizations() {
   const [saved, setSaved] = useState(false);
   const [searchQuery, setSearchQuery] = useState("");
   const [activeTab, setActiveTab] = useState<SectionTab>("voice");
-  const [selectedBlock, setSelectedBlock] = useState<KcBlockType>("topic_goal");
-  const [showAllBlocks, setShowAllBlocks] = useState(false);
   const [avatarPickerOpen, setAvatarPickerOpen] = useState(false);
 
   const [newTutorOpen, setNewTutorOpen] = useState(false);
@@ -382,17 +331,11 @@ export function AgentCustomizations() {
     setDraft((current) => {
       if (!current) return current;
       const next: TutorProfile = { ...current, [key]: value };
-      if (key === "vocabulary_register") {
-        next.lexicon = value;
-      }
-      if (key === "interest_weaving") {
-        next.use_interests = value !== "off";
-      }
       return next;
     });
   }
 
-  function updateOverarching(key: string, value: string) {
+  function updateOverarching(key: string, value: string | number) {
     setSaved(false);
     setDraft((current) => {
       if (!current) return current;
@@ -410,42 +353,6 @@ export function AgentCustomizations() {
     });
   }
 
-  function updateBlockField(type: KcBlockType, key: string, value: string | number | boolean) {
-    setSaved(false);
-    setDraft((current) => {
-      if (!current) return current;
-      const cfg = kcTutorConfigFrom(current.kc_tutor_config);
-      return {
-        ...current,
-        kc_tutor_config: {
-          ...cfg,
-          blocks: {
-            ...cfg.blocks,
-            [type]: { ...cfg.blocks[type], [key]: value },
-          },
-        },
-      };
-    });
-  }
-
-  function resetBlockToDefault(type: KcBlockType) {
-    setSaved(false);
-    setDraft((current) => {
-      if (!current) return current;
-      const cfg = kcTutorConfigFrom(current.kc_tutor_config);
-      return {
-        ...current,
-        kc_tutor_config: {
-          ...cfg,
-          blocks: {
-            ...cfg.blocks,
-            [type]: { ...DEFAULT_KC_TUTOR_CONFIG.blocks[type] },
-          },
-        },
-      };
-    });
-  }
-
   function resetToResearchDefaults() {
     setSaved(false);
     setDraft((current) => {
@@ -455,9 +362,7 @@ export function AgentCustomizations() {
         ...current,
         persona: RESEARCH_DEFAULT_VOICE.persona,
         vocabulary_register: RESEARCH_DEFAULT_VOICE.vocabulary_register,
-        lexicon: RESEARCH_DEFAULT_VOICE.vocabulary_register,
         interest_weaving: RESEARCH_DEFAULT_VOICE.interest_weaving,
-        use_interests: true,
         metaphors: RESEARCH_DEFAULT_VOICE.metaphors,
         humor_and_wit: RESEARCH_DEFAULT_VOICE.humor_and_wit,
         sidekick: RESEARCH_DEFAULT_VOICE.sidekick,
@@ -548,7 +453,6 @@ export function AgentCustomizations() {
             avatar_url: draft.avatar_url ?? null,
             instructive: draft.instructive || 3,
             persona: draft.persona,
-            lexicon: draft.vocabulary_register || draft.lexicon || "adaptive_to_child",
             vocabulary_register: draft.vocabulary_register || "adaptive_to_child",
             interest_weaving: draft.interest_weaving || "subtle_natural",
             humor_and_wit: draft.humor_and_wit || "light_warm",
@@ -558,12 +462,11 @@ export function AgentCustomizations() {
             struggle_window: draft.struggle_window || "standard",
             anti_spoiler: true,
             one_question: true,
-            use_interests: (draft.interest_weaving || "subtle_natural") !== "off",
             stay_on_course: cfg.overarching.stay_on_course !== "exploratory",
             growth_praise: cfg.overarching.encouragement_style === "process_praise",
             misconception_policy: cfg.overarching.misconception_policy || "explain_and_retry_once",
             self_explanation: true,
-            enrichment: String(cfg.blocks.topic_goal?.enrichment_mode || "on_request"),
+            enrichment: draft.enrichment || "on_request",
             kc_tutor_config: cfg,
           }),
         },
@@ -613,33 +516,6 @@ export function AgentCustomizations() {
     [searchQuery],
   );
 
-  const matchingBlocks = useMemo(() => {
-    const out: { type: KcBlockType; fields: ConfigField[] }[] = [];
-    for (const type of BLOCK_TYPES) {
-      const title = BLOCK_CONFIG_TITLES[type];
-      const pill = BLOCK_PILL_LABELS[type];
-      const blockMatchesDirectly = matchesQuery(searchQuery, type, title, pill);
-      const fields = BLOCK_CONFIG_FIELDS[type].filter(
-        (field) =>
-          blockMatchesDirectly ||
-          matchesQuery(
-            searchQuery,
-            type,
-            title,
-            pill,
-            field.label,
-            field.key,
-            field.help,
-            field.kind === "enum" ? field.options.map(([id, text]) => `${id} ${text}`).join(" ") : "",
-          ),
-      );
-      if (fields.length > 0) {
-        out.push({ type, fields });
-      }
-    }
-    return out;
-  }, [searchQuery]);
-
   const showVoiceSection = isSearching
     ? matchingVoiceFields.length > 0
     : activeTab === "voice" || activeTab === "all";
@@ -648,10 +524,6 @@ export function AgentCustomizations() {
     ? matchingOverarchingFields.length > 0
     : activeTab === "overarching" || activeTab === "all";
 
-  const showBlocksSection = isSearching
-    ? matchingBlocks.length > 0
-    : activeTab === "blocks" || activeTab === "all";
-
   return (
     <AdminFrame current="customizations">
       <article className="editor agent-config-editor">
@@ -659,7 +531,7 @@ export function AgentCustomizations() {
         <h2>AI Tutor Configuration</h2>
         <p className="help">
           Configure the Default AI Tutor or create custom AI Tutor profiles with distinct 64-icon SVG avatars,
-          descriptions, Layer 3 Voice &amp; Persona settings, and Layer 4 Overarching &amp; Block Teaching Rules.
+          descriptions, Layer 3 Voice &amp; Persona settings, and Layer 4 overarching teaching policy.
         </p>
 
         <section className="tutor-profile-switcher" aria-label="Tutor Profiles">
@@ -898,11 +770,11 @@ export function AgentCustomizations() {
             ) : (
               <p className="agent-search-banner">
                 Showing matching controls for <strong>&ldquo;{searchQuery.trim()}&rdquo;</strong> across Layer 3,
-                Overarching Policy, and the {BLOCK_TYPES.length} Block Types.
+                and Overarching Policy.
               </p>
             )}
 
-            {isSearching && !showVoiceSection && !showOverarchingSection && !showBlocksSection ? (
+            {isSearching && !showVoiceSection && !showOverarchingSection ? (
               <p className="help">No settings matched &ldquo;{searchQuery.trim()}&rdquo;.</p>
             ) : null}
 
@@ -998,107 +870,10 @@ export function AgentCustomizations() {
                             key={field.key}
                             field={field}
                             value={config.overarching[field.key]}
-                            onChange={(val) => updateOverarching(field.key, String(val))}
+                            onChange={(val) => updateOverarching(field.key, field.kind === "int" ? Number(val) : String(val))}
                           />
                         ))}
                       </div>
-                    );
-                  })}
-                </div>
-              </section>
-            ) : null}
-
-            {showBlocksSection ? (
-              <section
-                className="agent-config-section"
-                aria-label={BLOCK_SECTION}
-              >
-                <div className="agent-section-heading">
-                  <h3 className="agent-layer">{BLOCK_SECTION}</h3>
-                  <p className="help">
-                    Specialized teaching mechanics, retry caps, and scaffolding rules for each of the {BLOCK_TYPES.length} block types.
-                  </p>
-                </div>
-
-                {!isSearching ? (
-                  <div className="agent-block-pills" role="group" aria-label="9-Block Pill Selector Bar">
-                    {BLOCK_TYPES.map((type) => {
-                      const diffCount = blockModifiedCount(config, type);
-                      const isSelected = !showAllBlocks && selectedBlock === type;
-                      return (
-                        <button
-                          key={type}
-                          type="button"
-                          className={`kc-chip agent-block-pill${isSelected ? " is-active" : ""}`}
-                          aria-pressed={isSelected}
-                          onClick={() => {
-                            setShowAllBlocks(false);
-                            setSelectedBlock(type);
-                          }}
-                        >
-                          <span>{BLOCK_PILL_LABELS[type]}</span>
-                          {diffCount > 0 ? (
-                            <span className="agent-pill-badge" title={`${diffCount} customized setting(s)`}>
-                              {diffCount}
-                            </span>
-                          ) : null}
-                        </button>
-                      );
-                    })}
-                    <button
-                      type="button"
-                      className={`kc-chip agent-block-pill${showAllBlocks ? " is-active" : ""}`}
-                      aria-pressed={showAllBlocks}
-                      onClick={() => setShowAllBlocks((prev) => !prev)}
-                    >
-                      Show All {BLOCK_TYPES.length}
-                    </button>
-                  </div>
-                ) : null}
-
-                <div className="agent-card-grid">
-                  {(isSearching
-                    ? matchingBlocks
-                    : showAllBlocks || activeTab === "all"
-                      ? BLOCK_TYPES.map((type) => ({ type, fields: BLOCK_CONFIG_FIELDS[type] }))
-                      : [{ type: selectedBlock, fields: BLOCK_CONFIG_FIELDS[selectedBlock] }]
-                  ).map(({ type, fields }) => {
-                    const diffCount = blockModifiedCount(config, type);
-                    return (
-                      <section
-                        key={type}
-                        className="agent-config-card"
-                        aria-label={BLOCK_CONFIG_TITLES[type]}
-                      >
-                        <div className="agent-block-card-header">
-                          <div>
-                            <h4>{BLOCK_CONFIG_TITLES[type]}</h4>
-                            {diffCount > 0 ? (
-                              <span className="agent-custom-badge">
-                                {diffCount} customized
-                              </span>
-                            ) : (
-                              <span className="help">Using research defaults</span>
-                            )}
-                          </div>
-                          <button
-                            type="button"
-                            className="ghost"
-                            disabled={diffCount === 0}
-                            onClick={() => resetBlockToDefault(type)}
-                          >
-                            Reset block to default
-                          </button>
-                        </div>
-                        {fields.map((field) => (
-                          <ConfigControl
-                            key={`${type}-${field.key}`}
-                            field={field}
-                            value={config.blocks[type]?.[field.key]}
-                            onChange={(value) => updateBlockField(type, field.key, value)}
-                          />
-                        ))}
-                      </section>
                     );
                   })}
                 </div>

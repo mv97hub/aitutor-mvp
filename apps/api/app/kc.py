@@ -725,7 +725,7 @@ def push_course(db: Session, goal: KcGoal, components: list[dict]) -> KcGoal:
             node.standards = _pushed_standards(goal, item)
             node.updated_at = _now()
         spec_now = node.learning_spec if isinstance(getattr(node, "learning_spec", None), dict) else {}
-        if not spec_now.get("items") and not spec_now.get("outcomes"):
+        if not spec_now.get("outcomes"):
             node.blocks = []
         if requested:
             remap[requested] = code
@@ -2123,7 +2123,7 @@ def _lesson_goals_for_parent(
     held = session.item_state if session is not None and isinstance(session.item_state, dict) else {}
     state_goals = held.get("goals") if isinstance(held.get("goals"), dict) else {}
     rows = []
-    for item in spec.get("outcomes") or spec.get("items") or []:
+    for item in spec.get("outcomes") or []:
         if isinstance(item, dict):
             goal_id = str(item.get("id") or "")
             stored = state_goals.get(goal_id) if isinstance(state_goals.get(goal_id), dict) else {}
@@ -2131,7 +2131,7 @@ def _lesson_goals_for_parent(
             rows.append(
                 {
                     "id": goal_id,
-                    "text": str(item.get("text") or item.get("child_text") or ""),
+                    "text": str(item.get("text") or ""),
                     "priority": overrides.get(goal_id, str(item.get("priority") or "core")),
                     "status": str(stored.get("status") or "not_yet"),
                     "depth_shown": shown,

@@ -895,7 +895,6 @@ def test_one_lesson_stores_and_a_placeholder_fails_the_final_check() -> None:
 
         incomplete = dict(_goals_spec())
         incomplete["outcomes"] = []
-        incomplete["items"] = []
         refused = client.post(f"/kc/nodes/{node_id}/lesson", json={"result": incomplete})
         assert refused.status_code == 422, refused.text
         kept = client.get(f"/kc/courses/{course_id}/build")
@@ -1128,7 +1127,6 @@ def test_publish_sets_the_owner_the_date_and_the_tier_and_an_edit_stays_ready() 
 
         broken = dict(edited_spec)
         broken["outcomes"] = []
-        broken["items"] = []
         hidden = client.put(
             f"/parents/{parent_id}/courses/{course_id}/lessons/{node_id}/goals",
             json={"learning_spec": broken},

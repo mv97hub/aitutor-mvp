@@ -251,7 +251,7 @@ def test_goals_course_export_import_round_trip_and_an_old_file_still_imports() -
         exported_spec = exported["units"][0]["components"][0]["learning_spec"]
         assert exported_spec["big_question"] == spec["big_question"]
         assert exported_spec["version"] == 2
-        assert exported_spec["outcomes"][0]["text"] == spec["items"][0]["child_text"]
+        assert exported_spec["outcomes"][0]["text"] == spec["outcomes"][0]["text"]
         assert "items" not in exported_spec
         _drop(course_id)
         imported = client.post("/kc/courses/import", json={"document": exported})
@@ -293,7 +293,7 @@ def test_goals_course_export_import_round_trip_and_an_old_file_still_imports() -
         assert old_imported.status_code == 200, old_imported.text
         old_body = old_imported.json()
         assert old_body["components"][0]["learning_spec"]["version"] == 2
-        assert old_body["components"][0]["learning_spec"]["outcomes"][0]["text"] == spec["items"][0]["child_text"]
+        assert old_body["components"][0]["learning_spec"]["outcomes"][0]["text"] == spec["outcomes"][0]["text"]
         _drop(old_body["id"])
 
         old = client.post("/kc/courses/import", json={"document": _file("zz-macro-old")})

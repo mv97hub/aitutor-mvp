@@ -179,7 +179,7 @@ function asGoal(raw: unknown, index: number): KcLearningGoal {
           text: String(item.text || ""),
         }))
     : [];
-  const sentence = String(body.text || body.child_text || body.statement || "");
+  const sentence = String(body.text || "");
   const kind = String(body.kind || "concept");
   const line = String(success.line || "");
   return {
@@ -211,11 +211,11 @@ function storedCheck(raw: unknown): KcFixedCheck | undefined {
   };
 }
 
-/** Read a version 1 or version 2 lesson spec into the editor shape. */
+/** Read a version 2 lesson spec into the editor shape. */
 export function specFromComponent(raw: unknown, audience?: unknown): KcLearningSpec {
   if (!raw || typeof raw !== "object") return emptySpec(audience);
   const body = raw as Record<string, unknown>;
-  const rows = Array.isArray(body.outcomes) ? body.outcomes : Array.isArray(body.items) ? body.items : [];
+  const rows = Array.isArray(body.outcomes) ? body.outcomes : [];
   const spec: KcLearningSpec = {
     version: 2,
     big_question: String(body.big_question || ""),

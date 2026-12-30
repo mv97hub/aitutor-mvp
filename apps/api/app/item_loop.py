@@ -1193,18 +1193,16 @@ def overlay_lesson_notes(session: KcSession, profile) -> list[str]:
 
     overlay = session.session_overlay if isinstance(session.session_overlay, dict) else None
     cfg = overlay_tutor_config(effective_kc_tutor_config(profile), overlay or {})
-    blocks = cfg.get("blocks") if isinstance(cfg.get("blocks"), dict) else {}
-    explanation = blocks.get("explanation") if isinstance(blocks.get("explanation"), dict) else {}
+    over = cfg.get("overarching") if isinstance(cfg.get("overarching"), dict) else {}
     try:
-        depth = int(explanation.get("explanation_depth", 4) or 4)
+        depth = int(over.get("explanation_depth", 4) or 4)
     except (TypeError, ValueError):
         depth = 4
     depth = min(5, max(1, depth))
     notes = [_explanation_depth_line(depth)]
-    over = cfg.get("overarching") if isinstance(cfg.get("overarching"), dict) else {}
     stay = str(over.get("stay_on_course") or "brief_answer_then_return")
     praise = str(over.get("encouragement_style") or "process_praise")
-    check_in = str(explanation.get("check_in_prompt_style") or "questions_or_elaborate")
+    check_in = str(over.get("check_in_prompt_style") or "questions_or_elaborate")
     stay_lines = {
         "strict": "Stay on this lesson. Do not follow a side question.",
         "brief_answer_then_return": "If the child asks a side question, answer briefly and return to the lesson.",

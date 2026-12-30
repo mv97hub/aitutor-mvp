@@ -280,7 +280,7 @@ def test_open_session_keeps_the_spec_it_started_with() -> None:
     from uuid import UUID
 
     from app.database import SessionLocal
-    from app.item_spec import convert_spec
+    from app.item_spec import store_spec
     from app.models import KcNode
 
     _wipe_zz()
@@ -293,7 +293,7 @@ def test_open_session_keeps_the_spec_it_started_with() -> None:
         assert first.status_code == 200, first.text
         original = "Name the four parts of classical conditioning in an example."
         assert original in first.json()["system_prompt"]
-        changed = convert_spec(_spec())
+        changed = store_spec(_spec())
         changed["outcomes"][0]["text"] = "Name the four parts after the lesson was edited."
         saved = client.put(f"/kc/nodes/{node_id}/learning-spec", json={"learning_spec": changed})
         assert saved.status_code == 200, saved.text
@@ -534,7 +534,7 @@ def test_placement_and_harness_see_a_goals_lesson() -> None:
             bare = type("Bare", (), {"blocks": [], "learning_spec": {**_spec(), "fixed_check": {}}, "core_truth": "", "title": "Classical conditioning", "misconceptions": [], "code": "zz"})()
             opened = _extract_node_check(bare)
             assert opened["input_mode"] == "open"
-            assert opened["prompt"] == _spec()["items"][0]["child_text"]
+            assert opened["prompt"] == _spec()["outcomes"][0]["text"]
         finally:
             db.close()
         from app import harness
@@ -1197,13 +1197,17 @@ def test_goals_lesson_overlay_changes_the_next_tutor_prompt() -> None:
             f"/kc/tutor/sessions/{session_id}/overlay",
             json={
                 "child": {"response_length": "bite_sized"},
-                "blocks": {"explanation": {"explanation_depth": 5, "check_in_prompt_style": "brief_ready_check"}},
-                "overarching": {"stay_on_course": "exploratory", "encouragement_style": "minimal"},
+                "overarching": {
+                    "stay_on_course": "exploratory",
+                    "encouragement_style": "minimal",
+                    "explanation_depth": 5,
+                    "check_in_prompt_style": "brief_ready_check",
+                },
             },
         )
         assert saved.status_code == 200, saved.text
         assert saved.json()["recipe"] == "item_walk"
-        assert saved.json()["session_overlay"]["blocks"]["explanation"]["explanation_depth"] == 5
+        assert saved.json()["session_overlay"]["overarching"]["explanation_depth"] == 5
         after = client.get(f"/kc/tutor/sessions/{session_id}/prompt").json()["system_prompt"]
         assert "Keep response length bite-sized" in after
         assert "Explanation depth 5 of 5" in after
