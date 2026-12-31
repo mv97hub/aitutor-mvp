@@ -6825,7 +6825,7 @@ textarea.lib-comment-box:disabled,
   display: flex;
   flex-wrap: wrap;
   gap: 0.35rem 0.75rem;
-  margin: 0;
+  margin: 0 0 0.35rem;
   font-size: 0.82rem;
   line-height: 1.3;
 }

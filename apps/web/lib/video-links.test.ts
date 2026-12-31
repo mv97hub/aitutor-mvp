@@ -22,9 +22,11 @@ test("video links keep http(s) URLs and reject unsafe schemes", () => {
   assert.equal(videoLinkLabel("https://vimeo.com/1"), "vimeo.com");
 });
 
-test("the studio edits optional component video links and the lesson opens them in a new window", () => {
+test("the studio edits optional component video links and Topic Goals opens them in a new window", () => {
   const editor = readFileSync(join(webRoot, "components/KcGoalsEditor.tsx"), "utf8");
   const lesson = readFileSync(join(webRoot, "components/learn/items/ItemLesson.tsx"), "utf8");
+  const panel = readFileSync(join(webRoot, "components/learn/items/GoalsPanel.tsx"), "utf8");
+  const rail = readFileSync(join(webRoot, "components/learn/items/GoalsSessionRail.tsx"), "utf8");
   const studio = readFileSync(join(webRoot, "components/KcStudio.tsx"), "utf8");
   const tutor = readFileSync(join(webRoot, "components/KcTutor.tsx"), "utf8");
   const mobile = readFileSync(join(webRoot, "components/learn/LearnMobileTutor.tsx"), "utf8");
@@ -32,10 +34,14 @@ test("the studio edits optional component video links and the lesson opens them 
   assert.match(editor, /Video links, optional/);
   assert.match(editor, /\/video-links/);
   assert.match(editor, /Save video links/);
-  assert.match(lesson, /videoLinksFrom\(live\.video_links\)/);
-  assert.match(lesson, /target="_blank"/);
-  assert.match(lesson, /rel="noopener noreferrer"/);
-  assert.doesNotMatch(lesson, /<iframe/);
+  assert.doesNotMatch(lesson, /videoLinksFrom|il-video-links|video_links/);
+  assert.match(panel, /videoLinksFrom\(videoLinks\)/);
+  assert.match(panel, /target="_blank"/);
+  assert.match(panel, /rel="noopener noreferrer"/);
+  assert.doesNotMatch(panel, /<iframe/);
+  assert.match(rail, /videoLinks=\{session\.video_links\}/);
+  assert.match(tutor, /<GoalsSessionRail/);
+  assert.match(mobile, /<GoalsSessionRail/);
   assert.match(tutor, /<ItemLesson/);
   assert.match(mobile, /<ItemLesson/);
 });

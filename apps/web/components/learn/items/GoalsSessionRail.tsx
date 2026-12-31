@@ -66,6 +66,7 @@ export function GoalsSessionRail({
           onReachLevel={onReachLevel}
           onFinish={onFinish}
           finishDisabled={finishDisabled}
+          videoLinks={session.video_links}
           embedded
         />
       </PanelFold>
