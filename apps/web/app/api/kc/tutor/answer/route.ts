@@ -8,7 +8,7 @@ import { modelCallSignal } from "@/lib/model-timeout";
 import { isKcModel, kcModel, missingKeyMessage, modelForCall } from "@/lib/kc-models";
 import { readModelUsage, type ModelUsageCounts } from "@/lib/model-usage";
 import { generateTutorObject, streamTutorObject } from "@/lib/tutor-model-call";
-import { tutorStreamResponse, wantsTutorStream } from "@/lib/tutor-reply-stream";
+import { SAFE_STREAM_REPLY, publicTutorReply, replyNeedsCheckPreview, tutorStreamResponse, wantsTutorStream } from "@/lib/tutor-reply-stream";
 import { newTutorMessageId, scheduleSavedTurnLog } from "@/lib/tutor-turn";
 
 export const runtime = "nodejs";
@@ -340,8 +340,20 @@ export async function POST(req: Request) {
     }
   };
   const finishTurn = async (onReply?: (text: string) => void) => {
+    let heldReply = "";
+    let shownReply = "";
+    const showReply = onReply
+      ? (text: string) => {
+          if (replyNeedsCheckPreview(text)) {
+            heldReply = text;
+            return;
+          }
+          shownReply = text;
+          onReply(text);
+        }
+      : undefined;
     try {
-      await runModel(onReply);
+      await runModel(showReply);
     } catch (error) {
       const message = error instanceof Error ? error.message : "The tutor could not answer.";
       const status = typeof error === "object" && error && "status" in error ? Number((error as { status?: number }).status) || 502 : 502;
@@ -363,6 +375,33 @@ export async function POST(req: Request) {
     }
     if (!decision || replyUnreadable(decision.reply)) {
       decision = blankDecision();
+    }
+    if (onReply && goalsTurn && decision.reply) {
+      const attached = itemDecision?.quick_check;
+      const presentCheck = Boolean(attached && typeof attached === "object" && (attached as { present?: unknown }).present);
+      if (heldReply || presentCheck || replyNeedsCheckPreview(decision.reply)) {
+        try {
+          const preview = await api<{ kept?: boolean; reply?: string }>(
+            `/kc/tutor/sessions/${sessionId}/quick-check/preview`,
+            {
+              method: "POST",
+              body: JSON.stringify({ reply: decision.reply, quick_check: attached }),
+            },
+          );
+          const visible = publicTutorReply(
+            typeof preview.reply === "string" && preview.reply.trim() ? preview.reply : heldReply || decision.reply,
+            attached,
+          );
+          if (visible && visible !== shownReply) onReply(visible);
+        } catch {
+          const raw = heldReply || decision.reply;
+          const fallback = replyNeedsCheckPreview(raw) ? SAFE_STREAM_REPLY : publicTutorReply(raw, attached);
+          if (fallback && fallback !== shownReply) onReply(fallback);
+        }
+      } else if (!shownReply) {
+        const visible = publicTutorReply(decision.reply, attached);
+        if (visible) onReply(visible);
+      }
     }
 
     let session: KcTutorSession & { replayed?: boolean; loop_result?: Record<string, unknown> | null; loop_decision?: string };

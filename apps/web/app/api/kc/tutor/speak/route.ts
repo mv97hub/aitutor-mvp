@@ -3,7 +3,7 @@ import type { KcTutorSession } from "@/lib/kc";
 import { isKcModel, kcModel, missingKeyMessage, modelForCall } from "@/lib/kc-models";
 import type { ModelUsageCounts } from "@/lib/model-usage";
 import { generateTutorObject, streamTutorObject } from "@/lib/tutor-model-call";
-import { tutorStreamResponse, wantsTutorStream } from "@/lib/tutor-reply-stream";
+import { SAFE_STREAM_REPLY, publicTutorReply, replyNeedsCheckPreview, tutorStreamResponse, wantsTutorStream } from "@/lib/tutor-reply-stream";
 import { newTutorMessageId, scheduleSavedTurnLog } from "@/lib/tutor-turn";
 
 export const runtime = "nodejs";
@@ -103,6 +103,18 @@ export async function POST(req: Request) {
     let itemDecision: Record<string, unknown> | null = null;
     let usage: ModelUsageCounts;
     let captured = null as { system_prompt: string; messages: unknown; model: string } | null;
+    let heldReply = "";
+    let shownReply = "";
+    const showReply = onReply
+      ? (text: string) => {
+          if (replyNeedsCheckPreview(text)) {
+            heldReply = text;
+            return;
+          }
+          shownReply = text;
+          onReply(text);
+        }
+      : undefined;
     try {
       const openingPrompt =
         prior.recipe === "item_walk" ? bundle.user_message?.trim() || "Open the lesson." : SPEAK_PROMPT;
@@ -113,7 +125,7 @@ export async function POST(req: Request) {
             prompt: openingPrompt,
             temperature: bundle.temperature,
             schema: bundle.response_schema,
-            onReply,
+            onReply: showReply,
           })
         : await generateTutorObject({
             modelName,
@@ -140,6 +152,33 @@ export async function POST(req: Request) {
     }
     if (!spoken) {
       return new Response("The tutor did not say this step.", { status: 502 });
+    }
+    if (onReply && goalsTurn) {
+      const attached = itemDecision?.quick_check;
+      const presentCheck = Boolean(attached && typeof attached === "object" && (attached as { present?: unknown }).present);
+      if (heldReply || presentCheck || replyNeedsCheckPreview(spoken)) {
+        try {
+          const preview = await api<{ kept?: boolean; reply?: string }>(
+            `/kc/tutor/sessions/${sessionId}/quick-check/preview`,
+            {
+              method: "POST",
+              body: JSON.stringify({ reply: spoken, quick_check: attached }),
+            },
+          );
+          const visible = publicTutorReply(
+            typeof preview.reply === "string" && preview.reply.trim() ? preview.reply : heldReply || spoken,
+            attached,
+          );
+          if (visible && visible !== shownReply) onReply(visible);
+        } catch {
+          const raw = heldReply || spoken;
+          const fallback = replyNeedsCheckPreview(raw) ? SAFE_STREAM_REPLY : publicTutorReply(raw, attached);
+          if (fallback && fallback !== shownReply) onReply(fallback);
+        }
+      } else if (!shownReply) {
+        const visible = publicTutorReply(spoken, attached);
+        if (visible) onReply(visible);
+      }
     }
 
     let session: KcTutorSession;

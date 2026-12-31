@@ -271,3 +271,182 @@ test("a streamed goals reply is sent before the session event and hides the chec
   assert.equal(text.includes("The conditioned stimulus is the answer."), false);
   assert.equal(text.includes("answer_text"), false);
 });
+
+test("a walkthrough drop is left for the API and does not retry the model", async (t) => {
+  const oldKey = process.env.OPENROUTER_API_KEY;
+  t.after(() => {
+    if (oldKey === undefined) delete process.env.OPENROUTER_API_KEY;
+    else process.env.OPENROUTER_API_KEY = oldKey;
+  });
+  process.env.OPENROUTER_API_KEY = "offline-fixture";
+  const model = "~deepseek/deepseek-flash-latest";
+  const droppedCheck = {
+    present: true,
+    item_ids: ["g1"],
+    purpose: "recall",
+    question: "Why does the bell start to mean food?",
+    options: ["It was paired with food", "Something else entirely", "A third option here"],
+    answer_text: "It was paired with food",
+    why: "This option matches the lesson.",
+    correct_index: 0,
+  };
+  const firstObject = {
+    seen: { goals: [], help_requested: false, question_asked: false, wonder: "", off_course: false, affect: "engaged", skill_signals: [], profile_signals: [] },
+    check_review: { reviewed: false, key_stands: true },
+    reply: "The bell becomes a signal after pairing. Try the card.",
+    move: "teach",
+    item_ids: ["g1"],
+    revealed_item_ids: [],
+    suggestions: [],
+    quick_check: droppedCheck,
+    safety_flag: "none",
+  };
+  let modelCalls = 0;
+  const retryBodies: string[] = [];
+  const posts: { path: string; body: Record<string, unknown> }[] = [];
+  t.mock.method(globalThis, "fetch", async (input: RequestInfo | URL, init?: RequestInit) => {
+    const url = new URL(input instanceof Request ? input.url : String(input));
+    if (url.hostname === "openrouter.ai") {
+      modelCalls += 1;
+      if (modelCalls === 2) retryBodies.push(String(init?.body ?? ""));
+      const payload = init?.body ? (JSON.parse(String(init.body)) as { stream?: boolean }) : {};
+      return openRouterReply(model, firstObject, Boolean(payload.stream));
+    }
+    const body = init?.body ? (JSON.parse(String(init.body)) as Record<string, unknown>) : {};
+    posts.push({ path: url.pathname, body });
+    if (url.pathname.endsWith("/turn")) {
+      return Response.json({
+        id: "lesson",
+        recipe: "item_walk",
+        revision: 1,
+        tutor_model: model,
+        messages: [],
+        system_prompt: "Teach the goals.",
+        response_schema: { type: "object" },
+        temperature: 0.4,
+        user_message: "Help me get deeper on the bell.",
+      });
+    }
+    if (url.pathname.endsWith("/quick-check/preview")) {
+      return Response.json({ kept: false, reason: "intent_deeper", question: droppedCheck.question });
+    }
+    if (url.pathname.endsWith("/lesson")) {
+      return Response.json({ id: "lesson", recipe: "item_walk", revision: 0, tutor_model: model, messages: [] });
+    }
+    if (url.pathname.endsWith("/decision")) {
+      return Response.json({
+        id: "lesson",
+        recipe: "item_walk",
+        revision: 2,
+        messages: [{ id: "m1", role: "assistant", content: "The bell becomes a signal after pairing." }],
+        items: {},
+      });
+    }
+    return Response.json({});
+  });
+
+  const response = await POST(
+    new Request("http://harness.local/api/kc/tutor/answer", {
+      method: "POST",
+      body: JSON.stringify({
+        sessionId: "lesson",
+        answer: "Help me get deeper on the bell.",
+        model,
+        turnId: "walk-1",
+        revision: 0,
+        intent: "deeper",
+      }),
+    }),
+  );
+  assert.equal(response.status, 200, await response.clone().text());
+  assert.equal(modelCalls, 1);
+  assert.equal(retryBodies.length, 0);
+  assert.equal(posts.some((item) => item.path.endsWith("/quick-check/preview")), false);
+  const decision = posts.find((item) => item.path.endsWith("/decision"));
+  assert.deepEqual(decision?.body.item_decision, firstObject);
+});
+
+test("a streamed walkthrough reply waits for preview and hides a missing card", async (t) => {
+  const oldKey = process.env.OPENROUTER_API_KEY;
+  t.after(() => {
+    if (oldKey === undefined) delete process.env.OPENROUTER_API_KEY;
+    else process.env.OPENROUTER_API_KEY = oldKey;
+  });
+  process.env.OPENROUTER_API_KEY = "offline-fixture";
+  const model = "~deepseek/deepseek-flash-latest";
+  const droppedCheck = {
+    present: true,
+    item_ids: ["g1"],
+    purpose: "recall",
+    question: "Why does the bell start to mean food?",
+    options: ["It was paired with food", "Something else entirely", "A third option here"],
+    answer_text: "It was paired with food",
+    why: "This option matches the lesson.",
+    correct_index: 0,
+  };
+  const modelObject = {
+    reply: "The bell becomes a signal after pairing. Try the card.",
+    safety_flag: "none",
+    quick_check: droppedCheck,
+    seen: { goals: [], help_requested: false, question_asked: false, wonder: "", off_course: false, affect: "engaged", skill_signals: [], profile_signals: [] },
+  };
+  const rewritten = "The bell becomes a signal after pairing.";
+  t.mock.method(globalThis, "fetch", async (input: RequestInfo | URL, init?: RequestInit) => {
+    const url = new URL(input instanceof Request ? input.url : String(input));
+    if (url.hostname === "openrouter.ai") {
+      const payload = init?.body ? (JSON.parse(String(init.body)) as { stream?: boolean }) : {};
+      return openRouterReply(model, modelObject, Boolean(payload.stream));
+    }
+    if (url.pathname.endsWith("/turn")) {
+      return Response.json({
+        id: "lesson",
+        recipe: "item_walk",
+        revision: 1,
+        tutor_model: model,
+        messages: [],
+        system_prompt: "Teach the goals.",
+        response_schema: { type: "object" },
+        temperature: 0.4,
+        user_message: "Help me get deeper on the bell.",
+      });
+    }
+    if (url.pathname.endsWith("/quick-check/preview")) {
+      return Response.json({ kept: false, reason: "intent_deeper", question: droppedCheck.question, reply: rewritten });
+    }
+    if (url.pathname.endsWith("/lesson")) {
+      return Response.json({ id: "lesson", recipe: "item_walk", revision: 0, tutor_model: model, messages: [] });
+    }
+    if (url.pathname.endsWith("/decision")) {
+      return Response.json({
+        id: "lesson",
+        recipe: "item_walk",
+        revision: 2,
+        messages: [{ id: "m1", role: "assistant", content: rewritten }],
+        items: {},
+      });
+    }
+    return Response.json({});
+  });
+  const response = await POST(
+    new Request("http://harness.local/api/kc/tutor/answer", {
+      method: "POST",
+      headers: { Accept: "text/event-stream" },
+      body: JSON.stringify({
+        sessionId: "lesson",
+        answer: "Help me get deeper on the bell.",
+        model,
+        turnId: "walk-stream",
+        revision: 0,
+        intent: "deeper",
+        stream: true,
+      }),
+    }),
+  );
+  assert.equal(response.status, 200);
+  const text = await response.text();
+  const replyAt = text.indexOf("event: reply");
+  const sessionAt = text.indexOf("event: session");
+  assert.ok(replyAt >= 0 && sessionAt > replyAt);
+  assert.match(text, /The bell becomes a signal after pairing/);
+  assert.equal(text.includes("Try the card"), false);
+});

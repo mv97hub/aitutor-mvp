@@ -1161,9 +1161,12 @@ def item_prompt_for(db: Session, session: KcSession, pending_answer: str = "") -
     state = refresh_parent_priorities(db, learner, goal, node, state)
     _save(session, state)
     extra_notes = []
-    if state.get("help_now") or state.get("memory_stuck_now"):
+    asked_for_check = _explicit_check_request(state)
+    if (state.get("help_now") or state.get("memory_stuck_now")) and not asked_for_check:
         extra_notes.append("The child needs help now. Give a hint or another explanation. Do not open a new same-layer quiz.")
-    if (state.get("help_now") or state.get("memory_stuck_now")) and state.get("memory_what_works"):
+    elif asked_for_check and (state.get("help_now") or state.get("memory_stuck_now")):
+        extra_notes.append("The child asked for a check. Attach the requested quick check. A hint can wait until after that card.")
+    if (state.get("help_now") or state.get("memory_stuck_now")) and state.get("memory_what_works") and not asked_for_check:
         extra_notes.append(f"Try this kind of help first: {state.get('memory_what_works')}")
     bundle = build_tutor_prompt(
         student=student,
@@ -1260,15 +1263,15 @@ def steering_notes(state: dict, spec: dict, rule: dict) -> list[str]:
         found = tap["foundation"]
         notes.append(
             f"The learner tapped {depth_label(tap['requested'])} early on '{tap['label']}' while at {shown_txt}. "
-            f"Do not jump straight to {depth_label(tap['requested'])}. First run a quick 1-turn {depth_label(found)} ({depth_subtitle(found)}) foundation check before stepping up. Leave one next step."
+            f"Do not jump straight to {depth_label(tap['requested'])}. First teach the {depth_label(found)} ({depth_subtitle(found)}) foundation. Do not open a quiz card on this turn, and do not tell the learner to try a card. Leave one next step."
         )
     elif intent == "deeper" and requested:
         notes.append(
-            f"The learner asked to reach {depth_label(requested)} ({depth_subtitle(requested)}). Teach the {depth_label(requested)} layer on the named outcome, then check that understanding. Do not stop at a lower layer already shown. Leave one next step."
+            f"The learner asked to reach {depth_label(requested)} ({depth_subtitle(requested)}). Teach the {depth_label(requested)} layer on the named outcome. Do not stop at a lower layer already shown. Do not open a quiz card on this turn, and do not tell the learner to try a card. Leave one next step."
         )
     elif intent == "deeper":
         notes.append(
-            "The learner asked to get deeper. Teach more of the next layer: more of the topic, the connections, and a wider use. Do not repeat the high-level picture. Do not open a quiz on this turn unless they also asked to be quizzed. Then probe for understanding. Leave one next step."
+            "The learner asked to get deeper. Teach more of the next layer: more of the topic, the connections, and a wider use. Do not repeat the high-level picture. Do not open a quiz on this turn unless they also asked to be quizzed. Do not tell the learner to try a card. Then probe for understanding. Leave one next step."
         )
     elif intent == "check" and pathway["early_tap"] is not None:
         tap = pathway["early_tap"]
@@ -1421,15 +1424,40 @@ def validate_buttons(raw: object, state: dict, spec: dict, reading_level: str) -
 
 
 CHECK_COULD_NOT_OPEN = "I could not open that check. Type a sentence that answers the question."
+WALKTHROUGH_NO_CARD = "Here is the idea in another way. Tell me in a sentence what you understand."
 SAFE_CHECK_REPLY = "Choose the option that fits best."
 _ASKS_TO_CHOOSE = re.compile(
     r"\b(?:choose|pick|select)\b.{0,48}\b(?:option|answer|choice)s?\b|\bwhich (?:option|answer|choice)\b|\bchoose one\b",
     re.I,
 )
+_PROMISES_CARD = re.compile(
+    r"\btry the card\b|\bon the card\b|\bfrom the card\b|\bquick[- ]check card\b|\bchoose from the card\b|\bpick from the card\b",
+    re.I,
+)
+_NO_CARD_INTENTS = {"deeper", "move_on", "again", "stuck"}
 
 
 def reply_asks_to_choose(reply: str) -> bool:
     return bool(_ASKS_TO_CHOOSE.search(str(reply or "")))
+
+
+def reply_promises_card(reply: str) -> bool:
+    return bool(_PROMISES_CARD.search(str(reply or "")))
+
+
+def _explicit_check_request(state: dict) -> bool:
+    intent_now = str(state.get("last_intent") or "")
+    return intent_now in {"check", "retry", "dispute"} or int(state.get("quiz_left") or 0) > 0
+
+
+def _without_missing_card(reply: str) -> str:
+    sentences = re.split(r"(?<=[.!?])\s+", str(reply or "").strip())
+    kept = [
+        sentence
+        for sentence in sentences
+        if sentence and not reply_promises_card(sentence) and not reply_asks_to_choose(sentence)
+    ]
+    return " ".join(kept).strip()
 
 
 def inspect_quick_check(raw: object, reply: str, state: dict, spec: dict, earlier_texts: list[str]) -> tuple[dict | None, str]:
@@ -1545,7 +1573,7 @@ def consider_quick_check(
     intent_now = str(state.get("last_intent") or "")
     if kept is not None and intent_now in {"deeper", "move_on", "again", "stuck"}:
         kept, reason = None, f"intent_{intent_now}"
-    if kept is not None and (state.get("help_now") or state.get("memory_stuck_now")):
+    if kept is not None and (state.get("help_now") or state.get("memory_stuck_now")) and not _explicit_check_request(state):
         kept, reason = None, "stuck_needs_help"
     if kept is not None:
         blocked = _answered_depth_blocks(state, kept)
@@ -1591,7 +1619,11 @@ def learner_reply_after_drop(reply: str, state: dict, spec: dict | None = None) 
         if goal_id:
             state["own_words_asked_for"] = goal_id
         return deeper_ask_line(goal)
-    if reply_asks_to_choose(reply) or intent_now == "check" or int(state.get("quiz_left") or 0) > 0:
+    promised = reply_asks_to_choose(reply) or reply_promises_card(reply)
+    if promised or intent_now == "check" or int(state.get("quiz_left") or 0) > 0:
+        if intent_now in _NO_CARD_INTENTS or reason.startswith("intent_"):
+            cleaned = _without_missing_card(reply)
+            return cleaned or WALKTHROUGH_NO_CARD
         return check_could_not_open_line(goal) if goal else CHECK_COULD_NOT_OPEN
     return reply
 
@@ -1606,12 +1638,26 @@ def preview_quick_check(db: Session, session: KcSession, reply: str, raw: object
     checks = state.get("checks") if isinstance(state.get("checks"), dict) else {}
     present = isinstance(raw, dict) and bool(raw.get("present"))
     kept, reason, question, spoken = consider_quick_check(raw, reply, state, spec, earlier_check_texts(messages, checks))
+    preview_state = dict(state)
+    intent_now = str(state.get("last_intent") or "")
+    if present and kept is None:
+        preview_state["last_dropped_check_reason"] = reason
+        rewritten = learner_reply_after_drop(reply, preview_state, spec)
+    elif (
+        kept is None
+        and intent_now in _NO_CARD_INTENTS
+        and (reply_promises_card(reply) or reply_asks_to_choose(reply))
+    ):
+        preview_state["last_dropped_check_reason"] = reason or f"intent_{intent_now}"
+        rewritten = learner_reply_after_drop(reply, preview_state, spec)
+    else:
+        rewritten = spoken if kept is not None else reply
     return {
         "present": present,
         "kept": kept is not None,
         "reason": reason,
         "question": question,
-        "reply": spoken if kept is not None else learner_reply_after_drop(reply, state, spec) if present else reply,
+        "reply": rewritten,
         "salvaged": bool(kept is not None and spoken != reply),
     }
 
@@ -2327,6 +2373,14 @@ def apply_item_decision(db: Session, session: KcSession, body: dict) -> dict:
             if left > 0:
                 state["quiz_left"] = left - 1
             attached_answer = str(valid.get("answer_text") or "")
+        if (
+            not state.get("open_check_id")
+            and str(state.get("last_intent") or "") in _NO_CARD_INTENTS
+            and (reply_promises_card(reply) or reply_asks_to_choose(reply))
+        ):
+            if not present:
+                remember_dropped_check(state, f"intent_{state.get('last_intent')}", "", recovered=False)
+            reply = learner_reply_after_drop(reply, state, spec)
 
     reading = effective_child_profile(student).get("reading_level") or ""
     buttons = validate_buttons(decision.get("suggestions"), state, spec, reading)

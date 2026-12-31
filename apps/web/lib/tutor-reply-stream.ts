@@ -27,6 +27,17 @@ function checkAnswer(check: unknown): string {
   return String(row.answer_text || fromIndex || "").trim();
 }
 
+const ASKS_TO_CHOOSE =
+  /\b(?:choose|pick|select)\b.{0,48}\b(?:option|answer|choice)s?\b|\bwhich (?:option|answer|choice)\b|\bchoose one\b/i;
+const PROMISES_CARD =
+  /\btry the card\b|\bon the card\b|\bfrom the card\b|\bquick[- ]check card\b|\bchoose from the card\b|\bpick from the card\b/i;
+
+/** Hold a streamed line that talks about a card until the API says whether the check opens. */
+export function replyNeedsCheckPreview(reply: string): boolean {
+  const text = String(reply || "");
+  return ASKS_TO_CHOOSE.test(text) || PROMISES_CARD.test(text);
+}
+
 /** Hide a streamed reply that already states the quick-check answer. */
 export function publicTutorReply(reply: string, check: unknown): string {
   const text = reply.trim();

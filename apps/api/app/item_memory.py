@@ -575,8 +575,9 @@ def notice_lesson(
                     items, action = upsert_item(items, incoming, lesson_id=lesson_id)
                     if action:
                         changes.append(_action_line("stuck", action))
-            if entry.get("what") == "check" and entry.get("result") == "counted" and _independent_shown(state, outcome_id):
+            if entry.get("what") == "check" and entry.get("result") == "counted":
                 items = _clear_stuck(items, outcome_id, name, changes)
+            if entry.get("what") == "check" and entry.get("result") == "counted" and _independent_shown(state, outcome_id):
                 help_row = state.get("last_help") if isinstance(state.get("last_help"), dict) else {}
                 if help_row and str(help_row.get("outcome_id") or "") == outcome_id and int(help_row.get("seq") or 0) < seq:
                     help_kind = str(help_row.get("kind") or "stuck")
