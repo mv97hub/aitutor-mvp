@@ -52,6 +52,9 @@ export function runStatusLine(chats: StatusChat[]): string {
   return `Queued ${queued} · Running ${running} · Finished ${finished} · Stuck ${stuck} · Turn limit ${turnLimit}`;
 }
 
+/** Keep the stored loop heartbeat fresh while a chat is inside a long model call. */
+export const LOOP_HEARTBEAT_MS = 30_000;
+
 export function launchBackgroundRun(input: {
   runId: string;
   signal: Active;
@@ -60,7 +63,16 @@ export function launchBackgroundRun(input: {
   transport: HarnessTransport;
 }): void {
   const concurrency = clampConcurrency(input.concurrency);
+  const beat = () => {
+    if (input.signal.aborted) return;
+    void input.transport.heartbeat?.().catch(() => undefined);
+  };
+  beat();
+  const timer = setInterval(beat, LOOP_HEARTBEAT_MS);
   void driveRun(input.runId, input.claim, input.transport, concurrency, input.signal)
     .catch(() => undefined)
-    .finally(() => finishBackgroundRun(input.runId, input.signal));
+    .finally(() => {
+      clearInterval(timer);
+      finishBackgroundRun(input.runId, input.signal);
+    });
 }

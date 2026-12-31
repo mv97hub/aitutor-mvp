@@ -1921,8 +1921,8 @@ def rewrite_child_cue_reply(
     finish = depth_rank(state.get("finish_depth")) or 1
     if recorded_checks and finish >= 2:
         unfinished = unmet_finish_goal(state, spec)
-        if unfinished is not None and "sentence" not in reply.casefold():
-            return f"{reply.rstrip()} Say that idea in a sentence. {stuck_nudge_question_safe(unfinished)}"
+        if unfinished is not None and "sentence" not in reply.casefold() and "own words" not in reply.casefold():
+            return f"{reply.rstrip()} Say that idea in one sentence. {stuck_nudge_question_safe(unfinished)}"
     recorded = [entry for entry in (state.get("last_recorded") or []) if isinstance(entry, dict)]
     missed = next((entry for entry in recorded if entry.get("what") == "own_words" and entry.get("result") == "rejected"), None)
     if missed and "?" not in reply:

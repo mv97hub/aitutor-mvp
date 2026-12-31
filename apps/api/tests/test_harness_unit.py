@@ -26,6 +26,14 @@ def test_omitted_child_model_defaults_to_gpt6_luna() -> None:
     assert normalize_plan({"child_model": "gpt-4.1-mini"})["child_model"] == "gpt-4.1-mini"
 
 
+def test_omitted_luna_ceiling_defaults_to_250000_and_a_stored_ceiling_stays() -> None:
+    from app.harness_checks import DEFAULT_LUNA_TOKEN_CEILING
+
+    assert DEFAULT_LUNA_TOKEN_CEILING == 250_000
+    assert normalize_plan({})["luna_token_ceiling"] == 250_000
+    assert normalize_plan({"luna_token_ceiling": 100_000})["luna_token_ceiling"] == 100_000
+
+
 def test_gpt6_luna_is_unpriced() -> None:
     assert "gpt-6-luna" not in MODEL_TOKEN_PRICES
     assert _model_cost("gpt-6-luna", 1000, 0, 100) is None

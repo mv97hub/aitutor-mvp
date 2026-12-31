@@ -4,6 +4,7 @@ import test from "node:test";
 import {
   DEFAULT_CHAT_CAP_CENTS,
   DEFAULT_CHILD_MODEL,
+  DEFAULT_LUNA_TOKEN_CEILING,
   DEFAULT_RUN_TUTOR_MODEL,
   chatCount,
   costUsd,
@@ -34,6 +35,7 @@ test("defaults and the chat matrix", () => {
   assert.equal(DEFAULT_CHILD_MODEL, "gpt-6-luna");
   assert.equal(DEFAULT_RUN_TUTOR_MODEL, "gpt-6-luna");
   assert.equal(DEFAULT_CHAT_CAP_CENTS, 40);
+  assert.equal(DEFAULT_LUNA_TOKEN_CEILING, 250_000);
   assert.equal(chatCount({ children: 8, components: 3, models: 2, profiles: 1, iterations: 3 }), 144);
   assert.equal(sameModelWarning("gpt-4.1", ["gpt-4.1", "gpt-4.1-mini"]), true);
   assert.equal(sameModelWarning("gpt-4.1-mini", ["gpt-4.1"]), false);
