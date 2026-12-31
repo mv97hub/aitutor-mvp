@@ -97,6 +97,32 @@ def _goal_task(goal: dict | None) -> str:
     return _fold(body.get("text") or body.get("child_text") or body.get("label") or "")
 
 
+def _plain(text: object) -> str:
+    return _norm(text).rstrip(".!?")
+
+
+def _lower_first(text: str) -> str:
+    return text[0].lower() + text[1:] if text else text
+
+
+def _ordinary_hint(shown: int, goal: dict | None) -> str:
+    if shown <= 0:
+        return "what this goal is asking, in your own words"
+    if shown == 1:
+        return "saying that idea in your own words"
+    return "the limit of this idea"
+
+
+def _ordinary_question(unfinished: dict, shown: int, goal: dict | None) -> str:
+    label = _plain(unfinished.get("child_text") or unfinished.get("label") or (goal or {}).get("text") or "this idea")
+    asked = _lower_first(label) if label else "what this goal asks"
+    if shown <= 0:
+        return f"In one sentence, {asked}?"
+    if shown == 1:
+        return "In one sentence, say that idea in your own words?"
+    return "When would that stop working?"
+
+
 def missing_piece_hint(shown: int, goal: dict | None = None) -> str:
     """Name the gap still open, without stating the answer."""
     task = _goal_task(goal)
@@ -104,7 +130,23 @@ def missing_piece_hint(shown: int, goal: dict | None = None) -> str:
         if shown <= 0:
             return "the order of the four battles"
         return "the dates, or which invasion Marathon belongs to"
-    if "evidence" in task:
+    if "main question or claim" in task:
+        if shown <= 0:
+            return "what the passage is mainly asking or saying"
+        return "the central question or claim, apart from the examples"
+    if "reasons to support" in task:
+        if shown <= 0:
+            return "which reasons go with the main idea"
+        return "how those reasons support the conclusion"
+    if "report about the past" in task:
+        if shown <= 0:
+            return "the difference between the story and what backs it up"
+        return "the source or evidence that supports the report"
+    if "careful questions" in task:
+        if shown <= 0:
+            return "how a question can help someone think more carefully"
+        return "how a question can show an unclear meaning or a weak reason"
+    if "evidence" in task and ("battle" in task or "polis" in task or "persian" in task):
         return "which battle you would use, and what more than one polis did there"
     if task.startswith("calculate") or "inflation rate" in task and "calculate" in task:
         return "the percent change from the earlier index"
@@ -112,11 +154,7 @@ def missing_piece_hint(shown: int, goal: dict | None = None) -> str:
         return "what the index tells you, and what the rate tells you"
     if "purchasing power" in task or "nominal income" in task:
         return "how pay changed compared with prices"
-    if shown <= 0:
-        return "the basic picture of this goal"
-    if shown == 1:
-        return "the missing piece of this goal, in one sentence you can answer"
-    return "the limit of this idea"
+    return _ordinary_hint(shown, goal)
 
 
 def stuck_nudge_question(unfinished: dict) -> str:
@@ -127,7 +165,23 @@ def stuck_nudge_question(unfinished: dict) -> str:
         if shown <= 0:
             return "In what order did Marathon, Thermopylae, Salamis, and Plataea happen?"
         return "What year was Marathon, and which invasion does Marathon belong to?"
-    if "evidence" in task:
+    if "main question or claim" in task:
+        if shown <= 0:
+            return "In one sentence, what is the passage mainly asking or saying?"
+        return "In one sentence, what is the central question or claim, apart from the examples?"
+    if "reasons to support" in task:
+        if shown <= 0:
+            return "In one sentence, which reasons go with the main idea?"
+        return "In one sentence, how do those reasons support the conclusion?"
+    if "report about the past" in task:
+        if shown <= 0:
+            return "In one sentence, what is the story about the past, and what backs it up?"
+        return "In one sentence, what source or evidence supports that report?"
+    if "careful questions" in task:
+        if shown <= 0:
+            return "In one sentence, how can a question help someone think more carefully?"
+        return "In one sentence, how can a question show an unclear meaning or a weak reason?"
+    if "evidence" in task and ("battle" in task or "polis" in task or "persian" in task):
         return "Which battle would you use, and what did more than one polis do together there?"
     if task.startswith("calculate") or ("inflation rate" in task and "calculate" in task):
         return "If the index goes from 120 to 126, how do you find the inflation rate?"
@@ -135,13 +189,7 @@ def stuck_nudge_question(unfinished: dict) -> str:
         return "What does the index tell you, and what does the inflation rate tell you?"
     if "purchasing power" in task or "nominal income" in task:
         return "If pay rises 3% and prices rise 5%, what happens to purchasing power?"
-    label = str(unfinished.get("child_text") or unfinished.get("label") or "this goal").rstrip(".!?")
-    asked = label[0].lower() + label[1:] if label else "what this goal asks"
-    if shown <= 0:
-        return f"In one sentence, {asked}?"
-    if shown == 1:
-        return f"In one sentence, what is the missing piece of {asked}?"
-    return "When would that stop working?"
+    return _ordinary_question(unfinished, shown, goal if isinstance(goal, dict) else None)
 
 
 def stuck_nudge_reply(unfinished: dict) -> str:

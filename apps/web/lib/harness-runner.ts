@@ -476,6 +476,7 @@ export async function playChat(
   const traits = chat.child.traits ?? {};
   const generation = typeof chat.claim_generation === "number" ? chat.claim_generation : undefined;
   while (!signal?.aborted) {
+    if (transport.heartbeat) await transport.heartbeat().catch(() => undefined);
     const run = await transport.runStatus();
     if (run.status === "paused" || run.status === "cancelled" || run.status === "stalled") return "paused";
     if (run.status === "completed") return "done";
@@ -720,7 +721,8 @@ export async function driveRun(
   });
   try {
     const run = await transport.runStatus();
-    if (run.status === "running" && transport.stallRun) await transport.stallRun();
+    // An aborted loop is being replaced. Stalling here would undo the resume that stopped it.
+    if (!signal?.aborted && run.status === "running" && transport.stallRun) await transport.stallRun();
   } catch {
     // The next GET marks a silent running status as stalled.
   }

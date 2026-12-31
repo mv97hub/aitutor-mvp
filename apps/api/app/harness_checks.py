@@ -13,7 +13,7 @@ DEFAULT_CHAT_CAP_CENTS = 40
 DEFAULT_TURN_LIMIT = 40
 DEFAULT_STUCK_LIMIT = 8
 STUCK_NUDGE_COUNT = 2
-DEFAULT_LUNA_TOKEN_CEILING = 100_000
+DEFAULT_LUNA_TOKEN_CEILING = 250_000
 
 
 def chat_budget_stop(*, priced_cents: int, cap_cents: int | None,
@@ -100,6 +100,8 @@ def stuck_question_ready(tutor_reply: object) -> bool:
     text = str(tutor_reply or "").casefold()
     if "why does that happen?" in text:
         return False
+    if "missing piece of this goal" in text or "missing piece is the missing piece" in text:
+        return False
     if "still open" not in text or "?" not in text:
         return False
     return any(
@@ -113,7 +115,8 @@ def stuck_question_ready(tutor_reply: object) -> bool:
             "price index",
             "purchasing power",
             "in one sentence",
-            "missing piece of",
+            "central question or claim",
+            "own words",
         )
     )
 

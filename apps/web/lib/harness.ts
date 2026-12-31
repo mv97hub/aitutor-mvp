@@ -19,7 +19,7 @@ export const DEFAULT_CHAT_CAP_CENTS = 40;
 export const DEFAULT_TURN_LIMIT = 40;
 export const DEFAULT_STUCK_LIMIT = 8;
 export const DEFAULT_CONCURRENCY = 3;
-export const DEFAULT_LUNA_TOKEN_CEILING = 100_000;
+export const DEFAULT_LUNA_TOKEN_CEILING = 250_000;
 
 /** Mirrors apps/api/app/token_usage.py. gpt-6-luna is absent on purpose. */
 export const MODEL_TOKEN_PRICES: Record<string, { input: number; cached: number; output: number }> = {

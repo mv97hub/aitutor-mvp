@@ -259,3 +259,42 @@ test("a stalled chat does not stop the queued chats", async () => {
   assert.deepEqual(played, ["chat-b"]);
   assert.equal(finished.includes("chat-a:stalled"), true);
 });
+
+test("an aborted loop does not stall a run that start just resumed", async () => {
+  let stalled = 0;
+  const signal = { aborted: false };
+  const queue = [chat("chat-a")];
+  const running = driveRun(
+    "run-abort-resume",
+    async () => queue.shift() ?? null,
+    {
+      ...flightTransport(async () => {
+        signal.aborted = true;
+        await new Promise((resolve) => setTimeout(resolve, 20));
+      }),
+      stallRun: async () => {
+        stalled += 1;
+      },
+    },
+    1,
+    signal,
+  );
+  await running;
+  assert.equal(stalled, 0);
+});
+
+test("a loop that stops while the run is still marked running stalls it", async () => {
+  let stalled = 0;
+  await driveRun(
+    "run-silent-stop",
+    async () => null,
+    {
+      ...flightTransport(async () => undefined),
+      stallRun: async () => {
+        stalled += 1;
+      },
+    },
+    1,
+  );
+  assert.equal(stalled, 1);
+});

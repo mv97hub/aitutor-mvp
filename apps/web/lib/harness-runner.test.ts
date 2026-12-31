@@ -152,6 +152,29 @@ test("a loop stops when the claim generation is no longer its own", async () => 
   assert.equal(claimStillOwns({ status: "running", chat_rows: [{ id: "chat-1", claim_generation: 2 }] }, "chat-1", 1), false);
 });
 
+test("a playing chat keeps the loop heartbeat alive", async () => {
+  let beats = 0;
+  const transport: HarnessTransport = {
+    prepareTurn: async (_id, _gen, prepared) => prepared,
+    dispatchTurn: async () => "send",
+    runStatus: async () => ({ status: "running" }),
+    session: async () => session(),
+    speak: async () => session(),
+    answer: async () => session({ messages: [{ role: "assistant", content: "Next.", seq: 3 }] }),
+    answerKey: async () => ({ expected: "blue", block_id: "blk", move_attempts: 0 }),
+    childText: async () => {
+      throw new Error("script mode should not call the child model");
+    },
+    recordTurn: async () => ({ stop: "completed", cost_usd: "0", luna_tokens: 0 }),
+    finish: async () => undefined,
+    heartbeat: async () => {
+      beats += 1;
+    },
+  };
+  assert.equal(await playChat(chat(), transport), "done");
+  assert.ok(beats >= 1);
+});
+
 test("a paused run leaves the chat for resume", async () => {
   const transport: HarnessTransport = {
     prepareTurn: async (_id, _gen, prepared) => prepared,
