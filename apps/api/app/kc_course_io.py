@@ -81,6 +81,7 @@ def _clean_component(raw: object, statements: list[dict[str, str]]) -> dict:
         "mastery_spec": parse_mastery_spec(raw.get("mastery_spec")),
         "blocks": [],
         **_learning_spec_field(raw),
+        **_video_links_field(raw),
     }
 
 
@@ -90,6 +91,18 @@ def _learning_spec_field(raw: dict) -> dict:
     if not isinstance(spec, dict) or spec == {}:
         raise ValueError("Each lesson needs a learning_spec.")
     return {"learning_spec": store_spec(spec)}
+
+
+def _video_links_field(raw: dict) -> dict:
+    """Video links stay optional. A missing key leaves any stored links alone."""
+    if "video_links" not in raw:
+        return {}
+    from app.video_links import clean_video_links
+
+    try:
+        return {"video_links": clean_video_links(raw.get("video_links"))}
+    except ValueError as exc:
+        raise ValueError(str(exc)) from exc
 
 
 def _clean_unit(raw: object, statements: list[dict[str, str]]) -> dict:
@@ -278,6 +291,10 @@ def _write_node(db: Session, item: dict, by_code: dict[str, KcNode], on_course: 
         node.learning_spec = item["learning_spec"] if isinstance(item.get("learning_spec"), dict) else {}
     elif not isinstance(getattr(node, "learning_spec", None), dict):
         node.learning_spec = {}
+    if "video_links" in item:
+        node.video_links = item["video_links"] if isinstance(item.get("video_links"), list) else []
+    elif not isinstance(getattr(node, "video_links", None), list):
+        node.video_links = []
     node.blocks = []
     node.updated_at = _now()
     return node
@@ -617,6 +634,7 @@ def _export_component(item: dict, node: KcNode | None, description: str, audienc
         "learning_spec": store_spec(getattr(node, "learning_spec", None) or {}, audience=audience) if node is not None else (
             store_spec(item.get("learning_spec"), audience=audience) if isinstance(item.get("learning_spec"), dict) else {}
         ),
+        "video_links": list(getattr(node, "video_links", None) or []) if node is not None else list(item.get("video_links") or []),
     }
 
 

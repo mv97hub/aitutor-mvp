@@ -57,8 +57,8 @@ export default function KcStudioDocsPage() {
           <li>Minutes, optional. A blank value is allowed. A number has to be greater than zero. The new-course popup asks for minutes only when the kind is Time boxed.</li>
         </ul>
         <p>
-          Lessons are edited as learning goals on this page. Readiness on an outline row is the gap strings,
-          Marked complete, or Complete.
+          Lessons are edited as learning goals on this page. Each lesson can also keep optional YouTube or other
+          http(s) video links. Readiness on an outline row is the gap strings, Marked complete, or Complete.
         </p>
 
         <h2>What to know when using it</h2>

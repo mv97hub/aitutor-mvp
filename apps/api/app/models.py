@@ -897,6 +897,7 @@ class KcNode(Base):
     blocks: Mapped[list] = mapped_column(JSON, nullable=False, default=list, server_default="[]")
     mastery_spec: Mapped[dict] = mapped_column(JSON, nullable=False, default=dict, server_default="{}")
     learning_spec: Mapped[dict] = mapped_column(JSON, nullable=False, default=dict, server_default="{}")
+    video_links: Mapped[list] = mapped_column(JSON, nullable=False, default=list, server_default="[]")
     core_truth: Mapped[str] = mapped_column(Text, nullable=False, default="")
     rubric: Mapped[list] = mapped_column(JSON, nullable=False, default=list)
     misconceptions: Mapped[list] = mapped_column(JSON, nullable=False, default=list)

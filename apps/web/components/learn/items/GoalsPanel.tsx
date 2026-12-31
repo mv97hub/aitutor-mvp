@@ -20,6 +20,7 @@ import {
   type KcItemGoal,
   type KcItemsPayload,
 } from "@/lib/kc-items";
+import { videoLinkLabel, videoLinksFrom } from "@/lib/video-links";
 
 export type ReachLevelRequest = {
   goal: KcItemGoal;
@@ -349,6 +350,7 @@ export function GoalsPanel({
   onFinish,
   finishDisabled = false,
   embedded = false,
+  videoLinks,
 }: {
   items: KcItemsPayload;
   selectedGoalId?: string | null;
@@ -357,6 +359,7 @@ export function GoalsPanel({
   onFinish?: () => void;
   finishDisabled?: boolean;
   embedded?: boolean;
+  videoLinks?: unknown;
 }) {
   const [helpOpen, setHelpOpen] = useState(false);
   const helpButtonRef = useRef<HTMLButtonElement>(null);
@@ -371,9 +374,19 @@ export function GoalsPanel({
   const hint = finishDepthHint(items.goals, items.finish_depth, items.core_shown, items.core_total);
   const progressLine = lessonProgressLine(items);
   const activeGoalId = effectiveActiveGoalId(items, selectedGoalId);
+  const links = videoLinksFrom(videoLinks);
   return (
     <section className="il-panel il-goals-panel" aria-label="Topic Goals">
       {embedded ? null : <h2>Topic Goals</h2>}
+      {links.length ? (
+        <p className="il-video-links">
+          {links.map((url, index) => (
+            <a key={url} href={url} target="_blank" rel="noopener noreferrer">
+              {links.length === 1 ? videoLinkLabel(url) : `${videoLinkLabel(url)} ${index + 1}`}
+            </a>
+          ))}
+        </p>
+      ) : null}
       <div className="il-goals-banner">
         <p className="il-goals-question">{items.big_question}</p>
         <div className="il-goals-meta">

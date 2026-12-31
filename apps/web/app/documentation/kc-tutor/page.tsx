@@ -46,7 +46,8 @@ export default function KcTutorDocsPage() {
         <p>
           A card opens that one lesson. The header names the lesson and how many outcomes are shown. Topic Goals lists
           the big question and each outcome, with Basic, Deeper, and Expert. A redirect still reads &quot;Next card: &quot;
-          and the title.
+          and the title. If that lesson has video links, small links sit in Topic Goals and open in a new
+          window. A lesson with no links shows none.
         </p>
         <p>
           The tutor talks about the open outcomes. The learner types in the same thread. A quick check can ask for a
