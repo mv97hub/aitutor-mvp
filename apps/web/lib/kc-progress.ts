@@ -309,6 +309,9 @@ function blockStateOf(block: CountableBlock): BlockState {
 function blockFacts(unit: {
   block_details?: CountableBlock[];
   blocks?: CountableBlock[];
+  passed_outcomes_count?: number;
+  helped_outcomes_count?: number;
+  total_outcomes?: number;
   passed_blocks_count?: number;
   revealed_blocks_count?: number;
   total_blocks?: number;
