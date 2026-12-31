@@ -92,7 +92,7 @@ test("a goals turn makes one model call and posts the whole tutor object", async
     if (url.pathname.endsWith("/lesson")) {
       return Response.json({ id: "lesson", recipe: "item_walk", revision: 0, tutor_model: model, messages: [] });
     }
-    if (url.pathname.endsWith("/decision")) {
+    if (url.pathname.endsWith("/turn/complete")) {
       return Response.json({ id: "lesson", recipe: "item_walk", revision: 2, messages: [{ id: "m1", role: "assistant", content: modelObject.reply }] });
     }
     return Response.json({});
@@ -108,13 +108,12 @@ test("a goals turn makes one model call and posts the whole tutor object", async
   assert.equal(modelCalls, 1);
   const turn = posts.find((item) => item.path.endsWith("/turn"));
   assert.equal(turn?.body.intent, "check");
-  const decision = posts.find((item) => item.path.endsWith("/decision"));
+  const decision = posts.find((item) => item.path.endsWith("/turn/complete"));
   assert.equal(decision?.body.decision, "stay");
   assert.deepEqual(decision?.body.item_decision, modelObject);
-  await waitFor(() => posts.some((item) => item.path.endsWith("/token-usage")));
-  const usage = posts.filter((item) => item.path.endsWith("/token-usage"));
-  assert.equal(usage.length, 1);
-  assert.equal(usage[0]?.body.kind, "answer");
+  assert.equal(decision?.body.model, model);
+  assert.equal(posts.some((item) => item.path.endsWith("/token-usage")), false);
+  assert.equal(posts.some((item) => item.path.endsWith("/model-prompts")), false);
 });
 
 test("a refused present check is dropped without a second model call", async (t) => {
@@ -173,7 +172,7 @@ test("a refused present check is dropped without a second model call", async (t)
     if (url.pathname.endsWith("/lesson")) {
       return Response.json({ id: "lesson", recipe: "item_walk", revision: 0, tutor_model: model, messages: [] });
     }
-    if (url.pathname.endsWith("/decision")) {
+    if (url.pathname.endsWith("/turn/complete")) {
       return Response.json({
         id: "lesson",
         recipe: "item_walk",
@@ -193,7 +192,7 @@ test("a refused present check is dropped without a second model call", async (t)
   assert.equal(response.status, 200, await response.clone().text());
   assert.equal(modelCalls, 1);
   assert.equal(posts.some((item) => item.path.endsWith("/quick-check/preview")), false);
-  const decision = posts.find((item) => item.path.endsWith("/decision"));
+  const decision = posts.find((item) => item.path.endsWith("/turn/complete"));
   assert.deepEqual(decision?.body.item_decision, firstObject);
 });
 
@@ -243,7 +242,7 @@ test("a streamed goals reply is sent before the session event and hides the chec
     if (url.pathname.endsWith("/lesson")) {
       return Response.json({ id: "lesson", recipe: "item_walk", revision: 0, tutor_model: model, messages: [] });
     }
-    if (url.pathname.endsWith("/decision")) {
+    if (url.pathname.endsWith("/turn/complete")) {
       return Response.json({
         id: "lesson",
         recipe: "item_walk",
@@ -333,7 +332,7 @@ test("a walkthrough drop is left for the API and does not retry the model", asyn
     if (url.pathname.endsWith("/lesson")) {
       return Response.json({ id: "lesson", recipe: "item_walk", revision: 0, tutor_model: model, messages: [] });
     }
-    if (url.pathname.endsWith("/decision")) {
+    if (url.pathname.endsWith("/turn/complete")) {
       return Response.json({
         id: "lesson",
         recipe: "item_walk",
@@ -362,7 +361,7 @@ test("a walkthrough drop is left for the API and does not retry the model", asyn
   assert.equal(modelCalls, 1);
   assert.equal(retryBodies.length, 0);
   assert.equal(posts.some((item) => item.path.endsWith("/quick-check/preview")), false);
-  const decision = posts.find((item) => item.path.endsWith("/decision"));
+  const decision = posts.find((item) => item.path.endsWith("/turn/complete"));
   assert.deepEqual(decision?.body.item_decision, firstObject);
 });
 
@@ -416,7 +415,7 @@ test("a streamed walkthrough reply waits for preview and hides a missing card", 
     if (url.pathname.endsWith("/lesson")) {
       return Response.json({ id: "lesson", recipe: "item_walk", revision: 0, tutor_model: model, messages: [] });
     }
-    if (url.pathname.endsWith("/decision")) {
+    if (url.pathname.endsWith("/turn/complete")) {
       return Response.json({
         id: "lesson",
         recipe: "item_walk",

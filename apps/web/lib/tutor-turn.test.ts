@@ -1,15 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { finishSavedTurn, newTutorMessageId } from "./tutor-turn.ts";
-
-test("a logging failure after the decision still returns the saved session", async () => {
-  const session = { id: "saved", reply: "Say that again?" };
-  const returned = await finishSavedTurn(session, async () => {
-    throw new Error("could not store the prompt");
-  });
-  assert.equal(returned, session);
-});
+import { newTutorMessageId } from "./tutor-turn.ts";
 
 test("the call owns only a single newly committed assistant message, even for repeated text", () => {
   const prior = [{ id: "a1", role: "assistant", content: "Yes." }];

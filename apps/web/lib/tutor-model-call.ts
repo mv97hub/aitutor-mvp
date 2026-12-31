@@ -5,6 +5,8 @@ import { modelCallSignal } from "@/lib/model-timeout";
 import { readModelUsage, type ModelUsageCounts } from "@/lib/model-usage";
 import { replyReadyToShow } from "@/lib/tutor-reply-stream";
 
+export type LessonMessage = { role: "user" | "assistant"; content: string };
+
 export type StoredCall = {
   system_prompt: string;
   messages: unknown;
@@ -30,16 +32,41 @@ export function tutorCallPrompt(systemPrompt: string, prompt: string) {
   };
 }
 
+export function lessonMessagesOf(value: unknown): LessonMessage[] {
+  if (!Array.isArray(value)) return [];
+  const rows: LessonMessage[] = [];
+  for (const item of value) {
+    if (!item || typeof item !== "object") continue;
+    const role = (item as { role?: unknown }).role;
+    const content = (item as { content?: unknown }).content;
+    if ((role === "user" || role === "assistant") && typeof content === "string" && content.trim()) {
+      rows.push({ role, content });
+    }
+  }
+  return rows;
+}
+
+/** Prior lesson lines, then this turn's prompt and latest child line. */
+export function tutorCallMessages(systemPrompt: string, prompt: string, lessonMessages: unknown) {
+  const call = tutorCallPrompt(systemPrompt, prompt);
+  const prior = lessonMessagesOf(lessonMessages);
+  return {
+    instructions: call.instructions,
+    prompt: call.prompt,
+    messages: [...prior, { role: "user" as const, content: call.prompt }],
+  };
+}
+
 function captureMiddleware(
   systemPrompt: string,
-  userPrompt: string,
+  messages: unknown,
   modelName: string,
   setCaptured: (value: StoredCall) => void,
 ): LanguageModelMiddleware {
   const capture = (_params: unknown, modelId: string) => {
     setCaptured({
       system_prompt: systemPrompt,
-      messages: [{ role: "user", content: userPrompt }],
+      messages,
       model: modelId || modelName,
     });
   };
@@ -63,20 +90,21 @@ export async function streamTutorObject(input: {
   prompt: string;
   temperature: number;
   schema: Record<string, unknown>;
+  lessonMessages?: unknown;
   onReply?: (text: string) => void;
 }): Promise<TutorObjectResult> {
   let captured: StoredCall | null = null;
   let shown = "";
-  const call = tutorCallPrompt(input.systemPrompt, input.prompt);
+  const call = tutorCallMessages(input.systemPrompt, input.prompt, input.lessonMessages);
   const result = streamText({
     model: wrapLanguageModel({
       model: languageModel(input.modelName),
-      middleware: captureMiddleware(input.systemPrompt, input.prompt, input.modelName, (value) => {
+      middleware: captureMiddleware(input.systemPrompt, call.messages, input.modelName, (value) => {
         captured = value;
       }),
     }),
     instructions: call.instructions,
-    prompt: call.prompt,
+    messages: call.messages,
     temperature: input.temperature,
     output: Output.object({ schema: jsonSchema(input.schema) }),
     abortSignal: modelCallSignal(),
@@ -105,18 +133,19 @@ export async function generateTutorObject(input: {
   prompt: string;
   temperature: number;
   schema: Record<string, unknown>;
+  lessonMessages?: unknown;
 }): Promise<TutorObjectResult> {
   let captured: StoredCall | null = null;
-  const call = tutorCallPrompt(input.systemPrompt, input.prompt);
+  const call = tutorCallMessages(input.systemPrompt, input.prompt, input.lessonMessages);
   const result = await generateText({
     model: wrapLanguageModel({
       model: languageModel(input.modelName),
-      middleware: captureMiddleware(input.systemPrompt, input.prompt, input.modelName, (value) => {
+      middleware: captureMiddleware(input.systemPrompt, call.messages, input.modelName, (value) => {
         captured = value;
       }),
     }),
     instructions: call.instructions,
-    prompt: call.prompt,
+    messages: call.messages,
     temperature: input.temperature,
     output: Output.object({ schema: jsonSchema(input.schema) }),
     abortSignal: modelCallSignal(),

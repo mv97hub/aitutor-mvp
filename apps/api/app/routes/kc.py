@@ -323,7 +323,19 @@ class TurnIn(BaseModel):
     sureness: str | None = None
 
 
-class DecisionIn(BaseModel):
+class TurnLogIn(BaseModel):
+    system_prompt: str = ""
+    log_messages: list | None = None
+    messages: list | None = None
+    model: str = ""
+    message_id: str | None = None
+    input_tokens: int | None = None
+    output_tokens: int | None = None
+    cached_tokens: int | None = None
+    log_decision: dict | None = None
+
+
+class DecisionIn(TurnLogIn):
     reply: str
     decision: str
     substep_passed: bool = False
@@ -351,7 +363,7 @@ class DecisionIn(BaseModel):
     prior_dropped_check_question: str | None = None
 
 
-class SpeechIn(BaseModel):
+class SpeechIn(TurnLogIn):
     content: str = ""
     generated_mcq: dict | None = None
     safety_flag: str = "none"
@@ -359,6 +371,7 @@ class SpeechIn(BaseModel):
     revision: int | None = None
     phase: str = ""
     item_decision: dict | None = None
+    reply: str = ""
 
 
 @router.get("/kc/courses")
@@ -1233,6 +1246,20 @@ def post_quick_check_preview(session_id: uuid.UUID, body: QuickCheckPreviewIn, d
 @router.post("/kc/tutor/sessions/{session_id}/decision")
 def post_tutor_decision(session_id: uuid.UUID, body: DecisionIn, db: Session = Depends(get_db)) -> dict:
     return apply_decision(db, _session_or_404(db, session_id), body.model_dump())
+
+
+@router.post("/kc/tutor/sessions/{session_id}/turn/complete")
+def post_tutor_turn_complete(session_id: uuid.UUID, body: DecisionIn, db: Session = Depends(get_db)) -> dict:
+    from app.tutor_turn import complete_answer_turn
+
+    return complete_answer_turn(db, _session_or_404(db, session_id), body.model_dump())
+
+
+@router.post("/kc/tutor/sessions/{session_id}/speech/complete")
+def post_tutor_speech_complete(session_id: uuid.UUID, body: SpeechIn, db: Session = Depends(get_db)) -> dict:
+    from app.tutor_turn import complete_opening_turn
+
+    return complete_opening_turn(db, _session_or_404(db, session_id), body.model_dump())
 
 
 class FinishIn(BaseModel):

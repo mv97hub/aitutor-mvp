@@ -179,6 +179,9 @@ export type ParentWeekCounts = {
   sessions: number;
   topics_finished: number;
   stars: number;
+  outcomes_shown?: number;
+  outcomes_helped?: number;
+  depth_rungs?: number;
   blocks_passed: number;
   blocks_revealed: number;
   days_active: number;

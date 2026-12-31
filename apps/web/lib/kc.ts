@@ -439,6 +439,9 @@ export type KcProgress = {
   next_course?: { id: string; code: string; title: string } | null;
   prerequisite_codes?: string[];
   unlocked?: boolean;
+  total_outcomes_count?: number;
+  shown_outcomes_count?: number;
+  depth_rungs_count?: number;
   total_blocks_count?: number;
   completed_blocks_count?: number;
   first_try_pass_count?: number;
@@ -483,8 +486,11 @@ export type KcProgress = {
     retrieval_strength?: number | null;
     needs_warmup?: boolean;
     finished_blocks?: number;
+    shown_outcomes?: number;
     completed_blocks?: number;
+    total_outcomes?: number;
     total_blocks?: number;
+    depth_rungs?: number;
     passed_blocks_count?: number;
     revealed_blocks_count?: number;
     first_try_blocks_count?: number;
@@ -540,6 +546,9 @@ export type KcTutorCourse = {
   known_percent?: number;
   prerequisite_codes?: string[];
   unlocked?: boolean;
+  total_outcomes_count?: number;
+  shown_outcomes_count?: number;
+  depth_rungs_count?: number;
   total_blocks_count?: number;
   completed_blocks_count?: number;
   first_try_pass_count?: number;
@@ -558,8 +567,11 @@ export type KcTutorCourse = {
     title: string;
     status: string;
     child_status: string;
-    completed_blocks: number;
-    total_blocks: number;
+    shown_outcomes?: number;
+    total_outcomes?: number;
+    depth_rungs?: number;
+    completed_blocks?: number;
+    total_blocks?: number;
   } | null;
   tutor?: {
     id: string;

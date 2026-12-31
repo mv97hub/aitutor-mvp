@@ -1665,8 +1665,10 @@ def _block_score(db: Session, chat: HarnessChat) -> tuple[int | None, list[dict]
     session = db.get(KcSession, chat.session_id)
     if session is None:
         return None, []
+    from app.goals_progress import _goal_rows
+
     outcomes = []
-    for row in session.block_results or []:
+    for row in _goal_rows(session):
         if not isinstance(row, dict):
             continue
         verdict = str(row.get("verdict") or "").strip()

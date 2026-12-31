@@ -77,7 +77,9 @@ def initial_stability_for_session(session: KcSession | None) -> float:
     """
     if session is None:
         return STABILITY_ATTEMPT_1
-    results = session.block_results if isinstance(session.block_results, list) else []
+    from app.goals_progress import _goal_rows
+
+    results = _goal_rows(session)
     assessed_rows: list[dict] = []
     for row in results:
         if not isinstance(row, dict):

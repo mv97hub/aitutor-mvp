@@ -10,7 +10,6 @@ from sqlalchemy import select
 from app.database import SessionLocal
 from app.main import app
 from app.models import KcEvidence, KcGoal, KcSession, KcTurnReceipt
-from app.parents import session_star_unit
 from tests.test_item_creator import FIXTURE, OUTCOMES, _push, with_depth_lines
 from tests.goals_helpers import _clear_progress, _storm, _wipe_zz
 
@@ -190,17 +189,19 @@ def test_scripted_lesson_reaches_known_and_the_course_page_shows_it_complete() -
         progress = client.get(f"/kc/tutor/courses/{course_id}", params={"student_id": str(storm.id)}).json()
         unit = next(item for item in progress["units"] if item["id"] == node_id)
         assert unit["status"] == "completed"
-        assert unit["completed_blocks"] == 3
+        assert unit["shown_outcomes"] == 3
+        assert unit["depth_rungs"] == 6
+        assert "completed_blocks" not in unit
         db = SessionLocal()
         try:
             session = db.get(KcSession, session_id)
-            stars = session_star_unit(session.status, session.block_results, 0, session.scoring_version)
-            block_rows = [
-                {"id": "g1", "verdict": "known", "outcome": "passed", "passed_on_first_try": True, "attempts": 1},
-                {"id": "g2", "verdict": "known", "outcome": "passed", "passed_on_first_try": True, "attempts": 1},
-                {"id": "g3", "verdict": "known", "outcome": "passed", "passed_on_first_try": True, "attempts": 1},
-            ]
-            assert stars == session_star_unit("completed", block_rows, 0, 2)
+            assert session.block_results == []
+            from app.goals_progress import session_star_unit_from_goals
+
+            stars = session_star_unit_from_goals(session)
+            assert stars["shown_outcomes"] == 3
+            assert stars["depth_rungs"] == 6
+            assert stars["mastery"] == "known"
         finally:
             db.close()
     finally:

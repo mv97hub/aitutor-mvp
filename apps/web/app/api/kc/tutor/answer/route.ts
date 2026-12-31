@@ -9,7 +9,6 @@ import { isKcModel, kcModel, missingKeyMessage, modelForCall } from "@/lib/kc-mo
 import { readModelUsage, type ModelUsageCounts } from "@/lib/model-usage";
 import { generateTutorObject, streamTutorObject } from "@/lib/tutor-model-call";
 import { SAFE_STREAM_REPLY, publicTutorReply, replyNeedsCheckPreview, tutorStreamResponse, wantsTutorStream } from "@/lib/tutor-reply-stream";
-import { newTutorMessageId, scheduleSavedTurnLog } from "@/lib/tutor-turn";
 
 export const runtime = "nodejs";
 export const maxDuration = 60;
@@ -20,6 +19,7 @@ type TurnBundle = KcTutorSession & {
   response_schema: Record<string, unknown>;
   temperature: number;
   user_message?: string;
+  lesson_messages?: { role: "user" | "assistant"; content: string }[];
 };
 
 type Decision = {
@@ -294,6 +294,7 @@ export async function POST(req: Request) {
             prompt: childLine,
             temperature: bundle.temperature,
             schema: bundle.response_schema,
+            lessonMessages: bundle.lesson_messages,
             onReply,
           })
         : await generateTutorObject({
@@ -302,6 +303,7 @@ export async function POST(req: Request) {
             prompt: childLine,
             temperature: bundle.temperature,
             schema: bundle.response_schema,
+            lessonMessages: bundle.lesson_messages,
           });
       captured = result.captured;
       usage = result.usage;
@@ -406,12 +408,20 @@ export async function POST(req: Request) {
 
     let session: KcTutorSession & { replayed?: boolean; loop_result?: Record<string, unknown> | null; loop_decision?: string };
     try {
+      const stored = captured ?? {
+        system_prompt: bundle.system_prompt,
+        messages: [
+          ...(Array.isArray(bundle.lesson_messages) ? bundle.lesson_messages : []),
+          { role: "user", content: childLine },
+        ],
+        model: modelName,
+      };
       session = await api<KcTutorSession & { loop_result?: Record<string, unknown> | null; loop_decision?: string }>(
-        `/kc/tutor/sessions/${sessionId}/decision`,
+        `/kc/tutor/sessions/${sessionId}/turn/complete`,
         {
           method: "POST",
-          body: JSON.stringify(
-            goalsTurn
+          body: JSON.stringify({
+            ...(goalsTurn
               ? {
                   reply: decision.reply,
                   decision: "stay",
@@ -422,8 +432,19 @@ export async function POST(req: Request) {
                 }
               : turnId
                 ? { ...decision, turn_id: turnId }
-                : decision,
-          ),
+                : decision),
+            system_prompt: stored.system_prompt,
+            log_messages: stored.messages,
+            model: stored.model,
+            input_tokens: usage.input_tokens ?? 0,
+            output_tokens: usage.output_tokens ?? 0,
+            cached_tokens: usage.cached_tokens ?? 0,
+            log_decision: {
+              ...decision,
+              loop_result: null,
+              loop_decision: decision.decision,
+            },
+          }),
         },
       );
     } catch (error) {
@@ -431,40 +452,6 @@ export async function POST(req: Request) {
       await releaseClaim(sessionId, turnId);
       return new Response(message, { status: error instanceof ApiError && error.status === 409 ? 409 : 502 });
     }
-    const messageId = session.replayed ? null : newTutorMessageId(bundle.messages, session.messages);
-    const stored = captured ?? {
-      system_prompt: bundle.system_prompt,
-      messages: [{ role: "user", content: childLine }],
-      model: modelName,
-    };
-    const savedDecision = decision;
-    scheduleSavedTurnLog(async () => {
-      await api(`/kc/sessions/${sessionId}/model-prompts`, {
-        method: "POST",
-        body: JSON.stringify({
-          system_prompt: stored.system_prompt,
-          messages: stored.messages,
-          model: stored.model,
-          message_id: messageId,
-          rubric_met: savedDecision.rubric_met,
-          misconception: savedDecision.misconception,
-          decision: {
-            ...savedDecision,
-            loop_result: session.replayed ? null : session.loop_result ?? null,
-            loop_decision: session.replayed ? "" : session.loop_decision || "",
-          },
-        }),
-      });
-      await api(`/kc/sessions/${sessionId}/token-usage`, {
-        method: "POST",
-        body: JSON.stringify({
-          kind: "answer",
-          model: stored.model,
-          message_id: messageId,
-          ...usage,
-        }),
-      });
-    });
     if (session.replayed) return session;
     if (!goalsTurn && session.unit_complete && session.graph2_judge_pending) {
       schedulePostCloseTask(async () => {

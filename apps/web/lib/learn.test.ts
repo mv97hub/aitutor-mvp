@@ -76,19 +76,19 @@ test("topic stars and a passed block use the child star rules", () => {
     topicStars({
       status: "completed",
       mastery: "known",
-      completed_blocks: 1,
-      first_try_blocks_count: 1,
-      revealed_blocks_count: 0,
+      depth_rungs: 2,
+      first_try_outcomes_count: 1,
+      helped_outcomes_count: 0,
     }),
-    55,
+    65,
   );
   assert.equal(
     topicStars({
       status: "completed",
       mastery: "fragile",
-      completed_blocks: 1,
-      first_try_blocks_count: 0,
-      revealed_blocks_count: 1,
+      depth_rungs: 1,
+      first_try_outcomes_count: 0,
+      helped_outcomes_count: 1,
     }),
     35,
   );

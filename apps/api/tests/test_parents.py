@@ -270,7 +270,9 @@ def test_parent_week_starts_on_monday_and_a_finished_topic_uses_child_stars() ->
             ),
         ]
     )[student]
-    assert counts["blocks_passed"] == 2
+    assert counts["outcomes_shown"] == 3
+    assert counts["outcomes_helped"] == 1
+    assert counts["blocks_passed"] == 3
     assert counts["blocks_revealed"] == 1
     assert counts["days_active"] == 2
     assert counts["sessions"] == 2
@@ -442,14 +444,14 @@ def test_parent_dashboard_is_the_last_ten_chats_progress_and_this_week() -> None
         by_child = {item["student_id"]: item for item in payload["children"]}
         assert set(by_child) == {linked_id, quiet_id}
         active = by_child[linked_id]
-        assert active["week"] == {
-            "sessions": 10,
-            "topics_finished": 1,
-            "stars": 55,
-            "blocks_passed": 1,
-            "blocks_revealed": 1,
-            "days_active": 1,
-        }
+        assert active["week"]["sessions"] == 10
+        assert active["week"]["topics_finished"] == 1
+        assert active["week"]["stars"] == 55
+        assert active["week"]["outcomes_shown"] == 2
+        assert active["week"]["outcomes_helped"] == 1
+        assert active["week"]["blocks_passed"] == 2
+        assert active["week"]["blocks_revealed"] == 1
+        assert active["week"]["days_active"] == 1
         assert active["topics_mastered"] == 0
         assert active["topics_fragile"] == 1
         assert active["courses_started"] >= 1
@@ -461,14 +463,12 @@ def test_parent_dashboard_is_the_last_ten_chats_progress_and_this_week() -> None
             assert active["current_course_title"] == "ZZ parent course"
         else:
             assert active["courses_finished"] >= 1
-        assert by_child[quiet_id]["week"] == {
-            "sessions": 0,
-            "topics_finished": 0,
-            "stars": 0,
-            "blocks_passed": 0,
-            "blocks_revealed": 0,
-            "days_active": 0,
-        }
+        assert by_child[quiet_id]["week"]["sessions"] == 0
+        assert by_child[quiet_id]["week"]["topics_finished"] == 0
+        assert by_child[quiet_id]["week"]["stars"] == 0
+        assert by_child[quiet_id]["week"]["outcomes_shown"] == 0
+        assert by_child[quiet_id]["week"]["outcomes_helped"] == 0
+        assert by_child[quiet_id]["week"]["days_active"] == 0
         assert by_child[quiet_id]["topics_mastered"] == 0
         assert by_child[quiet_id]["topics_fragile"] == 0
         assert by_child[quiet_id]["attention"] == []
