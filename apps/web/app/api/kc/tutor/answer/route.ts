@@ -365,16 +365,33 @@ export async function POST(req: Request) {
           reason: typeof preview.reason === "string" ? preview.reason : "",
           question: typeof preview.question === "string" ? preview.question : "",
         };
-        const retryNote = [
-          "The previous quick_check was refused, so no card opened.",
-          priorDrop.reason ? `Refusal reason: ${priorDrop.reason}.` : "",
-          priorDrop.question ? `Rejected question: ${priorDrop.question}` : "",
-          "Write a new unique question that is not a copy of any earlier tutor line or earlier check.",
-          "Attach a valid quick_check with 3 or 4 distinct options, each at most 120 characters, a matching answer_text, and a real outcome id.",
-          "Do not put the correct option in the reply. Ask the learner to choose from the card.",
-        ]
-          .filter(Boolean)
-          .join(" ");
+        const noCardDrop =
+          priorDrop.reason.startsWith("intent_") ||
+          priorDrop.reason === "stuck_needs_help" ||
+          priorDrop.reason === "layer_already_shown" ||
+          priorDrop.reason === "same_layer_after_correct" ||
+          priorDrop.reason === "awaiting_own_words";
+        const retryNote = noCardDrop
+          ? [
+              "The previous quick_check was refused, so no card opened.",
+              priorDrop.reason ? `Refusal reason: ${priorDrop.reason}.` : "",
+              priorDrop.question ? `Rejected question: ${priorDrop.question}` : "",
+              "Do not attach a quick_check. Set quick_check.present to false.",
+              "Do not tell the learner to try a card, choose an option, or pick from a card.",
+              "Teach or hint in the reply and leave one next step the learner can type.",
+            ]
+              .filter(Boolean)
+              .join(" ")
+          : [
+              "The previous quick_check was refused, so no card opened.",
+              priorDrop.reason ? `Refusal reason: ${priorDrop.reason}.` : "",
+              priorDrop.question ? `Rejected question: ${priorDrop.question}` : "",
+              "Write a new unique question that is not a copy of any earlier tutor line or earlier check.",
+              "Attach a valid quick_check with 3 or 4 distinct options, each at most 120 characters, a matching answer_text, and a real outcome id.",
+              "Do not put the correct option in the reply. Ask the learner to choose from the card.",
+            ]
+              .filter(Boolean)
+              .join(" ");
         const retry = await generateText({
           model: wrapLanguageModel({ model: languageModel(modelName), middleware: captureRequest }),
           instructions: `${bundle.system_prompt}\n\n${retryNote}`,

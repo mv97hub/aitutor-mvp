@@ -185,3 +185,111 @@ test("a refused present check retries once and posts the recovered question", as
   assert.equal(decision?.body.prior_dropped_check_reason, "option_count");
   assert.equal(decision?.body.prior_dropped_check_question, badCheck.question);
 });
+
+test("a walkthrough drop retries without promising a missing card", async (t) => {
+  const oldKey = process.env.OPENROUTER_API_KEY;
+  t.after(() => {
+    if (oldKey === undefined) delete process.env.OPENROUTER_API_KEY;
+    else process.env.OPENROUTER_API_KEY = oldKey;
+  });
+  process.env.OPENROUTER_API_KEY = "offline-fixture";
+  const model = "~deepseek/deepseek-flash-latest";
+  const droppedCheck = {
+    present: true,
+    item_ids: ["g1"],
+    purpose: "recall",
+    question: "Why does the bell start to mean food?",
+    options: ["It was paired with food", "Something else entirely", "A third option here"],
+    answer_text: "It was paired with food",
+    why: "This option matches the lesson.",
+    correct_index: 0,
+  };
+  const firstObject = {
+    seen: { goals: [], help_requested: false, question_asked: false, wonder: "", off_course: false, affect: "engaged", skill_signals: [], profile_signals: [] },
+    check_review: { reviewed: false, key_stands: true },
+    reply: "The bell becomes a signal after pairing. Try the card.",
+    move: "teach",
+    item_ids: ["g1"],
+    revealed_item_ids: [],
+    suggestions: [],
+    quick_check: droppedCheck,
+    safety_flag: "none",
+  };
+  const recoveredObject = {
+    ...firstObject,
+    reply: "The bell becomes a signal after pairing. Tell me in a sentence what that means.",
+    quick_check: { present: false, item_ids: [], purpose: "recall", question: "", options: [], answer_text: "", why: "", correct_index: 0 },
+  };
+  let modelCalls = 0;
+  const retryBodies: string[] = [];
+  const posts: { path: string; body: Record<string, unknown> }[] = [];
+  t.mock.method(globalThis, "fetch", async (input: RequestInfo | URL, init?: RequestInit) => {
+    const url = new URL(input instanceof Request ? input.url : String(input));
+    if (url.hostname === "openrouter.ai") {
+      modelCalls += 1;
+      if (modelCalls === 2) retryBodies.push(String(init?.body ?? ""));
+      const payload = modelCalls === 1 ? firstObject : recoveredObject;
+      return Response.json({
+        id: "offline",
+        model,
+        created: 1,
+        choices: [{ index: 0, finish_reason: "stop", message: { role: "assistant", content: JSON.stringify(payload) } }],
+        usage: { prompt_tokens: 11, completion_tokens: 4, total_tokens: 15 },
+      });
+    }
+    const body = init?.body ? (JSON.parse(String(init.body)) as Record<string, unknown>) : {};
+    posts.push({ path: url.pathname, body });
+    if (url.pathname.endsWith("/turn")) {
+      return Response.json({
+        id: "lesson",
+        recipe: "item_walk",
+        revision: 1,
+        tutor_model: model,
+        messages: [],
+        system_prompt: "Teach the goals.",
+        response_schema: { type: "object" },
+        temperature: 0.4,
+        user_message: "Help me get deeper on the bell.",
+      });
+    }
+    if (url.pathname.endsWith("/quick-check/preview")) {
+      return Response.json({ kept: false, reason: "intent_deeper", question: droppedCheck.question });
+    }
+    if (url.pathname.endsWith("/lesson")) {
+      return Response.json({ id: "lesson", recipe: "item_walk", revision: 0, tutor_model: model, messages: [] });
+    }
+    if (url.pathname.endsWith("/decision")) {
+      return Response.json({
+        id: "lesson",
+        recipe: "item_walk",
+        revision: 2,
+        messages: [{ id: "m1", role: "assistant", content: recoveredObject.reply }],
+        items: {},
+      });
+    }
+    return Response.json({});
+  });
+
+  const response = await POST(
+    new Request("http://harness.local/api/kc/tutor/answer", {
+      method: "POST",
+      body: JSON.stringify({
+        sessionId: "lesson",
+        answer: "Help me get deeper on the bell.",
+        model,
+        turnId: "walk-1",
+        revision: 0,
+        intent: "deeper",
+      }),
+    }),
+  );
+  assert.equal(response.status, 200, await response.clone().text());
+  assert.equal(modelCalls, 2);
+  assert.equal(retryBodies.length, 1);
+  assert.match(retryBodies[0] ?? "", /Do not attach a quick_check/);
+  assert.match(retryBodies[0] ?? "", /Do not tell the learner to try a card/);
+  assert.doesNotMatch(retryBodies[0] ?? "", /Ask the learner to choose from the card/);
+  const decision = posts.find((item) => item.path.endsWith("/decision"));
+  assert.equal(decision?.body.prior_dropped_check_reason, "intent_deeper");
+  assert.deepEqual(decision?.body.item_decision, recoveredObject);
+});
