@@ -436,6 +436,10 @@ class LearningSpecIn(BaseModel):
     learning_spec: dict
 
 
+class VideoLinksIn(BaseModel):
+    video_links: list = []
+
+
 @router.put("/kc/courses/{course_id}/steering")
 def put_course_steering(course_id: uuid.UUID, body: SteeringIn, db: Session = Depends(get_db)) -> dict:
     from app.item_spec import BUILT_STEERING_MODES, STEERING_MODES
@@ -548,6 +552,23 @@ def put_learning_spec(node_id: uuid.UUID, body: LearningSpecIn, db: Session = De
         "learning_spec": editor_spec(spec, audience=goal.audience),
         "problems": spec_problems(spec, list(goal.outcomes or []), done_rule_of(goal)),
     }
+
+
+@router.put("/kc/nodes/{node_id}/video-links")
+def put_video_links(node_id: uuid.UUID, body: VideoLinksIn, db: Session = Depends(get_db)) -> dict:
+    from app.kc import course_of_node
+    from app.video_links import clean_video_links
+
+    node = _node_or_404(db, node_id)
+    goal, _ordered = course_of_node(db, node)
+    try:
+        links = clean_video_links(body.video_links)
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    node.video_links = links
+    goal.ready = False
+    db.flush()
+    return {"video_links": links, "ready": False}
 
 
 @router.patch("/kc/courses/{course_id}")

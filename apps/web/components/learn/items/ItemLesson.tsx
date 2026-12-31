@@ -36,6 +36,7 @@ import {
 import { lessonDiagramCaption, readLessonDiagram } from "@/lib/lesson-diagram";
 import { asCourseOutlines } from "@/lib/course-outlines";
 import { spokenChoiceIndex } from "@/lib/spoken-choice";
+import { videoLinkLabel, videoLinksFrom } from "@/lib/video-links";
 
 function listenText(content: string, diagram: unknown): string {
   const figure = readLessonDiagram(diagram);
@@ -410,6 +411,7 @@ export function ItemLesson({
   const waiting = busy && !live.needs_speech;
   const voiceOn = learnMode && !voiceSuspended;
   const lastMessageId = live.messages.at(-1)?.id ?? "";
+  const videoLinks = videoLinksFrom(live.video_links);
 
   useLayoutEffect(() => {
     const node = lessonRef.current;
@@ -423,6 +425,15 @@ export function ItemLesson({
   return (
     <div className="il-lesson" ref={lessonRef}>
       <div className="il-lesson-scroll">
+      {videoLinks.length ? (
+        <p className="il-video-links">
+          {videoLinks.map((url, index) => (
+            <a key={url} href={url} target="_blank" rel="noopener noreferrer">
+              {videoLinks.length === 1 ? videoLinkLabel(url) : `${videoLinkLabel(url)} ${index + 1}`}
+            </a>
+          ))}
+        </p>
+      ) : null}
       {speech.audioToast ? (
         <p className="banner" role="status">
           {speech.audioToast}

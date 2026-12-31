@@ -372,6 +372,12 @@ def _public_learning_spec(node: KcNode, audience: object = None) -> dict:
     return editor_spec(spec, audience=audience)
 
 
+def _public_video_links(node: KcNode) -> list[str]:
+    from app.video_links import stored_video_links
+
+    return stored_video_links(getattr(node, "video_links", None))
+
+
 def _summary(node: KcNode, *, target: bool) -> dict:
     return {
         "id": str(node.id),
@@ -400,6 +406,7 @@ def _detail(node: KcNode, *, target: bool, codes: set[str], audience: object = N
             "type_fields": dict(node.type_fields or {}),
             "mastery_spec": _stored_spec(node),
             "learning_spec": _public_learning_spec(node, audience=audience),
+            "video_links": _public_video_links(node),
             "marked_complete": bool(node.marked_complete),
             "missing": gaps_for(node, codes),
             "history": node.history or "",

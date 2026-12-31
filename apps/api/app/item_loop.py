@@ -43,6 +43,7 @@ from app.item_spec import (
     tutor_spec,
 )
 from app.models import KcEvidence, KcGoal, KcMessage, KcNode, KcSession, Student, effective_child_profile
+from app.video_links import stored_video_links
 
 _SPACE = re.compile(r"\s+")
 _REACH_LEVEL = re.compile(r"\bhelp me reach (basic|deeper|expert)\b", re.I)
@@ -906,6 +907,12 @@ def _show_me_suggestions(spec: dict, state: dict, node: KcNode | None, messages:
     return suggestions
 
 
+def _session_video_links(node: KcNode | None) -> list[str]:
+    if node is None:
+        return []
+    return stored_video_links(getattr(node, "video_links", None))
+
+
 def item_session_out(db: Session, session: KcSession) -> dict:
     from app.kc import _node_or_404, _session_messages, _student_or_404, _tutor_meta_dict, resolve_active_profile
 
@@ -1110,6 +1117,7 @@ def item_session_out(db: Session, session: KcSession) -> dict:
         else {"id": str(redirect.id), "code": redirect.code, "title": redirect.title},
         "messages": [_message_out(message) for message in messages],
         "map_outlines": session_map_outlines(session, state),
+        "video_links": _session_video_links(node),
         **_tutor_meta_dict(profile),
         "items": items,
         "completion_pct": 100 if session.status == "completed" else (round(100 * core_shown / core_total) if core_total else 0),

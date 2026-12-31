@@ -66,6 +66,7 @@ export type KcComponent = {
   type_fields: Record<string, unknown>;
   mastery_spec?: KcMasterySpec;
   learning_spec?: Record<string, unknown>;
+  video_links?: string[];
   blocks?: KcBlock[];
   marked_complete: boolean;
   missing: string[];
@@ -722,6 +723,7 @@ export type KcTutorSession = {
   redirect: { id: string; code: string; title: string } | null;
   messages: { id: string; role: "user" | "assistant"; content: string; seq: number; step?: number; diagram?: unknown }[];
   map_outlines?: unknown[];
+  video_links?: string[];
 };
 
 export const AUDIENCES = ["6-8", "9-11", "12-14", "15-17", "18+"] as const;

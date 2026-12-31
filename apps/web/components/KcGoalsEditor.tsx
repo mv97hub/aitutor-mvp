@@ -19,6 +19,7 @@ import {
   type KcLearningGoal,
   type KcLearningSpec,
 } from "@/lib/kc-goals";
+import { cleanVideoLinks, videoLinksFrom } from "@/lib/video-links";
 
 function DepthLines({
   basic,
@@ -52,6 +53,10 @@ function DepthLines({
 export function KcGoalsEditor({ course, component }: { course: KcCourse; component: KcComponent }) {
   const router = useRouter();
   const [spec, setSpec] = useState<KcLearningSpec>(() => specFromComponent(component.learning_spec, course.audience));
+  const [videoLinks, setVideoLinks] = useState<string[]>(() => {
+    const stored = videoLinksFrom(component.video_links);
+    return stored.length ? stored : [""];
+  });
   const [problems, setProblems] = useState<string[]>([]);
   const [courseProblems, setCourseProblems] = useState<string[]>([]);
   const [courseReady, setCourseReady] = useState(Boolean(course.ready));
@@ -87,6 +92,29 @@ export function KcGoalsEditor({ course, component }: { course: KcCourse; compone
       setProblems(saved.problems);
     } catch (err) {
       setError(err instanceof Error ? err.message : "The outcomes did not save.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function saveVideoLinks() {
+    const cleaned = cleanVideoLinks(videoLinks);
+    if (cleaned.problem) {
+      setError(cleaned.problem);
+      return;
+    }
+    setBusy(true);
+    setError(null);
+    try {
+      const saved = await api<{ video_links: string[] }>(`/kc/nodes/${component.id}/video-links`, {
+        method: "PUT",
+        body: JSON.stringify({ video_links: cleaned.links }),
+      });
+      const next = videoLinksFrom(saved.video_links);
+      setVideoLinks(next.length ? next : [""]);
+      router.refresh();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "The video links did not save.");
     } finally {
       setBusy(false);
     }
@@ -154,6 +182,47 @@ export function KcGoalsEditor({ course, component }: { course: KcCourse; compone
           })}
         </fieldset>
       ) : null}
+      <fieldset className="kc-video-links">
+        <legend>Video links, optional</legend>
+        <p className="ds-quiet">YouTube or another http(s) video URL. Leave blank if this lesson has no video.</p>
+        {videoLinks.map((link, index) => (
+          <div key={`video-${index}`} className="kc-video-link-row">
+            <label>
+              Link {index + 1}
+              <input
+                value={link}
+                inputMode="url"
+                placeholder="https://"
+                onChange={(event) =>
+                  setVideoLinks((current) =>
+                    current.map((item, itemIndex) => (itemIndex === index ? event.target.value : item)),
+                  )
+                }
+              />
+            </label>
+            <button
+              type="button"
+              className="ghost"
+              onClick={() =>
+                setVideoLinks((current) => {
+                  const next = current.filter((_, itemIndex) => itemIndex !== index);
+                  return next.length ? next : [""];
+                })
+              }
+            >
+              Remove
+            </button>
+          </div>
+        ))}
+        <div className="kc-pipeline-actions">
+          <button type="button" className="button" onClick={() => setVideoLinks((current) => [...current, ""])}>
+            Add a video link
+          </button>
+          <button type="button" className="button" disabled={busy} onClick={() => void saveVideoLinks()}>
+            Save video links
+          </button>
+        </div>
+      </fieldset>
       <label>
         Finish depth
         <select
