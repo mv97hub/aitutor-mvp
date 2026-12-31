@@ -21,7 +21,7 @@ export function normalizeSpeechModeValue(raw: string | undefined | null): Speech
   return "two_way";
 }
 
-/** Keep these thresholds aligned with apps/api/app/learn_stars.py. */
+/** Keep these thresholds aligned with apps/api/app/learn_stars.py. Stars follow outcome depth. */
 export const EXPLORER_RANKS = [
   { level: 1, rank: "Curious Spark", floor: 0 },
   { level: 2, rank: "Concept Builder", floor: 75 },
@@ -308,17 +308,22 @@ export function learnCoursePath(
 }
 
 export function topicStars(unit: {
+  depth_rungs?: number;
+  shown_outcomes?: number;
   completed_blocks?: number;
+  first_try_outcomes_count?: number;
   first_try_blocks_count?: number;
   status?: string;
   mastery?: string;
+  helped_outcomes_count?: number;
   revealed_blocks_count?: number;
 }): number {
-  const blocks = unit.completed_blocks ?? 0;
-  const first = unit.first_try_blocks_count ?? 0;
+  const depth = unit.depth_rungs ?? unit.shown_outcomes ?? unit.completed_blocks ?? 0;
+  const first = unit.first_try_outcomes_count ?? unit.first_try_blocks_count ?? 0;
   const finished = unit.status === "completed" ? 1 : 0;
-  const crown = finished && unit.mastery === "known" && (unit.revealed_blocks_count ?? 0) === 0 ? 1 : 0;
-  return blocks * 10 + first * 5 + finished * 25 + crown * 15;
+  const helped = unit.helped_outcomes_count ?? unit.revealed_blocks_count ?? 0;
+  const crown = finished && unit.mastery === "known" && helped === 0 ? 1 : 0;
+  return depth * 10 + first * 5 + finished * 25 + crown * 15;
 }
 
 export function starBurst(

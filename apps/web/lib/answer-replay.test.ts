@@ -89,7 +89,7 @@ for (const failsBeforeCommit of [true, false]) {
       if (url.pathname.endsWith("/lesson")) return Response.json(session);
       const operation = url.pathname.split("/").at(-1) || "";
       writes[operation] = JSON.parse(String(init?.body));
-      return Response.json(operation === "decision" ? winner : {});
+      return Response.json(operation === "complete" ? winner : {});
     });
     const response = await POST(new Request("http://harness.local/api/kc/tutor/answer", {
       method: "POST", body: JSON.stringify({ sessionId: "lesson", model, turnId: "pending-id", revision: 1, answer: "yes" }),
@@ -97,16 +97,12 @@ for (const failsBeforeCommit of [true, false]) {
     if (failsBeforeCommit) {
       assert.equal(response.status, 502);
       assert.equal(writes.release?.turn_id, "pending-id");
-      assert.equal(writes.decision, undefined);
+      assert.equal(writes.complete, undefined);
     } else {
       assert.equal(response.status, 200);
       assert.deepEqual(await response.json(), winner);
-      for (let i = 0; i < 40 && writes["token-usage"] == null; i += 1) {
-        await new Promise((resolve) => setTimeout(resolve, 25));
-      }
-      assert.equal(writes["token-usage"]?.message_id, null);
-      assert.equal(writes["token-usage"]?.input_tokens, 21);
-      assert.equal(writes["model-prompts"]?.message_id, null);
+      assert.equal(writes.complete?.input_tokens, 21);
+      assert.equal(writes.complete?.model, model);
     }
   });
 }

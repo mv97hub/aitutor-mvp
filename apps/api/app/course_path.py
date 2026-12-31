@@ -331,8 +331,8 @@ def compile_course_path(
                 for code in (urow.get("prerequisite_codes") or [])
                 if code
             ]
-            done_seg = int(urow.get("completed_blocks") or 0)
-            total_seg = max(int(urow.get("total_blocks") or 1), 1)
+            done_seg = int(urow.get("depth_rungs") or urow.get("shown_outcomes") or 0)
+            total_seg = max(int(urow.get("depth_rungs_total") or urow.get("total_outcomes") or 1), 1)
             crown = crown_tier_for_unit_row(urow, node)
 
             stones.append(
@@ -349,7 +349,7 @@ def compile_course_path(
                     "needs_warmup": bool(urow.get("needs_warmup")) or (nid_str in warmup_by_kc),
                     "ring_segments": {"done": done_seg, "total": total_seg},
                     "prerequisite_titles": prereq_titles,
-                    "stars": int(urow.get("completed_blocks") or 0) * 10,
+                    "stars": int(urow.get("depth_rungs") or urow.get("shown_outcomes") or 0) * 10,
                 }
             )
 

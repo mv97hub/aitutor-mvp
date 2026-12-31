@@ -1107,14 +1107,14 @@ def _synthesize_course_insights(
             )
         if mastery == "known" and int(u.get("revealed_blocks_count") or 0) == 0:
             first_try_cnt = int(u.get("first_try_blocks_count") or 0)
-            total_b = int(u.get("total_blocks") or 0)
+            total_b = int(u.get("total_outcomes") or u.get("total_blocks") or 0)
             accomplishments.append(
                 {
                     "component_id": cid,
                     "component_code": ccode,
                     "component_title": ctitle,
                     "kind": "mastered",
-                    "summary": f"Mastered {ctitle} with zero reveals ({first_try_cnt}/{total_b} blocks passed on first try).",
+                    "summary": f"Mastered {ctitle} with zero help ({first_try_cnt}/{total_b} outcomes shown without help).",
                     "detail": core_truth or None,
                 }
             )
@@ -1191,15 +1191,15 @@ def _synthesize_course_insights(
                         }
                     )
         if status == "in_progress":
-            done_b = int(u.get("completed_blocks") or 0)
-            tot_b = int(u.get("total_blocks") or 0)
+            done_b = int(u.get("shown_outcomes") or u.get("finished_blocks") or 0)
+            tot_b = int(u.get("total_outcomes") or u.get("total_blocks") or 0)
             opportunities.append(
                 {
                     "component_id": cid,
                     "component_code": ccode,
                     "component_title": ctitle,
                     "kind": "in_progress",
-                    "summary": f"{ctitle} is in progress ({done_b} of {tot_b} blocks completed).",
+                    "summary": f"{ctitle} is in progress ({done_b} of {tot_b} outcomes shown).",
                     "detail": str(u.get("outline") or u.get("description") or "") or None,
                 }
             )
@@ -1240,11 +1240,11 @@ def _card_labels(db: Session, goal: KcGoal) -> dict:
 
 
 def _empty_course_card(goal: KcGoal, targets: list[KcNode]) -> dict:
-    total_blocks = 0
+    total_outcomes = 0
     for node in targets:
         spec = node.learning_spec if isinstance(getattr(node, "learning_spec", None), dict) else {}
         outcomes = spec.get("outcomes") if isinstance(spec.get("outcomes"), list) else []
-        total_blocks += len(outcomes)
+        total_outcomes += len(outcomes)
     card = _course_shell(goal)
     card.update(
         {
@@ -1258,8 +1258,9 @@ def _empty_course_card(goal: KcGoal, targets: list[KcNode]) -> dict:
             "known_percent": 0,
             "prerequisite_codes": [],
             "unlocked": True,
-            "total_blocks_count": total_blocks,
-            "completed_blocks_count": 0,
+            "total_outcomes_count": total_outcomes,
+            "shown_outcomes_count": 0,
+            "depth_rungs_count": 0,
             "first_try_pass_count": 0,
             "last_active_at": None,
             "accomplishments_preview": [],
@@ -1566,9 +1567,11 @@ def _summary_unit(
             "core_truth": node.core_truth or "",
             "updated_at": touched,
         }
-    from app.item_loop import goals_course_counts
+    from app.item_loop import goals_depth_progress
 
-    done, total, first_try_b, revealed_b = goals_course_counts(chosen, node)
+    depth = goals_depth_progress(chosen, node)
+    done, total = depth["shown_outcomes"], depth["total_outcomes"]
+    first_try_b, revealed_b = depth["first_try_outcomes"], depth["helped_outcomes"]
     details = []
     passed_b = first_try_b
     result = state.result if state is not None and isinstance(state.result, dict) else {}
@@ -1585,8 +1588,14 @@ def _summary_unit(
         "status": status,
         "mastery": mastery,
         "child_status": child_status_label(status, mastery, locked=locked),
-        "completed_blocks": done,
+        "shown_outcomes": done,
+        "total_outcomes": total,
+        "finished_blocks": done,
         "total_blocks": total,
+        "depth_rungs": depth["depth_rungs"],
+        "depth_rungs_total": depth["depth_rungs_total"],
+        "first_try_outcomes_count": first_try_b,
+        "helped_outcomes_count": revealed_b,
         "first_try_blocks_count": first_try_b,
         "revealed_blocks_count": revealed_b,
         "what_was_strong": str(result.get("strong") or "").strip(),
@@ -1712,8 +1721,9 @@ def _course_card(
             "known_percent": _percent(known, len(targets)),
             "prerequisite_codes": external,
             "unlocked": True,
-            "total_blocks_count": sum(int(unit.get("total_blocks") or 0) for unit in target_units),
-            "completed_blocks_count": sum(int(unit.get("completed_blocks") or 0) for unit in target_units),
+            "total_outcomes_count": sum(int(unit.get("total_outcomes") or unit.get("total_blocks") or 0) for unit in target_units),
+            "shown_outcomes_count": sum(int(unit.get("shown_outcomes") or unit.get("finished_blocks") or 0) for unit in target_units),
+            "depth_rungs_count": sum(int(unit.get("depth_rungs") or 0) for unit in target_units),
             "first_try_pass_count": sum(int(unit.get("first_try_blocks_count") or 0) for unit in target_units),
             "last_active_at": max(timestamps) if timestamps else None,
             "accomplishments_preview": accomplishments[:3],
@@ -1810,8 +1820,9 @@ def _topic_snapshot(unit: dict | None) -> dict | None:
         "title": unit["title"],
         "status": unit["status"],
         "child_status": unit.get("child_status") or "Up Next",
-        "completed_blocks": int(unit.get("completed_blocks") or 0),
-        "total_blocks": int(unit.get("total_blocks") or 0),
+        "shown_outcomes": int(unit.get("shown_outcomes") or unit.get("finished_blocks") or 0),
+        "total_outcomes": int(unit.get("total_outcomes") or unit.get("total_blocks") or 0),
+        "depth_rungs": int(unit.get("depth_rungs") or 0),
     }
 
 
@@ -2300,9 +2311,11 @@ def progress(db: Session, goal: KcGoal, student: Student) -> dict:
         chosen = _count_session(node, node_sessions)
         status = _unit_status(state, node, node_sessions)
         mastery = _mastery_label(state, node, node_sessions, cfg)
-        from app.item_loop import goals_course_counts
+        from app.item_loop import goals_depth_progress
 
-        done, total, first_try_b, revealed_b = goals_course_counts(chosen, node)
+        depth = goals_depth_progress(chosen, node)
+        done, total = depth["shown_outcomes"], depth["total_outcomes"]
+        first_try_b, revealed_b = depth["first_try_outcomes"], depth["helped_outcomes"]
         b_details = []
         passed_b = first_try_b
         total_attempts = sum(int(b.get("attempts") or 0) for b in b_details)
@@ -2392,9 +2405,15 @@ def progress(db: Session, goal: KcGoal, student: Student) -> dict:
                 and rs_val is not None
                 and rs_val < WARMUP_RS_THRESHOLD
             ),
+            "shown_outcomes": done,
+            "total_outcomes": total,
             "finished_blocks": done,
-            "completed_blocks": done,
             "total_blocks": total,
+            "depth_rungs": depth["depth_rungs"],
+            "depth_rungs_total": depth["depth_rungs_total"],
+            "passed_outcomes_count": passed_b,
+            "helped_outcomes_count": revealed_b,
+            "first_try_outcomes_count": first_try_b,
             "passed_blocks_count": passed_b,
             "revealed_blocks_count": revealed_b,
             "first_try_blocks_count": first_try_b,
@@ -2430,8 +2449,9 @@ def progress(db: Session, goal: KcGoal, student: Student) -> dict:
     total_cnt = len(target_units)
     completion_pct = _percent(completed_cnt, total_cnt)
 
-    total_blocks_cnt = sum(int(u["total_blocks"] or 0) for u in target_units)
-    completed_blocks_cnt = sum(int(u["completed_blocks"] or 0) for u in target_units)
+    total_outcomes_cnt = sum(int(u.get("total_outcomes") or u.get("total_blocks") or 0) for u in target_units)
+    shown_outcomes_cnt = sum(int(u.get("shown_outcomes") or u.get("finished_blocks") or 0) for u in target_units)
+    depth_rungs_cnt = sum(int(u.get("depth_rungs") or 0) for u in target_units)
     first_try_pass_cnt = sum(int(u["first_try_blocks_count"] or 0) for u in target_units)
 
     timestamps = [
@@ -2506,8 +2526,9 @@ def progress(db: Session, goal: KcGoal, student: Student) -> dict:
         "next_course": _next_ready_course(db, goal) if course_complete else None,
         "prerequisite_codes": external_prereqs,
         "unlocked": True,
-        "total_blocks_count": total_blocks_cnt,
-        "completed_blocks_count": completed_blocks_cnt,
+        "total_outcomes_count": total_outcomes_cnt,
+        "shown_outcomes_count": shown_outcomes_cnt,
+        "depth_rungs_count": depth_rungs_cnt,
         "first_try_pass_count": first_try_pass_cnt,
         **star_roll,
         "last_active_at": last_active_iso,

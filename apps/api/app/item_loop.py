@@ -2550,7 +2550,6 @@ def finish_item_session(db: Session, session: KcSession, revision: int | None) -
     else:
         _mark_fragile(db, session, node)
     spec = session_spec(session, node, persist=True, state=state)
-    rows = []
     goals_result = {}
     for item in _outcomes(spec):
         if item.get("priority") == "stretch":
@@ -2558,21 +2557,12 @@ def finish_item_session(db: Session, session: KcSession, revision: int | None) -
         goal_id = str(item.get("id") or "")
         row = (state.get("goals") or {}).get(goal_id) or {}
         helped = str(row.get("status") or "") == "shown_with_help"
-        rows.append(
-            {
-                "id": goal_id,
-                "verdict": "fragile" if helped else "known",
-                "outcome": "fragile" if helped else "passed",
-                "passed_on_first_try": not helped,
-                "attempts": 1,
-            }
-        )
         goals_result[goal_id] = {
             "level_shown": int(row.get("level_shown") or 0),
             "with_help": helped,
             "child_view": str(row.get("child_view") or ""),
         }
-    session.block_results = rows
+    session.block_results = []
     flag_modified(session, "block_results")
     from app.kc import _get_state
 
@@ -2688,3 +2678,49 @@ def goals_course_counts(session: KcSession | None, node: KcNode) -> tuple[int, i
         if status == "shown_with_help":
             helped += 1
     return done, total, shown, helped
+
+
+def goals_depth_progress(session: KcSession | None, node: KcNode) -> dict:
+    """Outcome-depth counts for path stars, rings, and parent progress."""
+    spec = session_spec(session, node) if session is not None else _node_spec(node)
+    core = [item for item in _outcomes(spec) if item.get("priority") != "stretch"]
+    finish = finish_depth_of(spec)
+    finish_rank = depth_rank(finish) or 1
+    total = len(core)
+    empty = {
+        "shown_outcomes": 0,
+        "total_outcomes": total,
+        "first_try_outcomes": 0,
+        "helped_outcomes": 0,
+        "depth_rungs": 0,
+        "depth_rungs_total": total * finish_rank,
+        "finish_depth": finish,
+    }
+    if session is None:
+        return empty
+    state = session.item_state if isinstance(session.item_state, dict) else {}
+    goals = state.get("goals") if isinstance(state.get("goals"), dict) else {}
+    shown = 0
+    helped = 0
+    done = 0
+    depth_rungs = 0
+    for item in core:
+        row = goals.get(str(item.get("id") or "")) or {}
+        status = str(row.get("status") or "")
+        rank = depth_rank(row.get("depth_shown") or row.get("level_shown"))
+        depth_rungs += rank
+        if status in {"shown", "shown_with_help"} or rank >= finish_rank:
+            done += 1
+        if status == "shown" or (rank >= finish_rank and status != "shown_with_help" and not row.get("depth_help")):
+            shown += 1
+        if status == "shown_with_help" or row.get("depth_help"):
+            helped += 1
+    return {
+        "shown_outcomes": done,
+        "total_outcomes": total,
+        "first_try_outcomes": shown,
+        "helped_outcomes": helped,
+        "depth_rungs": depth_rungs,
+        "depth_rungs_total": total * finish_rank,
+        "finish_depth": finish,
+    }

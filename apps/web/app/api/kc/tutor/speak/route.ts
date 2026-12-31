@@ -4,7 +4,6 @@ import { isKcModel, kcModel, missingKeyMessage, modelForCall } from "@/lib/kc-mo
 import type { ModelUsageCounts } from "@/lib/model-usage";
 import { generateTutorObject, streamTutorObject } from "@/lib/tutor-model-call";
 import { SAFE_STREAM_REPLY, publicTutorReply, replyNeedsCheckPreview, tutorStreamResponse, wantsTutorStream } from "@/lib/tutor-reply-stream";
-import { newTutorMessageId, scheduleSavedTurnLog } from "@/lib/tutor-turn";
 
 export const runtime = "nodejs";
 export const maxDuration = 60;
@@ -22,6 +21,7 @@ type PromptBundle = {
   user_message?: string;
   tutor_model?: string;
   model?: string;
+  lesson_messages?: { role: "user" | "assistant"; content: string }[];
 };
 
 type Decision = {
@@ -29,6 +29,10 @@ type Decision = {
   generated_mcq?: Record<string, unknown> | null;
   safety_flag?: string;
 };
+
+function openingPromptSafe(recipe: string, userMessage?: string): string {
+  return recipe === "item_walk" ? userMessage?.trim() || "Open the lesson." : SPEAK_PROMPT;
+}
 
 export async function POST(req: Request) {
   let body: { sessionId?: string; model?: string; turnId?: string; revision?: number; stream?: boolean };
@@ -125,6 +129,7 @@ export async function POST(req: Request) {
             prompt: openingPrompt,
             temperature: bundle.temperature,
             schema: bundle.response_schema,
+            lessonMessages: bundle.lesson_messages,
             onReply: showReply,
           })
         : await generateTutorObject({
@@ -133,6 +138,7 @@ export async function POST(req: Request) {
             prompt: openingPrompt,
             temperature: bundle.temperature,
             schema: bundle.response_schema,
+            lessonMessages: bundle.lesson_messages,
           });
       usage = result.usage;
       captured = result.captured;
@@ -182,11 +188,19 @@ export async function POST(req: Request) {
     }
 
     let session: KcTutorSession;
+    const stored = captured ?? {
+      system_prompt: bundle.system_prompt,
+      messages: [
+        ...(Array.isArray(bundle.lesson_messages) ? bundle.lesson_messages : []),
+        { role: "user", content: openingPromptSafe(prior.recipe, bundle.user_message) },
+      ],
+      model: modelName,
+    };
     try {
-      session = await api<KcTutorSession>(`/kc/tutor/sessions/${sessionId}/speech`, {
+      session = await api<KcTutorSession>(`/kc/tutor/sessions/${sessionId}/speech/complete`, {
         method: "POST",
-        body: JSON.stringify(
-          turnId
+        body: JSON.stringify({
+          ...(turnId
             ? {
                 phase: "commit",
                 turn_id: turnId,
@@ -201,41 +215,20 @@ export async function POST(req: Request) {
                 generated_mcq: generatedMcq,
                 safety_flag: safetyFlag,
                 ...(prior.recipe === "item_walk" ? { item_decision: itemDecision } : {}),
-              },
-        ),
+              }),
+          system_prompt: stored.system_prompt,
+          log_messages: stored.messages,
+          model: stored.model,
+          input_tokens: usage.input_tokens ?? 0,
+          output_tokens: usage.output_tokens ?? 0,
+          cached_tokens: usage.cached_tokens ?? 0,
+          log_decision: decision ?? null,
+        }),
       });
     } catch (error) {
       const message = error instanceof Error ? error.message : "Could not store that step.";
       return new Response(message, { status: 502 });
     }
-
-    const messageId = newTutorMessageId(prior.messages, session.messages);
-    const stored = captured ?? {
-      system_prompt: bundle.system_prompt,
-      messages: [{ role: "user", content: SPEAK_PROMPT }],
-      model: modelName,
-    };
-    scheduleSavedTurnLog(async () => {
-      await api(`/kc/sessions/${sessionId}/model-prompts`, {
-        method: "POST",
-        body: JSON.stringify({
-          system_prompt: stored.system_prompt,
-          messages: stored.messages,
-          model: stored.model,
-          message_id: messageId,
-          decision: decision ?? null,
-        }),
-      });
-      await api(`/kc/sessions/${sessionId}/token-usage`, {
-        method: "POST",
-        body: JSON.stringify({
-          kind: "speak",
-          model: stored.model,
-          message_id: messageId,
-          ...usage,
-        }),
-      });
-    });
     return session;
   };
 

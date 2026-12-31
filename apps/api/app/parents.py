@@ -85,6 +85,9 @@ class ParentWeekCounts(BaseModel):
     sessions: int = 0
     topics_finished: int = 0
     stars: int = 0
+    outcomes_shown: int = 0
+    outcomes_helped: int = 0
+    depth_rungs: int = 0
     blocks_passed: int = 0
     blocks_revealed: int = 0
     days_active: int = 0
@@ -283,19 +286,27 @@ def _goals_row_verdict(item: dict) -> str:
 
 
 def session_star_unit(status: str, block_results: list, reveals: int, scoring_version: int = LEGACY_SCORE) -> dict:
-    """One finished goals lesson as the unit shape `stars_from_units` already scores."""
+    """One goals lesson as the unit shape `stars_from_units` scores from outcome depth."""
     del reveals, scoring_version
     rows = [item for item in block_results if isinstance(item, dict)]
     completed = 0
     first_try = 0
     helped = 0
+    depth_rungs = 0
     verdicts: list[str] = []
     for item in rows:
         verdict = _goals_row_verdict(item)
-        if not verdict:
+        rank = 0
+        try:
+            rank = int(item.get("depth_shown") or 0)
+        except (TypeError, ValueError):
+            rank = 0
+        if not verdict and not rank:
             continue
         completed += 1
-        verdicts.append(verdict)
+        if verdict:
+            verdicts.append(verdict)
+        depth_rungs += rank or 1
         if verdict == "fragile" or item.get("with_help") is True:
             helped += 1
         elif item.get("passed_on_first_try") is True or verdict == "known":
@@ -308,7 +319,10 @@ def session_star_unit(status: str, block_results: list, reveals: int, scoring_ve
         "patch": False,
         "status": "completed" if finished else ("in_progress" if rows else "not_started"),
         "mastery": mastery,
-        "completed_blocks": completed,
+        "shown_outcomes": completed,
+        "depth_rungs": depth_rungs,
+        "first_try_outcomes_count": first_try,
+        "helped_outcomes_count": helped,
         "first_try_blocks_count": first_try,
         "revealed_blocks_count": helped if finished else helped,
     }
@@ -319,27 +333,20 @@ def _empty_week() -> dict:
         "sessions": 0,
         "topics_finished": 0,
         "stars": 0,
+        "outcomes_shown": 0,
+        "outcomes_helped": 0,
+        "depth_rungs": 0,
         "blocks_passed": 0,
         "blocks_revealed": 0,
         "days_active": 0,
     }
 
 
-def _outcome_counts(block_results: object, scoring_version: int) -> tuple[int, int]:
-    """Known and helped goals stored on one session."""
-    del scoring_version
-    rows = block_results if isinstance(block_results, list) else []
-    passed = 0
-    revealed = 0
-    for item in rows:
-        if not isinstance(item, dict):
-            continue
-        verdict = _goals_row_verdict(item)
-        if verdict == "known":
-            passed += 1
-        if verdict == "fragile" or item.get("with_help") is True:
-            revealed += 1
-    return passed, revealed
+def _outcome_counts(session: KcSession) -> tuple[int, int, int]:
+    """Shown outcomes, helped outcomes, and depth rungs on one session."""
+    from app.goals_progress import outcome_counts_from_session
+
+    return outcome_counts_from_session(session)
 
 
 def _week_counts(rows: list[KcSession]) -> dict[uuid.UUID, dict]:
@@ -347,8 +354,8 @@ def _week_counts(rows: list[KcSession]) -> dict[uuid.UUID, dict]:
 
     A topic counts once. When several completed sessions share it, the newest
     session's star total is the one that counts. In-progress chats count as
-    sessions and do not add stars. Passed blocks, revealed blocks, and the
-    New York days with a chat are counted from every row already loaded.
+    sessions and do not add stars. Shown outcomes, helped outcomes, depth rungs,
+    and the New York days with a chat are counted from every row already loaded.
     """
     counts: dict[uuid.UUID, dict] = {}
     seen: set[tuple[uuid.UUID, uuid.UUID]] = set()
@@ -361,7 +368,10 @@ def _week_counts(rows: list[KcSession]) -> dict[uuid.UUID, dict]:
             counts[row.student_id] = bucket
         bucket["sessions"] += 1
         version = int(getattr(row, "scoring_version", LEGACY_SCORE) or LEGACY_SCORE)
-        passed, revealed = _outcome_counts(row.block_results, version)
+        passed, revealed, depth_rungs = _outcome_counts(row)
+        bucket["outcomes_shown"] += passed
+        bucket["outcomes_helped"] += revealed
+        bucket["depth_rungs"] += depth_rungs
         bucket["blocks_passed"] += passed
         bucket["blocks_revealed"] += revealed
         active_days.setdefault(row.student_id, set()).add(
@@ -374,8 +384,9 @@ def _week_counts(rows: list[KcSession]) -> dict[uuid.UUID, dict]:
             continue
         seen.add(key)
         bucket["topics_finished"] += 1
-        results = row.block_results if isinstance(row.block_results, list) else []
-        unit = session_star_unit(row.status, results, int(row.reveals or 0), version)
+        from app.goals_progress import session_star_unit_from_goals
+
+        unit = session_star_unit_from_goals(row)
         bucket["stars"] += int(stars_from_units([unit])["stars"])
     for student_id, bucket in counts.items():
         bucket["days_active"] = len(active_days.get(student_id, ()))

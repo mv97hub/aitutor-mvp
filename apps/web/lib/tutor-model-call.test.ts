@@ -9,7 +9,7 @@ const hooks = registerHooks({
       : next(specifier, context);
   },
 });
-const { tutorCallPrompt } = await import("./tutor-model-call.ts");
+const { tutorCallMessages, tutorCallPrompt } = await import("./tutor-model-call.ts");
 hooks.deregister();
 
 test("the stable teaching prefix stays in instructions", () => {
@@ -19,4 +19,18 @@ test("the stable teaching prefix stays in instructions", () => {
   assert.match(call.prompt, /^This turn\n/);
   assert.match(call.prompt, /I think the bell is a signal\.$/);
   assert.equal(`${call.instructions}\n\n${call.prompt.replace(/\n\nI think the bell is a signal\.$/, "")}`, prompt);
+});
+
+test("the model call includes prior tutor and child lesson lines", () => {
+  const prompt = "Safety rules.\n\nHow to teach\nKeep going.\n\nThis turn\nAsk one question.";
+  const call = tutorCallMessages(prompt, "The food makes the dog salivate.", [
+    { role: "assistant", content: "Hello. What do you already think?" },
+    { role: "user", content: "I think the bell makes the dog hungry." },
+    { role: "assistant", content: "The bell starts as a signal that meant nothing." },
+  ]);
+  assert.equal(call.messages.length, 4);
+  assert.equal(call.messages[0]?.content, "Hello. What do you already think?");
+  assert.equal(call.messages[1]?.content, "I think the bell makes the dog hungry.");
+  assert.equal(call.messages[2]?.role, "assistant");
+  assert.match(call.messages[3]?.content || "", /The food makes the dog salivate\.$/);
 });

@@ -5,6 +5,7 @@ from __future__ import annotations
 from app.ai_safety import SAFETY_FLAGS, safety_lines, safety_return_line
 from app.item_spec import depth_label, depth_rank, depth_subtitle, depth_word, finish_depth_of, key_item_text, tutor_spec
 from app.item_voice import AFFECTS, TEMPERATURE, _how_to_sound, _who_you_are_talking_to
+from app.lesson_transcript import prior_lesson_messages, transcript_prompt_lines
 from app.models import KcGoal, KcNode, Student, TutorProfile, effective_child_profile
 
 MOVES = (
@@ -810,6 +811,7 @@ def build_tutor_prompt(
     if last_example:
         this_turn.append(f"Last example already used: {last_example}")
         this_turn.append(f"If the {learner_word} asks for an example, give a different one.")
+    this_turn.extend(transcript_prompt_lines(messages, pending_answer))
 
     happened: list[str] = ["Layer 6 (Affective, Persistence & Memory Support):"]
     if remember:
@@ -993,4 +995,5 @@ def build_tutor_prompt(
         "response_schema": tutor_response_schema(spec),
         "temperature": TEMPERATURE,
         "user_message": user_message,
+        "lesson_messages": prior_lesson_messages(messages, user_message if not opening else ""),
     }

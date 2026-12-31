@@ -29,8 +29,14 @@ export type KcProgressUnit = {
   mastery?: "" | "known" | "fragile";
   p_known?: number;
   finished_blocks?: number;
+  shown_outcomes?: number;
   completed_blocks?: number;
+  total_outcomes?: number;
   total_blocks?: number;
+  depth_rungs?: number;
+  passed_outcomes_count?: number;
+  helped_outcomes_count?: number;
+  first_try_outcomes_count?: number;
   passed_blocks_count?: number;
   revealed_blocks_count?: number;
   first_try_blocks_count?: number;
@@ -75,7 +81,7 @@ export function unitLine(unit: KcProgressUnit): string {
     return `${unit.mastery}${patch}`;
   }
   if (unit.status === "in_progress") {
-    return `${unit.finished_blocks ?? 0} of ${unit.total_blocks ?? 0} outcomes${patch}`;
+    return `${unit.shown_outcomes ?? unit.finished_blocks ?? 0} of ${unit.total_outcomes ?? unit.total_blocks ?? 0} outcomes${patch}`;
   }
   const name = unit.summary || "Learning goals";
   return unit.patch ? `${name} patch` : name;
@@ -196,11 +202,14 @@ export function finishedComponents<T extends { status?: string; mastery?: string
 
 export function blockScore(unit: {
   finished_blocks?: number;
+  shown_outcomes?: number;
   completed_blocks?: number;
+  total_outcomes?: number;
   total_blocks?: number;
+  depth_rungs?: number;
 }): string {
-  const done = unit.finished_blocks ?? unit.completed_blocks ?? 0;
-  const total = unit.total_blocks ?? 0;
+  const done = unit.shown_outcomes ?? unit.finished_blocks ?? unit.completed_blocks ?? 0;
+  const total = unit.total_outcomes ?? unit.total_blocks ?? 0;
   return total > 0 ? `${done} of ${total}` : "";
 }
 
@@ -318,9 +327,9 @@ function blockFacts(unit: {
     }
     return { passed, revealed, notYet };
   }
-  const passed = unit.passed_blocks_count ?? 0;
-  const revealed = unit.revealed_blocks_count ?? 0;
-  const total = unit.total_blocks ?? 0;
+  const passed = unit.passed_outcomes_count ?? unit.passed_blocks_count ?? 0;
+  const revealed = unit.helped_outcomes_count ?? unit.revealed_blocks_count ?? 0;
+  const total = unit.total_outcomes ?? unit.total_blocks ?? 0;
   return { passed, revealed, notYet: Math.max(0, total - passed - revealed) };
 }
 
