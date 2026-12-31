@@ -2,8 +2,8 @@
 
 import { useId, useState } from "react";
 
-export function KcCourseHistory({ text }: { text: string }) {
-  const [open, setOpen] = useState(false);
+export function KcCourseHistory({ text, startOpen = false }: { text: string; startOpen?: boolean }) {
+  const [open, setOpen] = useState(startOpen);
   const panelId = useId();
   return (
     <section className="kc-history kc-history-fold">

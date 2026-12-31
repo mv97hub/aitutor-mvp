@@ -18,12 +18,14 @@ export function KcGoalsDraft({
   nodeId = null,
   autoStart = false,
   surface = "desktop",
+  scope = "both",
 }: {
   course: KcCourse;
   model: string;
   nodeId?: string | null;
   autoStart?: boolean;
   surface?: CreatorSurface;
+  scope?: "both" | "all" | "lesson";
 }) {
   const [busy, setBusy] = useState(false);
   const [note, setNote] = useState("");
@@ -111,10 +113,12 @@ export function KcGoalsDraft({
         </p>
       ) : null}
       <div className="kc-pipeline-actions">
-        <button className="button" type="button" disabled={busy} onClick={() => void run(null, false)}>
-          Write every lesson
-        </button>
-        {nodeId ? (
+        {scope !== "lesson" ? (
+          <button className="button" type="button" disabled={busy} onClick={() => void run(null, false)}>
+            Write every lesson
+          </button>
+        ) : null}
+        {nodeId && scope !== "all" ? (
           <button className="ghost" type="button" disabled={busy} onClick={() => void run(nodeId, false)}>
             Write this lesson
           </button>

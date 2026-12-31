@@ -5,11 +5,11 @@ import test from "node:test";
 test("KC Course Creator shows course and component history read-only", () => {
   const studio = readFileSync(new URL("../components/KcStudio.tsx", import.meta.url), "utf8");
   const courseHistory = readFileSync(new URL("../components/KcCourseHistory.tsx", import.meta.url), "utf8");
-  assert.match(studio, /<KcCourseHistory text=\{course\.history \?\? ""\} \/>/);
+  assert.match(studio, /<KcCourseHistory text=\{course\.history \?\? ""\} startOpen \/>/);
   assert.doesNotMatch(studio, /function HistoryLog/);
   assert.doesNotMatch(studio, /name="history"/);
   assert.doesNotMatch(studio, /contentEditable/);
-  assert.match(courseHistory, /useState\(false\)/);
+  assert.match(courseHistory, /useState\(startOpen\)/);
   assert.match(courseHistory, /Course history/);
   assert.match(courseHistory, /type="button"/);
   assert.match(courseHistory, /aria-expanded=\{open\}/);

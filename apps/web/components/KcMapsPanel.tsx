@@ -379,7 +379,7 @@ export function KcMapsPanel({
       >
         Add a map
       </button>
-      <button type="button" className="button" disabled={busy} onClick={() => void save()}>
+      <button id="kc-save-maps" type="button" className="button" disabled={busy} onClick={() => void save()}>
         Save maps
       </button>
     </section>

@@ -19,7 +19,7 @@ I compared the completed run with read-only course exports obtained from the app
 
 ## Apply an approved correction
 
-1. Use **Manage KC Courses** to export the selected existing course. Keep that file as a backup. Also record its ready state, the ordered component codes and their marked-complete flags from the course screen. The app shares the authored component with ongoing sessions. Use a test copy for rehearsal and apply editorial changes between learner sessions.
+1. Open the course in **KC Course Creator** and use Import / Export to export it. Keep that file as a backup. Also record its ready state, the ordered component codes and their marked-complete flags from the course screen. The app shares the authored component with ongoing sessions. Use a test copy for rehearsal and apply editorial changes between learner sessions.
 2. From the repository root, run the command below with the actual filenames. It checks the affected component against the reviewed export, preserves all its other fields and creates the same unit as the matching file above. If the component has since been edited, compare the newer lesson with the proposed correction before proceeding.
 3. On the same course, load the prepared file, preview it, and choose **Merge**. The preview should contain one unit named **Components**, with one component and 4 blocks for literature, 6 for economics or 8 for history. Use the same deployed version of the importer and tutor that supports the optional passage field `evidence_context`.
 4. The import resets the course to draft. If the course was ready before the change, use **Mark ready** and confirm the readiness check passes. Confirm all component completion flags match the pre-import state.

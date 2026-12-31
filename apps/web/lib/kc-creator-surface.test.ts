@@ -31,7 +31,7 @@ test("phone creator keeps the same actions and uses a menu, overlays, and accord
   assert.match(menu, /\/kc-studio-mobile/);
   assert.match(studio, /surface/);
   assert.match(studio, /KcMobileCreatorChrome/);
-  assert.match(studio, /KcMobileFold/);
+  assert.match(studio, /kc-studio-bar/);
   assert.match(studio, /KcCourseSettings/);
   assert.match(studio, /KcStructureList/);
   assert.match(studio, /KcPipelinePanel/);
@@ -39,7 +39,11 @@ test("phone creator keeps the same actions and uses a menu, overlays, and accord
   assert.match(studio, /KcMobileCreatorChrome/);
   assert.match(chrome, /aria-label="Menu"/);
   assert.match(chrome, /kc-mobile-overlay/);
-  assert.match(chrome, /Courses/);
+  assert.match(studio, /Courses/);
+  assert.match(studio, /Outline/);
+  assert.match(studio, /Work/);
+  assert.match(studio, /AI/);
+  assert.doesNotMatch(chrome, /Manage KC courses/);
   assert.match(studio, /KcMobileCreatorRemember/);
   assert.match(actions, /surfaceFromForm/);
   assert.match(css, /\.kc-mobile-creator/);

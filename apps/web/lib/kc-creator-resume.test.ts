@@ -15,22 +15,24 @@ import {
   studioResumeFromQuery,
 } from "./kc-creator-resume.ts";
 
-test("mobile studio resume keeps the course, lesson, and chat mode", () => {
+test("mobile studio resume keeps the course, lesson, chat mode, and open panel", () => {
   const resume = studioResumeFromQuery({
     course: "course-1",
     kc: "lesson-2",
     mode: "chat",
     model: "gpt-6-luna",
+    pane: "ai",
   });
   assert.deepEqual(resume, {
     course: "course-1",
     kc: "lesson-2",
     mode: "chat",
     model: "gpt-6-luna",
+    pane: "ai",
   });
   assert.equal(
     resumeStudioHref(resume, ["course-1"]),
-    "/kc-studio-mobile?course=course-1&kc=lesson-2&mode=chat&model=gpt-6-luna",
+    "/kc-studio-mobile?course=course-1&kc=lesson-2&mode=chat&model=gpt-6-luna&pane=ai",
   );
   assert.equal(resumeStudioHref(resume, ["other"]), null);
   assert.equal(studioResumeFromQuery({}), null);

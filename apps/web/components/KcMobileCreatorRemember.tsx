@@ -18,12 +18,14 @@ export function KcMobileCreatorRemember({
   kc,
   mode,
   model,
+  pane,
 }: {
   kind: "studio" | "creator";
   course: string;
   kc?: string | null;
   mode?: "wizard" | "chat";
   model?: string | null;
+  pane?: string | null;
 }) {
   useEffect(() => {
     const resume =
@@ -33,6 +35,7 @@ export function KcMobileCreatorRemember({
             kc: kc ?? undefined,
             mode: mode === "chat" ? "chat" : undefined,
             model: model ?? undefined,
+            pane: pane ?? undefined,
           })
         : creatorResumeFromQuery({
             course,
@@ -48,7 +51,7 @@ export function KcMobileCreatorRemember({
       /* Private mode can block storage. The cookie still resumes the next visit. */
     }
     document.cookie = resumeCookie(key, value);
-  }, [kind, course, kc, mode, model]);
+  }, [kind, course, kc, mode, model, pane]);
 
   return null;
 }

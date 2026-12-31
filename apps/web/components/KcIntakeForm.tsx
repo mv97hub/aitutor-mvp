@@ -3,9 +3,10 @@
 import { useRef, useState } from "react";
 
 import { KcSurfaceField } from "@/components/KcSurfaceField";
-import { markKcReady, saveKcCourse } from "@/lib/kc-actions";
+import { api } from "@/lib/api";
+import { saveKcCourse } from "@/lib/kc-actions";
 import { AUDIENCES, COURSE_USES, DEPTHS, KINDS, READING_LEVELS, type KcCourse } from "@/lib/kc";
-import { studioHref, type CreatorSurface } from "@/lib/kc-creator-surface";
+import type { CreatorSurface } from "@/lib/kc-creator-surface";
 import { PASTE_OVERRIDE_NOTE, intakeCutNotes } from "@/lib/kc-curriculum";
 import { CURRICULA, curriculumOf, STANDARD_EXAMPLE } from "@/lib/kc-standards";
 
@@ -21,32 +22,24 @@ export function KcCourseSettings({
 }) {
   const [kind, setKind] = useState(course.kind);
   const [standard, setStandard] = useState(course.intake.standard || "");
+  const [steering, setSteering] = useState<"tutor_proposes" | "free_chat_scored">(
+    course.steering_mode || "tutor_proposes",
+  );
+  const [steeringError, setSteeringError] = useState<string | null>(null);
+  const [steeringBusy, setSteeringBusy] = useState(false);
   const help = useRef<HTMLDialogElement>(null);
   const intake = course.intake;
   const chosen = curriculumOf(standard);
   const cutNotes = intakeCutNotes(intake);
 
   return (
-    <form className="studio-prefs" action={saveKcCourse}>
+    <form id="kc-course-settings" className="studio-prefs" action={saveKcCourse}>
       <input type="hidden" name="course_id" value={course.id} />
       <KcSurfaceField surface={surface} />
       <div className="studio-prefs-head">
-        <div className="studio-prefs-title">
-          <h1>
-            <span className="studio-code">{course.code}</span>
-            {course.title}
-            <span className="studio-draft">{course.ready ? "Ready" : "Draft"}</span>
-          </h1>
-        </div>
         <div className="studio-prefs-actions">
           <button className="button" type="submit">
             Save course
-          </button>
-          <a className="ghost" href={studioHref(surface, { course: course.id, network: "1" })}>
-            Network
-          </a>
-          <button type="submit" formAction={markKcReady}>
-            {course.ready ? "Ready" : "Mark ready"}
           </button>
         </div>
       </div>
@@ -283,6 +276,43 @@ export function KcCourseSettings({
           Align 1:1 with pasted syllabus/curriculum
         </label>
       </div>
+      <details className="kc-advanced">
+        <summary>Advanced</summary>
+        <label>
+          Steering mode
+          <select
+            aria-label="Steering mode"
+            value={steering}
+            disabled={steeringBusy}
+            onChange={(event) => {
+              const mode = event.target.value as "tutor_proposes" | "free_chat_scored";
+              setSteering(mode);
+              setSteeringBusy(true);
+              setSteeringError(null);
+              void api<KcCourse>(`/kc/courses/${course.id}/steering`, {
+                method: "PUT",
+                body: JSON.stringify({ steering_mode: mode }),
+              })
+                .then((saved) => setSteering(saved.steering_mode || "tutor_proposes"))
+                .catch((err: unknown) => {
+                  setSteering(course.steering_mode || "tutor_proposes");
+                  setSteeringError(err instanceof Error ? err.message : "The steering mode did not save.");
+                })
+                .finally(() => setSteeringBusy(false));
+            }}
+          >
+            <option value="tutor_proposes">Tutor grades, code checks (one model call a turn)</option>
+            <option value="free_chat_scored" disabled>
+              Free chat, scored by a second model (not built yet)
+            </option>
+          </select>
+        </label>
+        {steeringError ? (
+          <p className="banner" role="alert">
+            {steeringError}
+          </p>
+        ) : null}
+      </details>
     </form>
   );
 }

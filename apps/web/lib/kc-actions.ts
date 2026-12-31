@@ -95,15 +95,30 @@ export async function saveKcCourse(formData: FormData) {
   redirect(back);
 }
 
+function studioStay(formData: FormData, extra: Record<string, string | undefined> = {}) {
+  const courseId = String(formData.get("course_id") || "");
+  const kc = String(formData.get("kc") || "").trim();
+  const panel = String(formData.get("panel") || "").trim();
+  const mode = String(formData.get("mode") || "").trim();
+  const pane = String(formData.get("pane") || "").trim();
+  return studioHref(surfaceFromForm(formData), {
+    course: courseId,
+    kc: kc || undefined,
+    panel: panel || undefined,
+    mode: mode === "chat" ? "chat" : undefined,
+    pane: pane || undefined,
+    ...extra,
+  });
+}
+
 export async function markKcReady(formData: FormData) {
   const courseId = String(formData.get("course_id") || "");
-  const surface = surfaceFromForm(formData);
-  const back = studioHref(surface, { course: courseId });
+  const back = studioStay(formData);
   try {
     await api(`/kc/courses/${courseId}/ready`, { method: "POST" });
   } catch (error) {
     if (error instanceof ApiError && error.status === 422) {
-      redirect(studioHref(surface, { course: courseId, ready: "0" }));
+      redirect(studioStay(formData, { ready: "0" }));
     }
     bounce(back, error);
   }

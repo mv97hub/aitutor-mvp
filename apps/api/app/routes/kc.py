@@ -27,6 +27,7 @@ from app.kc import (
     creator_prompt_for,
     creator_thread,
     delete_kc_course,
+    disable_course,
     delete_node,
     kc_chat_detail,
     kc_chat_summaries,
@@ -733,6 +734,12 @@ def post_course_delete(course_id: uuid.UUID, body: DeleteIn, db: Session = Depen
 def post_ready(course_id: uuid.UUID, db: Session = Depends(get_db)) -> dict:
     goal = _course_or_404(db, course_id)
     return course_out(db, mark_ready(db, goal))
+
+
+@router.post("/kc/courses/{course_id}/disable")
+def post_disable(course_id: uuid.UUID, db: Session = Depends(get_db)) -> dict:
+    goal = _course_or_404(db, course_id)
+    return course_out(db, disable_course(db, goal))
 
 
 @router.get("/kc/courses/{course_id}/readiness")

@@ -6,11 +6,14 @@ export const MOBILE_STUDIO_RESUME_KEY = "kc-mobile-studio-resume";
 export const MOBILE_CREATOR_RESUME_KEY = "kc-mobile-creator-resume";
 export const MOBILE_RESUME_MAX_AGE = 60 * 60 * 24 * 365;
 
+export type MobileStudioPane = "courses" | "outline" | "work" | "ai";
+
 export type MobileStudioResume = {
   course: string;
   kc?: string;
   mode?: "chat";
   model?: string;
+  pane?: MobileStudioPane;
 };
 
 export type MobileCreatorResume = {
@@ -33,6 +36,11 @@ function cleanModel(value: unknown): string | undefined {
   return trimmed && trimmed.length <= 80 ? trimmed : undefined;
 }
 
+function cleanPane(value: unknown): MobileStudioPane | undefined {
+  if (value === "courses" || value === "outline" || value === "work" || value === "ai") return value;
+  return undefined;
+}
+
 function decodeCookie(raw: string): string {
   try {
     return decodeURIComponent(raw);
@@ -50,9 +58,11 @@ export function parseStudioResume(raw: string | null | undefined): MobileStudioR
     const resume: MobileStudioResume = { course };
     const kc = cleanId(parsed.kc);
     const model = cleanModel(parsed.model);
+    const pane = cleanPane(parsed.pane);
     if (kc) resume.kc = kc;
     if (parsed.mode === "chat") resume.mode = "chat";
     if (model) resume.model = model;
+    if (pane) resume.pane = pane;
     return resume;
   } catch {
     return null;
@@ -81,15 +91,18 @@ export function studioResumeFromQuery(query: {
   kc?: string;
   mode?: string;
   model?: string;
+  pane?: string;
 }): MobileStudioResume | null {
   const course = cleanId(query.course);
   if (!course) return null;
   const resume: MobileStudioResume = { course };
   const kc = cleanId(query.kc);
   const model = cleanModel(query.model);
+  const pane = cleanPane(query.pane);
   if (kc) resume.kc = kc;
   if (query.mode === "chat") resume.mode = "chat";
   if (model) resume.model = model;
+  if (pane) resume.pane = pane;
   return resume;
 }
 
@@ -118,6 +131,7 @@ export function resumeStudioHref(
     kc: resume.kc,
     mode: resume.mode,
     model: resume.model,
+    pane: resume.pane,
   });
 }
 

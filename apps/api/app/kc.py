@@ -435,6 +435,7 @@ def course_out(db: Session, goal: KcGoal) -> dict:
         "brief": goal.brief or "",
         "standards": read_course_standards(goal),
         "ready": goal.ready,
+        "published_at": _iso(goal.published_at),
         "history": goal.history or "",
         "updated_at": goal.updated_at.isoformat(),
         "lesson_format": "items",
@@ -1024,6 +1025,14 @@ def mark_ready(db: Session, goal: KcGoal) -> KcGoal:
     goal.updated_at = _now()
     if goal.published_at is None:
         goal.published_at = goal.updated_at
+    db.flush()
+    return goal
+
+
+def disable_course(db: Session, goal: KcGoal) -> KcGoal:
+    """Take a ready course off the child list and the parent library. Lessons and chats stay."""
+    goal.ready = False
+    goal.updated_at = _now()
     db.flush()
     return goal
 

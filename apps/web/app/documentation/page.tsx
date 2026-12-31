@@ -9,7 +9,6 @@ const sections = [
   { href: "/documentation/parent-course-builder", label: "Parent course builder" },
   { href: "/documentation/view-kc-chats", label: "View KC chats" },
   { href: "/documentation/kc-studio", label: "KC Course Creator" },
-  { href: "/documentation/manage-kc-courses", label: "Manage KC courses" },
   { href: "/documentation/kc-creator", label: "KC Creator" },
   { href: "/documentation/kc-tutor", label: "KC Tutor" },
   { href: "/documentation/ai-test-children", label: "AI Test Children" },
