@@ -7892,7 +7892,7 @@ textarea.lib-comment-box:disabled,
 .kc-mobile-creator.kc-studio-shell:has(.kc-studio-outline) .kc-studio-frame,
 .kc-mobile-creator.kc-studio-shell.is-ai-open:has(.kc-studio-outline) .kc-studio-frame {
   grid-template-columns: minmax(0, 1fr);
-  padding-bottom: 72px;
+  padding-bottom: 88px;
 }
 .kc-mobile-creator .kc-studio-frame > * { display: none; }
 .kc-mobile-creator .kc-studio-frame[data-pane="courses"] > .kc-studio-courses,
@@ -7911,23 +7911,28 @@ textarea.lib-comment-box:disabled,
 .kc-mobile-creator .kc-studio-bar {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 6px;
+  gap: 8px;
   position: fixed;
-  left: 12px;
-  right: 12px;
-  bottom: 8px;
+  left: 16px;
+  right: 16px;
+  bottom: 16px;
   z-index: 30;
-  padding: 6px;
+  padding: 8px;
   border: 0.5px solid rgba(0, 0, 0, 0.12);
   border-radius: 16px;
   background: #fff;
 }
 .kc-mobile-creator .kc-studio-bar button {
   min-height: 44px;
+  padding: 8px 10px;
   border: 0;
   border-radius: 12px;
   background: #f4f7fb;
   color: rgb(15, 17, 21);
+  overflow: visible;
+  white-space: nowrap;
+  font-size: 14px;
+  line-height: 20px;
 }
 .kc-mobile-creator .kc-studio-bar button.is-on { background: #dbe7f5; }
 .kc-mobile-creator .kc-studio-bar button:disabled { opacity: 0.45; }

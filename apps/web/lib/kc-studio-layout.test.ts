@@ -62,6 +62,7 @@ test("the studio keeps the current forms, disable, and the phone bar", () => {
   const actions = readFileSync(new URL("../components/KcStudioActions.tsx", import.meta.url), "utf8");
   const manage = readFileSync(new URL("../app/manage-kc-courses/page.tsx", import.meta.url), "utf8");
   const docs = readFileSync(new URL("../app/documentation/page.tsx", import.meta.url), "utf8");
+  const css = readFileSync(new URL("../app/globals.css", import.meta.url), "utf8");
   assert.match(studio, /aria-label="Courses"/);
   assert.match(studio, /aria-label="Outline"/);
   assert.match(studio, /aria-label="Work"/);
@@ -81,4 +82,6 @@ test("the studio keeps the current forms, disable, and the phone bar", () => {
   assert.match(manage, /\/kc-studio/);
   assert.doesNotMatch(docs, /manage-kc-courses/);
   assert.doesNotMatch(docs, /Manage KC courses/);
+  assert.match(css, /\.kc-mobile-creator \.kc-studio-bar \{[^}]*left: 16px;[^}]*right: 16px;/s);
+  assert.match(css, /\.kc-mobile-creator \.kc-studio-bar button \{[^}]*white-space: nowrap;/s);
 });

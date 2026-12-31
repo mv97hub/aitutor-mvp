@@ -100,6 +100,32 @@ def test_disable_on_a_draft_leaves_published_at_empty() -> None:
         _wipe_zz()
 
 
+def test_saving_a_lesson_on_a_published_course_keeps_published_at() -> None:
+    _wipe_zz()
+    course_id = ""
+    try:
+        course_id, node_id = ready_one_lesson(code="zz-disable-edit", title="ZZ disable edit")
+        ready = client.get(f"/kc/courses/{course_id}")
+        assert ready.status_code == 200, ready.text
+        published_at = ready.json()["published_at"]
+        assert ready.json()["ready"] is True
+        assert published_at
+        detail = client.get(f"/kc/nodes/{node_id}")
+        assert detail.status_code == 200, detail.text
+        spec = dict(detail.json()["learning_spec"])
+        spec["big_question"] = "Why does ice melt faster in warm water?"
+        saved = client.put(f"/kc/nodes/{node_id}/learning-spec", json={"learning_spec": spec})
+        assert saved.status_code == 200, saved.text
+        kept = client.get(f"/kc/courses/{course_id}")
+        assert kept.status_code == 200, kept.text
+        assert kept.json()["ready"] is False
+        assert kept.json()["published_at"] == published_at
+    finally:
+        if course_id:
+            client.post(f"/kc/courses/{course_id}/delete", json={"password": DELETE_PASSWORD})
+        _wipe_zz()
+
+
 def test_delete_still_needs_the_password() -> None:
     _wipe_zz()
     created = client.post(
