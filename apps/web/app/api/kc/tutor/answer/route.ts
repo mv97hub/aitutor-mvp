@@ -1,4 +1,4 @@
-import { generateText, jsonSchema, Output, wrapLanguageModel, type LanguageModelMiddleware } from "ai";
+import { generateText, jsonSchema, Output } from "ai";
 
 import { api, ApiError } from "@/lib/api";
 import { judgeModelForCall } from "@/lib/graph2";
@@ -7,8 +7,9 @@ import { languageModel } from "@/lib/language-model";
 import { modelCallSignal } from "@/lib/model-timeout";
 import { isKcModel, kcModel, missingKeyMessage, modelForCall } from "@/lib/kc-models";
 import { readModelUsage, type ModelUsageCounts } from "@/lib/model-usage";
-import { requestForCall, type ModelCall } from "@/lib/stored-prompt";
-import { finishSavedTurn, newTutorMessageId } from "@/lib/tutor-turn";
+import { generateTutorObject, streamTutorObject } from "@/lib/tutor-model-call";
+import { tutorStreamResponse, wantsTutorStream } from "@/lib/tutor-reply-stream";
+import { newTutorMessageId, scheduleSavedTurnLog } from "@/lib/tutor-turn";
 
 export const runtime = "nodejs";
 export const maxDuration = 60;
@@ -216,6 +217,7 @@ export async function POST(req: Request) {
     checkId?: string;
     choiceIndex?: number;
     sureness?: string;
+    stream?: boolean;
   };
   try {
     body = (await req.json()) as typeof body;
@@ -272,218 +274,182 @@ export async function POST(req: Request) {
     return new Response(missingKey, { status: 503 });
   }
 
-  let captured: StoredCall | null = null;
-  const captureRequest: LanguageModelMiddleware = {
-    specificationVersion: "v4",
-    wrapGenerate: async ({ doGenerate, params, model }) => {
-      const request = requestForCall(params as ModelCall, bundle.system_prompt);
-      captured = {
-        system_prompt: request.system_prompt,
-        messages: Array.isArray(request.messages) ? request.messages : [],
-        model: model.modelId || modelName,
-      };
-      return doGenerate();
-    },
-  };
-
   const graded = typeof bundle.user_message === "string" ? bundle.user_message.trim() : "";
   const childLine = graded || answer;
   let decision: Decision | null = null;
   let itemDecision: Record<string, unknown> | null = null;
   let goalsUnreadable = false;
   let usage: ModelUsageCounts = readModelUsage(undefined);
+  let captured: StoredCall | null = null;
   const goalsTurn = bundle.recipe === "item_walk";
+  const streamReply = goalsTurn && wantsTutorStream(req, body);
   const started = Date.now();
-  try {
-    const result = await generateText({
-      model: wrapLanguageModel({ model: languageModel(modelName), middleware: captureRequest }),
-      instructions: bundle.system_prompt,
-      prompt: childLine,
-      temperature: bundle.temperature,
-      output: Output.object({ schema: jsonSchema(bundle.response_schema) }),
-      abortSignal: modelCallSignal(),
-    });
-    usage = readModelUsage(result.usage);
-    if (goalsTurn) {
-      const raw = result.output && typeof result.output === "object" ? result.output : result.text ? JSON.parse(result.text) : null;
-      itemDecision = raw && typeof raw === "object" && !Array.isArray(raw) ? (raw as Record<string, unknown>) : null;
-      const reply = typeof itemDecision?.reply === "string" ? itemDecision.reply : "";
-      goalsUnreadable = replyUnreadable(reply);
-      decision = {
-        ...blankDecision(),
-        reply,
-        safety_flag: typeof itemDecision?.safety_flag === "string" ? itemDecision.safety_flag : "none",
-      };
-    } else {
-      decision = asDecision(result.output);
-      if (!decision && result.text) {
-        try {
-          decision = asDecision(JSON.parse(result.text));
-        } catch {
-          decision = null;
+
+  const runModel = async (onReply?: (text: string) => void) => {
+    try {
+      const result = goalsTurn
+        ? await streamTutorObject({
+            modelName,
+            systemPrompt: bundle.system_prompt,
+            prompt: childLine,
+            temperature: bundle.temperature,
+            schema: bundle.response_schema,
+            onReply,
+          })
+        : await generateTutorObject({
+            modelName,
+            systemPrompt: bundle.system_prompt,
+            prompt: childLine,
+            temperature: bundle.temperature,
+            schema: bundle.response_schema,
+          });
+      captured = result.captured;
+      usage = result.usage;
+      if (goalsTurn) {
+        const raw =
+          result.output && typeof result.output === "object"
+            ? result.output
+            : result.text
+              ? JSON.parse(result.text)
+              : null;
+        itemDecision = raw && typeof raw === "object" && !Array.isArray(raw) ? (raw as Record<string, unknown>) : null;
+        const reply = typeof itemDecision?.reply === "string" ? itemDecision.reply : "";
+        goalsUnreadable = replyUnreadable(reply);
+        decision = {
+          ...blankDecision(),
+          reply,
+          safety_flag: typeof itemDecision?.safety_flag === "string" ? itemDecision.safety_flag : "none",
+        };
+      } else {
+        decision = asDecision(result.output);
+        if (!decision && result.text) {
+          try {
+            decision = asDecision(JSON.parse(result.text));
+          } catch {
+            decision = null;
+          }
         }
       }
+    } catch (error) {
+      const message = error instanceof Error ? error.message : "The tutor could not answer.";
+      if (!replyUnreadable("", message)) {
+        await releaseClaim(sessionId, turnId);
+        throw Object.assign(new Error(message), { status: 502 });
+      }
+      decision = blankDecision();
     }
-  } catch (error) {
-    const message = error instanceof Error ? error.message : "The tutor could not answer.";
-    if (!replyUnreadable("", message)) {
-      await releaseClaim(sessionId, turnId);
-      return new Response(message, { status: 502 });
-    }
-    decision = blankDecision();
-  }
-  if (goalsTurn) {
-    console.info(
-      JSON.stringify({
-        event: "goals_tutor_call",
-        session_id: sessionId,
-        duration_ms: Date.now() - started,
-        input_tokens: usage.input_tokens ?? null,
-        cached_tokens: usage.cached_tokens ?? null,
-        output_tokens: usage.output_tokens ?? null,
-      }),
-    );
-  }
-  if (!decision || replyUnreadable(decision.reply)) {
-    decision = blankDecision();
-  }
-
-  let priorDrop: { reason: string; question: string } | null = null;
-  const attached = itemDecision?.quick_check;
-  const presentCheck = Boolean(attached && typeof attached === "object" && (attached as { present?: unknown }).present);
-  if (goalsTurn && itemDecision && presentCheck && decision && !replyUnreadable(decision.reply)) {
+  };
+  const finishTurn = async (onReply?: (text: string) => void) => {
     try {
-      const preview = await api<{ kept?: boolean; reason?: string; question?: string }>(
-        `/kc/tutor/sessions/${sessionId}/quick-check/preview`,
+      await runModel(onReply);
+    } catch (error) {
+      const message = error instanceof Error ? error.message : "The tutor could not answer.";
+      const status = typeof error === "object" && error && "status" in error ? Number((error as { status?: number }).status) || 502 : 502;
+      return new Response(message, { status });
+    }
+    if (goalsTurn) {
+      const prefix = bundle.system_prompt.split("\n\nThis turn\n", 1)[0] || "";
+      console.info(
+        JSON.stringify({
+          event: "goals_tutor_call",
+          session_id: sessionId,
+          duration_ms: Date.now() - started,
+          input_tokens: usage.input_tokens ?? null,
+          cached_tokens: usage.cached_tokens ?? null,
+          output_tokens: usage.output_tokens ?? null,
+          prefix_chars: prefix.length,
+        }),
+      );
+    }
+    if (!decision || replyUnreadable(decision.reply)) {
+      decision = blankDecision();
+    }
+
+    let session: KcTutorSession & { replayed?: boolean; loop_result?: Record<string, unknown> | null; loop_decision?: string };
+    try {
+      session = await api<KcTutorSession & { loop_result?: Record<string, unknown> | null; loop_decision?: string }>(
+        `/kc/tutor/sessions/${sessionId}/decision`,
         {
           method: "POST",
-          body: JSON.stringify({ reply: decision.reply, quick_check: attached }),
+          body: JSON.stringify(
+            goalsTurn
+              ? {
+                  reply: decision.reply,
+                  decision: "stay",
+                  safety_flag: decision.safety_flag,
+                  reply_unreadable: goalsUnreadable || replyUnreadable(decision.reply),
+                  item_decision: itemDecision,
+                  ...(turnId ? { turn_id: turnId } : {}),
+                }
+              : turnId
+                ? { ...decision, turn_id: turnId }
+                : decision,
+          ),
         },
       );
-      if (preview.kept === false) {
-        priorDrop = {
-          reason: typeof preview.reason === "string" ? preview.reason : "",
-          question: typeof preview.question === "string" ? preview.question : "",
-        };
-        const retryNote = [
-          "The previous quick_check was refused, so no card opened.",
-          priorDrop.reason ? `Refusal reason: ${priorDrop.reason}.` : "",
-          priorDrop.question ? `Rejected question: ${priorDrop.question}` : "",
-          "Write a new unique question that is not a copy of any earlier tutor line or earlier check.",
-          "Attach a valid quick_check with 3 or 4 distinct options, each at most 120 characters, a matching answer_text, and a real outcome id.",
-          "Do not put the correct option in the reply. Ask the learner to choose from the card.",
-        ]
-          .filter(Boolean)
-          .join(" ");
-        const retry = await generateText({
-          model: wrapLanguageModel({ model: languageModel(modelName), middleware: captureRequest }),
-          instructions: `${bundle.system_prompt}\n\n${retryNote}`,
-          prompt: childLine,
-          temperature: bundle.temperature,
-          output: Output.object({ schema: jsonSchema(bundle.response_schema) }),
-          abortSignal: modelCallSignal(),
-        });
-        const retryUsage = readModelUsage(retry.usage);
-        usage = {
-          input_tokens: (usage.input_tokens ?? 0) + (retryUsage.input_tokens ?? 0),
-          cached_tokens: (usage.cached_tokens ?? 0) + (retryUsage.cached_tokens ?? 0),
-          output_tokens: (usage.output_tokens ?? 0) + (retryUsage.output_tokens ?? 0),
-        };
-        const raw = retry.output && typeof retry.output === "object" ? retry.output : retry.text ? JSON.parse(retry.text) : null;
-        const recovered = raw && typeof raw === "object" && !Array.isArray(raw) ? (raw as Record<string, unknown>) : null;
-        const recoveredReply = typeof recovered?.reply === "string" ? recovered.reply : "";
-        if (recovered && !replyUnreadable(recoveredReply)) {
-          itemDecision = recovered;
-          goalsUnreadable = false;
-          decision = {
-            ...blankDecision(),
-            reply: recoveredReply,
-            safety_flag: typeof recovered.safety_flag === "string" ? recovered.safety_flag : "none",
-          };
-        }
-      }
-    } catch {
-      // Keep the first tutor object. FastAPI still drops a bad check and rewrites the reply.
+    } catch (error) {
+      const message = error instanceof Error ? error.message : "Could not apply that decision.";
+      await releaseClaim(sessionId, turnId);
+      return new Response(message, { status: error instanceof ApiError && error.status === 409 ? 409 : 502 });
     }
-  }
-
-  let session: KcTutorSession & { replayed?: boolean; loop_result?: Record<string, unknown> | null; loop_decision?: string };
-  try {
-    session = await api<KcTutorSession & { loop_result?: Record<string, unknown> | null; loop_decision?: string }>(
-      `/kc/tutor/sessions/${sessionId}/decision`,
-      {
+    const messageId = session.replayed ? null : newTutorMessageId(bundle.messages, session.messages);
+    const stored = captured ?? {
+      system_prompt: bundle.system_prompt,
+      messages: [{ role: "user", content: childLine }],
+      model: modelName,
+    };
+    const savedDecision = decision;
+    scheduleSavedTurnLog(async () => {
+      await api(`/kc/sessions/${sessionId}/model-prompts`, {
         method: "POST",
-        body: JSON.stringify(
-          goalsTurn
-            ? {
-                reply: decision.reply,
-                decision: "stay",
-                safety_flag: decision.safety_flag,
-                reply_unreadable: goalsUnreadable || replyUnreadable(decision.reply),
-                item_decision: itemDecision,
-                ...(priorDrop
-                  ? {
-                      prior_dropped_check_reason: priorDrop.reason,
-                      prior_dropped_check_question: priorDrop.question,
-                    }
-                  : {}),
-                ...(turnId ? { turn_id: turnId } : {}),
-              }
-            : turnId
-              ? { ...decision, turn_id: turnId }
-              : decision,
-        ),
-      },
-    );
-  } catch (error) {
-    const message = error instanceof Error ? error.message : "Could not apply that decision.";
-    await releaseClaim(sessionId, turnId);
-    return new Response(message, { status: error instanceof ApiError && error.status === 409 ? 409 : 502 });
-  }
-  // Two in-flight calls can finish together. Record actual provider usage for
-  // both, attaching only the winning decision to the saved learner turn.
-  const messageId = session.replayed ? null : newTutorMessageId(bundle.messages, session.messages);
-  const stored = captured ?? {
-    system_prompt: bundle.system_prompt,
-    messages: [{ role: "user", content: childLine }],
-    model: modelName,
+        body: JSON.stringify({
+          system_prompt: stored.system_prompt,
+          messages: stored.messages,
+          model: stored.model,
+          message_id: messageId,
+          rubric_met: savedDecision.rubric_met,
+          misconception: savedDecision.misconception,
+          decision: {
+            ...savedDecision,
+            loop_result: session.replayed ? null : session.loop_result ?? null,
+            loop_decision: session.replayed ? "" : session.loop_decision || "",
+          },
+        }),
+      });
+      await api(`/kc/sessions/${sessionId}/token-usage`, {
+        method: "POST",
+        body: JSON.stringify({
+          kind: "answer",
+          model: stored.model,
+          message_id: messageId,
+          ...usage,
+        }),
+      });
+    });
+    if (session.replayed) return session;
+    if (!goalsTurn && session.unit_complete && session.graph2_judge_pending) {
+      schedulePostCloseTask(async () => {
+        await runPostCloseJudge(sessionId, modelName);
+      });
+    }
+    return {
+      ...session,
+      loop_result: session.loop_result ?? null,
+      loop_decision: session.loop_decision || decision.decision,
+    };
   };
-  const saved = await finishSavedTurn(session, async () => {
-    await api(`/kc/sessions/${sessionId}/model-prompts`, {
-      method: "POST",
-      body: JSON.stringify({
-        system_prompt: stored.system_prompt,
-        messages: stored.messages,
-        model: stored.model,
-        message_id: messageId,
-        rubric_met: decision.rubric_met,
-        misconception: decision.misconception,
-        decision: {
-          ...decision,
-          loop_result: session.replayed ? null : session.loop_result ?? null,
-          loop_decision: session.replayed ? "" : session.loop_decision || "",
-        },
-      }),
-    });
-    await api(`/kc/sessions/${sessionId}/token-usage`, {
-      method: "POST",
-      body: JSON.stringify({
-        kind: "answer",
-        model: stored.model,
-        message_id: messageId,
-        ...usage,
-      }),
-    });
-  });
-  if (saved.replayed) return Response.json(saved);
-  if (!goalsTurn && saved.unit_complete && saved.graph2_judge_pending) {
-    schedulePostCloseTask(async () => {
-      await runPostCloseJudge(sessionId, modelName);
+
+  if (streamReply) {
+    return tutorStreamResponse(async (send) => {
+      const saved = await finishTurn((text) => send({ event: "reply", text }));
+      if (saved instanceof Response) {
+        send({ event: "error", message: (await saved.text()).trim() || "The tutor could not answer." });
+        return;
+      }
+      send({ event: "session", session: saved });
     });
   }
-  return Response.json({
-    ...saved,
-    loop_result: saved.loop_result ?? null,
-    loop_decision: saved.loop_decision || decision.decision,
-  });
+  const saved = await finishTurn();
+  if (saved instanceof Response) return saved;
+  return Response.json(saved);
 }

@@ -36,6 +36,14 @@ import {
 import { lessonDiagramCaption, readLessonDiagram } from "@/lib/lesson-diagram";
 import { asCourseOutlines } from "@/lib/course-outlines";
 import { spokenChoiceIndex } from "@/lib/spoken-choice";
+import { readTutorStream } from "@/lib/tutor-reply-stream";
+
+async function readTutorPayload(response: Response, onReply: (text: string) => void): Promise<KcTutorSession> {
+  if (!response.ok) throw new Error((await response.text()).trim() || "The tutor could not answer.");
+  const type = response.headers.get("content-type") || "";
+  if (type.includes("text/event-stream")) return (await readTutorStream(response, onReply)) as KcTutorSession;
+  return (await response.json()) as KcTutorSession;
+}
 
 function listenText(content: string, diagram: unknown): string {
   const figure = readLessonDiagram(diagram);
@@ -76,6 +84,7 @@ export function ItemLesson({
   const [pending, setPending] = useState<{ intent: string; itemId?: string; depth?: string } | null>(null);
   const [pendingLine, setPendingLine] = useState<{ text: string; priorMatches: number } | null>(null);
   const [busy, setBusy] = useState(false);
+  const [streamingReply, setStreamingReply] = useState("");
   const [error, setError] = useState("");
   const [askOpen, setAskOpen] = useState(false);
   const [checkPick, setCheckPick] = useState<number | null>(null);
@@ -129,19 +138,28 @@ export function ItemLesson({
     if (!live.needs_speech || started.current === live.id) return;
     started.current = live.id;
     setBusy(true);
+    setStreamingReply("");
     void fetch("/api/kc/tutor/speak", {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ sessionId: live.id, model, turnId: crypto.randomUUID(), revision: live.revision ?? 0 }),
+      headers: { "Content-Type": "application/json", Accept: "text/event-stream" },
+      body: JSON.stringify({
+        sessionId: live.id,
+        model,
+        turnId: crypto.randomUUID(),
+        revision: live.revision ?? 0,
+        stream: true,
+      }),
     })
       .then(async (response) => {
-        if (!response.ok) throw new Error((await response.text()).trim() || "The tutor could not open the lesson.");
-        const next = (await response.json()) as KcTutorSession;
+        const next = await readTutorPayload(response, setStreamingReply);
         setLive(next);
         onSession(next);
       })
       .catch((err: unknown) => setError(err instanceof Error ? err.message : "The tutor could not open the lesson."))
-      .finally(() => setBusy(false));
+      .finally(() => {
+        setStreamingReply("");
+        setBusy(false);
+      });
   }, [live.id, live.needs_speech, live.revision, model, onSession]);
 
   const lastAssistant = [...live.messages].reverse().find((message) => message.role === "assistant");
@@ -237,6 +255,7 @@ export function ItemLesson({
     }
     const priorMatches = live.messages.filter((message) => message.role === "user" && message.content === cleaned).length;
     setBusy(true);
+    setStreamingReply("");
     setError("");
     setAskOpen(false);
     setPendingLine({ text: cleaned, priorMatches });
@@ -255,18 +274,18 @@ export function ItemLesson({
     try {
       const response = await fetch("/api/kc/tutor/answer", {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: { "Content-Type": "application/json", Accept: "text/event-stream" },
         body: JSON.stringify({
           sessionId: live.id,
           answer: cleaned,
           model,
           turnId: crypto.randomUUID(),
           revision: live.revision ?? 0,
+          stream: true,
           ...extra,
         }),
       });
-      if (!response.ok) throw new Error((await response.text()).trim() || "The tutor could not answer.");
-      const next = (await response.json()) as KcTutorSession;
+      const next = await readTutorPayload(response, setStreamingReply);
       publish(next);
       setPendingLine(null);
       setPending(null);
@@ -276,6 +295,7 @@ export function ItemLesson({
       setError(err instanceof Error ? err.message : "The tutor could not answer.");
     } finally {
       sendingRef.current = false;
+      setStreamingReply("");
       setBusy(false);
     }
   }
@@ -407,7 +427,7 @@ export function ItemLesson({
   const answeredCheck = items?.open_check ? null : answeredCheckCard(items?.last_check);
   const activeGoalId = effectiveActiveGoalId(items, selectedGoalId);
   const nextSteps = nextStepItems(items, selectedGoalId);
-  const waiting = busy && !live.needs_speech;
+  const waiting = busy && !streamingReply && !live.needs_speech;
   const voiceOn = learnMode && !voiceSuspended;
   const lastMessageId = live.messages.at(-1)?.id ?? "";
 
@@ -418,7 +438,7 @@ export function ItemLesson({
     const target =
       scroller && getComputedStyle(scroller).display !== "contents" ? scroller : node;
     target.scrollTop = target.scrollHeight;
-  }, [lastMessageId, live.messages.length, waiting, pendingText, items?.open_check?.id, items?.notes?.length]);
+  }, [lastMessageId, live.messages.length, waiting, pendingText, streamingReply, items?.open_check?.id, items?.notes?.length]);
 
   return (
     <div className="il-lesson" ref={lessonRef}>
@@ -495,7 +515,11 @@ export function ItemLesson({
             ) : null}
           </div>
         ) : null}
-        {waiting || (live.needs_speech && busy) ? (
+        {streamingReply ? (
+          <div className="il-tutor" aria-live="polite">
+            <p>{streamingReply}</p>
+          </div>
+        ) : waiting || (live.needs_speech && busy) ? (
           <p className="il-tutor il-waiting" aria-live="polite">
             The tutor is thinking…
           </p>

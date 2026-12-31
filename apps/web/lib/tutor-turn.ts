@@ -9,6 +9,28 @@ export async function finishSavedTurn<T>(session: T, log: () => Promise<void>): 
   return session;
 }
 
+/** Write prompt and usage logs after the reply is already on its way. */
+export function scheduleSavedTurnLog(log: () => Promise<void>): void {
+  const task = async () => {
+    try {
+      await log();
+    } catch {
+      // The child is not asked to send the turn again.
+    }
+  };
+  void import("next/server")
+    .then((mod) => {
+      if (typeof mod.after === "function") {
+        mod.after(task);
+        return;
+      }
+      void task();
+    })
+    .catch(() => {
+      void task();
+    });
+}
+
 
 type Message = { id?: string; role: string };
 

@@ -320,6 +320,38 @@ def test_claims_from_a_misshaped_decision_are_empty() -> None:
     assert claims["revealed"] == []
 
 
+def test_empty_scoring_rows_are_dropped() -> None:
+    claims = claims_from_tutor(
+        {
+            "seen": {
+                "goals": [
+                    {
+                        "item_id": "g1",
+                        "checks_met": [False, False],
+                        "own_words_met": False,
+                        "quote": "",
+                        "misconception_id": "",
+                        "level": 0,
+                        "depth": "",
+                    },
+                    {
+                        "item_id": "g2",
+                        "checks_met": [True, False],
+                        "own_words_met": False,
+                        "quote": "the bell",
+                        "misconception_id": "",
+                        "level": 1,
+                        "depth": "basic",
+                    },
+                ]
+            }
+        },
+        2,
+        3,
+    )
+    assert [row["item_id"] for row in claims["scored"][0]["goals"]] == ["g2"]
+
+
 def test_scorer_source_and_a_reveal_between_two_messages() -> None:
     spec = _spec()
     state = new_item_state(spec)

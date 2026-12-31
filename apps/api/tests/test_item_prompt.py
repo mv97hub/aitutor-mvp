@@ -24,6 +24,8 @@ def _strict(schema: object) -> None:
             _strict(child)
     if schema.get("type") == "array":
         _strict(schema.get("items"))
+    for branch in schema.get("anyOf") or []:
+        _strict(branch)
     assert "maxItems" not in schema
 
 
@@ -87,8 +89,11 @@ def test_prompt_cache_prefix_schema_and_forbidden_words() -> None:
         assert first.json()["system_prompt"].split(before)[0] == second.json()["system_prompt"].split(before)[0]
         assert first.json()["response_schema"] == second.json()["response_schema"]
         schema = first.json()["response_schema"]
-        assert list(schema["properties"])[0] == "seen"
+        assert list(schema["properties"])[0] == "reply"
+        assert list(schema["required"])[0] == "reply"
         _strict(schema)
+        unused = schema["properties"]["quick_check"]["anyOf"][0]
+        assert unused["properties"]["present"]["enum"] == [False]
         prompt = first.json()["system_prompt"]
         assert "Never say item, block, substep, rubric or scorer." in prompt
         assert "Never say an outcome is met" in prompt
@@ -106,7 +111,12 @@ def test_prompt_cache_prefix_schema_and_forbidden_words() -> None:
         }
         assert kinds == {"boxes", "compare", "timeline", "bars", "ppc", "market", "adas", "map"}
         assert "kind map" in prompt
-        assert "seen" in tutor_response_schema(json.loads(Path(FIXTURE).read_text()))["properties"]
+        built = tutor_response_schema(json.loads(Path(FIXTURE).read_text()))
+        assert "seen" in built["properties"]
+        assert list(built["properties"])[0] == "reply"
+        assert "Fill seen before you write reply" not in prompt
+        assert "Write reply first" in prompt
+        assert "Drop empty scoring rows" in prompt
     finally:
         _wipe_zz()
 

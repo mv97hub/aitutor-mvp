@@ -1623,15 +1623,30 @@ def claims_from_tutor(item_decision: object, child_seq: int, reply_seq: int) -> 
     for entry in seen.get("goals") or []:
         if not isinstance(entry, dict):
             continue
+        checks_met = list(entry.get("checks_met") or []) if isinstance(entry.get("checks_met"), list) else []
+        quote = str(entry.get("quote") or "")
+        misconception_id = str(entry.get("misconception_id") or "")
+        depth = depth_word(entry.get("depth")) or depth_word(entry.get("level"))
+        level_raw = entry.get("level")
+        level = int(level_raw or 0) if str(level_raw or "").isdigit() or isinstance(level_raw, int) else 0
+        if (
+            not any(bool(flag) for flag in checks_met)
+            and not bool(entry.get("own_words_met"))
+            and not quote.strip()
+            and not misconception_id.strip()
+            and not depth
+            and level == 0
+        ):
+            continue
         goals.append(
             {
                 "item_id": str(entry.get("item_id") or ""),
-                "checks_met": list(entry.get("checks_met") or []) if isinstance(entry.get("checks_met"), list) else [],
+                "checks_met": checks_met,
                 "own_words_met": bool(entry.get("own_words_met")),
-                "quote": str(entry.get("quote") or ""),
-                "misconception_id": str(entry.get("misconception_id") or ""),
-                "level": int(entry.get("level") or 0) if str(entry.get("level") or "").isdigit() or isinstance(entry.get("level"), int) else 0,
-                "depth": depth_word(entry.get("depth")) or depth_word(entry.get("level")),
+                "quote": quote,
+                "misconception_id": misconception_id,
+                "level": level,
+                "depth": depth,
             }
         )
     revealed = [str(item) for item in (raw.get("revealed_item_ids") or []) if str(item)]

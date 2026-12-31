@@ -1,13 +1,10 @@
-import { generateText, jsonSchema, Output, wrapLanguageModel, type LanguageModelMiddleware } from "ai";
-
 import { api } from "@/lib/api";
 import type { KcTutorSession } from "@/lib/kc";
-import { languageModel } from "@/lib/language-model";
-import { modelCallSignal } from "@/lib/model-timeout";
 import { isKcModel, kcModel, missingKeyMessage, modelForCall } from "@/lib/kc-models";
-import { readModelUsage, type ModelUsageCounts } from "@/lib/model-usage";
-import { requestForCall, type ModelCall } from "@/lib/stored-prompt";
-import { finishSavedTurn, newTutorMessageId } from "@/lib/tutor-turn";
+import type { ModelUsageCounts } from "@/lib/model-usage";
+import { generateTutorObject, streamTutorObject } from "@/lib/tutor-model-call";
+import { tutorStreamResponse, wantsTutorStream } from "@/lib/tutor-reply-stream";
+import { newTutorMessageId, scheduleSavedTurnLog } from "@/lib/tutor-turn";
 
 export const runtime = "nodejs";
 export const maxDuration = 60;
@@ -33,16 +30,10 @@ type Decision = {
   safety_flag?: string;
 };
 
-type StoredCall = {
-  system_prompt: string;
-  messages: unknown;
-  model: string;
-};
-
 export async function POST(req: Request) {
-  let body: { sessionId?: string; model?: string; turnId?: string; revision?: number };
+  let body: { sessionId?: string; model?: string; turnId?: string; revision?: number; stream?: boolean };
   try {
-    body = (await req.json()) as { sessionId?: string; model?: string; turnId?: string; revision?: number };
+    body = (await req.json()) as { sessionId?: string; model?: string; turnId?: string; revision?: number; stream?: boolean };
   } catch {
     return new Response("Expected JSON with sessionId.", { status: 400 });
   }
@@ -101,110 +92,125 @@ export async function POST(req: Request) {
     });
   }
 
-  let captured: StoredCall | null = null;
-  const captureRequest: LanguageModelMiddleware = {
-    specificationVersion: "v4",
-    wrapGenerate: async ({ doGenerate, params, model }) => {
-      const request = requestForCall(params as ModelCall, bundle.system_prompt);
-      captured = {
-        system_prompt: request.system_prompt,
-        messages: Array.isArray(request.messages) ? request.messages : [],
-        model: model.modelId || modelName,
-      };
-      return doGenerate();
-    },
+  const goalsTurn = prior.recipe === "item_walk";
+  const streamReply = goalsTurn && wantsTutorStream(req, body);
+
+  const finishSpeak = async (onReply?: (text: string) => void) => {
+    let spoken = "";
+    let safetyFlag = "none";
+    let generatedMcq: Record<string, unknown> | null = null;
+    let decision: Decision | null = null;
+    let itemDecision: Record<string, unknown> | null = null;
+    let usage: ModelUsageCounts;
+    let captured = null as { system_prompt: string; messages: unknown; model: string } | null;
+    try {
+      const openingPrompt =
+        prior.recipe === "item_walk" ? bundle.user_message?.trim() || "Open the lesson." : SPEAK_PROMPT;
+      const result = goalsTurn
+        ? await streamTutorObject({
+            modelName,
+            systemPrompt: bundle.system_prompt,
+            prompt: openingPrompt,
+            temperature: bundle.temperature,
+            schema: bundle.response_schema,
+            onReply,
+          })
+        : await generateTutorObject({
+            modelName,
+            systemPrompt: bundle.system_prompt,
+            prompt: openingPrompt,
+            temperature: bundle.temperature,
+            schema: bundle.response_schema,
+          });
+      usage = result.usage;
+      captured = result.captured;
+      decision = (result.output as Decision | undefined) ?? null;
+      if (prior.recipe === "item_walk" && result.output && typeof result.output === "object") {
+        itemDecision = result.output as Record<string, unknown>;
+      }
+      spoken = (decision?.reply || result.text || "").trim();
+      safetyFlag = typeof decision?.safety_flag === "string" && decision.safety_flag ? decision.safety_flag : "none";
+      const generated = decision?.generated_mcq;
+      if (generated && typeof generated === "object" && !Array.isArray(generated) && generated.choices) {
+        generatedMcq = generated;
+      }
+    } catch (error) {
+      const message = error instanceof Error ? error.message : "The tutor could not say this step.";
+      return new Response(message, { status: 502 });
+    }
+    if (!spoken) {
+      return new Response("The tutor did not say this step.", { status: 502 });
+    }
+
+    let session: KcTutorSession;
+    try {
+      session = await api<KcTutorSession>(`/kc/tutor/sessions/${sessionId}/speech`, {
+        method: "POST",
+        body: JSON.stringify(
+          turnId
+            ? {
+                phase: "commit",
+                turn_id: turnId,
+                revision,
+                content: spoken,
+                generated_mcq: generatedMcq,
+                safety_flag: safetyFlag,
+                ...(prior.recipe === "item_walk" ? { item_decision: itemDecision } : {}),
+              }
+            : {
+                content: spoken,
+                generated_mcq: generatedMcq,
+                safety_flag: safetyFlag,
+                ...(prior.recipe === "item_walk" ? { item_decision: itemDecision } : {}),
+              },
+        ),
+      });
+    } catch (error) {
+      const message = error instanceof Error ? error.message : "Could not store that step.";
+      return new Response(message, { status: 502 });
+    }
+
+    const messageId = newTutorMessageId(prior.messages, session.messages);
+    const stored = captured ?? {
+      system_prompt: bundle.system_prompt,
+      messages: [{ role: "user", content: SPEAK_PROMPT }],
+      model: modelName,
+    };
+    scheduleSavedTurnLog(async () => {
+      await api(`/kc/sessions/${sessionId}/model-prompts`, {
+        method: "POST",
+        body: JSON.stringify({
+          system_prompt: stored.system_prompt,
+          messages: stored.messages,
+          model: stored.model,
+          message_id: messageId,
+          decision: decision ?? null,
+        }),
+      });
+      await api(`/kc/sessions/${sessionId}/token-usage`, {
+        method: "POST",
+        body: JSON.stringify({
+          kind: "speak",
+          model: stored.model,
+          message_id: messageId,
+          ...usage,
+        }),
+      });
+    });
+    return session;
   };
 
-  let spoken = "";
-  let safetyFlag = "none";
-  let generatedMcq: Record<string, unknown> | null = null;
-  let decision: Decision | null = null;
-  let itemDecision: Record<string, unknown> | null = null;
-  let usage: ModelUsageCounts = readModelUsage(undefined);
-  try {
-    const openingPrompt =
-      prior.recipe === "item_walk" ? bundle.user_message?.trim() || "Open the lesson." : SPEAK_PROMPT;
-    const result = await generateText({
-      model: wrapLanguageModel({ model: languageModel(modelName), middleware: captureRequest }),
-      instructions: bundle.system_prompt,
-      prompt: openingPrompt,
-      temperature: bundle.temperature,
-      output: Output.object({ schema: jsonSchema(bundle.response_schema) }),
-      abortSignal: modelCallSignal(),
+  if (streamReply) {
+    return tutorStreamResponse(async (send) => {
+      const saved = await finishSpeak((text) => send({ event: "reply", text }));
+      if (saved instanceof Response) {
+        send({ event: "error", message: (await saved.text()).trim() || "The tutor could not say this step." });
+        return;
+      }
+      send({ event: "session", session: saved });
     });
-    usage = readModelUsage(result.usage);
-    decision = (result.output as Decision | undefined) ?? null;
-    if (prior.recipe === "item_walk" && result.output && typeof result.output === "object") {
-      itemDecision = result.output as Record<string, unknown>;
-    }
-    spoken = (decision?.reply || result.text || "").trim();
-    safetyFlag = typeof decision?.safety_flag === "string" && decision.safety_flag ? decision.safety_flag : "none";
-    const generated = decision?.generated_mcq;
-    if (generated && typeof generated === "object" && !Array.isArray(generated) && generated.choices) {
-      generatedMcq = generated;
-    }
-  } catch (error) {
-    const message = error instanceof Error ? error.message : "The tutor could not say this step.";
-    return new Response(message, { status: 502 });
   }
-  if (!spoken) {
-    return new Response("The tutor did not say this step.", { status: 502 });
-  }
-
-  let session: KcTutorSession;
-  try {
-    session = await api<KcTutorSession>(`/kc/tutor/sessions/${sessionId}/speech`, {
-      method: "POST",
-      body: JSON.stringify(
-        turnId
-          ? {
-              phase: "commit",
-              turn_id: turnId,
-              revision,
-              content: spoken,
-              generated_mcq: generatedMcq,
-              safety_flag: safetyFlag,
-              ...(prior.recipe === "item_walk" ? { item_decision: itemDecision } : {}),
-            }
-          : {
-              content: spoken,
-              generated_mcq: generatedMcq,
-              safety_flag: safetyFlag,
-              ...(prior.recipe === "item_walk" ? { item_decision: itemDecision } : {}),
-            },
-      ),
-    });
-  } catch (error) {
-    const message = error instanceof Error ? error.message : "Could not store that step.";
-    return new Response(message, { status: 502 });
-  }
-
-  const messageId = newTutorMessageId(prior.messages, session.messages);
-  const stored = captured ?? {
-    system_prompt: bundle.system_prompt,
-    messages: [{ role: "user", content: SPEAK_PROMPT }],
-    model: modelName,
-  };
-  const saved = await finishSavedTurn(session, async () => {
-    await api(`/kc/sessions/${sessionId}/model-prompts`, {
-      method: "POST",
-      body: JSON.stringify({
-        system_prompt: stored.system_prompt,
-        messages: stored.messages,
-        model: stored.model,
-        message_id: messageId,
-        decision: decision ?? null,
-      }),
-    });
-    await api(`/kc/sessions/${sessionId}/token-usage`, {
-      method: "POST",
-      body: JSON.stringify({
-        kind: "speak",
-        model: stored.model,
-        message_id: messageId,
-        ...usage,
-      }),
-    });
-  });
+  const saved = await finishSpeak();
+  if (saved instanceof Response) return saved;
   return Response.json(saved);
 }

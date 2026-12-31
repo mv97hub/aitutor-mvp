@@ -101,6 +101,9 @@ for (const failsBeforeCommit of [true, false]) {
     } else {
       assert.equal(response.status, 200);
       assert.deepEqual(await response.json(), winner);
+      for (let i = 0; i < 40 && writes["token-usage"] == null; i += 1) {
+        await new Promise((resolve) => setTimeout(resolve, 25));
+      }
       assert.equal(writes["token-usage"]?.message_id, null);
       assert.equal(writes["token-usage"]?.input_tokens, 21);
       assert.equal(writes["model-prompts"]?.message_id, null);
