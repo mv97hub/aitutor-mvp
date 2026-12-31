@@ -70,15 +70,17 @@ export function KcMobileCreatorChrome({
           Menu
         </button>
         <p className="kc-mobile-bar-title">{courseTitle || (kind === "studio" ? "Mobile course creator" : "Mobile topic creator")}</p>
-        <button
-          type="button"
-          className="kc-mobile-bar-btn"
-          aria-expanded={overlay === "courses"}
-          aria-controls="kc-mobile-courses"
-          onClick={() => setOverlay((value) => (value === "courses" ? null : "courses"))}
-        >
-          {kind === "studio" ? "Courses" : "Components"}
-        </button>
+        {kind === "studio" ? null : (
+          <button
+            type="button"
+            className="kc-mobile-bar-btn"
+            aria-expanded={overlay === "courses"}
+            aria-controls="kc-mobile-courses"
+            onClick={() => setOverlay((value) => (value === "courses" ? null : "courses"))}
+          >
+            Components
+          </button>
+        )}
         {showChat ? (
           <button
             type="button"
@@ -121,7 +123,6 @@ export function KcMobileCreatorChrome({
                   Topic creator
                 </a>
               ) : null}
-              <a href="/manage-kc-courses">Manage KC courses</a>
               <a href={desktop}>Desktop creator</a>
               <a href="/menu">App menu</a>
             </nav>

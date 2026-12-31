@@ -81,6 +81,7 @@ export type KcCourse = {
   kind: "mastery" | "time_boxed" | "curiosity";
   minutes: number | null;
   ready: boolean;
+  published_at?: string | null;
   intake: KcIntake;
   brief: string;
   history: string;

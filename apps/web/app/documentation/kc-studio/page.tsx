@@ -19,30 +19,29 @@ export default function KcStudioDocsPage() {
 
         <h2>How it works</h2>
         <p>
-          The left rail lists courses and links to Manage KC courses. New course opens a popup with the name, what the
-          kid should come away able to do, the audience, the kind, and Learning goals as the lesson format. Minutes show in that popup only when the kind is
-          Time boxed. The open course has a preferences strip: name, what the kid should come away able to do,
-          audience, kind, and optional minutes. Save course writes those fields. Mark ready calls the ready check.
-          Network stays a view-only picture: target nodes, patches, a solid line for a prerequisite, a dashed line for
-          encompasses, and the edge list under the picture.
+          Desktop authors see Courses, Outline, and Work together. The AI column opens beside Work and can be hidden.
+          New course opens a popup with the name, what the kid should come away able to do, the audience, the kind, and
+          Learning goals as the lesson format. Minutes show in that popup only when the kind is Time boxed. Course
+          settings sit in Work when no lesson is open. Save writes those fields. Mark ready calls the ready check.
+          Disable takes a ready course off the child list and the parent library. Delete asks for the course delete
+          password. Network stays a view-only picture: target nodes, patches, a solid line for a prerequisite, a dashed
+          line for encompasses, and the edge list under the picture.
         </p>
         <p>
           The banner has the creator debug control. Lessons are drafted as outcomes and key items.
         </p>
         <p>
-          The structure column lists each target. A row shows the title, the full description, and Learning goals.
-          The row also shows the gap strings, Marked complete, or Complete. Up and Down reorder the targets. Remove
-          deletes that component. A row opens that lesson on this same course creator.
+          Outline lists Course settings, Maps, Import / Export, History, and each lesson. A lesson row shows Complete or
+          the gap strings. Up, Down, and Remove sit in the row menu. A row opens that lesson in Work.
         </p>
         <p>
-          The chat drafts the component list. Kind sets how full the list is. Mastery is the fuller rigorous breakdown.
+          Wizard drafts the component list. Kind sets how full the list is. Mastery is the fuller rigorous breakdown.
           Time boxed fits the minutes. Curiosity is a path through the subject. A requested count is honored. Each
           component gets a short summary. Push draft writes the list. Nothing is saved until you push it. Each lesson
-          is then drafted as outcomes and key items.
+          is then drafted as outcomes and key items. Chat is the other AI tab. A proposal is stored only after Apply.
         </p>
         <p>
-          <Link href="/manage-kc-courses">Manage KC courses</Link> lists these courses. Delete asks for the course
-          delete password and removes the KC course and its components.
+          Steering mode is under Advanced in Course settings. Disable and Delete sit on the Work header.
         </p>
         <p>
           Older <Link href="/kc-creator">/kc-creator</Link> links open this same course creator.
@@ -58,7 +57,7 @@ export default function KcStudioDocsPage() {
           <li>Minutes, optional. A blank value is allowed. A number has to be greater than zero. The new-course popup asks for minutes only when the kind is Time boxed.</li>
         </ul>
         <p>
-          Lessons are edited as learning goals on this page. Readiness on a structure row is the gap strings,
+          Lessons are edited as learning goals on this page. Readiness on an outline row is the gap strings,
           Marked complete, or Complete.
         </p>
 
@@ -66,10 +65,10 @@ export default function KcStudioDocsPage() {
         <ul>
           <li>Open a course before asking for a draft. With no course selected, the page says to choose a course or create one.</li>
           <li>A draft is not stored until Push draft.</li>
-          <li>The course list marks each course Ready or Draft.</li>
-          <li>Mark ready is what makes the course appear in KC Tutor.</li>
+          <li>The course list marks each course Draft, Ready, or Disabled.</li>
+          <li>Mark ready is what makes the course appear in KC Tutor. Enable uses the same check after Disable.</li>
           <li>Network does not edit edges. Prerequisites are saved with the lesson outline.</li>
-          <li>A structure row opens that lesson on this page.</li>
+          <li>An outline row opens that lesson in Work.</li>
         </ul>
       </article>
     </main>

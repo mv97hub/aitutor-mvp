@@ -18,11 +18,13 @@ export function KcCourseTransfer({
   title,
   audience,
   curriculum,
+  inline = false,
 }: {
   courseId: string;
   title: string;
   audience: string;
   curriculum: string;
+  inline?: boolean;
 }) {
   const router = useRouter();
   const [open, setOpen] = useState(false);
@@ -129,20 +131,8 @@ export function KcCourseTransfer({
     }
   }
 
-  return (
+  const body = (
     <>
-      <button className="ghost" type="button" onClick={() => setOpen(true)}>
-        Import / Export
-      </button>
-      {open ? (
-        <div className="kc-modal" role="presentation">
-          <div className="kc-modal-card" role="dialog" aria-modal="true" aria-label="Import or export">
-            <div className="kc-actions">
-              <h2>Import / Export</h2>
-              <button className="ghost" type="button" onClick={() => setOpen(false)}>
-                Close
-              </button>
-            </div>
             {error ? (
               <div className="banner" role="alert">
                 <p>{error}</p>
@@ -241,6 +231,33 @@ export function KcCourseTransfer({
                 </div>
               ) : null}
             </section>
+    </>
+  );
+
+  if (inline) {
+    return (
+      <section className="kc-transfer-inline" aria-label="Import or export">
+        <h2>Import / Export</h2>
+        {body}
+      </section>
+    );
+  }
+
+  return (
+    <>
+      <button className="ghost" type="button" onClick={() => setOpen(true)}>
+        Import / Export
+      </button>
+      {open ? (
+        <div className="kc-modal" role="presentation">
+          <div className="kc-modal-card" role="dialog" aria-modal="true" aria-label="Import or export">
+            <div className="kc-actions">
+              <h2>Import / Export</h2>
+              <button className="ghost" type="button" onClick={() => setOpen(false)}>
+                Close
+              </button>
+            </div>
+            {body}
           </div>
         </div>
       ) : null}

@@ -47,7 +47,6 @@ export const menuSections: readonly MenuSection[] = [
     links: [
       { href: "/kc-studio", label: "KC Course Creator" },
       { href: "/kc-studio-mobile", label: "Mobile course creator" },
-      { href: "/manage-kc-courses", label: "Manage KC courses" },
     ],
   },
   {

@@ -7702,3 +7702,245 @@ textarea.lib-comment-box:disabled,
   width: 100%;
   font-size: 16px;
 }
+
+/* Three-column course creator. */
+.kc-studio-shell.ds-shell.studio-shell {
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: auto minmax(0, 1fr);
+  position: relative;
+}
+.kc-studio-frame {
+  display: grid;
+  grid-template-columns: 220px minmax(0, 1fr);
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+}
+.kc-studio-shell:has(.kc-studio-outline) .kc-studio-frame {
+  grid-template-columns: 220px 280px minmax(0, 1fr);
+}
+.kc-studio-shell.is-ai-open:has(.kc-studio-outline) .kc-studio-frame {
+  grid-template-columns: 220px 280px minmax(280px, 1fr) 360px;
+}
+.kc-studio-courses,
+.kc-studio-outline,
+.kc-studio-work,
+.kc-studio-ai {
+  min-width: 0;
+  min-height: 0;
+  overflow: auto;
+  background: #fff;
+}
+.kc-studio-courses,
+.kc-studio-outline {
+  border-right: 0.5px solid rgba(0, 0, 0, 0.1);
+  padding: 12px 10px 16px;
+}
+.kc-studio-ai {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  border-left: 0.5px solid rgba(0, 0, 0, 0.1);
+  padding: 12px;
+}
+.kc-studio-ai[hidden] { display: none !important; }
+.kc-studio-kicker {
+  margin: 0 4px 8px;
+  color: rgb(97, 102, 107);
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+.kc-course-search {
+  display: grid;
+  gap: 4px;
+  margin: 0 4px 8px;
+  color: rgb(97, 102, 107);
+  font-size: 12px;
+}
+.kc-course-search input {
+  border: 0.5px solid rgba(0, 0, 0, 0.12);
+  border-radius: 12px;
+  padding: 8px 10px;
+}
+.kc-status {
+  display: inline-flex;
+  align-items: center;
+  padding: 1px 6px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+.kc-status.is-ready { background: #e5f4ea; color: #1d6b45; }
+.kc-status.is-draft { background: #eef1f4; color: #5c6570; }
+.kc-status.is-disabled { background: #fdeceb; color: #8d2f2a; }
+.kc-outline-pages,
+.kc-outline ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.kc-outline-pages { display: grid; gap: 2px; margin-bottom: 12px; }
+.kc-outline-link {
+  display: grid;
+  gap: 2px;
+  padding: 8px 10px;
+  border-radius: 10px;
+  color: inherit;
+  text-decoration: none;
+}
+.kc-outline-link.is-on,
+.kc-outline li.is-on > .kc-outline-link {
+  background: #e8f1fb;
+}
+.kc-outline li {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: start;
+  gap: 4px;
+}
+.kc-row-menu summary {
+  min-width: 32px;
+  min-height: 32px;
+  padding: 4px 8px;
+  cursor: pointer;
+  list-style: none;
+}
+.kc-row-menu summary::-webkit-details-marker { display: none; }
+.kc-work-head {
+  display: grid;
+  gap: 8px;
+  padding: 12px 16px;
+  border-bottom: 0.5px solid rgba(0, 0, 0, 0.1);
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  background: #fff;
+}
+.kc-work-title {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 8px;
+}
+.kc-work-title h1 {
+  margin: 0;
+  font-size: 16px;
+  font-weight: 600;
+}
+.kc-work-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+.kc-work-body { padding: 12px 16px 24px; }
+.kc-work-body .studio-prefs { padding: 0; border: 0; }
+.kc-studio-outline .kc-add {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 8px;
+}
+.kc-studio-outline .kc-add .button { width: 100%; }
+.kc-ai-tabs {
+  display: flex;
+  gap: 8px;
+}
+.kc-ai-tabs a {
+  min-height: 36px;
+  padding: 6px 10px;
+  border-radius: 10px;
+  text-decoration: none;
+  color: inherit;
+}
+.kc-ai-tabs a[aria-current="page"] { background: #e8f1fb; }
+.kc-advanced {
+  margin-top: 12px;
+  border: 0.5px solid rgba(0, 0, 0, 0.12);
+  border-radius: 12px;
+  padding: 8px 12px;
+}
+.kc-advanced summary { cursor: pointer; font-weight: 600; }
+.kc-studio-bar { display: none; }
+
+@media (max-width: 1279px) {
+  .kc-studio-shell.is-ai-open:has(.kc-studio-outline) .kc-studio-frame {
+    grid-template-columns: 220px 280px minmax(0, 1fr);
+  }
+  .kc-studio-shell.is-ai-open:not(.kc-mobile-creator) .kc-studio-ai:not([hidden]) {
+    position: absolute;
+    top: 52px;
+    right: 0;
+    bottom: 0;
+    width: min(360px, 100%);
+    z-index: 20;
+    box-shadow: -8px 0 24px rgba(15, 17, 21, 0.12);
+  }
+}
+
+.kc-mobile-creator.kc-studio-shell.ds-shell.studio-shell {
+  grid-template-rows: auto auto minmax(0, 1fr);
+}
+.kc-mobile-creator .kc-work-head {
+  position: static;
+}
+.kc-mobile-creator .kc-studio-frame,
+.kc-mobile-creator.kc-studio-shell.is-ai-open .kc-studio-frame,
+.kc-mobile-creator.kc-studio-shell:has(.kc-studio-outline) .kc-studio-frame,
+.kc-mobile-creator.kc-studio-shell.is-ai-open:has(.kc-studio-outline) .kc-studio-frame {
+  grid-template-columns: minmax(0, 1fr);
+  padding-bottom: 88px;
+}
+.kc-mobile-creator .kc-studio-frame > * { display: none; }
+.kc-mobile-creator .kc-studio-frame[data-pane="courses"] > .kc-studio-courses,
+.kc-mobile-creator .kc-studio-frame[data-pane="outline"] > .kc-studio-outline,
+.kc-mobile-creator .kc-studio-frame[data-pane="work"] > .kc-studio-work,
+.kc-mobile-creator .kc-studio-frame[data-pane="ai"] > .kc-studio-ai {
+  display: flex;
+  flex-direction: column;
+}
+.kc-mobile-creator .kc-studio-ai {
+  position: static;
+  width: auto;
+  box-shadow: none;
+  border-left: 0;
+}
+.kc-mobile-creator .kc-studio-bar {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 8px;
+  position: fixed;
+  left: 16px;
+  right: 16px;
+  bottom: 16px;
+  z-index: 30;
+  padding: 8px;
+  border: 0.5px solid rgba(0, 0, 0, 0.12);
+  border-radius: 16px;
+  background: #fff;
+}
+.kc-mobile-creator .kc-studio-bar button {
+  min-height: 44px;
+  padding: 8px 10px;
+  border: 0;
+  border-radius: 12px;
+  background: #f4f7fb;
+  color: rgb(15, 17, 21);
+  overflow: visible;
+  white-space: nowrap;
+  font-size: 14px;
+  line-height: 20px;
+}
+.kc-mobile-creator .kc-studio-bar button.is-on { background: #dbe7f5; }
+.kc-mobile-creator .kc-studio-bar button:disabled { opacity: 0.45; }
+.kc-mobile-creator .kc-row-menu summary,
+.kc-mobile-creator .kc-outline-link,
+.kc-mobile-creator .kc-work-actions button,
+.kc-mobile-creator .kc-work-actions a,
+.kc-mobile-creator .kc-ai-tabs a {
+  min-height: 44px;
+}
+.kc-mobile-creator .kc-course-search input { min-height: 44px; font-size: 16px; }

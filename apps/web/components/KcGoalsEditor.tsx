@@ -309,7 +309,7 @@ export function KcGoalsEditor({ course, component }: { course: KcCourse; compone
       >
         Add a key item
       </button>
-      <button type="button" className="button" disabled={busy} onClick={() => void saveSpec()}>
+      <button id="kc-save-outcomes" type="button" className="button" disabled={busy} onClick={() => void saveSpec()}>
         Save outcomes
       </button>
       {problems.length ? (

@@ -16,10 +16,11 @@ function filesUnder(dir: string): string[] {
   return found;
 }
 
-test("Manage KC courses saves the steering route", () => {
-  const source = readFileSync(join(root, "components/ManageKcCourses.tsx"), "utf8");
-  assert.match(source, /\/kc\/courses\/\$\{selected\.id\}\/steering/);
+test("Course settings Advanced saves the steering route", () => {
+  const source = readFileSync(join(root, "components/KcIntakeForm.tsx"), "utf8");
+  assert.match(source, /\/kc\/courses\/\$\{course\.id\}\/steering/);
   assert.match(source, /Steering mode/);
+  assert.match(source, /Advanced/);
 });
 
 test("child and parent pages do not name the steering mode", () => {

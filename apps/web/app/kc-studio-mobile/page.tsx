@@ -26,6 +26,8 @@ export default async function KcStudioMobilePage({
     mode?: string;
     ready?: string;
     draft?: string;
+    panel?: string;
+    pane?: string;
   }>;
 }) {
   const params = await searchParams;
@@ -89,6 +91,8 @@ export default async function KcStudioMobilePage({
       readyGroups={readyGroups}
       goalsLessons={goalsLessons}
       surface="mobile"
+      panel={params.panel ?? null}
+      pane={params.pane ?? null}
     />
   );
 }

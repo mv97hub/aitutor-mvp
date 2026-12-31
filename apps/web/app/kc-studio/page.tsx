@@ -21,6 +21,8 @@ export default async function KcStudioPage({
     mode?: string;
     ready?: string;
     draft?: string;
+    panel?: string;
+    pane?: string;
   }>;
 }) {
   const params = await searchParams;
@@ -68,6 +70,8 @@ export default async function KcStudioPage({
       selectedLessonId={params.kc ?? null}
       autoDraft={params.draft === "1"}
       readyGroups={readyGroups}
+      panel={params.panel ?? null}
+      pane={params.pane ?? null}
     />
   );
 }
