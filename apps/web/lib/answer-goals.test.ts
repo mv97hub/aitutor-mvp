@@ -12,6 +12,40 @@ const hooks = registerHooks({
 const { POST } = await import("../app/api/kc/tutor/answer/route.ts");
 hooks.deregister();
 
+function openRouterReply(model: string, payload: unknown, stream: boolean) {
+  const content = JSON.stringify(payload);
+  if (!stream) {
+    return Response.json({
+      id: "offline",
+      model,
+      created: 1,
+      choices: [{ index: 0, finish_reason: "stop", message: { role: "assistant", content } }],
+      usage: { prompt_tokens: 11, completion_tokens: 4, total_tokens: 15 },
+    });
+  }
+  const chunk = (delta: Record<string, unknown>, finish: string | null, usage?: Record<string, number>) =>
+    `data: ${JSON.stringify({
+      id: "offline",
+      model,
+      created: 1,
+      choices: [{ index: 0, delta, finish_reason: finish }],
+      ...(usage ? { usage } : {}),
+    })}\n\n`;
+  const body =
+    chunk({ role: "assistant", content: "" }, null) +
+    chunk({ content }, null) +
+    chunk({}, "stop", { prompt_tokens: 11, completion_tokens: 4, total_tokens: 15 }) +
+    "data: [DONE]\n\n";
+  return new Response(body, { headers: { "Content-Type": "text/event-stream" } });
+}
+
+async function waitFor(check: () => boolean) {
+  for (let i = 0; i < 40; i += 1) {
+    if (check()) return;
+    await new Promise((resolve) => setTimeout(resolve, 25));
+  }
+}
+
 test("a goals turn makes one model call and posts the whole tutor object", async (t) => {
   const oldKey = process.env.OPENROUTER_API_KEY;
   t.after(() => {
@@ -37,13 +71,8 @@ test("a goals turn makes one model call and posts the whole tutor object", async
     const url = new URL(input instanceof Request ? input.url : String(input));
     if (url.hostname === "openrouter.ai") {
       modelCalls += 1;
-      return Response.json({
-        id: "offline",
-        model,
-        created: 1,
-        choices: [{ index: 0, finish_reason: "stop", message: { role: "assistant", content: JSON.stringify(modelObject) } }],
-        usage: { prompt_tokens: 11, completion_tokens: 4, total_tokens: 15 },
-      });
+      const payload = init?.body ? (JSON.parse(String(init.body)) as { stream?: boolean }) : {};
+      return openRouterReply(model, modelObject, Boolean(payload.stream));
     }
     const body = init?.body ? (JSON.parse(String(init.body)) as Record<string, unknown>) : {};
     posts.push({ path: url.pathname, body });
@@ -82,12 +111,13 @@ test("a goals turn makes one model call and posts the whole tutor object", async
   const decision = posts.find((item) => item.path.endsWith("/decision"));
   assert.equal(decision?.body.decision, "stay");
   assert.deepEqual(decision?.body.item_decision, modelObject);
+  await waitFor(() => posts.some((item) => item.path.endsWith("/token-usage")));
   const usage = posts.filter((item) => item.path.endsWith("/token-usage"));
   assert.equal(usage.length, 1);
   assert.equal(usage[0]?.body.kind, "answer");
 });
 
-test("a refused present check retries once and posts the recovered question", async (t) => {
+test("a refused present check is dropped without a second model call", async (t) => {
   const oldKey = process.env.OPENROUTER_API_KEY;
   t.after(() => {
     if (oldKey === undefined) delete process.env.OPENROUTER_API_KEY;
@@ -105,11 +135,6 @@ test("a refused present check retries once and posts the recovered question", as
     why: "This option matches the lesson.",
     correct_index: 0,
   };
-  const goodCheck = {
-    ...badCheck,
-    question: "What is the conditioned stimulus in this lesson?",
-    options: ["The conditioned stimulus", "Something else entirely", "A third option here"],
-  };
   const firstObject = {
     seen: { goals: [], help_requested: false, question_asked: false, wonder: "", off_course: false, affect: "engaged", skill_signals: [], profile_signals: [] },
     check_review: { reviewed: false, key_stands: true },
@@ -121,21 +146,14 @@ test("a refused present check retries once and posts the recovered question", as
     quick_check: badCheck,
     safety_flag: "none",
   };
-  const recoveredObject = { ...firstObject, reply: "Here is a fresh check.", quick_check: goodCheck };
   let modelCalls = 0;
   const posts: { path: string; body: Record<string, unknown> }[] = [];
   t.mock.method(globalThis, "fetch", async (input: RequestInfo | URL, init?: RequestInit) => {
     const url = new URL(input instanceof Request ? input.url : String(input));
     if (url.hostname === "openrouter.ai") {
       modelCalls += 1;
-      const payload = modelCalls === 1 ? firstObject : recoveredObject;
-      return Response.json({
-        id: "offline",
-        model,
-        created: 1,
-        choices: [{ index: 0, finish_reason: "stop", message: { role: "assistant", content: JSON.stringify(payload) } }],
-        usage: { prompt_tokens: 11, completion_tokens: 4, total_tokens: 15 },
-      });
+      const payload = init?.body ? (JSON.parse(String(init.body)) as { stream?: boolean }) : {};
+      return openRouterReply(model, firstObject, Boolean(payload.stream));
     }
     const body = init?.body ? (JSON.parse(String(init.body)) as Record<string, unknown>) : {};
     posts.push({ path: url.pathname, body });
@@ -152,9 +170,6 @@ test("a refused present check retries once and posts the recovered question", as
         user_message: "Quiz me with 1 question",
       });
     }
-    if (url.pathname.endsWith("/quick-check/preview")) {
-      return Response.json({ kept: false, reason: "option_count", question: badCheck.question });
-    }
     if (url.pathname.endsWith("/lesson")) {
       return Response.json({ id: "lesson", recipe: "item_walk", revision: 0, tutor_model: model, messages: [] });
     }
@@ -163,8 +178,7 @@ test("a refused present check retries once and posts the recovered question", as
         id: "lesson",
         recipe: "item_walk",
         revision: 2,
-        messages: [{ id: "m1", role: "assistant", content: recoveredObject.reply }],
-        items: { open_check: { id: "chk_1", question: goodCheck.question, options: goodCheck.options, item_ids: ["g1"] } },
+        messages: [{ id: "m1", role: "assistant", content: "I could not open that check. Type a sentence that answers the question." }],
       });
     }
     return Response.json({});
@@ -177,16 +191,88 @@ test("a refused present check retries once and posts the recovered question", as
     }),
   );
   assert.equal(response.status, 200, await response.clone().text());
-  assert.equal(modelCalls, 2);
-  const preview = posts.find((item) => item.path.endsWith("/quick-check/preview"));
-  assert.equal(preview?.body.reply, firstObject.reply);
+  assert.equal(modelCalls, 1);
+  assert.equal(posts.some((item) => item.path.endsWith("/quick-check/preview")), false);
   const decision = posts.find((item) => item.path.endsWith("/decision"));
-  assert.deepEqual(decision?.body.item_decision, recoveredObject);
-  assert.equal(decision?.body.prior_dropped_check_reason, "option_count");
-  assert.equal(decision?.body.prior_dropped_check_question, badCheck.question);
+  assert.deepEqual(decision?.body.item_decision, firstObject);
 });
 
-test("a walkthrough drop retries without promising a missing card", async (t) => {
+test("a streamed goals reply is sent before the session event and hides the check answer", async (t) => {
+  const oldKey = process.env.OPENROUTER_API_KEY;
+  t.after(() => {
+    if (oldKey === undefined) delete process.env.OPENROUTER_API_KEY;
+    else process.env.OPENROUTER_API_KEY = oldKey;
+  });
+  process.env.OPENROUTER_API_KEY = "offline-fixture";
+  const model = "~deepseek/deepseek-flash-latest";
+  const modelObject = {
+    reply: "The conditioned stimulus is the answer.",
+    safety_flag: "none",
+    quick_check: {
+      present: true,
+      item_ids: ["g1"],
+      purpose: "recall",
+      question: "After training, what is the bell?",
+      options: ["The conditioned stimulus", "Something else entirely", "A third option here"],
+      answer_text: "The conditioned stimulus",
+      why: "This option matches the lesson.",
+      correct_index: 0,
+      depth: "basic",
+    },
+    seen: { goals: [], help_requested: false, question_asked: false, wonder: "", off_course: false, affect: "engaged", skill_signals: [], profile_signals: [] },
+  };
+  t.mock.method(globalThis, "fetch", async (input: RequestInfo | URL, init?: RequestInit) => {
+    const url = new URL(input instanceof Request ? input.url : String(input));
+    if (url.hostname === "openrouter.ai") {
+      const payload = init?.body ? (JSON.parse(String(init.body)) as { stream?: boolean }) : {};
+      return openRouterReply(model, modelObject, Boolean(payload.stream));
+    }
+    if (url.pathname.endsWith("/turn")) {
+      return Response.json({
+        id: "lesson",
+        recipe: "item_walk",
+        revision: 1,
+        tutor_model: model,
+        messages: [],
+        system_prompt: "Teach the goals.",
+        response_schema: { type: "object" },
+        temperature: 0.4,
+        user_message: "Quiz me",
+      });
+    }
+    if (url.pathname.endsWith("/lesson")) {
+      return Response.json({ id: "lesson", recipe: "item_walk", revision: 0, tutor_model: model, messages: [] });
+    }
+    if (url.pathname.endsWith("/decision")) {
+      return Response.json({
+        id: "lesson",
+        recipe: "item_walk",
+        revision: 2,
+        messages: [{ id: "m1", role: "assistant", content: "Choose the option that fits best." }],
+        items: { open_check: { id: "chk_1", question: modelObject.quick_check.question, options: modelObject.quick_check.options } },
+      });
+    }
+    return Response.json({});
+  });
+  const response = await POST(
+    new Request("http://harness.local/api/kc/tutor/answer", {
+      method: "POST",
+      headers: { Accept: "text/event-stream" },
+      body: JSON.stringify({ sessionId: "lesson", answer: "Quiz me", model, turnId: "g1", revision: 0, stream: true }),
+    }),
+  );
+  assert.equal(response.status, 200);
+  assert.match(response.headers.get("content-type") || "", /text\/event-stream/);
+  const text = await response.text();
+  const replyAt = text.indexOf("event: reply");
+  const sessionAt = text.indexOf("event: session");
+  assert.ok(replyAt >= 0 && sessionAt > replyAt);
+  assert.match(text, /Choose the option that fits best/);
+  assert.equal(text.includes("The conditioned stimulus is the answer."), false);
+  assert.equal(text.includes("answer_text"), false);
+});
+
+test("a walkthrough drop is left for the API and does not retry the model", async (t) => {
   const oldKey = process.env.OPENROUTER_API_KEY;
   t.after(() => {
     if (oldKey === undefined) delete process.env.OPENROUTER_API_KEY;
@@ -215,11 +301,6 @@ test("a walkthrough drop retries without promising a missing card", async (t) =>
     quick_check: droppedCheck,
     safety_flag: "none",
   };
-  const recoveredObject = {
-    ...firstObject,
-    reply: "The bell becomes a signal after pairing. Tell me in a sentence what that means.",
-    quick_check: { present: false, item_ids: [], purpose: "recall", question: "", options: [], answer_text: "", why: "", correct_index: 0 },
-  };
   let modelCalls = 0;
   const retryBodies: string[] = [];
   const posts: { path: string; body: Record<string, unknown> }[] = [];
@@ -228,14 +309,8 @@ test("a walkthrough drop retries without promising a missing card", async (t) =>
     if (url.hostname === "openrouter.ai") {
       modelCalls += 1;
       if (modelCalls === 2) retryBodies.push(String(init?.body ?? ""));
-      const payload = modelCalls === 1 ? firstObject : recoveredObject;
-      return Response.json({
-        id: "offline",
-        model,
-        created: 1,
-        choices: [{ index: 0, finish_reason: "stop", message: { role: "assistant", content: JSON.stringify(payload) } }],
-        usage: { prompt_tokens: 11, completion_tokens: 4, total_tokens: 15 },
-      });
+      const payload = init?.body ? (JSON.parse(String(init.body)) as { stream?: boolean }) : {};
+      return openRouterReply(model, firstObject, Boolean(payload.stream));
     }
     const body = init?.body ? (JSON.parse(String(init.body)) as Record<string, unknown>) : {};
     posts.push({ path: url.pathname, body });
@@ -263,7 +338,7 @@ test("a walkthrough drop retries without promising a missing card", async (t) =>
         id: "lesson",
         recipe: "item_walk",
         revision: 2,
-        messages: [{ id: "m1", role: "assistant", content: recoveredObject.reply }],
+        messages: [{ id: "m1", role: "assistant", content: "The bell becomes a signal after pairing." }],
         items: {},
       });
     }
@@ -284,12 +359,94 @@ test("a walkthrough drop retries without promising a missing card", async (t) =>
     }),
   );
   assert.equal(response.status, 200, await response.clone().text());
-  assert.equal(modelCalls, 2);
-  assert.equal(retryBodies.length, 1);
-  assert.match(retryBodies[0] ?? "", /Do not attach a quick_check/);
-  assert.match(retryBodies[0] ?? "", /Do not tell the learner to try a card/);
-  assert.doesNotMatch(retryBodies[0] ?? "", /Ask the learner to choose from the card/);
+  assert.equal(modelCalls, 1);
+  assert.equal(retryBodies.length, 0);
+  assert.equal(posts.some((item) => item.path.endsWith("/quick-check/preview")), false);
   const decision = posts.find((item) => item.path.endsWith("/decision"));
-  assert.equal(decision?.body.prior_dropped_check_reason, "intent_deeper");
-  assert.deepEqual(decision?.body.item_decision, recoveredObject);
+  assert.deepEqual(decision?.body.item_decision, firstObject);
+});
+
+test("a streamed walkthrough reply waits for preview and hides a missing card", async (t) => {
+  const oldKey = process.env.OPENROUTER_API_KEY;
+  t.after(() => {
+    if (oldKey === undefined) delete process.env.OPENROUTER_API_KEY;
+    else process.env.OPENROUTER_API_KEY = oldKey;
+  });
+  process.env.OPENROUTER_API_KEY = "offline-fixture";
+  const model = "~deepseek/deepseek-flash-latest";
+  const droppedCheck = {
+    present: true,
+    item_ids: ["g1"],
+    purpose: "recall",
+    question: "Why does the bell start to mean food?",
+    options: ["It was paired with food", "Something else entirely", "A third option here"],
+    answer_text: "It was paired with food",
+    why: "This option matches the lesson.",
+    correct_index: 0,
+  };
+  const modelObject = {
+    reply: "The bell becomes a signal after pairing. Try the card.",
+    safety_flag: "none",
+    quick_check: droppedCheck,
+    seen: { goals: [], help_requested: false, question_asked: false, wonder: "", off_course: false, affect: "engaged", skill_signals: [], profile_signals: [] },
+  };
+  const rewritten = "The bell becomes a signal after pairing.";
+  t.mock.method(globalThis, "fetch", async (input: RequestInfo | URL, init?: RequestInit) => {
+    const url = new URL(input instanceof Request ? input.url : String(input));
+    if (url.hostname === "openrouter.ai") {
+      const payload = init?.body ? (JSON.parse(String(init.body)) as { stream?: boolean }) : {};
+      return openRouterReply(model, modelObject, Boolean(payload.stream));
+    }
+    if (url.pathname.endsWith("/turn")) {
+      return Response.json({
+        id: "lesson",
+        recipe: "item_walk",
+        revision: 1,
+        tutor_model: model,
+        messages: [],
+        system_prompt: "Teach the goals.",
+        response_schema: { type: "object" },
+        temperature: 0.4,
+        user_message: "Help me get deeper on the bell.",
+      });
+    }
+    if (url.pathname.endsWith("/quick-check/preview")) {
+      return Response.json({ kept: false, reason: "intent_deeper", question: droppedCheck.question, reply: rewritten });
+    }
+    if (url.pathname.endsWith("/lesson")) {
+      return Response.json({ id: "lesson", recipe: "item_walk", revision: 0, tutor_model: model, messages: [] });
+    }
+    if (url.pathname.endsWith("/decision")) {
+      return Response.json({
+        id: "lesson",
+        recipe: "item_walk",
+        revision: 2,
+        messages: [{ id: "m1", role: "assistant", content: rewritten }],
+        items: {},
+      });
+    }
+    return Response.json({});
+  });
+  const response = await POST(
+    new Request("http://harness.local/api/kc/tutor/answer", {
+      method: "POST",
+      headers: { Accept: "text/event-stream" },
+      body: JSON.stringify({
+        sessionId: "lesson",
+        answer: "Help me get deeper on the bell.",
+        model,
+        turnId: "walk-stream",
+        revision: 0,
+        intent: "deeper",
+        stream: true,
+      }),
+    }),
+  );
+  assert.equal(response.status, 200);
+  const text = await response.text();
+  const replyAt = text.indexOf("event: reply");
+  const sessionAt = text.indexOf("event: session");
+  assert.ok(replyAt >= 0 && sessionAt > replyAt);
+  assert.match(text, /The bell becomes a signal after pairing/);
+  assert.equal(text.includes("Try the card"), false);
 });

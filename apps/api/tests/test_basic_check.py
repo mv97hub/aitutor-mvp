@@ -232,6 +232,15 @@ def test_walkthrough_reply_drops_try_the_card_when_no_card_opens() -> None:
         assert preview.json()["kept"] is False
         assert preview.json()["reason"] == "intent_deeper"
         assert "Try the card" not in preview.json()["reply"]
+        bare_preview = client.post(
+            f"/kc/tutor/sessions/{session_id}/quick-check/preview",
+            json={
+                "reply": "Pairing is how the bell starts to matter. Try the card.",
+                "quick_check": {"present": False},
+            },
+        )
+        assert bare_preview.status_code == 200, bare_preview.text
+        assert "Try the card" not in bare_preview.json()["reply"]
         dropped = _decide(
             session_id,
             "walk-1",
