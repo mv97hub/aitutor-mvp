@@ -194,6 +194,13 @@ def post_dispatch_turn(chat_id: uuid.UUID, turn_id: uuid.UUID, body: dict, db: S
     return dispatch_harness_turn(db, chat_id, turn_id, body.get("claim_generation"))
 
 
+@router.post("/kc/harness/chats/{chat_id}/pending-turn/{turn_id}/drop")
+def post_drop_pending_turn(chat_id: uuid.UUID, turn_id: uuid.UUID, body: dict, db: Session = Depends(get_db)) -> dict:
+    from app.harness import drop_pending_turn
+
+    return drop_pending_turn(db, chat_id, turn_id, body.get("claim_generation"))
+
+
 @router.post("/kc/harness/chats/{chat_id}/turns")
 def post_turn(chat_id: uuid.UUID, body: dict, db: Session = Depends(get_db)) -> dict:
     return record_turn(db, chat_id, body)

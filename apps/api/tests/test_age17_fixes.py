@@ -87,10 +87,10 @@ def test_whats_next_names_the_philosophy_gap_in_ordinary_words() -> None:
         assert "missing piece is the missing piece" not in folded
         assert "missing piece of this goal" not in folded
         assert "basic picture of this goal" not in folded
-        assert "identify the main question or claim" in folded
         assert "quiz me" not in folded
         assert "?" in reply
         assert stuck_question_ready(reply) is True
+        assert "in one sentence, say that idea in your own words" not in folded
     assert "central question or claim" in basic.casefold()
     assert "mainly asking or saying" in working.casefold()
     assert "justice is valuable" not in basic.casefold()

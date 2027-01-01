@@ -53,6 +53,51 @@ def is_start_over(text: object) -> bool:
     return bool(_START_OVER.search(_norm(text)))
 
 
+_HINT_REQUEST = re.compile(
+    r"\b(?:hint|clue)\b|\b(?:give me|can you give|could you give|need)\b.{0,24}\b(?:hint|help|clue)\b",
+    re.I,
+)
+
+
+def is_hint_request(text: object) -> bool:
+    """True when the student asked for a hint rather than answering."""
+    raw = _norm(text)
+    if not raw:
+        return False
+    return bool(_HINT_REQUEST.search(raw))
+
+
+def is_side_question(text: object) -> bool:
+    """A question or aside that is not the student's lesson sentence."""
+    from app.item_reply import _opens_as_question, _proceed_text, learner_asks_question_or_background
+
+    raw = _norm(text)
+    if not raw or is_hint_request(raw) or is_stuck_nudge(raw) or is_start_over(raw):
+        return False
+    if not learner_asks_question_or_background(raw):
+        return False
+    sentences = [part.strip() for part in re.split(r"(?<=[.!?])\s+", raw) if part.strip()]
+    for sentence in sentences:
+        if sentence.endswith("?"):
+            continue
+        words = _proceed_text(sentence).split()
+        if _opens_as_question(words):
+            continue
+        if len(sentence.split()) >= 6:
+            return False
+    return True
+
+
+def student_sentence_readable(text: object) -> bool:
+    """True when the student already wrote a line the tutor can read."""
+    from app.item_reply import reply_is_unreadable
+
+    raw = _norm(text)
+    if not raw or reply_is_unreadable(raw):
+        return False
+    return True
+
+
 def tutor_asked_question(text: object) -> bool:
     return bool(_QUESTION.search(str(text or "")))
 
@@ -136,9 +181,44 @@ def student_already_said_idea(goal: dict, spec: dict, state: dict, messages: lis
             continue
         if seq and seq in check_seqs:
             continue
+        if is_hint_request(content) or is_side_question(content):
+            continue
         if _stated_goal_id(spec, content, prior_tutor) == goal_id:
             return True
+        label = _fold(goal.get("text") or goal.get("child_text") or "")
+        accepted = _fold(prior_tutor)
+        if label and label in accepted and any(
+            marker in accepted
+            for marker in ("went deeper", "made a start", "hit the goal", "you can stop", "whole map story")
+        ):
+            return True
+    last_ids = [str(item) for item in (state.get("last_item_ids") or [])]
+    if goal_id in last_ids and _last_accepted_student_sentence(messages):
+        return True
     return False
+
+
+def _last_accepted_student_sentence(messages: list | None) -> str:
+    last_user = ""
+    last_tutor_after = ""
+    for message in messages or []:
+        role, content, _seq = _message_parts(message)
+        if role == "user" and content.strip():
+            if is_stuck_nudge(content) or is_hint_request(content) or is_side_question(content):
+                continue
+            if _fold(content).startswith(("quiz me", "test me")):
+                continue
+            last_user = content
+            last_tutor_after = ""
+            continue
+        if role == "assistant" and last_user and content.strip():
+            last_tutor_after = content
+    if not last_user or not last_tutor_after:
+        return ""
+    folded = last_tutor_after.casefold()
+    if any(marker in folded for marker in ("say that again", "not quite", "try again", "that is not")):
+        return ""
+    return last_user
 
 
 def _unfinished_row(item: dict, shown: int) -> dict:
@@ -191,9 +271,11 @@ def unfinished_goal_for_nudge(state: dict, spec: dict, messages: list | None = N
         current = _unfinished_row(item, shown)
         if held is None:
             held = current
-        if shown >= 1 and student_already_said_idea(item, spec, state, messages):
+        if student_already_said_idea(item, spec, state, messages):
             continue
         return current
+    if held is not None and student_already_said_idea(held.get("goal") or {}, spec, state, messages):
+        return None
     return held
 
 
@@ -206,10 +288,6 @@ def _plain(text: object) -> str:
     return _norm(text).rstrip(".!?")
 
 
-def _lower_first(text: str) -> str:
-    return text[0].lower() + text[1:] if text else text
-
-
 def _ordinary_hint(shown: int, goal: dict | None) -> str:
     if shown <= 0:
         return "what this goal is asking, in your own words"
@@ -218,13 +296,27 @@ def _ordinary_hint(shown: int, goal: dict | None) -> str:
     return "the limit of this idea"
 
 
+def ordinary_goal_name(unfinished: dict) -> str:
+    """A short ordinary name for the next unfinished goal, not the curriculum sentence."""
+    raw = _plain(unfinished.get("child_text") or unfinished.get("label") or "")
+    raw = re.sub(
+        r"^(?:explain|identify|use|compare|calculate|predict|describe|sequence)\s+(?:how|what|why|the)?\s*",
+        "",
+        raw,
+        flags=re.I,
+    ).strip()
+    words = raw.split()
+    if len(words) > 12:
+        raw = " ".join(words[:12])
+    return raw.rstrip(".!?")
+
+
 def _ordinary_question(unfinished: dict, shown: int, goal: dict | None) -> str:
-    label = _plain(unfinished.get("child_text") or unfinished.get("label") or (goal or {}).get("text") or "this idea")
-    asked = _lower_first(label) if label else "what this goal asks"
+    del unfinished, goal
     if shown <= 0:
-        return f"In one sentence, {asked}?"
+        return "What is the main idea here?"
     if shown == 1:
-        return "In one sentence, say that idea in your own words?"
+        return "Why does that happen, or how would you use it?"
     return "When would that stop working?"
 
 
@@ -294,22 +386,22 @@ def stuck_nudge_question(unfinished: dict) -> str:
         return "What does the index tell you, and what does the inflation rate tell you?"
     if "purchasing power" in task or "nominal income" in task:
         return "If pay rises 3% and prices rise 5%, what happens to purchasing power?"
+    if "gdp" in task and "calculate" in task:
+        return "How do you calculate GDP from consumption, investment, government spending, and net exports?"
     return _ordinary_question(unfinished, shown, goal if isinstance(goal, dict) else None)
 
 
 def stuck_nudge_reply(unfinished: dict) -> str:
-    """Name the unfinished goal and ask one short question on it."""
-    label = str(unfinished.get("label") or unfinished.get("child_text") or "this outcome").rstrip(".!?")
-    return f"{label}. {stuck_nudge_question(unfinished)}"
+    """Name the next unfinished goal in ordinary words and ask one question. Do not paste the goal text."""
+    question = stuck_nudge_question(unfinished)
+    name = ordinary_goal_name(unfinished)
+    if name and name.casefold() not in question.casefold():
+        return f"{name}. {question}"
+    return question
 
 
-def deeper_ask_line(goal: dict | None) -> str:
-    body = goal if isinstance(goal, dict) else {}
-    label = str(body.get("text") or body.get("child_text") or "this idea").rstrip(".!?")
-    deeper = str(body.get("deeper") or "").strip()
-    if deeper:
-        return f"In your own words, explain or use this: {deeper}"
-    return f"In your own words, explain why {label} works, or use it in a new case."
+def close_lesson_line() -> str:
+    return "You can stop here. The ideas for this topic are already on the page."
 
 
 def _last_question_sentence(text: object) -> str:
@@ -322,21 +414,16 @@ def _last_question_sentence(text: object) -> str:
 def quiz_follow_up_line(goal: dict | None, prior_tutor: object = "") -> str:
     """After a correct Basic pick, Quiz me asks the same follow-up question in words."""
     question = _last_question_sentence(prior_tutor)
-    if question:
+    if question and "could not open that check" not in question.casefold():
         return question if question.endswith("?") else f"{question}?"
-    return deeper_ask_line(goal)
-
-
-def check_could_not_open_line(goal: dict | None = None) -> str:
-    question = stuck_nudge_question(
-        {
-            "shown": 1,
-            "label": str((goal or {}).get("text") or "this goal"),
-            "child_text": str((goal or {}).get("child_text") or (goal or {}).get("text") or "this goal"),
-            "goal": goal or {},
-        }
-    )
-    return f"I could not open that check. Type a sentence that answers this: {question}"
+    shown = 1
+    unfinished = {
+        "shown": shown,
+        "label": str((goal or {}).get("text") or "this idea"),
+        "child_text": str((goal or {}).get("child_text") or (goal or {}).get("text") or "this idea"),
+        "goal": goal or {},
+    }
+    return stuck_nudge_question(unfinished)
 
 
 def missing_piece_line(goal: dict | None, child_text: object = "") -> str:

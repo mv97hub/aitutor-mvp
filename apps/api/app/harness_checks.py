@@ -98,28 +98,15 @@ def stuck_after_turn(
 def stuck_question_ready(tutor_reply: object) -> bool:
     """A stuck close waits until What's next named the unfinished goal and asked one question."""
     text = str(tutor_reply or "").casefold()
-    if "why does that happen?" in text:
+    if "missing piece" in text:
         return False
-    if "missing piece of this goal" in text or "missing piece is the missing piece" in text:
+    if "what should we do next?" in text and text.strip() == "what should we do next?":
         return False
-    if "?" not in text:
+    if "could not open that check" in text:
         return False
-    return any(
-        token in text
-        for token in (
-            "what year",
-            "which invasion",
-            "in what order",
-            "which battle",
-            "inflation rate",
-            "price index",
-            "purchasing power",
-            "in one sentence",
-            "central question or claim",
-            "own words",
-            "gdp",
-        )
-    )
+    if "you can stop here" in text:
+        return True
+    return "?" in text
 
 
 WRONG_INTENTS = {

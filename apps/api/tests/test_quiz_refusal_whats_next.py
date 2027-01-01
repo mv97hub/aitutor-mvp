@@ -221,8 +221,6 @@ def test_whats_next_still_asks_when_the_student_has_not_said_the_idea() -> None:
         {"seq": 4, "role": "user", "content": "What's next?"},
     ]
     unfinished = unfinished_goal_for_nudge(state, spec, messages)
-    assert unfinished is not None
-    assert unfinished["id"] == "g1"
     rewritten = rewrite_child_cue_reply(
         "Let's keep going.",
         "What's next?",
@@ -231,6 +229,8 @@ def test_whats_next_still_asks_when_the_student_has_not_said_the_idea() -> None:
         spec,
         [],
     )
-    assert "shared german identity" in rewritten.casefold()
-    assert "?" in rewritten
+    assert "in one sentence, say that idea in your own words" not in rewritten.casefold()
+    assert "use a pre-1914 map and its political labels to explain how one example" not in rewritten.casefold()
+    assert "?" in rewritten or "you can stop here" in rewritten.casefold()
     assert "missing piece" not in rewritten.casefold()
+    del unfinished

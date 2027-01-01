@@ -15,9 +15,10 @@ from app.ai_safety import AiSafetyError, normalize_safety_flag, read_ai_safety, 
 from app.item_prompt import build_tutor_prompt, pathway_summary
 from app.lesson_diagram import kept_lesson_diagram, stored_lesson_diagram
 from app.item_cues import (
-    check_could_not_open_line,
-    deeper_ask_line,
+    close_lesson_line,
     is_bare_yes,
+    is_hint_request,
+    is_side_question,
     is_start_over,
     is_stuck_nudge,
     last_tutor_question,
@@ -25,6 +26,7 @@ from app.item_cues import (
     quiz_follow_up_line,
     shorter_question,
     stuck_nudge_reply,
+    student_sentence_readable,
     tutor_asked_question,
     unfinished_goal_for_nudge,
     unmet_finish_goal,
@@ -1424,7 +1426,7 @@ def validate_buttons(raw: object, state: dict, spec: dict, reading_level: str) -
     return kept
 
 
-CHECK_COULD_NOT_OPEN = "I could not open that check. Type a sentence that answers the question."
+CHECK_COULD_NOT_OPEN = "What happens next with this idea?"
 WALKTHROUGH_NO_CARD = "Here is the idea in another way. Tell me in a sentence what you understand."
 SAFE_CHECK_REPLY = "Choose the option that fits best."
 _ASKS_TO_CHOOSE = re.compile(
@@ -1606,20 +1608,21 @@ def _goal_for_reply(state: dict, spec: dict | None) -> dict | None:
     return goal if isinstance(goal, dict) else None
 
 
-def learner_reply_after_drop(reply: str, state: dict, spec: dict | None = None) -> str:
+def learner_reply_after_drop(reply: str, state: dict, spec: dict | None = None, prior_tutor: str = "") -> str:
     intent_now = str(state.get("last_intent") or "")
     reason = str(state.get("last_dropped_check_reason") or "")
     goal = _goal_for_reply(state, spec)
+    follow_up = quiz_follow_up_line(goal, prior_tutor or reply)
     if reason == "stuck_needs_help":
         return "Let us look at that idea another way first. A new quiz can wait."
     if reason in {"layer_already_shown", "same_layer_after_correct", "awaiting_own_words"} and isinstance(spec, dict):
-        return deeper_ask_line(goal)
+        return follow_up
     promised = reply_asks_to_choose(reply) or reply_promises_card(reply)
     if promised or intent_now == "check" or int(state.get("quiz_left") or 0) > 0:
         if intent_now in _NO_CARD_INTENTS or reason.startswith("intent_"):
             cleaned = _without_missing_card(reply)
             return cleaned or WALKTHROUGH_NO_CARD
-        return check_could_not_open_line(goal) if goal else CHECK_COULD_NOT_OPEN
+        return follow_up if goal else CHECK_COULD_NOT_OPEN
     return reply
 
 
@@ -1637,14 +1640,28 @@ def preview_quick_check(db: Session, session: KcSession, reply: str, raw: object
     intent_now = str(state.get("last_intent") or "")
     if present and kept is None:
         preview_state["last_dropped_check_reason"] = reason
-        rewritten = learner_reply_after_drop(reply, preview_state, spec)
+        prior_tutor = ""
+        for message in reversed(messages):
+            role = message.get("role") if isinstance(message, dict) else getattr(message, "role", "")
+            content = message.get("content") if isinstance(message, dict) else getattr(message, "content", "")
+            if role == "assistant" and str(content or "").strip():
+                prior_tutor = str(content)
+                break
+        rewritten = learner_reply_after_drop(reply, preview_state, spec, prior_tutor)
     elif (
         kept is None
         and intent_now in _NO_CARD_INTENTS
         and (reply_promises_card(reply) or reply_asks_to_choose(reply))
     ):
         preview_state["last_dropped_check_reason"] = reason or f"intent_{intent_now}"
-        rewritten = learner_reply_after_drop(reply, preview_state, spec)
+        prior_tutor = ""
+        for message in reversed(messages):
+            role = message.get("role") if isinstance(message, dict) else getattr(message, "role", "")
+            content = message.get("content") if isinstance(message, dict) else getattr(message, "content", "")
+            if role == "assistant" and str(content or "").strip():
+                prior_tutor = str(content)
+                break
+        rewritten = learner_reply_after_drop(reply, preview_state, spec, prior_tutor)
     else:
         rewritten = spoken if kept is not None else reply
     return {
@@ -1885,19 +1902,26 @@ def rewrite_child_cue_reply(
     if is_stuck_nudge(child_text):
         unfinished = unfinished_goal_for_nudge(state, spec, messages)
         if unfinished is None:
-            return reply
+            return close_lesson_line()
         state["stuck_question_asked"] = stuck_nudge_reply(unfinished)
         return stuck_nudge_reply(unfinished)
-    if str(state.get("last_intent") or "") == "check" and is_non_answer_quiz(child_text):
+    if is_non_answer_quiz(child_text):
         goal = _goal_for_reply(state, spec)
         goal_id = str((goal or {}).get("id") or "")
         shown = 0
         if goal_id:
             row = ((state.get("goals") or {}).get(goal_id) or {}) if isinstance(state.get("goals"), dict) else {}
             shown = depth_rank(row.get("depth_shown") or row.get("level_shown"))
-        finish = depth_rank(state.get("finish_depth")) or 1
-        if shown >= 1 and shown < finish:
+        if shown >= 1:
             return quiz_follow_up_line(goal, prior_tutor)
+    folded_reply = _norm(reply).casefold()
+    if folded_reply in {"say that again?", "say that again"} and student_sentence_readable(child_text):
+        unfinished = unfinished_goal_for_nudge(state, spec, messages)
+        if unfinished is None:
+            return close_lesson_line()
+        return stuck_nudge_reply(unfinished)
+    if not student_sentence_readable(child_text) and prior_tutor:
+        return shorter_question(prior_tutor)
     recorded = [entry for entry in (state.get("last_recorded") or []) if isinstance(entry, dict)]
     missed = next((entry for entry in recorded if entry.get("what") == "own_words" and entry.get("result") == "rejected"), None)
     if missed and "?" not in reply:
@@ -2133,7 +2157,7 @@ def _disputable(state: dict) -> str | None:
 
 def apply_item_decision(db: Session, session: KcSession, body: dict) -> dict:
     from app.kc import _add_message
-    from app.item_reply import SAY_THAT_AGAIN, reply_is_unreadable
+    from app.item_reply import reply_is_unreadable
     from app.turn_receipt import prepare_answer_commit, seal_receipt
 
     turn_id = str(body.get("turn_id") or "").strip()
@@ -2149,9 +2173,7 @@ def apply_item_decision(db: Session, session: KcSession, body: dict) -> dict:
         raise HTTPException(status_code=422, detail="This component session is already finished.")
     reply = str(body.get("reply") or "").strip()
     blank = bool(body.get("reply_unreadable")) or reply_is_unreadable(reply)
-    if blank:
-        reply = SAY_THAT_AGAIN
-    elif not reply:
+    if not blank and not reply:
         raise HTTPException(status_code=422, detail="The tutor did not write a reply.")
     try:
         safety_flag = normalize_safety_flag(body.get("safety_flag", "none"))
@@ -2173,7 +2195,14 @@ def apply_item_decision(db: Session, session: KcSession, body: dict) -> dict:
         )
     if child is None:
         child = next((message for message in reversed(messages) if message.role == "user"), None)
-    if blank:
+    child_text_now = "" if child is None else str(child.content or "")
+    prior_tutor = ""
+    for message in reversed(messages):
+        if message.role == "assistant" and str(message.content or "").strip():
+            prior_tutor = str(message.content)
+            break
+    if blank and not student_sentence_readable(child_text_now):
+        reply = shorter_question(prior_tutor) if prior_tutor else "What is the main idea here?"
         stored = _add_message(db, session, "assistant", reply)
         state["disputed_check_id"] = None
         state["buttons"] = []
@@ -2181,7 +2210,11 @@ def apply_item_decision(db: Session, session: KcSession, body: dict) -> dict:
         result = item_session_out(db, session)
         result.update({"reply": reply, "passed": False, "unit_complete": False, "course_complete": False})
         return seal_receipt(db, session, receipt, result)
+    if blank:
+        reply = ""
     if safety_flag != "none":
+        if not reply:
+            reply = shorter_question(prior_tutor) if prior_tutor else "What is the main idea here?"
         stored = _add_message(db, session, "assistant", reply)
         record_safety_event(
             db,
@@ -2302,7 +2335,12 @@ def apply_item_decision(db: Session, session: KcSession, body: dict) -> dict:
         if present and valid is None:
             state["dropped_checks"] = int(state.get("dropped_checks") or 0) + 1
             remember_dropped_check(state, drop_reason or prior_reason, rejected_question or prior_question, recovered=False)
-            reply = learner_reply_after_drop(reply, state, spec)
+            prior_for_drop = ""
+            for message in reversed(messages):
+                if message.role == "assistant" and str(message.content or "").strip():
+                    prior_for_drop = str(message.content)
+                    break
+            reply = learner_reply_after_drop(reply, state, spec, prior_for_drop)
         elif valid is not None:
             if salvaged_reply != reply:
                 reply = salvaged_reply
@@ -2346,7 +2384,12 @@ def apply_item_decision(db: Session, session: KcSession, body: dict) -> dict:
         ):
             if not present:
                 remember_dropped_check(state, f"intent_{state.get('last_intent')}", "", recovered=False)
-            reply = learner_reply_after_drop(reply, state, spec)
+            prior_for_drop = ""
+            for message in reversed(messages):
+                if message.role == "assistant" and str(message.content or "").strip():
+                    prior_for_drop = str(message.content)
+                    break
+            reply = learner_reply_after_drop(reply, state, spec, prior_for_drop)
 
     reading = effective_child_profile(student).get("reading_level") or ""
     buttons = validate_buttons(decision.get("suggestions"), state, spec, reading)
@@ -2383,6 +2426,16 @@ def apply_item_decision(db: Session, session: KcSession, body: dict) -> dict:
     spoken = depth_change_sentence(changed, spec)
     if spoken and spoken.casefold() not in reply.casefold():
         reply = f"{reply} {spoken}".strip()
+    if blank or not reply:
+        unfinished = unfinished_goal_for_nudge(state, spec, messages)
+        next_ask = close_lesson_line() if unfinished is None else stuck_nudge_reply(unfinished)
+        reply = f"{spoken} {next_ask}".strip() if spoken else next_ask
+    if is_hint_request(child_text) or is_side_question(child_text):
+        reply = honest_depth_reply(reply, [])
+        changed = []
+        state["last_depth_changes"] = []
+        if state.get("ready_to_close") and unmet_finish_goal(state, spec) is not None:
+            state["ready_to_close"] = False
     reply = honest_depth_reply(reply, changed)
     if any(isinstance(entry, dict) and entry.get("what") == "own_words" and entry.get("result") == "counted" for entry in (state.get("last_recorded") or [])):
         state.pop("awaiting_own_words", None)
@@ -2413,20 +2466,20 @@ def apply_item_decision(db: Session, session: KcSession, body: dict) -> dict:
 
 def record_item_opening(db: Session, session: KcSession, content: str, item_decision: object, safety_flag: str) -> dict:
     from app.kc import _add_message
-    from app.item_reply import SAY_THAT_AGAIN, reply_is_unreadable
+    from app.item_reply import reply_is_unreadable
 
     messages = _messages(db, session)
     if any(message.role == "assistant" for message in messages):
         return item_session_out(db, session)
     reply = str(content or "").strip()
     if reply_is_unreadable(reply) or not reply:
-        reply = SAY_THAT_AGAIN
+        reply = "What do you already know about this topic?"
     try:
         flag = normalize_safety_flag(safety_flag)
     except AiSafetyError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
     decision = item_decision if isinstance(item_decision, dict) else {}
-    diagram = None if flag != "none" or reply == SAY_THAT_AGAIN else kept_lesson_diagram(
+    diagram = None if flag != "none" or reply_is_unreadable(reply) else kept_lesson_diagram(
         decision.get("diagram"),
         frozen_maps=(session.item_state or {}).get("maps") if isinstance(session.item_state, dict) else None,
     )

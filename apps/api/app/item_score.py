@@ -5,7 +5,7 @@ from __future__ import annotations
 import re
 
 from app.graph2.signals import OVERLAP_THRESHOLD, three_gram_overlap
-from app.item_cues import is_bare_yes, is_start_over, is_stuck_nudge
+from app.item_cues import is_bare_yes, is_hint_request, is_side_question, is_start_over, is_stuck_nudge
 from app.item_spec import depth_rank, depth_word, finish_depth_of, tutor_spec
 
 NEW_CASE_OVERLAP_MAX = 0.5
@@ -243,6 +243,8 @@ def is_non_answer(text: object) -> bool:
     if not raw:
         return True
     if is_bare_yes(raw) or is_stuck_nudge(raw) or is_start_over(raw):
+        return True
+    if is_hint_request(raw) or is_side_question(raw):
         return True
     folded = _norm(raw)
     return folded.startswith(("quiz me", "test me", "help me reach", "i want to get deeper"))

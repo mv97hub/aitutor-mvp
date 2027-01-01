@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
+import { ApiError } from "./api.ts";
 import type { ClaimedChat, HarnessTransport, PreparedTurn, SessionSnap } from "./harness-runner.ts";
 import { claimStillOwns, placeKey, playChat } from "./harness-runner.ts";
 
@@ -1022,4 +1023,61 @@ test("a claimed session that is not readable yet is loaded again", async () => {
   };
   assert.equal(await playChat(chat(), transport), "done");
   assert.equal(reads, 2);
+});
+
+test("a requeued opening retries speak after a 409 hold", async () => {
+  let speaks = 0;
+  let spoken = false;
+  const transport: HarnessTransport = {
+    prepareTurn: async (_id, _gen, prepared) => prepared,
+    dispatchTurn: async () => "send",
+    runStatus: async () => ({ status: spoken ? "completed" : "running" }),
+    session: async () => session({ needs_speech: !spoken, messages: spoken ? [{ role: "assistant", content: "Hello?" }] : [] }),
+    speak: async () => {
+      speaks += 1;
+      if (speaks === 1) throw new ApiError("The opening is already in progress.", 409);
+      spoken = true;
+      return session({ needs_speech: false, status: "completed", messages: [{ role: "assistant", content: "Hello?" }] });
+    },
+    answer: async () => session({ status: "completed" }),
+    answerKey: async () => ({}),
+    childText: async () => ({ text: "ok", input_tokens: 0, output_tokens: 0, model: "gpt-4.1-mini" }),
+    recordTurn: async () => ({ stop: "completed", cost_usd: "0", luna_tokens: 0 }),
+    finish: async () => undefined,
+  };
+  assert.equal(await playChat({ ...chat(), script: [] }, transport), "done");
+  assert.equal(speaks, 2);
+});
+
+test("a 422 pending submission is dropped so the chat can take the next line", async () => {
+  const dropped: string[] = [];
+  let answers = 0;
+  const pending = {
+    turn_id: crypto.randomUUID(), revision: 3, seq: 1, child_text: "What's next?", intent: "nudge", child_prompt: "",
+    child_tokens: { model: "test-child", input_tokens: 0, output_tokens: 0 },
+    session_before: { tutor_message_id: "q", tutor_reply: "Ready?", block_id: "b1", message_count: 1, last_message_id: "q" },
+    move_intent: "nudge", move_inner: { boredom: 0, frustration: 0, confusion: 0, hints: 0 },
+  };
+  const transport: HarnessTransport = {
+    prepareTurn: async (_id, _gen, prepared) => prepared,
+    dispatchTurn: async () => "send",
+    runStatus: async () => ({ status: answers > 1 ? "completed" : "running" }),
+    session: async () => session({ revision: 4, messages: [{ id: "q", role: "assistant", content: "Ready?" }] }),
+    speak: async () => session(),
+    answer: async () => {
+      answers += 1;
+      if (answers === 1) throw new ApiError("This component session is already finished.", 422);
+      return session({ status: "completed", messages: [{ id: "q", role: "assistant", content: "Ready?" }, { id: "n", role: "assistant", content: "Next?" }] });
+    },
+    dropPending: async (_id, turnId) => {
+      dropped.push(turnId);
+    },
+    answerKey: async () => ({ block_id: "b1" }),
+    childText: async () => ({ text: "the river is blue", input_tokens: 1, output_tokens: 1, model: "child" }),
+    recordTurn: async () => ({ stop: "completed", cost_usd: "0", luna_tokens: 0 }),
+    finish: async () => undefined,
+  };
+  assert.equal(await playChat({ ...chat(), pending_turn: pending, turn_count: 0, claim_generation: 1 }, transport), "done");
+  assert.deepEqual(dropped, [pending.turn_id]);
+  assert.equal(answers, 2);
 });

@@ -266,7 +266,8 @@ export async function POST(req: Request) {
     });
   } catch (error) {
     const message = error instanceof Error ? error.message : "Could not store the answer.";
-    return new Response(message, { status: error instanceof ApiError && error.status === 409 ? 409 : 502 });
+    const status = error instanceof ApiError && (error.status === 409 || error.status === 422) ? error.status : 502;
+    return new Response(message, { status });
   }
   if (bundle.replayed) return Response.json(bundle);
   if (missingKey) {
@@ -450,7 +451,8 @@ export async function POST(req: Request) {
     } catch (error) {
       const message = error instanceof Error ? error.message : "Could not apply that decision.";
       await releaseClaim(sessionId, turnId);
-      return new Response(message, { status: error instanceof ApiError && error.status === 409 ? 409 : 502 });
+      const status = error instanceof ApiError && (error.status === 409 || error.status === 422) ? error.status : 502;
+      return new Response(message, { status });
     }
     if (session.replayed) return session;
     if (!goalsTurn && session.unit_complete && session.graph2_judge_pending) {
