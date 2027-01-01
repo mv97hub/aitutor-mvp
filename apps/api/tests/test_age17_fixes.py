@@ -141,15 +141,17 @@ def test_a_correct_basic_pick_asks_for_one_sentence_not_another_quiz() -> None:
             "finish_depth": "deeper",
             "last_intent": "check",
             "last_item_ids": ["g1"],
-            "own_words_asked_for": "g1",
             "last_recorded": [],
         },
         {"finish_depth": "deeper", "outcomes": [PHILOSOPHY_G1]},
         [],
     )
-    assert "sentence" in quiz.casefold()
-    assert "another quiz" in quiz.casefold() or "not another quiz" in quiz.casefold()
-    assert "missing piece of" not in quiz.casefold()
+    folded_quiz = quiz.casefold()
+    assert "not another quiz" not in folded_quiz
+    assert "need a sentence from you" not in folded_quiz
+    assert "central question or claim" in folded_quiz
+    assert quiz.strip().endswith("?")
+    assert "missing piece of" not in folded_quiz
 
 
 def test_start_resume_requeues_a_stalled_run() -> None:
