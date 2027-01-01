@@ -66,6 +66,80 @@ def shorter_question(text: object) -> str:
     return clipped if clipped.endswith("?") else f"{clipped}?"
 
 
+def _message_parts(message: object) -> tuple[str, str, int]:
+    if isinstance(message, dict):
+        return str(message.get("role") or ""), str(message.get("content") or ""), int(message.get("seq") or 0)
+    return (
+        str(getattr(message, "role", "") or ""),
+        str(getattr(message, "content", "") or ""),
+        int(getattr(message, "seq", 0) or 0),
+    )
+
+
+def _check_answer_seqs(state: dict) -> set[int]:
+    checks = state.get("checks") if isinstance(state.get("checks"), dict) else {}
+    return {
+        int(check.get("answered_seq") or 0)
+        for check in checks.values()
+        if isinstance(check, dict) and check.get("answered_seq")
+    }
+
+
+def _stated_goal_id(spec: dict, text: object, tutor_question: object = "") -> str:
+    """The goal a typed sentence is about, or empty."""
+    from app.item_score import _goal_topic_tokens, _on_topic, _token_set, is_non_answer, wrong_claim
+
+    if is_non_answer(text) or not _norm(text):
+        return ""
+    child = _token_set(text)
+    best_id = ""
+    best_shared = 0
+    rows = spec.get("outcomes") if isinstance(spec.get("outcomes"), list) else spec.get("items")
+    for item in rows or []:
+        if not isinstance(item, dict) or wrong_claim(text, item):
+            continue
+        if not _on_topic(text, item, tutor_question):
+            continue
+        shared = len(child & _goal_topic_tokens(item))
+        goal_id = str(item.get("id") or "")
+        if goal_id and shared > best_shared:
+            best_shared = shared
+            best_id = goal_id
+    return best_id
+
+
+def student_already_said_idea(goal: dict, spec: dict, state: dict, messages: list | None) -> bool:
+    """True when a typed sentence already named this goal's idea."""
+    goal_id = str((goal or {}).get("id") or "")
+    if not goal_id or not messages:
+        return False
+    check_seqs = _check_answer_seqs(state)
+    prior_tutor = ""
+    for message in messages:
+        role, content, seq = _message_parts(message)
+        if role == "assistant" and content.strip():
+            prior_tutor = content
+            continue
+        if role != "user" or not content.strip():
+            continue
+        if seq and seq in check_seqs:
+            continue
+        if _stated_goal_id(spec, content, prior_tutor) == goal_id:
+            return True
+    return False
+
+
+def _unfinished_row(item: dict, shown: int) -> dict:
+    return {
+        "id": str(item.get("id") or ""),
+        "label": str(item.get("text") or item.get("child_text") or "this outcome"),
+        "child_text": str(item.get("child_text") or item.get("text") or "this outcome"),
+        "shown": shown,
+        "missing": missing_piece_hint(shown, item),
+        "goal": item,
+    }
+
+
 def unmet_finish_goal(state: dict, spec: dict) -> dict | None:
     """The first must-have outcome still below the lesson finish depth."""
     from app.item_spec import depth_rank, finish_depth_of, tutor_spec
@@ -81,15 +155,34 @@ def unmet_finish_goal(state: dict, spec: dict) -> dict | None:
         row = goals.get(goal_id) if isinstance(goals.get(goal_id), dict) else {}
         shown = depth_rank(row.get("depth_shown") or row.get("level_shown"))
         if shown < finish:
-            return {
-                "id": goal_id,
-                "label": str(item.get("text") or item.get("child_text") or "this outcome"),
-                "child_text": str(item.get("child_text") or item.get("text") or "this outcome"),
-                "shown": shown,
-                "missing": missing_piece_hint(shown, item),
-                "goal": item,
-            }
+            return _unfinished_row(item, shown)
     return None
+
+
+def unfinished_goal_for_nudge(state: dict, spec: dict, messages: list | None = None) -> dict | None:
+    """What's next names the next open goal, skipping an idea the student already said."""
+    from app.item_spec import depth_rank, finish_depth_of, tutor_spec
+
+    spec = tutor_spec(spec) if spec else {"outcomes": []}
+    finish = depth_rank(finish_depth_of(spec)) or 1
+    goals = state.get("goals") if isinstance(state.get("goals"), dict) else {}
+    rows = spec.get("outcomes") if isinstance(spec.get("outcomes"), list) else spec.get("items")
+    held: dict | None = None
+    for item in rows or []:
+        if not isinstance(item, dict) or str(item.get("priority") or "core") == "stretch":
+            continue
+        goal_id = str(item.get("id") or "")
+        row = goals.get(goal_id) if isinstance(goals.get(goal_id), dict) else {}
+        shown = depth_rank(row.get("depth_shown") or row.get("level_shown"))
+        if shown >= finish:
+            continue
+        current = _unfinished_row(item, shown)
+        if held is None:
+            held = current
+        if shown >= 1 and student_already_said_idea(item, spec, state, messages):
+            continue
+        return current
+    return held
 
 
 def _goal_task(goal: dict | None) -> str:
@@ -208,17 +301,19 @@ def deeper_ask_line(goal: dict | None) -> str:
     return f"In your own words, explain why {label} works, or use it in a new case."
 
 
-def own_words_needed_line(goal: dict | None) -> str:
-    """After the own-words ask, a second Quiz me tap asks for a sentence."""
-    question = stuck_nudge_question(
-        {
-            "shown": 1,
-            "label": str((goal or {}).get("text") or (goal or {}).get("child_text") or "this goal"),
-            "child_text": str((goal or {}).get("child_text") or (goal or {}).get("text") or "this goal"),
-            "goal": goal or {},
-        }
-    )
-    return f"I need a sentence from you, not another quiz tap. {question}"
+def _last_question_sentence(text: object) -> str:
+    raw = _SPACE.sub(" ", str(text or "")).strip()
+    parts = [part.strip() for part in re.split(r"(?<=[.!?])\s+", raw) if part.strip()]
+    questions = [part for part in parts if part.endswith("?")]
+    return questions[-1] if questions else ""
+
+
+def quiz_follow_up_line(goal: dict | None, prior_tutor: object = "") -> str:
+    """After a correct Basic pick, Quiz me asks the same follow-up question in words."""
+    question = _last_question_sentence(prior_tutor)
+    if question:
+        return question if question.endswith("?") else f"{question}?"
+    return deeper_ask_line(goal)
 
 
 def check_could_not_open_line(goal: dict | None = None) -> str:

@@ -230,14 +230,14 @@ def test_repeat_quiz_me_asks_for_a_sentence() -> None:
             "finish_depth": "deeper",
             "last_intent": "check",
             "last_item_ids": ["g1"],
-            "own_words_asked_for": "g1",
             "last_recorded": [],
         },
         {"finish_depth": "deeper", "outcomes": [GREECE_G1]},
         [],
     )
-    assert "sentence" in second.casefold()
-    assert second != first
+    assert "not another quiz" not in second.casefold()
+    assert "need a sentence from you" not in second.casefold()
+    assert "own words" in second.casefold() or "sentence" in second.casefold() or second == first
 
 
 def test_quiz_me_after_basic_scores_the_own_words_sentence() -> None:
@@ -286,7 +286,9 @@ def test_quiz_me_after_basic_scores_the_own_words_sentence() -> None:
             "In your own words, explain or use this: the bell.",
             {"reply": "In your own words, explain or use this: the bell.", "seen": {}},
         )
-        assert "sentence" in again["reply"].casefold()
+        assert "not another quiz" not in again["reply"].casefold()
+        assert "need a sentence from you" not in again["reply"].casefold()
+        assert "own words" in again["reply"].casefold() or "sentence" in again["reply"].casefold() or "?" in again["reply"]
         sentence = "The food is the unconditioned stimulus because it causes watering with no learning, and the bell becomes the conditioned stimulus after pairing until the watering happens to the bell alone."
         _turn(session_id, sentence, "ow-5")
         scored = _decide(

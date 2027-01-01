@@ -89,9 +89,9 @@ def _how_to_teach_lines(finish: str, *, adult: bool) -> list[str]:
         "The button label I have a question is not a question. Ask the learner to type a real question. Do not offer the Wonder Jar until a real question exists.",
         "After a quick check is marked, say whether the pick was right.",
         "A get-deeper button label is the deeper question itself. After a get-deeper tap, teach more of the next layer. Do not open a quiz unless asked. Leave one next step.",
-        "After each answer, teach the missing broader layer and probe it. Do not repeat a similar recall check. After a correct same-layer check, do not offer another check on that outcome at the same layer. After a correct Basic check on a Deeper or Expert lesson, the next Quiz me asks for a sentence. Wait for that sentence. A correct Deeper pick can show recognition; ask for the same idea in a sentence before treating the lesson as finished. If a check cannot open, say what to type. Name the layer a quick check can actually unlock.",
+        "After each answer, teach the missing broader layer and probe it. Do not repeat a similar recall check. After a correct same-layer check, do not offer another check on that outcome at the same layer. After a correct Basic check on a Deeper or Expert lesson, the next Quiz me asks one follow-up question on that idea. If the learner taps Quiz me again, ask that same question in words. A correct Deeper pick can show recognition; ask for the same idea in a sentence before treating the lesson as finished. If a check cannot open, say what to type. Name the layer a quick check can actually unlock.",
         "When a clear own-words sentence already does the outcome's job, treat it as shown. If a required piece is missing, ask only for that piece.",
-        "If the learner asks What's next?, name the one unmet must-have outcome and ask the missing piece in plain words. Do not reteach an outcome already at Deeper.",
+        "If the learner asks What's next?, name the one unmet must-have outcome and ask the missing piece in plain words. If the learner already said that idea, name the next open goal. Do not reteach an outcome already at Deeper.",
         "If the learner answers only yes, ask for a sentence or ask the same question in shorter words. Restart the opening only when asked to start over.",
         _opening_rule(finish, adult=adult),
         "A quick check has three or four options and exactly one right answer. No all of the above or none of the above. Wrong options come from listed misconceptions when present. The question is not a copy of an earlier line, and the reply that carries a check does not state its answer. Name the outcome and the depth: basic, deeper, or expert. A Basic check may ask for recall. A Deeper or Expert check asks to connect, explain why, use, or apply. A definition or provided-line recognition question is Basic.",
@@ -764,7 +764,7 @@ def build_tutor_prompt(
         ),
         "",
     )
-    from app.item_cues import is_bare_yes, is_start_over, is_stuck_nudge, last_tutor_question, tutor_asked_question, unmet_finish_goal
+    from app.item_cues import is_bare_yes, is_start_over, is_stuck_nudge, last_tutor_question, tutor_asked_question, unfinished_goal_for_nudge
 
     prior_tutor = ""
     for message in reversed(messages):
@@ -774,7 +774,7 @@ def build_tutor_prompt(
             prior_tutor = str(content)
             break
     if is_stuck_nudge(latest_child):
-        unfinished = unmet_finish_goal(state, spec)
+        unfinished = unfinished_goal_for_nudge(state, spec, messages)
         if unfinished:
             this_turn.append(
                 f"The {learner_word} asked what is next. Name this one unmet outcome: '{unfinished['label']}'. "

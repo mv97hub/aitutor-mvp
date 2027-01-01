@@ -22,10 +22,11 @@ from app.item_cues import (
     is_stuck_nudge,
     last_tutor_question,
     missing_piece_line,
-    own_words_needed_line,
+    quiz_follow_up_line,
     shorter_question,
     stuck_nudge_reply,
     tutor_asked_question,
+    unfinished_goal_for_nudge,
     unmet_finish_goal,
 )
 from app.item_score import apply_claims, check_shown_depth, is_new_case, mark_check, recompute, set_latch, verdict, void_check
@@ -1293,7 +1294,7 @@ def steering_notes(state: dict, spec: dict, rule: dict) -> list[str]:
             notes.append(
                 f"The learner asked for a Deeper ({depth_subtitle('deeper')}) explanation on '{target_label}'. "
                 "Ask them to explain or use the idea in their own words. Do not attach another recognition quiz. "
-                "If they tap Quiz me again, say a sentence is needed, or open a different check on another unfinished outcome."
+                "If they tap Quiz me again, ask that same follow-up question in words."
             )
         else:
             notes.append(
@@ -1612,12 +1613,6 @@ def learner_reply_after_drop(reply: str, state: dict, spec: dict | None = None) 
     if reason == "stuck_needs_help":
         return "Let us look at that idea another way first. A new quiz can wait."
     if reason in {"layer_already_shown", "same_layer_after_correct", "awaiting_own_words"} and isinstance(spec, dict):
-        asked = str(state.get("own_words_asked_for") or "")
-        goal_id = str((goal or {}).get("id") or "")
-        if asked and asked == goal_id:
-            return own_words_needed_line(goal)
-        if goal_id:
-            state["own_words_asked_for"] = goal_id
         return deeper_ask_line(goal)
     promised = reply_asks_to_choose(reply) or reply_promises_card(reply)
     if promised or intent_now == "check" or int(state.get("quiz_left") or 0) > 0:
@@ -1894,14 +1889,13 @@ def rewrite_child_cue_reply(
             return f"Tell me in a sentence. {shorter_question(prior_tutor)}"
         return reply
     if is_stuck_nudge(child_text):
-        unfinished = unmet_finish_goal(state, spec)
+        unfinished = unfinished_goal_for_nudge(state, spec, messages)
         if unfinished is None:
             return reply
         state["stuck_question_asked"] = stuck_nudge_reply(unfinished)
         return stuck_nudge_reply(unfinished)
     if str(state.get("last_intent") or "") == "check" and is_non_answer_quiz(child_text):
         goal = _goal_for_reply(state, spec)
-        asked = str(state.get("own_words_asked_for") or "")
         goal_id = str((goal or {}).get("id") or "")
         shown = 0
         if goal_id:
@@ -1909,14 +1903,7 @@ def rewrite_child_cue_reply(
             shown = depth_rank(row.get("depth_shown") or row.get("level_shown"))
         finish = depth_rank(state.get("finish_depth")) or 1
         if shown >= 1 and shown < finish:
-            prior = prior_tutor.casefold()
-            already_asked = bool(asked and asked == goal_id and ("own words" in prior or "sentence" in prior))
-            if already_asked:
-                return own_words_needed_line(goal)
-            if goal_id:
-                state["own_words_asked_for"] = goal_id
-            if "own words" not in reply.casefold():
-                return deeper_ask_line(goal)
+            return quiz_follow_up_line(goal, prior_tutor)
     recorded_checks = [entry for entry in (state.get("last_recorded") or []) if isinstance(entry, dict) and entry.get("what") == "check" and entry.get("result") == "counted"]
     finish = depth_rank(state.get("finish_depth")) or 1
     if recorded_checks and finish >= 2:
@@ -2448,7 +2435,6 @@ def apply_item_decision(db: Session, session: KcSession, body: dict) -> dict:
     reply = honest_depth_reply(reply, changed)
     if any(isinstance(entry, dict) and entry.get("what") == "own_words" and entry.get("result") == "counted" for entry in (state.get("last_recorded") or [])):
         state.pop("awaiting_own_words", None)
-        state.pop("own_words_asked_for", None)
     reply = rewrite_child_cue_reply(reply, child_text, messages, state, spec, changed)
     if last_intent in {"example", "again"} or move in {"worked_example", "explanation"}:
         state["last_example"] = reply[:240]
