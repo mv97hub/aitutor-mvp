@@ -312,7 +312,7 @@ export function SessionPanels({
           <h3>Stays as it is</h3>
           <ul>
             <li>Yes finishes the part only after the tutor asked to go on, and that close is one sentence.</li>
-            <li>A blank reply stays here and says “Say that again?” It does not spend a try.</li>
+            <li>A blank reply asks the same question in shorter words. A readable sentence is marked, then the next question is asked.</li>
             <li>A worked example that runs out of tries states the missing step and stops. The solo problem opens on a later turn.</li>
           </ul>
         </div>

@@ -102,7 +102,7 @@ export function serverTransport(runId: string, routes: TransportRoutes, io?: Tra
         turnId: crypto.randomUUID(),
         revision: prior.revision ?? 0,
       });
-      if (!response.ok) throw new Error((await response.text()) || "The tutor could not speak.");
+      if (!response.ok) throw new ApiError((await response.text()) || "The tutor could not speak.", response.status);
       const saved: SessionSnap = await response.json();
       return committedSnap(sessionId, saved, "speak", newTutorMessageId(prior.messages, saved.messages));
     },
@@ -139,7 +139,7 @@ export function serverTransport(runId: string, routes: TransportRoutes, io?: Tra
           ...(typeof pending.choice_index === "number" ? { choiceIndex: pending.choice_index } : {}),
           ...(pending.sureness ? { sureness: pending.sureness } : {}),
         });
-        if (!response.ok) throw new Error((await response.text()) || "The tutor could not answer.");
+        if (!response.ok) throw new ApiError((await response.text()) || "The tutor could not answer.", response.status);
         saved = await response.json();
       }
       const before = pending.session_before;
@@ -155,6 +155,12 @@ export function serverTransport(runId: string, routes: TransportRoutes, io?: Tra
       const response = await callRoute(routes.child, "/api/kc/harness/child", { ...input, needsModel: true });
       if (!response.ok) throw new Error((await response.text()) || "The child model failed.");
       return response.json();
+    },
+    dropPending: async (chatId, turnId, generation) => {
+      await api(`/kc/harness/chats/${chatId}/pending-turn/${turnId}/drop`, {
+        method: "POST",
+        body: JSON.stringify({ claim_generation: generation }),
+      });
     },
     recordTurn: async (chatId, body) => {
       const response = await callRoute(routes.turn, "/api/kc/harness/turn", { chatId, turn: body });

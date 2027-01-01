@@ -1215,6 +1215,21 @@ def _answer_receipt(db: Session, chat: HarnessChat, turn_id: str) -> KcTurnRecei
     ))
 
 
+def drop_pending_turn(db: Session, chat_id: uuid.UUID, turn_id: uuid.UUID, generation: int | None) -> dict:
+    """Drop a pending submission that the tutor refused, so the chat can take the next line."""
+    chat = _locked_chat(db, chat_id)
+    _check_turn_owner(chat, {"claim_generation": generation})
+    pending = _as_dict(chat.pending_turn)
+    if pending.get("turn_id") != str(turn_id):
+        return {"dropped": False, "pending_turn": chat.pending_turn}
+    chat.pending_turn = None
+    if chat.status == "paused":
+        chat.status = "running"
+    chat.updated_at = _now()
+    db.flush()
+    return {"dropped": True, "pending_turn": None}
+
+
 def pending_answer_result(db: Session, chat_id: uuid.UUID, turn_id: uuid.UUID) -> dict:
     """Read a saved decision without claiming the turn or contacting a model."""
     chat = db.get(HarnessChat, chat_id)

@@ -129,6 +129,7 @@ def claim_speech(
     """
     client_turn_id = _turn_id(turn_id)
     _lock(db, session)
+    _drop_abandoned_claims(db, session, route="speech")
     existing = _by_turn(db, session.id, client_turn_id)
     if existing is not None:
         if existing.route != "speech":
@@ -149,12 +150,16 @@ def claim_speech(
     owner = _speech_at_revision(db, session.id, int(session.revision or 0))
     if owner is not None:
         saved = owner.result if owner.status == "committed" and isinstance(owner.result, dict) else None
-        return {
-            "replayed": saved is not None,
-            "held": saved is None,
-            "opening_key": owner.opening_key,
-            "session": saved,
-        }
+        if saved is None and not _session_has_opening(db, session):
+            db.delete(owner)
+            db.flush()
+        else:
+            return {
+                "replayed": saved is not None,
+                "held": saved is None,
+                "opening_key": owner.opening_key,
+                "session": saved,
+            }
     _check_revision(session, revision)
     receipt = KcTurnReceipt(
         session_id=session.id,
@@ -230,11 +235,11 @@ def seal_receipt(db: Session, session: KcSession, receipt: KcTurnReceipt | None,
     return stored
 
 
-def _drop_abandoned_claims(db: Session, session: KcSession) -> None:
+def _drop_abandoned_claims(db: Session, session: KcSession, route: str = "answer") -> None:
     held_rows = db.scalars(
         select(KcTurnReceipt).where(
             KcTurnReceipt.session_id == session.id,
-            KcTurnReceipt.route == "answer",
+            KcTurnReceipt.route == route,
             KcTurnReceipt.status == "claimed",
         )
     ).all()
@@ -281,6 +286,20 @@ def _by_turn(db: Session, session_id: uuid.UUID, turn_id: str) -> KcTurnReceipt 
             KcTurnReceipt.session_id == session_id,
             KcTurnReceipt.client_turn_id == turn_id,
         )
+    )
+
+
+def _session_has_opening(db: Session, session: KcSession) -> bool:
+    from app.models import KcMessage
+
+    return (
+        db.scalar(
+            select(KcMessage.id).where(
+                KcMessage.session_id == session.id,
+                KcMessage.role == "assistant",
+            )
+        )
+        is not None
     )
 
 

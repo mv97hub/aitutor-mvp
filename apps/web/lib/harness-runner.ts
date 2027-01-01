@@ -147,6 +147,7 @@ export type HarnessTransport = {
   }) => Promise<{ text: string; input_tokens: number; output_tokens: number; model: string; prompt?: string }>;
   recordTurn: (chatId: string, body: Record<string, unknown>) => Promise<TurnRecord>;
   finish: (chatId: string, reason: string, generation?: number) => Promise<void>;
+  dropPending?: (chatId: string, turnId: string, generation: number) => Promise<void>;
   finishTopic?: (sessionId: string, revision: number) => Promise<SessionSnap>;
   heartbeat?: () => Promise<void>;
   stallRun?: () => Promise<void>;
@@ -491,9 +492,20 @@ export async function playChat(
         session = await transport.speak(session.id, chat.tutor_model);
         emitNew(seen, session, chat.id, onLive);
         errors = 0;
-      } catch {
+      } catch (error) {
+        session = await loadClaimedSession(transport, chat.session_id);
+        if (!session.needs_speech) {
+          emitNew(seen, session, chat.id, onLive);
+          errors = 0;
+          continue;
+        }
+        const held = error instanceof ApiError && error.status === 409;
         errors += 1;
-        if (errors >= 2) {
+        if (!held && errors >= 2) {
+          await transport.finish(chat.id, "route_error", generation);
+          return "done";
+        }
+        if (held && errors >= 4) {
           await transport.finish(chat.id, "route_error", generation);
           return "done";
         }
@@ -556,6 +568,16 @@ export async function playChat(
         afterSession = await transport.answer(chat.session_id, pending, chat.tutor_model, receiptOnly ? chat.id : undefined);
       }
     } catch (err) {
+      const status = err instanceof ApiError ? err.status : 0;
+      if (status === 422 && transport.dropPending) {
+        await transport.dropPending(chat.id, pending.turn_id, generation ?? 0).catch(() => undefined);
+        session = await loadClaimedSession(transport, chat.session_id);
+        pending = null;
+        recovering = false;
+        attempts = 0;
+        emitNew(seen, session, chat.id, onLive);
+        continue;
+      }
       if (attempts === 1) {
         recovering = true;
         continue;
