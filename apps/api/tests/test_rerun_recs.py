@@ -183,7 +183,7 @@ def test_whats_next_asks_the_missing_sequence_piece() -> None:
             "goal": GREECE_G1,
         }
     )
-    assert "still open" in reply.casefold()
+    assert "missing piece" not in reply.casefold()
     assert "why does that happen?" not in reply.casefold()
     assert "490" in reply or "invasion" in reply.casefold() or "year" in reply.casefold()
     rewritten = rewrite_child_cue_reply(

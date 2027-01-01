@@ -647,7 +647,15 @@ def replaced_session_id(previous: object, new: object) -> object | None:
 
 def resume_run(db: Session, run_id: uuid.UUID) -> dict:
     run = _run_or_404(db, run_id)
-    if run.status in {"paused", "queued", "running", "stalled"}:
+    early_failed = db.scalars(
+        select(HarnessChat).where(
+            HarnessChat.run_id == run.id,
+            HarnessChat.status == "failed",
+            HarnessChat.turn_count == 0,
+            HarnessChat.ended_how.in_(("route_error", "stalled")),
+        )
+    ).all()
+    if run.status in {"paused", "queued", "running", "stalled"} or (run.status == "completed" and early_failed):
         run.status = "running"
         totals = _as_dict(run.totals)
         totals["loop_heartbeat_at"] = _now().isoformat()
@@ -661,12 +669,16 @@ def resume_run(db: Session, run_id: uuid.UUID) -> dict:
                 HarnessChat.run_id == run.id, HarnessChat.status == "failed", HarnessChat.ended_how == "stalled"
             )
         ).all()
-        for chat in [*running, *stalled]:
+        queued_ids: set[uuid.UUID] = set()
+        for chat in [*running, *stalled, *early_failed]:
+            if chat.id in queued_ids:
+                continue
+            queued_ids.add(chat.id)
             # Queue the chat so the open tab can continue it. Do not clear session_id.
             # claim_chat keeps that session and does not call open_session again.
             # A second claim only bumps claim_generation, which stops the old loop.
             chat.status = "queued"
-            if chat.ended_how == "stalled":
+            if chat.ended_how in {"stalled", "route_error"}:
                 chat.ended_how = ""
             chat.updated_at = _now()
         db.flush()

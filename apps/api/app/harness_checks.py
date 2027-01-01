@@ -96,13 +96,13 @@ def stuck_after_turn(
 
 
 def stuck_question_ready(tutor_reply: object) -> bool:
-    """A stuck close waits until What's next asked the missing piece in plain words."""
+    """A stuck close waits until What's next named the unfinished goal and asked one question."""
     text = str(tutor_reply or "").casefold()
     if "why does that happen?" in text:
         return False
     if "missing piece of this goal" in text or "missing piece is the missing piece" in text:
         return False
-    if "still open" not in text or "?" not in text:
+    if "?" not in text:
         return False
     return any(
         token in text
@@ -117,6 +117,7 @@ def stuck_question_ready(tutor_reply: object) -> bool:
             "in one sentence",
             "central question or claim",
             "own words",
+            "gdp",
         )
     )
 

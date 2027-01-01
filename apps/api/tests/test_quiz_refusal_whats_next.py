@@ -191,7 +191,8 @@ def test_whats_next_moves_on_after_the_student_already_said_the_idea() -> None:
     folded = rewritten.casefold()
     assert "south slavic" in folded
     assert "shared german identity helped unite" not in folded
-    assert "still open" in folded
+    assert "?" in rewritten
+    assert "missing piece" not in folded
     later = rewrite_child_cue_reply(
         "Let's keep going.",
         "What should we do next?",
@@ -231,4 +232,5 @@ def test_whats_next_still_asks_when_the_student_has_not_said_the_idea() -> None:
         [],
     )
     assert "shared german identity" in rewritten.casefold()
-    assert "still open" in rewritten.casefold()
+    assert "?" in rewritten
+    assert "missing piece" not in rewritten.casefold()

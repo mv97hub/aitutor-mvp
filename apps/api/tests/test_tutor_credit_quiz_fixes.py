@@ -185,7 +185,7 @@ def test_stuck_nudges_and_a_bare_yes_steer_the_prompt() -> None:
         prompt = asked["system_prompt"]
         this_turn = prompt.split("\n\nThis turn\n", 1)[1]
         assert "asked what is next" in this_turn
-        assert "missing piece" in this_turn
+        assert "one question" in this_turn
         decided = _decide(
             session_id,
             "n-1",
@@ -193,8 +193,7 @@ def test_stuck_nudges_and_a_bare_yes_steer_the_prompt() -> None:
             {"reply": "Let's start the leaders again. Which choice changed the war more?", "seen": {}},
         )
         reply = decided["reply"]
-        assert "still open" in reply.casefold()
-        assert "missing piece" in reply.casefold()
+        assert "missing piece" not in reply.casefold()
         assert reply.count("?") == 1
         assert "explain or use this" not in reply.casefold()
         goal = next(item for item in decided["items"]["goals"] if item["depth_shown"] not in {"deeper", "expert"})
@@ -214,7 +213,7 @@ def test_stuck_nudges_and_a_bare_yes_steer_the_prompt() -> None:
         )
         yes_turn = _turn(session_id, "yes", "n-3")
         yes_prompt = yes_turn["system_prompt"].split("\n\nThis turn\n", 1)[1]
-        assert "answered only yes" in yes_prompt
+        assert "answered yes, idk, or with one word" in yes_prompt
         restarted = _decide(
             session_id,
             "n-3",
@@ -255,9 +254,9 @@ def test_whats_next_names_the_gap_without_stating_the_answer() -> None:
             "missing": "why this happens, or how you would use it",
         }
     )
-    assert "still open" in reply.casefold()
-    assert "missing piece" in reply.casefold()
+    assert "missing piece" not in reply.casefold()
     assert reply.count("?") == 1
+    assert "predict what happens" in reply.casefold()
     assert "weakens" not in reply.casefold()
     assert "spontaneous recovery" not in reply.casefold()
     assert "explain or use this" not in reply.casefold()
@@ -289,5 +288,5 @@ def test_whats_next_names_the_gap_without_stating_the_answer() -> None:
         [],
     )
     assert "weakens" not in rewritten.casefold()
-    assert "still open" in rewritten.casefold()
+    assert "missing piece" not in rewritten.casefold()
     assert rewritten.count("?") == 1

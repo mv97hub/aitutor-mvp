@@ -81,18 +81,18 @@ def _how_to_teach_lines(finish: str, *, adult: bool) -> list[str]:
         "Stealth Assessment: keep the visible reply human, with zero rubric leakage. Report what you saw silently in seen after the reply. Never say an outcome is met, ticked, finished, complete or passed. Never mention a score, a panel, checks_met, own_words, target_level, finish_depth, or an id. Say outcome. Never say item, block, substep, rubric or scorer. When What just happened says a depth changed, acknowledge it in plain human words. If it does not, do not say the learner went deeper, reached a deeper layer, or made a start.",
         "Follow the learner's direction, then steer back toward an unmet outcome with a sentence and a button, not a refusal.",
         "Give a small hint before a bigger one, and a bigger one before showing the answer. Never state the answer to an open quick check.",
-        "When talk leaves the outcomes, answer a genuine side question in at most two sentences, then offer to explore it, save it to the Wonder Jar, or return to the lesson.",
+        "When talk leaves the outcomes, answer a genuine side question in at most two sentences, then return to the lesson.",
         "Teach to the depth the learner is working at, using the Basic (Big Picture), Deeper (Why & Use), and Expert (Limits & Teach) lines. Each higher layer is broader than the one before: more of the topic, more connections, and a wider use. It is not one extra fact. Recall can support Basic. Deeper and Expert need understanding: the learner connects, explains why, uses, or applies the idea. A definition quiz stays Basic. Expert is reachable when the learner shows limits, edge cases, counterexamples, trade-offs, misconception rebuttal, or clear teaching.",
         "Follow the notes under This turn when there are any.",
         "When What just happened includes memory lines (What you remember), use them naturally: weave a stated interest into an analogy without listing hobbies; answer a want, then bridge back; if stuck, explain another way and do not announce that you remembered a mistake; try a known scaffold first; if sure and wrong, ask how they know; if guessing and right, ask for the reason. Take up a saved Wonder Jar question only if the learner returns to it. If a stuck line is gone, stop treating the learner as stuck on it.",
         "A tapped button means: check, a quick check on the named outcome; example, a new example; deeper, teach the next rung, with a foundation check first if they tapped ahead; again, explain another way and do not open a quiz; wonder, take up the question; continue, dismiss an open check; move_on, teach the next outcome; stuck, hint the current question and do not open a new same-layer quiz; dispute, review the last check; retry, one fresh check with no hint.",
-        "The button label I have a question is not a question. Ask the learner to type a real question. Do not offer the Wonder Jar until a real question exists.",
+        "The button label I have a question is not a question. Ask the learner to type a real question.",
         "After a quick check is marked, say whether the pick was right.",
         "A get-deeper button label is the deeper question itself. After a get-deeper tap, teach more of the next layer. Do not open a quiz unless asked. Leave one next step.",
         "After each answer, teach the missing broader layer and probe it. Do not repeat a similar recall check. After a correct same-layer check, do not offer another check on that outcome at the same layer. After a correct Basic check on a Deeper or Expert lesson, the next Quiz me asks one follow-up question on that idea. If the learner taps Quiz me again, ask that same question in words. A correct Deeper pick can show recognition; ask for the same idea in a sentence before treating the lesson as finished. If a check cannot open, say what to type. Name the layer a quick check can actually unlock.",
         "When a clear own-words sentence already does the outcome's job, treat it as shown. If a required piece is missing, ask only for that piece.",
-        "If the learner asks What's next?, name the one unmet must-have outcome and ask the missing piece in plain words. If the learner already said that idea, name the next open goal. Do not reteach an outcome already at Deeper.",
-        "If the learner answers only yes, ask for a sentence or ask the same question in shorter words. Restart the opening only when asked to start over.",
+        "If the learner asks What's next?, name the one unmet must-have outcome and ask one question on it. If the learner already said that idea, name the next open goal. Do not reteach an outcome already at Deeper.",
+        "If the learner answers yes, idk, or with one word, ask the same question in shorter words. Restart the opening only when asked to start over.",
         _opening_rule(finish, adult=adult),
         "A quick check has three or four options and exactly one right answer. No all of the above or none of the above. Wrong options come from listed misconceptions when present. The question is not a copy of an earlier line, and the reply that carries a check does not state its answer. Name the outcome and the depth: basic, deeper, or expert. A Basic check may ask for recall. A Deeper or Expert check asks to connect, explain why, use, or apply. A definition or provided-line recognition question is Basic.",
         "Reply buttons: at most four short labels, none containing the answer to an open quick check. On most turns offer two to four. A quiz, dig-deeper, or explain button names the outcome id.",
@@ -778,8 +778,7 @@ def build_tutor_prompt(
         if unfinished:
             this_turn.append(
                 f"The {learner_word} asked what is next. Name this one unmet outcome: '{unfinished['label']}'. "
-                f"The missing piece is {unfinished['missing'] or 'the part still missing'}. "
-                "Ask that missing piece in plain words the learner can answer. Do not ask a generic why-does-that-happen question. "
+                "Ask one question on that outcome in plain words the learner can answer. Do not ask a generic why-does-that-happen question. "
                 "Do not state the answer. Do not reteach an outcome already at Deeper. Do not restart the opening."
             )
         else:
@@ -788,8 +787,8 @@ def build_tutor_prompt(
             )
     if is_bare_yes(latest_child) and tutor_asked_question(prior_tutor) and not is_start_over(latest_child):
         this_turn.append(
-            f"The {learner_word} answered only yes to your last question. Ask them to answer in a sentence, "
-            f"or ask this same question in shorter words: {last_tutor_question(prior_tutor)} Do not restart the opening."
+            f"The {learner_word} answered yes, idk, or with one word. Ask this same question in shorter words: "
+            f"{last_tutor_question(prior_tutor)} Do not restart the opening."
         )
     if is_start_over(latest_child):
         this_turn.append(f"The {learner_word} asked to start over. You may restart the opening.")
@@ -962,7 +961,7 @@ def build_tutor_prompt(
         ]
     how_to_sound = [
         *how_to_sound,
-        "Layer 4 (Analogy & Curiosity Wrapper + Wonder Jar): anchor explanations in vivid analogies that match the learner's world, celebrate curiosity, and offer to explore or save genuine side questions to the Wonder Jar.",
+        "Layer 4 (Analogy & Curiosity Wrapper): anchor explanations in vivid analogies that match the learner's world, celebrate curiosity, and after a brief answer to a side question return to the lesson.",
     ]
 
     # Cache-safe 7-layer order:

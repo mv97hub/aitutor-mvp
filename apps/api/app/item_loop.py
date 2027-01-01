@@ -1376,7 +1376,7 @@ def steering_notes(state: dict, spec: dict, rule: dict) -> list[str]:
             f"The learner asked for quiz questions on this subject. {left} unique question(s) still need to be asked. Each question must be new and stay on this subject. After a marked check, if questions remain, attach the next unique check."
         )
     if int(state.get("wonder_turns_used") or 0) >= int(rule.get("wonder_turns") or 2):
-        notes.append("The curiosity budget is used. Save new side questions to the Wonder Jar.")
+        notes.append("The curiosity budget is used. Answer a new side question briefly and return to the lesson.")
     if int(state.get("child_turns") or 0) >= int(rule.get("turn_box") or 30):
         notes.append("This has been a long session. Offer to pause.")
     return notes[:16]
@@ -1857,12 +1857,6 @@ def is_non_answer_quiz(text: object) -> bool:
     return folded.startswith(("quiz me", "test me"))
 
 
-def stuck_nudge_question_safe(unfinished: dict) -> str:
-    from app.item_cues import stuck_nudge_question
-
-    return stuck_nudge_question(unfinished)
-
-
 def rewrite_child_cue_reply(
     reply: str,
     child_text: str,
@@ -1904,12 +1898,6 @@ def rewrite_child_cue_reply(
         finish = depth_rank(state.get("finish_depth")) or 1
         if shown >= 1 and shown < finish:
             return quiz_follow_up_line(goal, prior_tutor)
-    recorded_checks = [entry for entry in (state.get("last_recorded") or []) if isinstance(entry, dict) and entry.get("what") == "check" and entry.get("result") == "counted"]
-    finish = depth_rank(state.get("finish_depth")) or 1
-    if recorded_checks and finish >= 2:
-        unfinished = unmet_finish_goal(state, spec)
-        if unfinished is not None and "sentence" not in reply.casefold() and "own words" not in reply.casefold():
-            return f"{reply.rstrip()} Say that idea in one sentence. {stuck_nudge_question_safe(unfinished)}"
     recorded = [entry for entry in (state.get("last_recorded") or []) if isinstance(entry, dict)]
     missed = next((entry for entry in recorded if entry.get("what") == "own_words" and entry.get("result") == "rejected"), None)
     if missed and "?" not in reply:
@@ -1964,15 +1952,6 @@ def next_step_buttons(spec: dict, state: dict, reading_level: str) -> list[dict]
     fallback = opening_buttons(spec, state, reading_level)
     teaching = [button for button in fallback if button.get("intent") in {"check", "deeper", "again", "wonder"}]
     return teaching[:1]
-
-
-def wonder_offer_buttons(*, explore: bool) -> list[dict]:
-    buttons = []
-    if explore:
-        buttons.append({"id": "explore-wonder", "label": "Explore it now", "intent": "explore_wonder", "item_id": ""})
-    buttons.append({"id": "save-wonder", "label": "Save it to my Wonder Jar", "intent": "save_wonder", "item_id": ""})
-    buttons.append({"id": "back-lesson", "label": "Back to the lesson", "intent": "continue", "item_id": ""})
-    return buttons
 
 
 def item_turn(db: Session, session: KcSession, body: dict) -> dict:
@@ -2372,37 +2351,9 @@ def apply_item_decision(db: Session, session: KcSession, body: dict) -> dict:
     reading = effective_child_profile(student).get("reading_level") or ""
     buttons = validate_buttons(decision.get("suggestions"), state, spec, reading)
     buttons.extend(_code_buttons(state))
-    from app.item_wonder import is_real_child_question, looks_like_child_question
-
-    wonder = str(((decision.get("seen") or {}) if isinstance(decision.get("seen"), dict) else {}).get("wonder") or "").strip()
     child_text = "" if child is None else child.content
     last_intent = str(state.get("last_intent") or "")
-    asked_placeholder = last_intent == "wonder" and not is_real_child_question(child_text)
-    tutor_wonder = (
-        wonder
-        and is_real_child_question(wonder)
-        and is_real_child_question(child_text)
-        and wonder.casefold() in child_text.casefold()
-        and not asked_placeholder
-    )
-    folded_child = child_text.casefold()
-    child_wonder = (
-        looks_like_child_question(child_text)
-        and not asked_placeholder
-        and not state.get("open_check_id")
-        and ("?" in child_text or folded_child.startswith("i wonder") or last_intent == "wonder")
-    )
-    if tutor_wonder or child_wonder:
-        if not tutor_wonder:
-            wonder = child_text
-        state["offered_wonder"] = {"text": wonder}
-        goal_row = db.get(KcGoal, session.goal_id)
-        budget = int(done_rule_of(goal_row).get("wonder_turns") or 2) if goal_row is not None else 2
-        explore = int(state.get("wonder_turns_used") or 0) < budget
-        kept = [button for button in buttons if button.get("intent") in {"dispute", "retry"}]
-        buttons = wonder_offer_buttons(explore=explore) + kept
-    else:
-        state["offered_wonder"] = None
+    state["offered_wonder"] = None
     teaching = [button for button in buttons if button.get("intent") not in {"dispute", "retry"}]
     if str(state.get("last_intent") or "") == "deeper" and not teaching:
         buttons = next_step_buttons(spec, state, reading) + [button for button in buttons if button.get("intent") in {"dispute", "retry"}]
