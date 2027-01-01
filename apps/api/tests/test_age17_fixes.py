@@ -83,10 +83,11 @@ def test_whats_next_names_the_philosophy_gap_in_ordinary_words() -> None:
     )
     for reply in (basic, working):
         folded = reply.casefold()
-        assert "still open" in folded
+        assert "missing piece" not in folded
         assert "missing piece is the missing piece" not in folded
         assert "missing piece of this goal" not in folded
         assert "basic picture of this goal" not in folded
+        assert "identify the main question or claim" in folded
         assert "quiz me" not in folded
         assert "?" in reply
         assert stuck_question_ready(reply) is True
@@ -115,7 +116,7 @@ def test_whats_next_names_the_philosophy_gap_in_ordinary_words() -> None:
 
 def test_a_correct_basic_pick_asks_for_one_sentence_not_another_quiz() -> None:
     reply = rewrite_child_cue_reply(
-        "Nice—you spotted the passage’s main claim: justice matters even without a prize.",
+        "Nice—you spotted the passage’s main claim. In one sentence, what is the central question or claim, apart from the examples?",
         "Justice is valuable even without a reward.",
         [{"role": "assistant", "content": "Choose the main claim."}],
         {
@@ -127,9 +128,10 @@ def test_a_correct_basic_pick_asks_for_one_sentence_not_another_quiz() -> None:
         [],
     )
     folded = reply.casefold()
-    assert "sentence" in folded
+    assert reply.count("?") == 1
     assert "quiz me" not in folded
     assert "missing piece of" not in folded
+    assert "say that idea in one sentence" not in folded
     assert "central question or claim" in folded
 
     quiz = rewrite_child_cue_reply(

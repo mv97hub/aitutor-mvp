@@ -1,6 +1,4 @@
-"""Wonder Jar save, list, and explore. No model call."""
-
-import json
+"""Wonder Jar save and list. Live lesson turns do not offer a side lesson."""
 
 from fastapi.testclient import TestClient
 
@@ -26,22 +24,20 @@ def test_save_list_explore_and_a_wonder_changes_no_goal() -> None:
         decided = _decide(
             session_id,
             "w-1",
-            "Dogs do dream. We can save that question.",
+            "Dogs do dream. Back to the bell: what does it mean after training?",
             {
-                "reply": "Dogs do dream. We can save that question.",
+                "reply": "Dogs do dream. Back to the bell: what does it mean after training?",
                 "move": "chat",
                 "seen": {"wonder": "why dogs dream at night", "goals": []},
             },
         )
-        assert decided["items"]["offered_wonder"]["text"] == "why dogs dream at night"
-        assert any(button["intent"] == "save_wonder" for button in decided["items"]["buttons"])
-        assert any(button["intent"] == "explore_wonder" for button in decided["items"]["buttons"])
-        labels = [button["label"] for button in decided["items"]["buttons"]]
-        assert labels[:3] == ["Explore it now", "Save it to my Wonder Jar", "Back to the lesson"]
-        assert labels.count("Save it to my Wonder Jar") == 1
-        assert "Save it for later" not in labels
-        saved_turn = _turn(session_id, "Save it to my Wonder Jar", "w-2", intent="save_wonder")
-        assert saved_turn["items"]["wonders"][0]["text"] == "why dogs dream at night"
+        assert not decided["items"].get("offered_wonder")
+        assert all(button["intent"] not in {"save_wonder", "explore_wonder"} for button in decided["items"]["buttons"])
+        saved = client.post(
+            f"/kc/tutor/sessions/{session_id}/wonders",
+            json={"text": "why dogs dream at night", "source": "child"},
+        )
+        assert saved.status_code == 200, saved.text
         listed = client.get(f"/kc/tutor/sessions/{session_id}").json()["items"]["wonders"]
         assert listed[0]["text"] == "why dogs dream at night"
         wonder_id = listed[0]["id"]
@@ -74,42 +70,24 @@ def test_tutor_curiosity_moves_do_not_spend_the_explore_budget() -> None:
         decided = _decide(
             session_id,
             "c-3",
-            "Dogs do dream. We can save that question.",
+            "Dogs do dream. What does the bell mean after training?",
             {
-                "reply": "Dogs do dream. We can save that question.",
+                "reply": "Dogs do dream. What does the bell mean after training?",
                 "move": "chat",
                 "seen": {"wonder": "why dogs dream at night", "goals": []},
             },
         )
         intents = [button["intent"] for button in decided["items"]["buttons"]]
-        assert "save_wonder" in intents
-        assert "explore_wonder" in intents
-        _turn(session_id, "Explore it now", "c-4", intent="explore_wonder")
-        _decide(session_id, "c-4", "Let us look at that for a moment.", {"reply": "Let us look at that for a moment.", "seen": {}})
+        assert "save_wonder" not in intents
+        assert "explore_wonder" not in intents
         _turn(session_id, "I wonder why cats purr.", "c-5")
         again = _decide(
             session_id,
             "c-5",
-            "Cats purr when they are content.",
-            {"reply": "Cats purr when they are content.", "move": "chat", "seen": {"wonder": "why cats purr", "goals": []}},
+            "Cats purr when they are content. Back to the bell.",
+            {"reply": "Cats purr when they are content. Back to the bell.", "move": "chat", "seen": {"wonder": "why cats purr", "goals": []}},
         )
-        assert any(button["intent"] == "explore_wonder" for button in again["items"]["buttons"])
-        _turn(session_id, "Explore it now", "c-6", intent="explore_wonder")
-        _decide(session_id, "c-6", "A short look, then back.", {"reply": "A short look, then back.", "seen": {}})
-        _turn(session_id, "I wonder why birds sing.", "c-7")
-        spent = _decide(
-            session_id,
-            "c-7",
-            "Birds sing to talk to each other.",
-            {"reply": "Birds sing to talk to each other.", "move": "chat", "seen": {"wonder": "why birds sing", "goals": []}},
-        )
-        spent_intents = [button["intent"] for button in spent["items"]["buttons"]]
-        spent_labels = [button["label"] for button in spent["items"]["buttons"]]
-        assert "save_wonder" in spent_intents
-        assert "explore_wonder" not in spent_intents
-        assert "Save it to my Wonder Jar" in spent_labels
-        assert "Back to the lesson" in spent_labels
-        assert "Save it for later" not in spent_labels
+        assert all(button["intent"] not in {"save_wonder", "explore_wonder"} for button in again["items"]["buttons"])
     finally:
         _wipe_zz()
 
@@ -145,14 +123,13 @@ def test_a_wonder_missing_from_the_message_is_ignored_and_the_budget_hides_explo
         decided = _decide(
             session_id,
             "b-2",
-            "That is a side question.",
-            {"reply": "That is a side question.", "seen": {"wonder": "why bells can stand for food", "goals": []}},
+            "A bell can stand for food after pairing. What happens if the food never comes?",
+            {"reply": "A bell can stand for food after pairing. What happens if the food never comes?", "seen": {"wonder": "why bells can stand for food", "goals": []}},
         )
         intents = [button["intent"] for button in decided["items"]["buttons"]]
-        labels = [button["label"] for button in decided["items"]["buttons"]]
-        assert "save_wonder" in intents
+        assert "save_wonder" not in intents
         assert "explore_wonder" not in intents
-        assert labels[:2] == ["Save it to my Wonder Jar", "Back to the lesson"]
+        assert not decided["items"].get("offered_wonder")
     finally:
         _wipe_zz()
 

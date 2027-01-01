@@ -266,15 +266,10 @@ def _goal_topic_tokens(goal: dict) -> set[str]:
 
 
 def _on_topic(child_text: object, goal: dict, tutor_question: object = "") -> bool:
+    del tutor_question
     child = _token_set(child_text)
     topic = _goal_topic_tokens(goal)
-    shared = child & topic
-    if len(shared) >= 2:
-        return True
-    asked = _token_set(tutor_question)
-    if asked and topic and len(asked & topic) >= 1 and len(child) >= 5 and (shared or child & asked):
-        return True
-    return False
+    return len(child & topic) >= 2
 
 
 _BATTLE_NAMES = ("marathon", "thermopylae", "salamis", "plataea")
@@ -336,7 +331,7 @@ def _goal_task(goal: dict) -> str:
 
 def _is_rate_goal(goal: dict) -> bool:
     task = _goal_task(goal)
-    return task.startswith("calculate") or "calculate the inflation" in task
+    return "inflation" in task and ("rate" in task or "calculate" in task)
 
 
 def _is_index_goal(goal: dict) -> bool:
@@ -562,6 +557,8 @@ def answer_layer(child_text: object, goal: dict | None, tutor_question: object =
     folded = _norm(child_text)
     blob = _goal_blob(goal)
     if "conditioned stimulus" in blob and "conditioned stimulus" in folded and "unconditioned" in folded:
+        return "basic"
+    if on_topic:
         return "basic"
     return ""
 
@@ -1152,9 +1149,6 @@ def _claim_reason(
     if copied and not job:
         return "copied_tutor"
     if not job:
-        goal = _spec_goal(spec, str(seen.get("item_id") or ""))
-        if isinstance(goal, dict) and _on_topic(child_text, goal, tutor_question) and typed_shown_depth(child_text, _claimed_depth(seen), goal) == "basic":
-            return ""
         return "checks_not_met"
     if checks and (not isinstance(seen.get("checks_met"), list) or len(seen.get("checks_met") or []) != len(checks)):
         if not job:

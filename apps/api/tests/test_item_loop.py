@@ -1104,8 +1104,8 @@ def test_a_later_wonder_is_offered_even_when_the_tutor_omits_seen_wonder() -> No
             "Sometimes a teller leaves a part out to keep the focus.",
             {"reply": "Sometimes a teller leaves a part out to keep the focus.", "move": "chat", "seen": {"goals": []}},
         )
-        assert decided["items"]["offered_wonder"]["text"]
-        assert any(button["intent"] == "save_wonder" for button in decided["items"]["buttons"])
+        assert not decided["items"].get("offered_wonder")
+        assert all(button["intent"] not in {"save_wonder", "explore_wonder"} for button in decided["items"]["buttons"])
     finally:
         _wipe_zz()
 

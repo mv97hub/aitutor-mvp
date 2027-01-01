@@ -9,6 +9,10 @@ _BARE_YES = re.compile(
     r"^(?:yes|yeah|yep|yup|ok|okay|sure|k|ready)(?:\s+(?:please|thanks|thank you))?$",
     re.I,
 )
+_IDK = re.compile(
+    r"^(?:idk|i don't know|i dont know|dunno|no idea|not sure)(?:\s+(?:please|thanks|thank you))?$",
+    re.I,
+)
 _START_OVER = re.compile(
     r"\b(?:start over|start again|begin again|from the beginning|restart(?: the lesson)?)\b",
     re.I,
@@ -34,7 +38,15 @@ def is_stuck_nudge(text: object) -> bool:
 
 
 def is_bare_yes(text: object) -> bool:
-    return bool(_BARE_YES.match(_fold(text)))
+    """True for a bare yes, idk, or a one-word reply."""
+    folded = _fold(text)
+    if not folded:
+        return False
+    if _BARE_YES.match(folded) or _IDK.match(folded):
+        return True
+    if is_stuck_nudge(folded) or is_start_over(folded):
+        return False
+    return len(folded.split()) == 1
 
 
 def is_start_over(text: object) -> bool:
@@ -241,7 +253,7 @@ def missing_piece_hint(shown: int, goal: dict | None = None) -> str:
         return "how a question can show an unclear meaning or a weak reason"
     if "evidence" in task and ("battle" in task or "polis" in task or "persian" in task):
         return "which battle you would use, and what more than one polis did there"
-    if task.startswith("calculate") or "inflation rate" in task and "calculate" in task:
+    if "inflation rate" in task and "calculate" in task:
         return "the percent change from the earlier index"
     if "price index" in task:
         return "what the index tells you, and what the rate tells you"
@@ -276,7 +288,7 @@ def stuck_nudge_question(unfinished: dict) -> str:
         return "In one sentence, how can a question show an unclear meaning or a weak reason?"
     if "evidence" in task and ("battle" in task or "polis" in task or "persian" in task):
         return "Which battle would you use, and what did more than one polis do together there?"
-    if task.startswith("calculate") or ("inflation rate" in task and "calculate" in task):
+    if "inflation rate" in task and "calculate" in task:
         return "If the index goes from 120 to 126, how do you find the inflation rate?"
     if "price index" in task:
         return "What does the index tell you, and what does the inflation rate tell you?"
@@ -286,10 +298,9 @@ def stuck_nudge_question(unfinished: dict) -> str:
 
 
 def stuck_nudge_reply(unfinished: dict) -> str:
-    """Name the unfinished goal, hint at the gap, and ask one short question."""
-    label = str(unfinished.get("label") or "this outcome").rstrip(".!?")
-    hint = str(unfinished.get("missing") or missing_piece_hint(int(unfinished.get("shown") or 0), unfinished.get("goal")))
-    return f"One goal is still open: {label}. The missing piece is {hint}. {stuck_nudge_question(unfinished)}"
+    """Name the unfinished goal and ask one short question on it."""
+    label = str(unfinished.get("label") or unfinished.get("child_text") or "this outcome").rstrip(".!?")
+    return f"{label}. {stuck_nudge_question(unfinished)}"
 
 
 def deeper_ask_line(goal: dict | None) -> str:
