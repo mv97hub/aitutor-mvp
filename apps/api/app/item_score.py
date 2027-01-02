@@ -276,10 +276,15 @@ def _matches_layer_line(text: object, goal: dict | None, layer: str) -> bool:
     return layer_hit > max(basic_hit, 0.34)
 
 
-def typed_shown_depth(child_text: object, claimed: object, goal: dict | None = None) -> str:
+def typed_shown_depth(
+    child_text: object,
+    claimed: object,
+    goal: dict | None = None,
+    tutor_question: object = "",
+) -> str:
     """Typed recall stays Basic. Deeper and Expert need understanding in the message."""
     asked = depth_word(claimed) or "basic"
-    job = answer_layer(child_text, goal) if isinstance(goal, dict) else ""
+    job = answer_layer(child_text, goal, tutor_question) if isinstance(goal, dict) else ""
     if asked == "basic":
         return "basic"
     understood = (
@@ -302,11 +307,45 @@ _STOP = {
     "is", "are", "was", "were", "be", "been", "it", "its", "as", "at", "by", "their", "they",
     "them", "than", "then", "into", "over", "about", "what", "which", "who", "whom", "does",
     "do", "did", "can", "could", "would", "should", "will", "just", "also", "not", "no",
+    "when", "how", "why", "what", "who",
 }
+_NO_STEM = {
+    "this", "thus", "plus", "always", "perhaps", "across", "unless", "yes", "news", "series",
+}
+_EXPERT_ASK = (
+    "still not",
+    "not enough",
+    "without being",
+    "not count",
+    "not counted",
+    "edge case",
+    "limit",
+    "unless",
+    "cannot",
+    "can't",
+    "constraint",
+)
+
+
+def _stem(token: str) -> str:
+    """Fold ordinary inflections so loan matches loans and serve matches serves."""
+    if len(token) <= 3 or token in _NO_STEM or token in _STOP:
+        return token
+    if token.endswith("ies") and len(token) > 4:
+        return token[:-3] + "y"
+    if token.endswith(("ches", "shes", "sses", "xes", "zes")) and len(token) > 4:
+        return token[:-2]
+    if token.endswith("s") and not token.endswith(("ss", "us", "is", "ous")):
+        return token[:-1]
+    if token.endswith("ied") and len(token) > 4:
+        return token[:-3] + "y"
+    if token.endswith("ed") and len(token) > 4 and not token.endswith("eed"):
+        return token[:-2]
+    return token
 
 
 def _content_tokens(text: object) -> list[str]:
-    return [token for token in re.findall(r"[a-z0-9]+", _norm(text)) if token not in _STOP and len(token) > 2]
+    return [_stem(token) for token in re.findall(r"[a-z0-9]+", _norm(text)) if token not in _STOP and len(token) > 2]
 
 
 def _token_set(text: object) -> set[str]:
@@ -344,11 +383,82 @@ def _goal_topic_tokens(goal: dict) -> set[str]:
     return tokens
 
 
+def _probe_question(tutor_question: object) -> str:
+    """Last question sentence, even when the tutor message ends with that question."""
+    raw = _SPACE.sub(" ", str(tutor_question or "")).strip()
+    if not raw:
+        return ""
+    asked = re.findall(r"[^?]*\?", raw)
+    if asked:
+        last = asked[-1].strip()
+        bits = [part.strip() for part in re.split(r"(?<=[.!])\s+", last) if part.strip()]
+        return bits[-1] if bits else last
+    bits = [part.strip() for part in re.split(r"(?<=[.!])\s+", raw) if part.strip()]
+    return bits[-1] if bits else raw
+
+
 def _on_topic(child_text: object, goal: dict, tutor_question: object = "") -> bool:
-    del tutor_question
     child = _token_set(child_text)
     topic = _goal_topic_tokens(goal)
-    return len(child & topic) >= 2
+    if len(child & topic) >= 2:
+        return True
+    asked = _token_set(_probe_question(tutor_question))
+    if not asked or not (child & topic):
+        return False
+    return bool(child & asked) and len(child & (topic | asked)) >= 2
+
+
+def _asks_deeper_probe(tutor_question: object) -> bool:
+    asked = _probe_question(tutor_question)
+    if not asked or recognition_question(asked):
+        return False
+    return asks_understanding(asked)
+
+
+def _asks_expert_probe(tutor_question: object, goal: dict | None) -> bool:
+    asked = _probe_question(tutor_question)
+    if not asked or not isinstance(goal, dict):
+        return False
+    if shows_expert(asked) or shows_stated_limit(asked):
+        return True
+    folded = _norm(asked)
+    if any(cue in folded for cue in _EXPERT_ASK):
+        return True
+    expert = _token_set(goal.get("expert"))
+    distinctive = expert - _token_set(goal.get("basic")) - _token_set(goal.get("deeper"))
+    asked_tokens = _token_set(asked)
+    if len(asked_tokens & distinctive) >= 2:
+        return True
+    expert_hit = _line_overlap(asked, goal.get("expert"))
+    return expert_hit > max(_line_overlap(asked, goal.get("deeper")), 0.12)
+
+
+def _applies_deeper(child_text: object, goal: dict, tutor_question: object = "") -> bool:
+    """A correct application of the Deeper idea, in everyday words and without a marker."""
+    child = _token_set(child_text)
+    if not child:
+        return False
+    basic = _token_set(goal.get("basic"))
+    deeper = _token_set(goal.get("deeper"))
+    if len(child & (deeper - basic)) >= 2:
+        return True
+    if not _asks_deeper_probe(tutor_question):
+        return False
+    asked = _token_set(_probe_question(tutor_question))
+    goal_hit = child & (_goal_topic_tokens(goal) | deeper)
+    return bool(goal_hit) and bool((child & asked) or (child & deeper)) and bool(child - basic) and len(child) >= 2
+
+
+def _states_expert_idea(child_text: object, goal: dict | None) -> bool:
+    """A limit or edge case in everyday words, without requiring the authored Expert line."""
+    if not isinstance(goal, dict):
+        return False
+    if shows_expert_answer(child_text, goal):
+        return True
+    child = _token_set(child_text)
+    expert = _token_set(goal.get("expert"))
+    distinctive = expert - _token_set(goal.get("basic")) - _token_set(goal.get("deeper"))
+    return len(child & expert) >= 2 and bool(child & distinctive)
 
 
 _BATTLE_NAMES = ("marathon", "thermopylae", "salamis", "plataea")
@@ -580,6 +690,12 @@ def answer_layer(child_text: object, goal: dict | None, tutor_question: object =
         _on_topic(child_text, goal, tutor_question) or _matches_layer_line(child_text, goal, "expert")
     ):
         return "expert"
+    if (
+        _asks_expert_probe(tutor_question, goal)
+        and _on_topic(child_text, goal, tutor_question)
+        and _states_expert_idea(child_text, goal)
+    ):
+        return "expert"
     dates = [name for name in _names_in(goal.get("deeper") or "") if name.isdigit()]
     if _sequence_in_order(child_text, goal):
         if dates and all(date in str(child_text) for date in dates):
@@ -624,6 +740,15 @@ def answer_layer(child_text: object, goal: dict | None, tutor_question: object =
     if on_topic and understood and (covered or success_hit >= 0.18 or _matches_layer_line(child_text, goal, "deeper")):
         return "deeper"
     if on_topic and understood and len(_words(child_text)) >= 12 and not asks_for_example(child_text):
+        asked = _probe_question(tutor_question)
+        recall_probe = (
+            asked.endswith("?")
+            and not asks_understanding(asked)
+            and bool(_token_set(asked) & _goal_topic_tokens(goal))
+        )
+        if not recall_probe:
+            return "deeper"
+    if on_topic and _applies_deeper(child_text, goal, tutor_question) and not asks_for_example(child_text):
         return "deeper"
     if _matches_layer_line(child_text, goal, "basic") or _line_overlap(child_text, goal.get("basic")) >= 0.34:
         return "basic"
@@ -664,6 +789,19 @@ def _best_goal_for_answer(spec: dict, state: dict, child_text: object, tutor_que
             if item is None:
                 continue
             return goal_id, item, "expert"
+    preferred_best: tuple[int, str, dict, str] | None = None
+    for goal_id in preferred:
+        item = next((row for row in (rows or []) if isinstance(row, dict) and str(row.get("id") or "") == goal_id), None)
+        if item is None:
+            continue
+        layer = answer_layer(child_text, item, tutor_question)
+        if not layer:
+            continue
+        rank = depth_rank(layer)
+        if preferred_best is None or rank > preferred_best[0]:
+            preferred_best = (rank, goal_id, item, layer)
+    if preferred_best is not None:
+        return preferred_best[1], preferred_best[2], preferred_best[3]
     for item in rows or []:
         if not isinstance(item, dict):
             continue
@@ -1050,9 +1188,14 @@ def apply_claims(
             job = answer_layer(child_text, goal, tutor_question) if goal is not None else ""
             asked_depth = _claimed_depth(seen)
             probed = [str(item) for item in (state.get("last_item_ids") or [])]
-            expert_limit = asked_depth == "expert" and shows_expert_answer(child_text, goal)
-            if expert_limit and probed and goal_id not in probed:
-                continue
+            expert_limit = asked_depth == "expert" and (
+                shows_expert_answer(child_text, goal) or job == "expert"
+            )
+            if probed and goal_id not in probed:
+                probed_goal = _spec_goal(spec, probed[0])
+                probed_layer = answer_layer(child_text, probed_goal, tutor_question) if probed_goal else ""
+                if expert_limit or probed_layer:
+                    continue
             if expert_limit and (not job or depth_rank(job) < depth_rank("expert")):
                 job = "expert"
             if wrong_claim(child_text, goal):
@@ -1082,7 +1225,7 @@ def apply_claims(
             reason = _claim_reason(
                 state, spec, seen, seq, child, child_text, minimum, tutor_texts, messages, tutor_question
             )
-            claimed = job or typed_shown_depth(child_text, asked_depth, goal)
+            claimed = job or typed_shown_depth(child_text, asked_depth, goal, tutor_question)
             if job:
                 claimed = job
             if expert_limit:
@@ -1234,15 +1377,15 @@ def _claim_reason(
     already_basic = depth_rank((row or {}).get("depth_shown") or (row or {}).get("level_shown")) >= 1
     job = answer_layer(child_text, goal, tutor_question)
     asked = _claimed_depth(seen)
-    if asked == "expert" and shows_expert_answer(child_text, goal):
+    if asked == "expert" and (shows_expert_answer(child_text, goal) or job == "expert"):
         job = "expert"
-    claimed = job or typed_shown_depth(child_text, asked, goal)
+    claimed = job or typed_shown_depth(child_text, asked, goal, tutor_question)
     if wrong_claim(child_text, goal):
         return "wrong_answer"
     if len(_words(child_text)) < minimum:
         return "too_short"
     copied = tutor_texts and three_gram_overlap(child_text, tutor_texts) >= OVERLAP_THRESHOLD
-    if copied and not job:
+    if copied and job not in {"deeper", "expert"}:
         return "copied_tutor"
     if not job:
         return "checks_not_met"
