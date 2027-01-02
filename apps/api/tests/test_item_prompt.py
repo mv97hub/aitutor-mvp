@@ -92,8 +92,10 @@ def test_prompt_cache_prefix_schema_and_forbidden_words() -> None:
         assert list(schema["properties"])[0] == "reply"
         assert list(schema["required"])[0] == "reply"
         _strict(schema)
-        unused = schema["properties"]["quick_check"]["anyOf"][0]
-        assert unused["properties"]["present"]["enum"] == [False]
+        assert "quick_check" not in schema["properties"]
+        assert "diagram" not in schema["properties"]
+        assert "check_review" not in schema["properties"]
+        assert "seen" in schema["properties"]
         prompt = first.json()["system_prompt"]
         assert "Never say item, block, substep, rubric or scorer." in prompt
         assert "Never say an outcome is met" in prompt
@@ -103,20 +105,25 @@ def test_prompt_cache_prefix_schema_and_forbidden_words() -> None:
         assert "kind ppc" in prompt
         assert "kind market" in prompt
         assert "kind adas" in prompt
-        assert "diagram" in schema["properties"]
-        kinds = {
-            branch["properties"]["kind"]["enum"][0]
-            for branch in schema["properties"]["diagram"]["anyOf"]
-            if isinstance(branch, dict) and branch.get("type") == "object"
-        }
-        assert kinds == {"boxes", "compare", "timeline", "bars", "ppc", "market", "adas", "map"}
         assert "kind map" in prompt
         built = tutor_response_schema(json.loads(Path(FIXTURE).read_text()))
         assert "seen" in built["properties"]
         assert list(built["properties"])[0] == "reply"
+        assert "quick_check" not in built["properties"]
+        check_schema = tutor_response_schema(json.loads(Path(FIXTURE).read_text()), intent="check")
+        unused = check_schema["properties"]["quick_check"]["anyOf"][0]
+        assert unused["properties"]["present"]["enum"] == [False]
+        diagram_schema = tutor_response_schema(json.loads(Path(FIXTURE).read_text()), intent="show")
+        kinds = {
+            branch["properties"]["kind"]["enum"][0]
+            for branch in diagram_schema["properties"]["diagram"]["anyOf"]
+            if isinstance(branch, dict) and branch.get("type") == "object"
+        }
+        assert kinds == {"boxes", "compare", "timeline", "bars", "ppc", "market", "adas", "map"}
         assert "Fill seen before you write reply" not in prompt
         assert "Write reply first" in prompt
         assert "Drop empty scoring rows" in prompt
+        assert "usual explanation" in prompt
     finally:
         _wipe_zz()
 

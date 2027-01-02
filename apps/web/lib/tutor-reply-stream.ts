@@ -59,7 +59,16 @@ export function replyReadyToShow(partial: unknown): { ready: boolean; text: stri
     row.suggestions !== undefined ||
     row.seen !== undefined;
   if (!later) return { ready: false, text: "" };
-  if (row.quick_check === undefined && row.seen === undefined) return { ready: false, text: "" };
+  // Usual turns may omit quick_check. Wait until a field after reply exists,
+  // and if a check object has started, wait until that object is present.
+  if (
+    row.quick_check === undefined &&
+    row.diagram === undefined &&
+    row.suggestions === undefined &&
+    row.seen === undefined
+  ) {
+    return { ready: false, text: "" };
+  }
   return { ready: true, text: publicTutorReply(reply, row.quick_check) };
 }
 

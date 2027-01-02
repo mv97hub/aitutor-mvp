@@ -731,8 +731,8 @@ def test_kid_prompt_uses_the_tutor_profile() -> None:
             "reply",
             "move",
             "seen",
-            "quick_check",
         }
+        assert "quick_check" not in prompt.json()["response_schema"]["required"]
         assert "debate moderator" in text.lower() or "Debate" in text or "debate" in text
         assert "How to sound" in text
         assert f"{age}-year-old" in text

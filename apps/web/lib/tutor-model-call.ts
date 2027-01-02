@@ -1,6 +1,7 @@
 import { generateText, jsonSchema, Output, streamText, wrapLanguageModel, type LanguageModelMiddleware } from "ai";
 
 import { languageModel } from "@/lib/language-model";
+import { GPT6_LUNA_MODEL, modelForCall } from "@/lib/kc-models";
 import { modelCallSignal } from "@/lib/model-timeout";
 import { readModelUsage, type ModelUsageCounts } from "@/lib/model-usage";
 import { replyReadyToShow } from "@/lib/tutor-reply-stream";
@@ -44,6 +45,14 @@ export function lessonMessagesOf(value: unknown): LessonMessage[] {
     }
   }
   return rows;
+}
+
+/** GPT-6 Luna lesson turns use low reasoning effort. Other models keep temperature. */
+export function tutorLessonCallSettings(modelName: string, temperature: number) {
+  if (modelForCall(modelName) === GPT6_LUNA_MODEL) {
+    return { reasoning: "low" as const };
+  }
+  return { temperature };
 }
 
 /** Prior lesson lines, then this turn's prompt and latest child line. */
@@ -105,7 +114,7 @@ export async function streamTutorObject(input: {
     }),
     instructions: call.instructions,
     messages: call.messages,
-    temperature: input.temperature,
+    ...tutorLessonCallSettings(input.modelName, input.temperature),
     output: Output.object({ schema: jsonSchema(input.schema) }),
     abortSignal: modelCallSignal(),
   });
@@ -146,7 +155,7 @@ export async function generateTutorObject(input: {
     }),
     instructions: call.instructions,
     messages: call.messages,
-    temperature: input.temperature,
+    ...tutorLessonCallSettings(input.modelName, input.temperature),
     output: Output.object({ schema: jsonSchema(input.schema) }),
     abortSignal: modelCallSignal(),
   });
