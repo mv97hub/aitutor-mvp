@@ -31,7 +31,7 @@ from app.item_cues import (
     unfinished_goal_for_nudge,
     unmet_finish_goal,
 )
-from app.item_score import apply_claims, check_shown_depth, is_new_case, mark_check, recompute, set_latch, verdict, void_check
+from app.item_score import apply_claims, check_shown_depth, is_depth_request, is_new_case, mark_check, recompute, set_latch, verdict, void_check
 from app.item_spec import (
     BUILT_STEERING_MODES,
     depth_label,
@@ -1270,7 +1270,7 @@ def steering_notes(state: dict, spec: dict, rule: dict) -> list[str]:
         )
     elif intent == "deeper" and requested:
         notes.append(
-            f"The learner asked to reach {depth_label(requested)} ({depth_subtitle(requested)}). Teach the {depth_label(requested)} layer on the named outcome. Do not stop at a lower layer already shown. Do not open a quiz card on this turn, and do not tell the learner to try a card. Leave one next step."
+            f"The learner asked to reach {depth_label(requested)} ({depth_subtitle(requested)}). Teach the {depth_label(requested)} layer on the named outcome. Ask one question. Do not treat this request as an answer, and do not mark the layer reached until the learner answers. Do not stop at a lower layer already shown. Do not open a quiz card on this turn, and do not tell the learner to try a card. Leave one next step."
         )
     elif intent == "deeper":
         notes.append(
@@ -2430,7 +2430,7 @@ def apply_item_decision(db: Session, session: KcSession, body: dict) -> dict:
         unfinished = unfinished_goal_for_nudge(state, spec, messages)
         next_ask = close_lesson_line() if unfinished is None else stuck_nudge_reply(unfinished)
         reply = f"{spoken} {next_ask}".strip() if spoken else next_ask
-    if is_hint_request(child_text) or is_side_question(child_text):
+    if is_hint_request(child_text) or is_side_question(child_text) or is_depth_request(child_text):
         reply = honest_depth_reply(reply, [])
         changed = []
         state["last_depth_changes"] = []

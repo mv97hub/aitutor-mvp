@@ -860,7 +860,7 @@ def build_tutor_prompt(
     elif intent == "deeper" and pathway["requested"] is not None:
         req = pathway["requested"]
         happened.append(
-            f"The {learner_word} asked to reach {depth_label(req['requested'])} ({depth_subtitle(req['requested'])}). Teach that layer and probe understanding."
+            f"The {learner_word} asked to reach {depth_label(req['requested'])} ({depth_subtitle(req['requested'])}). Teach that layer and ask one question. Do not treat the request as the learner's answer, and do not mark the layer reached until the learner answers."
         )
     elif intent == "deeper":
         happened.append(f"The {learner_word} asked to get deeper. Teach more of the next layer. Do not only re-quiz.")
