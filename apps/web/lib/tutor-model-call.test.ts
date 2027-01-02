@@ -9,7 +9,7 @@ const hooks = registerHooks({
       : next(specifier, context);
   },
 });
-const { tutorCallMessages, tutorCallPrompt } = await import("./tutor-model-call.ts");
+const { tutorCallMessages, tutorCallPrompt, tutorLessonCallSettings } = await import("./tutor-model-call.ts");
 hooks.deregister();
 
 test("the stable teaching prefix stays in instructions", () => {
@@ -33,4 +33,10 @@ test("the model call includes prior tutor and child lesson lines", () => {
   assert.equal(call.messages[1]?.content, "I think the bell makes the dog hungry.");
   assert.equal(call.messages[2]?.role, "assistant");
   assert.match(call.messages[3]?.content || "", /The food makes the dog salivate\.$/);
+});
+
+test("GPT-6 Luna lesson turns use low reasoning effort", () => {
+  assert.deepEqual(tutorLessonCallSettings("gpt-6-luna", 0.4), { reasoning: "low" });
+  assert.deepEqual(tutorLessonCallSettings("gpt-4.1", 0.4), { temperature: 0.4 });
+  assert.deepEqual(tutorLessonCallSettings("~deepseek/deepseek-flash-latest", 0.4), { temperature: 0.4 });
 });

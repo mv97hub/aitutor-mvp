@@ -12,6 +12,14 @@ import {
 
 test("a streamed reply waits until a later field exists, then hides a check answer", () => {
   assert.equal(replyReadyToShow({ reply: "The bell is a signal." }).ready, false);
+  assert.equal(replyReadyToShow({ reply: "The bell is a signal.", safety_flag: "none" }).ready, false);
+  const usual = replyReadyToShow({
+    reply: "The bell is a signal.",
+    safety_flag: "none",
+    suggestions: [],
+  });
+  assert.equal(usual.ready, true);
+  assert.equal(usual.text, "The bell is a signal.");
   const shown = replyReadyToShow({
     reply: "The conditioned stimulus is the right pick.",
     quick_check: {
